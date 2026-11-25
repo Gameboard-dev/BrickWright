@@ -13,9 +13,11 @@
 //! **To add a form:** write its file with a `form!` table and a `slabs`
 //! function, and add its name to the `forms!` list below.
 
+pub mod arch;
 pub mod circle;
 pub mod cube;
 
+pub use arch::Arch;
 pub use circle::Circle;
 pub use cube::Cube;
 
@@ -184,7 +186,7 @@ macro_rules! forms {
     };
 }
 
-forms!(Cube, Circle);
+forms!(Cube, Circle, Arch);
 
 impl Form {
     pub fn bricks(&self, colour: [u8; 4]) -> Vec<Brick> {

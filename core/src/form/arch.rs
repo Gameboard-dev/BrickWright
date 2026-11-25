@@ -1,0 +1,336 @@
+//! The arch: a band over an opening, standing upright.
+//!
+//! The opening is the room under a curve: its span along the ground and its
+//! rise at the crown. The band is the room under the same kind of curve set
+//! outward by the band's thickness, less the opening. So both edges of the
+//! band are true curves, and the band is exactly its thickness at the feet
+//! and at the crown.
+
+use super::{form, Handle, Kind, Note};
+use crate::merge::LONGEST;
+use crate::region::Region;
+use crate::solid::{plane_axes, Slab};
+
+const KINDS: &[&str] = &["round", "pointed", "triangular", "elliptical", "catenary", "parabolic"];
+const ROUND: i64 = 0;
+const POINTED: i64 = 1;
+const TRIANGULAR: i64 = 2;
+const ELLIPTICAL: i64 = 3;
+const CATENARY: i64 = 4;
+
+form! {
+    /// A band over an opening, or with `filled` the opening walled up too.
+    Arch, "arch" {
+        /// The curve the opening's head follows.
+        kind: Kind::Choice(KINDS) => ROUND,
+        /// The opening's width along the ground, in microbricks.
+        span: Kind::Whole { min: 2, max: LONGEST as i64 } => 40,
+        /// The opening's height at its crown.
+        rise: Kind::Whole { min: 1, max: LONGEST as i64 } => 30,
+        /// The band's width, outward from the opening.
+        thickness: Kind::Whole { min: 1, max: LONGEST as i64 / 2 } => 4,
+        /// The arch's depth, across its plane.
+        depth: Kind::Whole { min: 1, max: LONGEST as i64 } => 6,
+        /// The axis the arch faces: it stands in the plane across it.
+        facing: Kind::Choice(&["x", "y"]) => 1,
+        /// Whether the opening is walled up, which makes the arch a solid.
+        filled: Kind::Flag => 0,
+    }
+}
+
+/// How many points a curve is given for each microbrick of its width and
+/// height. The curve between two points is taken as straight, which at this
+/// many is out by less than a hundredth of a microbrick.
+const POINTS: f64 = 8.0;
+
+/// The curve of an arch `kind` whose opening is `2 * half` wide and `rise`
+/// high, set outward by `out`: its height above the ground at each distance
+/// from the middle, as points from one foot to the other.
+fn curve(kind: i64, half: f64, rise: f64, out: f64) -> Vec<[f64; 2]> {
+    // Each kind gives the curve's reach to either side of the middle and
+    // its height at a distance `x` from the middle.
+    let (reach, height): (f64, Box<dyn Fn(f64) -> f64>) = match kind {
+        // An arc of a circle through both feet and the crown. Higher than
+        // a half circle, it is a half circle raised on straight legs.
+        ROUND if rise <= half => {
+            let radius = (half * half + rise * rise) / (2.0 * rise);
+            let (centre, radius) = (rise - radius, radius + out);
+            let arc = move |x: f64| centre + (radius * radius - x * x).max(0.0).sqrt();
+            ((radius * radius - centre * centre).sqrt(), Box::new(arc))
+        }
+        ROUND => {
+            let (legs, radius) = (rise - half, half + out);
+            (radius, Box::new(move |x: f64| legs + (radius * radius - x * x).max(0.0).sqrt()))
+        }
+        // Two arcs that meet at a point, each centred on the ground on the
+        // far side of the middle. The band's outer arcs have the same
+        // centres, so its crown is pointed too.
+        // https://en.wikipedia.org/wiki/Ogive
+        POINTED => {
+            let centre = (rise * rise - half * half) / (2.0 * half);
+            let radius = centre + half + out;
+            let arc = move |x: f64| (radius * radius - (x + centre) * (x + centre)).max(0.0).sqrt();
+            (half + out, Box::new(arc))
+        }
+        // Two straight sides. The band's are the same sides moved outward
+        // by its thickness.
+        TRIANGULAR => {
+            let side = half.hypot(rise);
+            let crown = rise + out * side / half;
+            (half + out * side / rise, Box::new(move |x: f64| crown - x * rise / half))
+        }
+        // Half an ellipse.
+        ELLIPTICAL => {
+            let (a, b) = (half + out, rise + out);
+            (a, Box::new(move |x: f64| b * (1.0 - (x / a) * (x / a)).max(0.0).sqrt()))
+        }
+        // The shape a hanging chain takes, upside down: the height is
+        // `b + k - k cosh(x / k)`, with `k` such that it reaches the ground
+        // at the feet.
+        // https://en.wikipedia.org/wiki/Catenary_arch
+        CATENARY => {
+            let (a, b) = (half + out, rise + out);
+            let k = chain(a, b);
+            (a, Box::new(move |x: f64| b + k - k * (x / k).cosh()))
+        }
+        // A parabola.
+        _ => {
+            let (a, b) = (half + out, rise + out);
+            (a, Box::new(move |x: f64| b * (1.0 - (x / a) * (x / a))))
+        }
+    };
+    // The points are evenly spaced round a half turn, not along the ground:
+    // they then crowd where a curve is steepest, at its feet.
+    // The angle is worked out from the middle, so that the two halves are
+    // each other's mirror image to the last digit.
+    let count = (POINTS * (reach + rise + out)).ceil() as i64;
+    (0..=count)
+        .map(|i| {
+            let turn = std::f64::consts::PI * (2 * i - count) as f64 / (2 * count) as f64;
+            let x = reach * turn.sin();
+            [x, height(x.abs()).max(0.0)]
+        })
+        .collect()
+}
+
+/// The `k` of the chain `k (cosh(a / k) - 1) = b`: the one that hangs `b`
+/// low between two points `2 a` apart. The left side falls as `k` grows, so
+/// the answer is found by halving a stretch that holds it.
+fn chain(a: f64, b: f64) -> f64 {
+    let hang = |k: f64| k * ((a / k).cosh() - 1.0);
+    // The low end hangs at least as low as any `b` a setting allows; cosh
+    // of more than about 700 is past what a number holds.
+    let (mut low, mut high) = (a / 700.0, 1e9_f64.max(a));
+    for _ in 0..200 {
+        let k = (low + high) / 2.0;
+        if hang(k) > b {
+            low = k;
+        } else {
+            high = k;
+        }
+    }
+    (low + high) / 2.0
+}
+
+impl Arch {
+    /// A pointed arch is at least as high as half its span: lower, its two
+    /// arcs would not reach each other. One asked for lower is built at
+    /// that height, and the note says so.
+    pub fn settle(&mut self) -> Vec<Note> {
+        let least = (self.span + 1) / 2;
+        if self.kind != POINTED || self.rise >= least {
+            return Vec::new();
+        }
+        let asked = std::mem::replace(&mut self.rise, least);
+        vec![Note { key: "arch.pointed_low", values: vec![("asked", asked), ("least", least)] }]
+    }
+
+    /// A dot on one side for the span, on the top for the rise and on the
+    /// face for the depth.
+    pub fn handles(&self) -> Vec<Handle> {
+        let facing = self.facing as usize;
+        // The arch grows about its middle, so the span changes by twice as
+        // far as one side moves.
+        let span =
+            Handle { setting: 1, axis: plane_axes(facing).0, high: true, gain: 2, anchored: false };
+        let rise = Handle { setting: 2, axis: 2, high: true, gain: 1, anchored: false };
+        let depth = Handle { setting: 4, axis: facing, high: true, gain: 1, anchored: true };
+        vec![span, rise, depth]
+    }
+
+    /// The arch's slab: its feet on the ground, its depth centred.
+    pub fn slabs(&self, colour: [u8; 4]) -> Vec<Slab> {
+        let (half, rise) = (self.span as f64 / 2.0, self.rise as f64);
+        // The opening's feet are on lattice lines, so the opening is as
+        // wide as asked: an odd span has its middle half a microbrick over.
+        let middle = half - (self.span / 2) as f64;
+        let under = |out: f64| Region::Under {
+            curve: curve(self.kind, half, rise, out)
+                .iter()
+                .map(|p| [p[0] + middle, p[1]])
+                .collect(),
+        };
+        let whole = under(self.thickness as f64);
+        let region = if self.filled != 0 {
+            whole
+        } else {
+            Region::Less(Box::new(whole), Box::new(under(0.0)))
+        };
+        let from = -(self.depth as i32 / 2);
+        vec![Slab {
+            region,
+            axis: self.facing as usize,
+            from,
+            to: from + self.depth as i32,
+            colour,
+        }]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::solid::build;
+    use crate::Brick;
+
+    fn arch(kind: i64) -> Arch {
+        Arch { kind, ..Arch::default() }
+    }
+
+    /// The area of the arch's face, in cells: a ramp is half its box.
+    fn face(bricks: &[Brick], depth: i64) -> f64 {
+        let share = |b: &Brick| if b.shape == 0xff { 1.0 } else { 0.5 };
+        let volume: f64 = bricks
+            .iter()
+            .map(|b| share(b) * b.ext.iter().map(|&e| e as f64).product::<f64>())
+            .sum();
+        volume / depth as f64
+    }
+
+    #[test]
+    fn every_curve_goes_through_its_feet_and_its_crown() {
+        for kind in 0..KINDS.len() as i64 {
+            for (half, rise) in [(20.0, 30.0), (20.0, 20.0), (30.0, 12.0), (7.5, 40.0)] {
+                if kind == POINTED && rise < half {
+                    continue;
+                }
+                let points = curve(kind, half, rise, 0.0);
+                let (first, last) = (points[0], points[points.len() - 1]);
+                let crown = points[points.len() / 2];
+                let name = KINDS[kind as usize];
+                // A round arch higher than a half circle stands on straight
+                // legs, which its curve begins and ends at the top of.
+                let legs = if kind == ROUND { (rise - half).max(0.0) } else { 0.0 };
+                for (foot, x) in [(first, -half), (last, half)] {
+                    assert!(
+                        (foot[0] - x).abs() < 1e-6 && (foot[1] - legs).abs() < 1e-3,
+                        "{name}: {foot:?}"
+                    );
+                }
+                assert!(
+                    crown[0].abs() < 1e-9 && (crown[1] - rise).abs() < 1e-6,
+                    "{name}: {crown:?}"
+                );
+                assert!(
+                    points.windows(2).all(|pair| pair[1][0] >= pair[0][0]),
+                    "{name}: left to right"
+                );
+                // Each is its own mirror image.
+                let n = points.len() - 1;
+                assert!((0..=n).all(|i| (points[i][1] - points[n - i][1]).abs() < 1e-6), "{name}");
+            }
+        }
+    }
+
+    /// The cells of the arch's face, as it is laid on the lattice.
+    fn laid(made: &Arch) -> std::collections::BTreeMap<[i32; 2], u8> {
+        let region = &made.slabs([0; 4])[0].region;
+        let (low, high) = region.bounds();
+        let (low, high) = ([low[0] - 2, low[1] - 2], [high[0] + 2, high[1] + 2]);
+        crate::quantise::shape_of(&crate::quantise::quantise(low, high, |p| region.holds(p)))
+    }
+
+    #[test]
+    fn the_opening_is_as_wide_and_as_high_as_asked_and_the_band_as_thick() {
+        for kind in 0..KINDS.len() as i64 {
+            for (span, rise) in [(40, 30), (41, 30), (24, 12), (16, 50)] {
+                let mut made = Arch { span, rise, thickness: 5, ..arch(kind) };
+                made.settle();
+                let cells = laid(&made);
+                let name = format!("{} {span} by {rise}", KINDS[kind as usize]);
+                // Along the ground: nothing in the opening, and the band's
+                // feet either side of it.
+                let low = -(span as i32 / 2);
+                // A low arch leaves the ground at a slant, so the cell at
+                // each foot of the opening may be part filled; none is whole.
+                let whole = |x: &i32| cells.get(&[*x, 0]) == Some(&0xf);
+                let open = (low..low + span as i32).filter(whole).count();
+                assert_eq!(open, 0, "{name}: nothing stands in the opening");
+                let feet = [low - 1, low + span as i32];
+                assert!(feet.iter().all(|x| cells.contains_key(&[*x, 0])), "{name}: its feet");
+                // The crown is at least the band's thickness above the
+                // opening's. A pointed band's and a triangular one's are
+                // higher: their sides meet further up.
+                let top = cells.keys().map(|cell| cell[1] + 1).max().unwrap();
+                let wanted = made.rise as i32 + 5;
+                let peaked = kind == POINTED || kind == TRIANGULAR;
+                assert!(top >= wanted - 1 && (peaked || top <= wanted + 1), "{name}: top at {top}");
+                assert!(cells.keys().all(|cell| cell[1] >= 0), "{name}: nothing under the ground");
+                let bricks = build(&made.slabs([9, 9, 9, 255]));
+                assert!(
+                    bricks.iter().all(|b| (b.min[1], b.ext[1]) == (-3, 6)),
+                    "{name}: the depth"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_round_arch_has_the_area_of_its_half_ring_and_filled_of_its_half_disc() {
+        let made = Arch { span: 60, rise: 30, thickness: 6, ..arch(ROUND) };
+        let ring = std::f64::consts::PI * (36.0f64.powi(2) - 30.0f64.powi(2)) / 2.0;
+        let band = face(&build(&made.slabs([0; 4])), made.depth);
+        assert!((band / ring - 1.0).abs() < 0.03, "{band} against {ring}");
+        let filled = Arch { filled: 1, ..made };
+        let disc = std::f64::consts::PI * 36.0f64.powi(2) / 2.0;
+        let solid = face(&build(&filled.slabs([0; 4])), made.depth);
+        assert!((solid / disc - 1.0).abs() < 0.02, "{solid} against {disc}");
+    }
+
+    #[test]
+    fn an_arch_is_its_own_mirror_image() {
+        for kind in 0..KINDS.len() as i64 {
+            for span in [40, 41] {
+                let cells = laid(&Arch { span, ..arch(kind) });
+                // Mirrored about the opening's middle, which for an odd
+                // span is half a microbrick over.
+                let sum = span as i32 % 2;
+                for (cell, bits) in &cells {
+                    let mirrored = (bits & 0b0101) << 1 | (bits & 0b1010) >> 1;
+                    let found = cells.get(&[sum - cell[0] - 1, cell[1]]);
+                    let name = KINDS[kind as usize];
+                    assert_eq!(found, Some(&mirrored), "{name} span {span}: no mirror of {cell:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_pointed_arch_too_low_is_raised_and_says_what_to_set() {
+        let mut low = Arch { span: 41, rise: 10, ..arch(POINTED) };
+        let notes = low.settle();
+        assert_eq!(low.rise, 21, "the control shows what was built");
+        assert_eq!(notes[0].values, vec![("asked", 10), ("least", 21)]);
+        assert!(low.settle().is_empty());
+        let mut round = Arch { span: 41, rise: 10, ..arch(ROUND) };
+        assert!(round.settle().is_empty() && round.rise == 10);
+    }
+
+    #[test]
+    fn a_chain_hangs_as_low_as_asked() {
+        for (a, b) in [(20.0, 30.0), (30.0, 5.0), (5.0, 400.0), (2000.0, 1.0)] {
+            let k = chain(a, b);
+            assert!((k * ((a / k).cosh() - 1.0) - b).abs() < 1e-6 * b.max(1.0), "{a}, {b}: {k}");
+        }
+    }
+}

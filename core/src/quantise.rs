@@ -50,7 +50,7 @@ const WHOLE: u8 = 0xf;
 /// reach at least one cell past the region on every side, so that every edge
 /// is seen whole.
 pub fn quantise(low: [i32; 2], high: [i32; 2], inside: impl Fn([f64; 2]) -> bool) -> Vec<Piece> {
-    crate::taut::taut(lay(low, high, inside))
+    crate::taut::taut(lay(low, high, &inside), &inside)
 }
 
 /// Steps 1 to 3: the region as whole cells, wedges and ramps, each crossing
@@ -326,6 +326,39 @@ impl Sides {
     }
 }
 
+/// The region a list of pieces fills, whatever pieces it is cut into: for
+/// each cell any piece fills some of, which of the cell's four corners are
+/// in the region or on its edge. Two lists that fill the same region give
+/// the same answer.
+#[cfg(test)]
+pub(crate) fn shape_of(pieces: &[Piece]) -> std::collections::BTreeMap<[i32; 2], u8> {
+    let mut cells = std::collections::BTreeMap::new();
+    for piece in pieces {
+        let [wide, high] = piece.ext;
+        // How far a point of the box is inside the piece, positive inside:
+        // a wedge is the box less the half nearest its missing corner.
+        let missing = (0..4u8).find(|c| piece.corners >> c & 1 == 0);
+        let inside = |x: i32, y: i32| match missing {
+            None => 1,
+            Some(c) => {
+                let (u, v) = ((c & 1) as i32 * wide, (c >> 1) as i32 * high);
+                (x - u).abs() * high + (y - v).abs() * wide - wide * high
+            }
+        };
+        for x in 0..wide {
+            for y in 0..high {
+                let corner = |c: u8| inside(x + (c & 1) as i32, y + (c >> 1) as i32);
+                if (0..4).any(|c| corner(c) > 0) {
+                    let bits = (0..4).filter(|&c| corner(c) >= 0).fold(0, |bits, c| bits | 1 << c);
+                    let old = cells.insert([piece.low[0] + x, piece.low[1] + y], bits);
+                    assert!(old.is_none(), "two pieces fill one cell");
+                }
+            }
+        }
+    }
+    cells
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -359,10 +392,8 @@ mod tests {
     #[test]
     fn a_rectangle_on_the_lattice_is_its_own_cells() {
         let rect = Region::Rect { low: [-3.0, 2.0], high: [4.0, 5.0] };
-        let pieces = laid(&rect);
-        assert_eq!(pieces.len(), 21);
-        assert!(pieces.iter().all(|p| p.corners == WHOLE && p.ext == [1, 1]));
-        assert!(pieces.iter().all(|p| (-3..4).contains(&p.low[0]) && (2..5).contains(&p.low[1])));
+        // One piece: the rectangle itself.
+        assert_eq!(laid(&rect), [Piece { low: [-3, 2], ext: [7, 3], corners: WHOLE }]);
     }
 
     /// A rectangle whose edges are half a cell off the lattice is laid as a
@@ -382,7 +413,8 @@ mod tests {
         let hole = Region::Rect { low: [2.0, 2.0], high: [7.0, 5.0] };
         let pieces = laid(&Region::Less(Box::new(outer), Box::new(hole)));
         assert!(pieces.iter().all(|p| p.corners == WHOLE), "no wedge at any corner");
-        assert_eq!(pieces.len(), 9 * 7 - 5 * 3);
+        assert_eq!(shape_of(&pieces).len(), 9 * 7 - 5 * 3);
+        assert_eq!(pieces.len(), 4, "its four sides, each one piece");
     }
 
     #[test]
@@ -484,26 +516,17 @@ mod tests {
     #[test]
     fn a_centred_disc_is_symmetric_eight_ways() {
         for (centre, radius) in [([0.0, 0.0], 17.0), ([0.5, 0.5], 23.5), ([0.0, 0.0], 9.3)] {
-            let pieces = laid(&disc(centre, radius));
-            let set: std::collections::HashSet<Piece> = pieces.iter().copied().collect();
+            let shape = shape_of(&laid(&disc(centre, radius)));
             let c2 = (2.0 * centre[0]) as i32;
-            for piece in &pieces {
-                // mirrored in u about the centre: the box, and its corners
-                let mirrored = Piece {
-                    low: [c2 - piece.low[0] - piece.ext[0], piece.low[1]],
-                    ext: piece.ext,
-                    corners: (piece.corners & 0b0101) << 1 | (piece.corners & 0b1010) >> 1,
-                };
-                assert!(set.contains(&mirrored), "radius {radius}: no mirror of {piece:?}");
+            for (cell, bits) in &shape {
+                // mirrored in u about the centre: the cell, and its corners
+                let mirrored = (bits & 0b0101) << 1 | (bits & 0b1010) >> 1;
+                let found = shape.get(&[c2 - cell[0] - 1, cell[1]]);
+                assert_eq!(found, Some(&mirrored), "radius {radius}: no mirror of {cell:?}");
                 // u and v swapped
-                let swapped = Piece {
-                    low: [piece.low[1], piece.low[0]],
-                    ext: [piece.ext[1], piece.ext[0]],
-                    corners: piece.corners & 0b1001
-                        | (piece.corners & 0b0010) << 1
-                        | (piece.corners & 0b0100) >> 1,
-                };
-                assert!(set.contains(&swapped), "radius {radius}: no transpose of {piece:?}");
+                let swapped = bits & 0b1001 | (bits & 0b0010) << 1 | (bits & 0b0100) >> 1;
+                let found = shape.get(&[cell[1], cell[0]]);
+                assert_eq!(found, Some(&swapped), "radius {radius}: no transpose of {cell:?}");
             }
         }
     }
@@ -512,8 +535,103 @@ mod tests {
     fn gentle_edges_become_stretched_ramps() {
         // A large disc's edge near its top is nearly level: long ramps.
         let pieces = laid(&disc([0.0, 0.0], 60.0));
-        let longest = pieces.iter().map(|p| p.ext[0].max(p.ext[1])).max().unwrap();
+        let sloped = pieces.iter().filter(|p| p.corners != WHOLE);
+        let longest = sloped.map(|p| p.ext[0].max(p.ext[1])).max().unwrap();
         assert!(longest >= 3, "the longest ramp is {longest} cells");
-        assert!(pieces.iter().filter(|p| p.ext != [1, 1]).all(|p| p.corners.count_ones() == 3));
+    }
+
+    /// How far the outline of the pieces is from a true edge, at its
+    /// corners and along its edges: the furthest, in cells. `off` gives a
+    /// point's distance from the true edge.
+    fn furthest(pieces: &[Piece], off: impl Fn(f64, f64) -> f64) -> f64 {
+        let mut worst = 0.0f64;
+        for ring in outlines(pieces) {
+            for k in 0..ring.len() {
+                let (a, b) = (ring[k], ring[(k + 1) % ring.len()]);
+                for step in 0..8 {
+                    let t = step as f64 / 8.0;
+                    let x = a[0] as f64 + (b[0] - a[0]) as f64 * t;
+                    let y = a[1] as f64 + (b[1] - a[1]) as f64 * t;
+                    worst = worst.max(off(x, y));
+                }
+            }
+        }
+        worst
+    }
+
+    /// A straight edge is laid straight, whatever its slope, and in as few
+    /// wedges as its slope allows.
+    #[test]
+    fn a_straight_edge_of_any_slope_is_laid_straight() {
+        // A roof: up to `rise` at the middle, down to the ground `half`
+        // either side.
+        let roof = |half: f64, rise: f64| Region::Under {
+            curve: vec![[-half, 0.0], [0.0, rise], [half, 0.0]],
+        };
+        let off = |rise: f64, slope: f64| {
+            move |x: f64, y: f64| {
+                if y > 0.0 {
+                    (y - rise + slope * x.abs()).abs() / slope.hypot(1.0)
+                } else {
+                    0.0
+                }
+            }
+        };
+        // 30 up over 20 along is 3 over 2. The lattice has a point on the
+        // edge every 2 cells, and the stretches between are one wedge.
+        let pieces = laid(&roof(20.0, 30.0));
+        assert!(furthest(&pieces, off(30.0, 1.5)) <= 0.5);
+        let sloped: Vec<&Piece> = pieces.iter().filter(|p| p.corners != WHOLE).collect();
+        let longest = sloped.iter().map(|p| p.ext[1]).max().unwrap();
+        assert!(
+            sloped.len() <= 8 && longest >= 24,
+            "{} wedges, the longest {longest} high",
+            sloped.len()
+        );
+        // 29 up over 20 along has no lattice point between its ends.
+        assert!(furthest(&laid(&roof(20.0, 29.0)), off(29.0, 1.45)) <= 0.5);
+        // The same edges on a band too thin to hold a deep wedge.
+        let band = Region::Less(Box::new(roof(24.0, 34.8)), Box::new(roof(20.0, 29.0)));
+        let pieces = laid(&band);
+        let (inner, outer) = (off(29.0, 1.45), off(34.8, 1.45));
+        let worst = furthest(&pieces, |x, y| inner(x, y).min(outer(x, y)));
+        assert!(worst < 1.0, "{worst} from the edges");
+    }
+
+    /// Joining wedges and laying rectangles change which pieces a region
+    /// is made of, never the region: a ring is its cells, as many as its
+    /// area, in far fewer pieces than cells.
+    #[test]
+    fn fewer_pieces_fill_the_same_region() {
+        for (inner, outer) in [(20.0, 24.0), (57.0, 64.0), (0.0, 30.0)] {
+            let ring =
+                Region::Less(Box::new(disc([0.0, 0.0], outer)), Box::new(disc([0.0, 0.0], inner)));
+            let pieces = laid(&ring);
+            let shape = shape_of(&pieces);
+            // Every cell well inside the ring is whole, and every cell
+            // well outside it is not there.
+            for x in -70..70 {
+                for y in -70..70 {
+                    let far = (x as f64 + 0.5).hypot(y as f64 + 0.5);
+                    let found = shape.get(&[x, y]);
+                    if far > inner + 1.5 && far < outer - 1.5 {
+                        assert_eq!(found, Some(&0xf), "ring {inner} to {outer}: {x}, {y}");
+                    }
+                    if far < inner - 1.5 || far > outer + 1.5 {
+                        assert_eq!(found, None, "ring {inner} to {outer}: {x}, {y}");
+                    }
+                }
+            }
+            assert!(
+                pieces.len() * 6 < shape.len(),
+                "{} pieces for {} cells",
+                pieces.len(),
+                shape.len()
+            );
+            // The largest rectangle is a large one.
+            let largest =
+                pieces.iter().filter(|p| p.corners == WHOLE).map(|p| p.ext[0] * p.ext[1]).max();
+            assert!(largest.unwrap() as f64 >= (outer - inner) * (outer - inner), "{largest:?}");
+        }
     }
 }

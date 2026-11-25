@@ -183,10 +183,7 @@ fn form(parts: &[&str]) -> Option<Result<Form, String>> {
         .iter()
         .flat_map(|part| if numbers(part) { part.split('x').collect() } else { vec![*part] })
         .collect();
-    let example = match key {
-        "circle" => "circle:24x4x4:x (radius, thickness, depth, the axis it faces)",
-        _ => "cube:17x4x9:2 (sizes along x, y and z, then the wall thickness)",
-    };
+    let example = example(&form);
     if values.len() > form.settings().len() {
         return Some(Err(format!("--scene {key}: too many values. Write it like {example}.")));
     }
@@ -212,6 +209,25 @@ fn form(parts: &[&str]) -> Option<Result<Form, String>> {
         }
     }
     Some(Ok(form))
+}
+
+/// How a form is written for `--scene`, with its usual values and what
+/// each is: made from the form's table, so every form has one.
+fn example(form: &Form) -> String {
+    let mut written = form.key().to_string();
+    let mut after_number = false;
+    for setting in form.settings() {
+        let (value, number) = match setting.kind {
+            Kind::Choice(words) => (words[setting.usual as usize].to_string(), false),
+            _ => (setting.usual.to_string(), true),
+        };
+        // Numbers in a row are joined by `x`; anything else by a colon.
+        written += if after_number && number { "x" } else { ":" };
+        written += &value;
+        after_number = number;
+    }
+    let keys: Vec<&str> = form.settings().iter().map(|setting| setting.key).collect();
+    format!("{written} ({})", keys.join(", "))
 }
 
 fn number(text: &str, arg: &str, least: f32, most: f32) -> Result<f32, String> {

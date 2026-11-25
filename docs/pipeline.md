@@ -20,7 +20,7 @@ pub enum Region {
     Disc { centre: [f64; 2], radius: f64 },
 ```
 
-A region can also be one region less another, which is how a ring and a hollow frame are described. A hole's own edge belongs to the hole, so a slot one cell wide stays open.
+A third kind of region is the room under a curve and above the ground line, which is how an arch is described: the curve is the arch's head. A region can also be one region less another, which is how a ring, a hollow frame and the band of an arch are described. A hole's own edge belongs to the hole, so a slot one cell wide stays open.
 
 A circle is a centre and a radius here, never a list of cells. Nothing is rounded until the next step, and it is rounded only once. That is what keeps a form symmetric.
 
@@ -48,9 +48,19 @@ Three limits keep this honest:
 
 - **Less than one cell.** A corner is removed only if every corner the new edge passes over stays less than one microbrick from it. The distance is always measured to the outline as the first three steps laid it, so repeated passes cannot drift.
 - **Square corners stay.** A right angle between two edges along the grid is a corner of the region itself, and is never removed. A staircase of whole cells stays a staircase.
-- **Only bricks that exist.** A new edge may rise several cells over several cells, which no single ramp one cell high can make. It is cut into ramps that each rise one cell, with the longer ramps at the end that keeps the outline bending one way.
+- **Curves stay curved and straight edges stay straight.** A new edge may rise several cells over several cells. It is cut into ramps that each rise one cell, with the longer ramps together at the end that keeps the outline bending one way, which follows a curve more nearly than a straight edge does. On a long straight edge the same thing would show as a bend. So where the ramps would bow the edge by a microbrick or more, the true region is asked whether its edge bows there. If it does not, the edge is left as one straight edge.
 
 The result for a disc is an outline that bends one way all the way round. The test `a_disc_is_laid_with_a_convex_outline` checks this for every radius from 2 to 60 microbricks in steps of a tenth, at three positions of the centre, and a ring's hole is checked the same way.
+
+### Fewer, larger pieces
+
+Two more things are done to the taut outline, and neither moves it.
+
+**Wedges are joined.** A wedge brick can be any size. So ramps of one size that lie end to end on one straight line are one larger wedge with the same sloped face: three ramps 2 by 1 are one wedge 6 by 3, which also takes the place of the whole cells that stood under them. They are joined wherever the region is all of the larger wedge and no other edge needs any of its cells. On a thin ring a wedge is therefore never so deep that it would reach through the band.
+
+**Whole cells are laid as rectangles, the largest first.** The largest rectangle that fits among the whole cells is taken, then the largest that fits in what is left, and so on. The search walks only the cells that are there, so a thin ring costs its own cells and not the empty square round it. After a rectangle is taken, what is left of the box it was found in is searched as four boxes: above it, below it, and either side. Searching all that is left as one each time would find the same rectangles nearly always, and take as many times longer as there are rectangles.
+
+A ring of radius 30 and thickness 4 was 222 bricks before these two steps and is 84 after, with the same outline. The test `joined_wedges_fill_what_the_ramps_filled` checks that a disc and several rings fill the same cells in the same way joined as unjoined.
 
 Where an outline touches itself, or a band is so thin that two ramps would need the same cell, this step leaves the pieces as they were.
 

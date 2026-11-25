@@ -12,10 +12,17 @@ pub enum Region {
     Rect { low: [f64; 2], high: [f64; 2] },
     /// A disc.
     Disc { centre: [f64; 2], radius: f64 },
+    /// The room under a curve and above the ground line `y = 0`. The curve
+    /// is points from left to right, straight between them; outside its
+    /// first and last points there is nothing.
+    Under { curve: Vec<[f64; 2]> },
     /// The first region less the inside of the second: a ring is a disc less
     /// a disc, a frame a rectangle less a rectangle.
     Less(Box<Region>, Box<Region>),
 }
+
+/// How near a curve a point is taken to be on it, in microbricks.
+const ON_THE_CURVE: f64 = 1e-9;
 
 impl Region {
     /// Negative inside the region, zero on its edge, positive outside. Only
@@ -28,6 +35,22 @@ impl Region {
             Region::Disc { centre, radius } => {
                 let (x, y) = (p[0] - centre[0], p[1] - centre[1]);
                 x * x + y * y - radius * radius
+            }
+            Region::Under { curve } => {
+                // The stretch of the curve over the point is found by
+                // halving, so a curve of many points costs little.
+                let after = curve.partition_point(|q| q[0] < p[0]);
+                let top = match (after.checked_sub(1).and_then(|i| curve.get(i)), curve.get(after))
+                {
+                    (Some(a), Some(b)) => a[1] + (b[1] - a[1]) * (p[0] - a[0]) / (b[0] - a[0]),
+                    // On the first point, which nothing comes before.
+                    (None, Some(b)) if b[0] == p[0] => b[1],
+                    _ => return 1.0,
+                };
+                // A point is on the curve if it is within a hair of it: the
+                // height between two points is worked out, and comes out a
+                // last digit differently on a curve's two mirrored halves.
+                (-p[1]).max(p[1] - top - ON_THE_CURVE)
             }
             Region::Less(whole, hole) => whole.side(p).max(-hole.side(p)),
         }
@@ -51,6 +74,12 @@ impl Region {
             Region::Disc { centre, radius } => {
                 ([centre[0] - radius, centre[1] - radius], [centre[0] + radius, centre[1] + radius])
             }
+            Region::Under { curve } => {
+                let ends = |axis: usize| curve.iter().map(move |p| p[axis]);
+                let least = |axis| ends(axis).fold(f64::INFINITY, f64::min);
+                let most = |axis| ends(axis).fold(f64::NEG_INFINITY, f64::max);
+                ([least(0), 0.0], [most(0), most(1).max(0.0)])
+            }
             Region::Less(whole, _) => return whole.bounds(),
         };
         (low.map(|v| v.floor() as i32), high.map(|v| v.ceil() as i32))
@@ -71,6 +100,12 @@ mod tests {
         assert!(!ring.holds([1.0, 2.0]), "the hole");
         assert!(!ring.holds([6.1, 2.0]));
         assert_eq!(ring.bounds(), ([-4, -3], [6, 7]));
+
+        // A roof: up to 4 at the middle, down to 0 at 2 either side.
+        let roof = Region::Under { curve: vec![[-2.0, 0.0], [0.0, 4.0], [2.0, 0.0]] };
+        assert!(roof.holds([0.0, 4.0]) && roof.holds([1.0, 2.0]) && roof.holds([-2.0, 0.0]));
+        assert!(!roof.holds([1.0, 2.1]) && !roof.holds([0.0, -0.1]) && !roof.holds([2.1, 0.0]));
+        assert_eq!(roof.bounds(), ([-2, 0], [2, 4]));
 
         let rect = Region::Rect { low: [-1.5, 0.0], high: [2.0, 3.0] };
         assert!(rect.holds([2.0, 3.0]) && rect.holds([-1.5, 1.0]) && !rect.holds([2.1, 1.0]));

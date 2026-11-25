@@ -80,7 +80,8 @@ impl Panel {
         for (label, tip, on_new) in
             [("New grid", "new_grid", true), ("This grid", "this_grid", false)]
         {
-            ui.horizontal(|ui| {
+            // Wrapped: there are more forms than one line of the panel holds.
+            ui.horizontal_wrapped(|ui| {
                 ui.label(label).on_hover_text(text::panel(tip));
                 for key in Form::KEYS {
                     let button = egui::Button::new(text::form_name(key));

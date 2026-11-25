@@ -17,10 +17,22 @@
 //!    right angle between two edges along the axes is a square corner of
 //!    the region and is never removed. This repeats until no corner
 //!    qualifies.
-//! 3. A new edge that no single brick can make (it rises more than one cell
-//!    over more than one cell) is cut into ramps that each rise one cell.
-//!    The longer ramps go at the end that keeps the outline bending one way.
-//! 4. The loops are filled again with whole cells, wedges and ramps.
+//! 3. A new edge that rises more than one cell over more than one cell is
+//!    cut into ramps that each rise one cell. The longer ramps go at the
+//!    end that keeps the outline bending one way, which follows a curve
+//!    more nearly than the straight edge does. Where that would bow the
+//!    edge by a cell or more, the true region is asked whether its edge
+//!    bows there. If it does not, the edge is a straight edge of the
+//!    region, and is left whole.
+//! 4. Wedges are joined. Equal ramps that lie end to end on one line are
+//!    one larger wedge with the same sloped side: three ramps 2 by 1 are
+//!    one wedge 6 by 3. They are joined wherever the region is all of the
+//!    larger wedge, so the outline does not move and a wedge never reaches
+//!    through a thin band. An edge left whole in step 3 is laid the same
+//!    way, as wedges of its own slope, or as thin ramps along it where the
+//!    region is too thin to hold those.
+//! 5. The loops are filled again: the wedges, and the whole cells between
+//!    them as rectangles, the largest first.
 //!
 //! Every choice is made from the outline's own geometry, never from the
 //! direction it is walked in, so a region that is its own mirror image
@@ -29,16 +41,20 @@
 //! want one cell), the pieces are returned as they came.
 
 use crate::quantise::Piece;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 type Point = [i32; 2];
 
+/// The true region the pieces were laid from: whether a point is in it.
+type Inside<'a> = &'a dyn Fn([f64; 2]) -> bool;
+
 /// The pieces with their outlines pulled taut, or as they were where that
-/// cannot be done cleanly.
-pub fn taut(pieces: Vec<Piece>) -> Vec<Piece> {
+/// cannot be done cleanly. `inside` is the true region, which is asked
+/// where a long edge might be a curve or might be straight.
+pub fn taut(pieces: Vec<Piece>, inside: Inside) -> Vec<Piece> {
     let smoothed = outlines(&pieces).and_then(|loops| {
-        let loops: Vec<Vec<Point>> = loops.iter().map(|ring| smooth(ring)).collect();
-        fill(&loops)
+        let loops: Vec<Vec<Point>> = loops.iter().map(|ring| smooth(ring, inside)).collect();
+        fill(&joined(&loops)?)
     });
     smoothed.unwrap_or(pieces)
 }
@@ -124,12 +140,12 @@ const PASSES: usize = 8;
 /// Steps 2 and 3 for one loop, repeated until nothing changes. Every pass
 /// measures against the original loop, so the outline never moves more than
 /// a cell from it however many passes run.
-fn smooth(ring: &[Point]) -> Vec<Point> {
+fn smooth(ring: &[Point], inside: Inside) -> Vec<Point> {
     let mut corners: Vec<Corner> =
         ring.iter().enumerate().map(|(k, &at)| Corner { at, from: k, to: k }).collect();
     for _ in 0..PASSES {
         let before = corners.clone();
-        corners = in_ramps(&without_dents(ring, corners));
+        corners = in_ramps(&without_dents(ring, corners), inside);
         if corners == before {
             break;
         }
@@ -140,13 +156,7 @@ fn smooth(ring: &[Point]) -> Vec<Point> {
 /// Which way a loop bends at each corner: 1 for a left turn, a corner that
 /// sticks out of the region; -1 for a right turn, a notch into it.
 fn bends(corners: &[Corner]) -> Vec<i64> {
-    let m = corners.len();
-    (0..m)
-        .map(|i| {
-            let (a, b, c) = (corners[(i + m - 1) % m].at, corners[i].at, corners[(i + 1) % m].at);
-            cross(sub(b, a), sub(c, b)).signum()
-        })
-        .collect()
+    bends_of(&corners.iter().map(|c| c.at).collect::<Vec<_>>())
 }
 
 /// Step 2: corners that bend against both neighbours are removed, until
@@ -227,7 +237,7 @@ fn within_a_cell(ring: &[Point], a: Corner, b: Corner) -> bool {
 
 /// Step 3: every edge that rises more than one cell over more than one cell
 /// is cut into ramps that each rise one cell.
-fn in_ramps(corners: &[Corner]) -> Vec<Corner> {
+fn in_ramps(corners: &[Corner], inside: Inside) -> Vec<Corner> {
     let m = corners.len();
     let bend = bends(corners);
     let mut out = Vec::with_capacity(m);
@@ -259,27 +269,282 @@ fn in_ramps(corners: &[Corner]) -> Vec<Corner> {
         };
         let first = chain(true);
         let left = cross(d, sub(first[0].at, a.at)) > 0;
-        out.extend(if longer == 0 || left == inward { first } else { chain(false) });
+        let ramps = if longer == 0 || left == inward { first } else { chain(false) };
+        // Placed so, the ramps bow the edge, as a curve bows. Where they
+        // bow it by a cell or more, the true region is asked whether its
+        // edge bows there too: halfway out to the ramps is half a cell or
+        // more from the straight edge, further than laying moved anything,
+        // so the answer is the region's and not the lattice's. If the true
+        // edge does not bow, this is a straight edge of the region. It is
+        // left whole here, and laid straight in step 4.
+        let length2 = d[0] * d[0] + d[1] * d[1];
+        let off = |c: &Corner| cross(d, sub(c.at, a.at));
+        let furthest = ramps.iter().max_by_key(|c| off(c).abs()).expect("more than one ramp");
+        let bows = || {
+            // From the furthest point, half of the way back to the edge.
+            // The way to the edge's left is `d` turned a quarter turn.
+            let back = off(furthest) as f64 / (2 * length2) as f64;
+            let probe = [
+                furthest.at[0] as f64 + d[1] as f64 * back,
+                furthest.at[1] as f64 - d[0] as f64 * back,
+            ];
+            // Ramps to the left of the edge cut into the region, which is
+            // on the left; ramps to the right add to it.
+            inside(probe) == (off(furthest) < 0)
+        };
+        if off(furthest).pow(2) < length2 || bows() {
+            out.extend(ramps);
+        }
     }
     out
 }
 
-/// Step 4: the loops as pieces again. `None` if two ramps want one cell or
+/// Where the loops' edges cross the middle of each row of cells, in order
+/// along the row. The region is between a row's first and second crossing,
+/// its third and fourth, and so on.
+struct Rows {
+    bottom: i32,
+    crossings: Vec<Vec<f64>>,
+}
+
+impl Rows {
+    /// `None` if a row's crossings do not pair up.
+    fn of(loops: &[Vec<Point>]) -> Option<Rows> {
+        let edges = || {
+            loops.iter().flat_map(|ring| {
+                (0..ring.len()).map(move |i| (ring[i], ring[(i + 1) % ring.len()]))
+            })
+        };
+        let ends = edges().flat_map(|(a, b)| [a[1], b[1]]);
+        let (bottom, top) = (ends.clone().min()?, ends.max()?);
+        let mut crossings = vec![Vec::new(); (top - bottom) as usize];
+        for (a, b) in edges() {
+            for y in a[1].min(b[1])..a[1].max(b[1]) {
+                let share = (y as f64 + 0.5 - a[1] as f64) / (b[1] - a[1]) as f64;
+                crossings[(y - bottom) as usize].push(a[0] as f64 + share * (b[0] - a[0]) as f64);
+            }
+        }
+        for row in &mut crossings {
+            if row.len() % 2 != 0 {
+                return None;
+            }
+            row.sort_by(f64::total_cmp);
+        }
+        Some(Rows { bottom, crossings })
+    }
+
+    /// Whether a cell's middle is in the region.
+    fn holds(&self, cell: Point) -> bool {
+        let row = usize::try_from(cell[1] - self.bottom).ok().and_then(|y| self.crossings.get(y));
+        row.is_some_and(|row| row.partition_point(|x| *x < cell[0] as f64 + 0.5) % 2 == 1)
+    }
+
+    /// Whether a wedge with its sloped side from `a` along `d`, and the
+    /// region on that side's left, is the region and nothing else within
+    /// its box: every cell whose middle is on the left is in the region,
+    /// and every one on the right is out of it. A wedge deeper than the
+    /// region is thick there fails this, and so does one whose box another
+    /// edge runs through.
+    fn agrees(&self, a: Point, d: [i64; 2]) -> bool {
+        let low = [a[0].min(a[0] + d[0] as i32), a[1].min(a[1] + d[1] as i32)];
+        (0..d[0].abs() as i32).all(|x| {
+            (0..d[1].abs() as i32).all(|y| {
+                let cell = [low[0] + x, low[1] + y];
+                // The middle of the cell from `a`, doubled to stay whole.
+                let to = [(2 * (cell[0] - a[0]) + 1) as i64, (2 * (cell[1] - a[1]) + 1) as i64];
+                let side = cross(d, to);
+                side == 0 || self.holds(cell) == (side > 0)
+            })
+        })
+    }
+}
+
+fn gcd(a: i64, b: i64) -> i64 {
+    if b == 0 {
+        a.abs()
+    } else {
+        gcd(b, a % b)
+    }
+}
+
+/// A straight sloped stretch of a loop: where it starts, one step of its
+/// slope, and how many steps it is.
+struct Edge {
+    a: Point,
+    unit: [i64; 2],
+    count: i64,
+}
+
+impl Edge {
+    fn of(a: Point, b: Point) -> Edge {
+        let d = sub(b, a);
+        let count = gcd(d[0], d[1]);
+        Edge { a, unit: [d[0] / count, d[1] / count], count }
+    }
+
+    /// The point `k` steps along.
+    fn at(&self, k: i64) -> Point {
+        [self.a[0] + (self.unit[0] * k) as i32, self.a[1] + (self.unit[1] * k) as i32]
+    }
+
+    /// The whole edge as one step.
+    fn whole(&self) -> [i64; 2] {
+        [self.unit[0] * self.count, self.unit[1] * self.count]
+    }
+
+    /// Whether a step is one cell thick: a ramp, which fits wherever the
+    /// region is.
+    fn thin(&self) -> bool {
+        self.unit[0].abs() == 1 || self.unit[1].abs() == 1
+    }
+
+    /// The points between the edge's wedges at its plainest: each step a
+    /// ramp, or where a step is thicker than a cell, thin ramps along the
+    /// edge in its place.
+    fn plain(&self) -> Vec<Point> {
+        if self.thin() {
+            (1..self.count).map(|k| self.at(k)).collect()
+        } else {
+            ramps(self.a, self.whole())
+        }
+    }
+}
+
+/// The cells of the box between two points.
+fn cells(a: Point, b: Point) -> impl Iterator<Item = Point> {
+    let (low, high) = ([a[0].min(b[0]), a[1].min(b[1])], [a[0].max(b[0]), a[1].max(b[1])]);
+    (low[0]..high[0]).flat_map(move |x| (low[1]..high[1]).map(move |y| [x, y]))
+}
+
+/// Step 4: wedges joined. Returns the loops with a point wherever one
+/// wedge ends and the next begins, or `None` if the loops enclose no region
+/// that rows of cells can be read from.
+///
+/// Every sloped edge can be laid plainly, as ramps one cell thick, and the
+/// cells those ramps are in are the edge's own. From there an edge is made
+/// of larger wedges wherever it can be: from its start, as many steps as
+/// can be one wedge are taken, then as many again, to its end. Steps can be
+/// one wedge where the region is all of that wedge and no other edge has
+/// any of its cells. So nothing moves, and a wedge never reaches through a
+/// thin band into the wedges of its other side.
+fn joined(loops: &[Vec<Point>]) -> Option<Vec<Vec<Point>>> {
+    // The corners alone: the points between ramps on one line are what
+    // is being decided here.
+    let corners = |ring: &Vec<Point>| -> Vec<Point> {
+        let bend = bends_of(ring);
+        (0..ring.len()).filter(|&i| bend[i] != 0).map(|i| ring[i]).collect()
+    };
+    let mut loops: Vec<Vec<Point>> = loops.iter().map(corners).collect();
+    let rows = Rows::of(&loops)?;
+    // The sloped edges, each with its loop and the place in it of its end.
+    let mut edges: Vec<(Edge, usize, usize)> = Vec::new();
+    for (ring, points) in loops.iter().enumerate() {
+        for (i, &a) in points.iter().enumerate() {
+            let b = points[(i + 1) % points.len()];
+            if a[0] != b[0] && a[1] != b[1] {
+                edges.push((Edge::of(a, b), ring, i + 1));
+            }
+        }
+    }
+    // Which edge has each cell, with every edge laid plainly.
+    let mut owner: HashMap<Point, usize> = HashMap::new();
+    for (id, (edge, ..)) in edges.iter().enumerate() {
+        let mut from = edge.a;
+        for to in edge.plain().into_iter().chain([edge.at(edge.count)]) {
+            owner.extend(cells(from, to).map(|cell| (cell, id)));
+            from = to;
+        }
+    }
+    let mut cuts: Vec<Vec<Point>> = Vec::with_capacity(edges.len());
+    for (id, (edge, ..)) in edges.iter().enumerate() {
+        // Whether `steps` steps from step `k` can be one wedge.
+        let fits = |owner: &HashMap<Point, usize>, k: i64, steps: i64| {
+            let (from, to) = (edge.at(k), edge.at(k + steps));
+            cells(from, to).all(|cell| owner.get(&cell).is_none_or(|other| *other == id))
+                && rows.agrees(from, sub(to, from))
+        };
+        // Steps thicker than a cell are wedges only if every one fits.
+        if !edge.thin() && !(0..edge.count).all(|k| fits(&owner, k, 1)) {
+            cuts.push(edge.plain());
+            continue;
+        }
+        let mut between = Vec::new();
+        let mut k = 0;
+        while k < edge.count {
+            let steps = (2..=edge.count - k).rev().find(|&n| fits(&owner, k, n)).unwrap_or(1);
+            owner.extend(cells(edge.at(k), edge.at(k + steps)).map(|cell| (cell, id)));
+            k += steps;
+            if k < edge.count {
+                between.push(edge.at(k));
+            }
+        }
+        cuts.push(between);
+    }
+    // The last edges first, so that the places of the earlier ones stay
+    // good as points go in.
+    for ((_, ring, at), between) in edges.iter().zip(cuts).rev() {
+        loops[*ring].splice(at..at, between);
+    }
+    Some(loops)
+}
+
+/// Which way a loop of points bends at each: 1 left, -1 right, 0 for a
+/// point along a straight stretch.
+fn bends_of(points: &[Point]) -> Vec<i64> {
+    let m = points.len();
+    (0..m)
+        .map(|i| {
+            let (a, b, c) = (points[(i + m - 1) % m], points[i], points[(i + 1) % m]);
+            cross(sub(b, a), sub(c, b)).signum()
+        })
+        .collect()
+}
+
+/// An edge from `a` along `d` that no wedges of its own slope can make, as
+/// ramps one cell thick: the points between them. Each point is the
+/// lattice point nearest the edge on its row, which keeps the edge straight
+/// to within half a cell. Where two are as near, the one on the region's
+/// side is taken, which is the same choice whichever way the edge is
+/// walked.
+fn ramps(a: Point, d: [i64; 2]) -> Vec<Point> {
+    let (major, minor) = if d[0].abs() >= d[1].abs() { (0, 1) } else { (1, 0) };
+    let (steps, length) = (d[minor].abs(), d[major].abs());
+    // The point `along` cells along the edge's long way after `k` ramps.
+    let point = |k: i64, along: i64| {
+        let mut at = a;
+        at[major] += (d[major].signum() * along) as i32;
+        at[minor] += (d[minor].signum() * k) as i32;
+        at
+    };
+    (1..steps)
+        .map(|k| {
+            let (whole, rest) = (k * length / steps, k * length % steps);
+            let low = point(k, whole);
+            let on_the_left = cross(d, sub(low, a)) > 0;
+            if 2 * rest < steps || (2 * rest == steps && on_the_left) {
+                low
+            } else {
+                point(k, whole + 1)
+            }
+        })
+        .collect()
+}
+
+/// Step 5: the loops as pieces again. `None` if two wedges want one cell or
 /// a row's crossings do not pair up.
 fn fill(loops: &[Vec<Point>]) -> Option<Vec<Piece>> {
-    let edges: Vec<(Point, Point)> = loops
+    let edges = loops
         .iter()
-        .flat_map(|ring| (0..ring.len()).map(move |i| (ring[i], ring[(i + 1) % ring.len()])))
-        .collect();
+        .flat_map(|ring| (0..ring.len()).map(move |i| (ring[i], ring[(i + 1) % ring.len()])));
     let mut pieces = Vec::new();
     let mut taken: HashSet<Point> = HashSet::new();
-    for &(a, b) in &edges {
+    for (a, b) in edges {
         let d = sub(b, a);
         if d[0] == 0 || d[1] == 0 {
             continue;
         }
-        // A sloped edge is a wedge or a ramp: its box, and the box's
-        // corners on the region's side of it, the left.
+        // A sloped edge is a wedge: its box, and the box's corners on the
+        // region's side of it, the left.
         let low = [a[0].min(b[0]), a[1].min(b[1])];
         let ext = [(d[0].abs()) as i32, (d[1].abs()) as i32];
         let corners = (0..4u8)
@@ -297,34 +562,150 @@ fn fill(loops: &[Vec<Point>]) -> Option<Vec<Piece>> {
         }
         pieces.push(Piece { low, ext, corners });
     }
-    // Whole cells: along the middle of each row of cells, the region is
-    // between its first and second crossing of the outline, its third and
-    // fourth, and so on.
-    let rows = edges.iter().flat_map(|(a, b)| [a[1], b[1]]);
-    let (bottom, top) = (rows.clone().min()?, rows.max()?);
-    for y in bottom..top {
-        let mut crossings: Vec<f64> = edges
-            .iter()
-            .filter(|(a, b)| a[1].min(b[1]) <= y && y < a[1].max(b[1]))
-            .map(|(a, b)| {
-                let share = (y as f64 + 0.5 - a[1] as f64) / (b[1] - a[1]) as f64;
-                a[0] as f64 + share * (b[0] - a[0]) as f64
-            })
-            .collect();
-        if crossings.len() % 2 != 0 {
-            return None;
+    Rows::of(loops)?.rectangles(&taken, &mut pieces);
+    Some(pieces)
+}
+
+/// A box of cells: from its low corner to before its high one.
+type Cells = ([i32; 2], [i32; 2]);
+
+impl Rows {
+    /// The whole cells of the region that no wedge took, as rectangles:
+    /// the largest that fits first, then the largest that fits in what is
+    /// left, and so on. Fewer and larger bricks come of it than of joining
+    /// cells row by row.
+    ///
+    /// After a rectangle is taken, what is left of the box it was found in
+    /// is four boxes: above it, below it, and to its left and right. Each
+    /// is searched on its own. Searching all that is left as one, each
+    /// time, would find the same rectangles nearly always, and take as many
+    /// times longer as there are rectangles.
+    fn rectangles(&self, taken: &HashSet<Point>, pieces: &mut Vec<Piece>) {
+        // Each row's whole cells, as runs from a cell to before another.
+        // The search walks these and never the empty cells between, so a
+        // thin ring costs its own cells and not its box's.
+        // The cells the wedges took, row by row and in order.
+        let mut gone: Vec<Vec<i32>> = vec![Vec::new(); self.crossings.len()];
+        for cell in taken {
+            if let Some(row) =
+                usize::try_from(cell[1] - self.bottom).ok().and_then(|y| gone.get_mut(y))
+            {
+                row.push(cell[0]);
+            }
         }
-        crossings.sort_by(f64::total_cmp);
-        for pair in crossings.chunks(2) {
-            let (from, to) = ((pair[0] - 0.5).ceil() as i32, (pair[1] - 0.5).floor() as i32);
-            for x in from..=to {
-                if !taken.contains(&[x, y]) {
-                    pieces.push(Piece { low: [x, y], ext: [1, 1], corners: 0xf });
+        let mut runs: Vec<Vec<(i32, i32)>> = Vec::with_capacity(self.crossings.len());
+        for (row, gone) in self.crossings.iter().zip(&mut gone) {
+            gone.sort_unstable();
+            let mut found = Vec::new();
+            for pair in row.chunks(2) {
+                let (from, to) =
+                    ((pair[0] - 0.5).ceil() as i32, (pair[1] - 0.5).floor() as i32 + 1);
+                // The stretch from `from` to `to`, less the cells that
+                // are gone from it.
+                let mut start = from;
+                let within = gone.partition_point(|x| *x < from);
+                for &x in gone[within..].iter().take_while(|x| **x < to) {
+                    if x > start {
+                        found.push((start, x));
+                    }
+                    start = x + 1;
+                }
+                if to > start {
+                    found.push((start, to));
+                }
+            }
+            runs.push(found);
+        }
+        let ends = runs.iter().flatten();
+        let left = ends.clone().map(|run| run.0).min().unwrap_or(0);
+        let right = ends.map(|run| run.1).max().unwrap_or(0);
+        let top = self.bottom + runs.len() as i32;
+        let mut search = Search {
+            runs: &runs,
+            bottom: self.bottom,
+            left,
+            heights: vec![0; (right - left) as usize],
+            fresh: vec![0; (right - left) as usize],
+            round: 0,
+        };
+        // No brick is longer than the game's longest, so the search starts
+        // in boxes no larger than that.
+        let most = crate::merge::LONGEST as usize;
+        let mut boxes: Vec<Cells> = (left..right)
+            .step_by(most)
+            .flat_map(|x| (self.bottom..top).step_by(most).map(move |y| (x, y)))
+            .map(|(x, y)| ([x, y], [(x + most as i32).min(right), (y + most as i32).min(top)]))
+            .collect();
+        while let Some((low, high)) = boxes.pop() {
+            let Some((from, to)) = search.largest((low, high)) else { continue };
+            pieces.push(Piece { low: from, ext: [to[0] - from[0], to[1] - from[1]], corners: 0xf });
+            boxes.extend([
+                ([low[0], to[1]], high),
+                (low, [high[0], from[1]]),
+                ([low[0], from[1]], [from[0], to[1]]),
+                ([to[0], from[1]], [high[0], to[1]]),
+            ]);
+        }
+    }
+}
+
+/// The search for the largest rectangle of whole cells in a box.
+///
+/// Row by row, each column's height is how many whole cells it has in a
+/// row up to this one, and the largest rectangle that ends on this row is
+/// found from the heights in one pass along the row's runs.
+/// https://en.wikipedia.org/wiki/Largest_empty_rectangle
+struct Search<'a> {
+    runs: &'a [Vec<(i32, i32)>],
+    bottom: i32,
+    left: i32,
+    /// Each column's height, good only if `fresh` says it was set on the
+    /// row before: so no column is ever cleared.
+    heights: Vec<i32>,
+    fresh: Vec<u64>,
+    /// A number no earlier search has used for a row.
+    round: u64,
+}
+
+impl Search<'_> {
+    fn largest(&mut self, (low, high): Cells) -> Option<Cells> {
+        let mut best: Option<(i64, Cells)> = None;
+        // Columns whose rectangles are still open, with heights that rise.
+        let mut open: Vec<i32> = Vec::new();
+        for y in low[1]..high[1] {
+            // This row's number, one more than the row's before.
+            let stamp = self.round + (y - low[1]) as u64 + 1;
+            for &(from, to) in &self.runs[(y - self.bottom) as usize] {
+                let (from, to) = (from.max(low[0]), to.min(high[0]));
+                open.clear();
+                for x in from..=to {
+                    // Past the run's last cell every open rectangle closes.
+                    let height = if x < to {
+                        let column = (x - self.left) as usize;
+                        let below =
+                            if self.fresh[column] == stamp - 1 { self.heights[column] } else { 0 };
+                        (self.heights[column], self.fresh[column]) = (below + 1, stamp);
+                        below + 1
+                    } else {
+                        0
+                    };
+                    let tall = |column: i32| self.heights[(column - self.left) as usize];
+                    while let Some(&last) = open.last().filter(|&&last| tall(last) >= height) {
+                        open.pop();
+                        let start = open.last().map_or(from, |&before| before + 1);
+                        let area = tall(last) as i64 * (x - start) as i64;
+                        if area > best.map_or(0, |(most, _)| most) {
+                            best = Some((area, ([start, y + 1 - tall(last)], [x, y + 1])));
+                        }
+                    }
+                    open.push(x);
                 }
             }
         }
+        // The next search's rows must not look fresh from this one's.
+        self.round += (high[1] - low[1]).max(0) as u64 + 2;
+        best.map(|(_, cells)| cells)
     }
-    Some(pieces)
 }
 
 #[cfg(test)]
@@ -333,11 +714,6 @@ mod tests {
 
     fn cell(x: i32, y: i32) -> Piece {
         Piece { low: [x, y], ext: [1, 1], corners: 0xf }
-    }
-
-    fn sorted(mut pieces: Vec<Piece>) -> Vec<Piece> {
-        pieces.sort_by_key(|p| (p.low, p.ext, p.corners));
-        pieces
     }
 
     /// Square corners are the region's own and are left alone, however
@@ -350,7 +726,10 @@ mod tests {
                 stairs.push(cell(x, y));
             }
         }
-        assert_eq!(sorted(taut(stairs.clone())), sorted(stairs));
+        assert_eq!(
+            crate::quantise::shape_of(&taut(stairs.clone(), &|_| false)),
+            crate::quantise::shape_of(&stairs)
+        );
     }
 
     /// A lone wedge with level cells either side is a dent: one corner bends
@@ -363,7 +742,7 @@ mod tests {
         let mut pieces: Vec<Piece> = (0..12).flat_map(|x| [cell(x, 0), cell(x, 1)]).collect();
         pieces.extend((0..4).map(|x| cell(x, 2)));
         pieces.push(Piece { low: [4, 2], ext: [1, 1], corners: 0b0111 });
-        let made = taut(pieces.clone());
+        let made = taut(pieces.clone(), &|_| false);
         let slope: Vec<&Piece> = made.iter().filter(|p| p.corners != 0xf).collect();
         assert_eq!(slope.len(), 1, "{slope:?}");
         assert!(slope[0].ext[0] > 1 && slope[0].ext[1] == 1, "one ramp, a cell high: {slope:?}");
@@ -384,6 +763,39 @@ mod tests {
     #[test]
     fn pieces_that_meet_at_a_corner_come_back_unchanged() {
         let pinched = vec![cell(0, 0), cell(1, 1)];
-        assert_eq!(taut(pinched.clone()), pinched);
+        assert_eq!(taut(pinched.clone(), &|_| false), pinched);
+    }
+
+    /// Joining wedges moves no edge: a disc and a ring fill the same cells
+    /// in the same way joined as they do with every ramp its own piece,
+    /// in fewer pieces.
+    #[test]
+    fn joined_wedges_fill_what_the_ramps_filled() {
+        for (inner, outer) in
+            [(0.0, 30.0), (26.0, 30.0), (40.5, 43.5), (0.0, 7.3), (117.0, 120.0), (99.0, 101.0)]
+        {
+            let holds = |p: [f64; 2]| {
+                let far = p[0].hypot(p[1]);
+                far <= outer && far > inner
+            };
+            let edge = outer as i32 + 3;
+            let pieces = crate::quantise::lay([-edge, -edge], [edge, edge], holds);
+            let loops: Vec<Vec<Point>> =
+                outlines(&pieces).unwrap().iter().map(|ring| smooth(ring, &holds)).collect();
+            let together = fill(&joined(&loops).unwrap());
+            let together = together
+                .unwrap_or_else(|| panic!("ring {inner} to {outer}: two wedges want one cell"));
+            let shape = crate::quantise::shape_of;
+            let sloped = |pieces: &[Piece]| pieces.iter().filter(|p| p.corners != 0xf).count();
+            // With every ramp its own piece. Where an edge was left whole
+            // and is too deep for its band, it cannot be laid so at all.
+            if let Some(apart) = fill(&loops) {
+                assert!(
+                    shape(&apart) == shape(&together),
+                    "ring {inner} to {outer}: an edge moved"
+                );
+                assert!(sloped(&together) < sloped(&apart), "ring {inner} to {outer}");
+            }
+        }
     }
 }

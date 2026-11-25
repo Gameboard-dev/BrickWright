@@ -90,9 +90,12 @@ mod tests {
             let outer = inner + thickness as f64;
             let ring = std::f64::consts::PI * (outer.powi(2) - inner.powi(2)) * 3.0;
             let made = volume(&bricks(circle));
-            // Within a twentieth: a band three cells wide laid a tenth of a
-            // cell thin on each edge is 7% out.
-            assert!((made / ring - 1.0).abs() < 0.05, "radius {radius}: {made} against {ring}");
+            // Each edge of the band is laid within a fraction of a cell
+            // of where it is, so the thinner the band, the more of it that
+            // fraction is: a quarter of a cell over its thickness, and no
+            // closer than a twentieth.
+            let near = (0.25 / thickness as f64).max(0.05);
+            assert!((made / ring - 1.0).abs() < near, "radius {radius}: {made} against {ring}");
         }
     }
 
