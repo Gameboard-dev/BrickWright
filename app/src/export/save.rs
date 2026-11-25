@@ -125,7 +125,7 @@ pub fn save(bricks: &[Brick], folder: &Path, name: &str, replace: bool) -> Resul
     let stem = file_stem(name);
     let path = folder.join(format!("{stem}.brdb"));
     let taken = || {
-        format!("a world is already saved as {}. Add --replace to write over it, or choose another name.", path.display())
+        format!("a world is already saved as {}. Tick Replace (--replace on the command line) to write over it, or choose another name.", path.display())
     };
     if !replace && path.exists() {
         return Err(taken());
@@ -203,7 +203,7 @@ mod tests {
         assert!(lowest >= 1, "lowest centre at {lowest}");
 
         let again = save(&bricks, &folder, "ring: one?", false).unwrap_err();
-        assert!(again.contains("--replace"), "{again}");
+        assert!(again.contains("Replace"), "{again}");
         save(&bricks, &folder, "ring: one?", true).unwrap();
         let _ = std::fs::remove_dir_all(&folder);
     }

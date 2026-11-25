@@ -19,15 +19,19 @@ impl Orbit {
     /// the screen" would stop meaning anything.
     const STEEPEST: f32 = 1.55;
 
+    /// How many of a box's diagonals away the camera stands to take the
+    /// whole box in: the ball round the box just fits the view's height.
+    const FITS: f32 = 1.3;
+
     /// A camera that takes in the box from `low` to `high`. `view` is the
     /// `--view` argument: degrees of turn and tilt, and the distance as a
-    /// multiple of the box's size.
+    /// multiple of the one that just fits the box in.
     pub fn framing(low: Vec3, high: Vec3, view: [f32; 3]) -> Orbit {
         Orbit {
             target: (low + high) / 2.0,
             turn: view[0].to_radians(),
             tilt: view[1].to_radians().clamp(-Self::STEEPEST, Self::STEEPEST),
-            distance: (high - low).length().max(1.0) * view[2],
+            distance: (high - low).length().max(1.0) * Self::FITS * view[2],
         }
     }
 

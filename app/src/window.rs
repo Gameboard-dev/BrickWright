@@ -1,51 +1,34 @@
-//! The window: the scene, drawn when something changes, and the camera's
-//! mouse and keys. The same code runs on the desktop and in a web page.
+//! The window: the editor's frame on the screen, drawn when something
+//! changes. The same code runs on the desktop and in a web page.
+//!
+//! A frame is drawn only in answer to an event: input, a resize, or the
+//! panel asking for another (a drag still going, or an animation of its
+//! own). A window nobody touches draws nothing.
 
 use crate::args::Options;
-use crate::orbit::Orbit;
-use brickwright_core::Brick;
-use brickwright_render::glam::Vec3;
+use crate::editor::Editor;
+use crate::shell::Shell;
 use brickwright_render::{wgpu, Gpu, Renderer};
 use std::sync::Arc;
 use web_time::Instant;
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
-use winit::event::{ElementState, MouseButton, MouseScrollDelta, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
-use winit::keyboard::{KeyCode, PhysicalKey};
+use winit::event::WindowEvent;
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::window::{Window, WindowId};
-
-/// The fly keys, and the way each moves the camera: right, forward, up.
-const FLY: [(KeyCode, [f32; 3]); 6] = [
-    (KeyCode::KeyD, [1.0, 0.0, 0.0]),
-    (KeyCode::KeyA, [-1.0, 0.0, 0.0]),
-    (KeyCode::KeyW, [0.0, 1.0, 0.0]),
-    (KeyCode::KeyS, [0.0, -1.0, 0.0]),
-    (KeyCode::KeyE, [0.0, 0.0, 1.0]),
-    (KeyCode::KeyQ, [0.0, 0.0, -1.0]),
-];
 
 /// How many frames `--smoke` draws before it closes the window.
 const SMOKE_FRAMES: u32 = 60;
 
 /// Opens the window and runs until it is closed. In a browser it returns at
 /// once and the page keeps the window running.
-pub fn run(options: Options, bricks: Vec<Brick>) -> Result<(), String> {
+pub fn run(options: Options, editor: Editor) -> Result<(), String> {
     let event_loop = EventLoop::<Result<Live, String>>::with_user_event()
         .build()
         .map_err(|e| format!("the window system could not be started ({e})."))?;
     #[allow(unused_mut)]
-    let mut app = App {
-        options,
-        bricks: Some(bricks),
-        ready: event_loop.create_proxy(),
-        live: None,
-        held: Vec::new(),
-        frames: 0,
-        buttons: [false; 2],
-        cursor: None,
-        control: false,
-    };
+    let mut app =
+        App { options, editor: Some(editor), ready: event_loop.create_proxy(), live: None };
     #[cfg(not(target_arch = "wasm32"))]
     return event_loop
         .run_app(&mut app)
@@ -67,24 +50,16 @@ pub struct Live {
     format: wgpu::TextureFormat,
     gpu: Gpu,
     renderer: Renderer,
-    orbit: Orbit,
-    summary: String,
-    /// The scene's bricks, kept for Copy, which a web page does not have.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-    bricks: Vec<Brick>,
+    shell: Shell,
+    /// egui's side of the window's mouse and keys.
+    input: egui_winit::State,
+    options: Options,
     last_frame: Instant,
-    /// A running mean of the time from one frame to the next, in
-    /// milliseconds, while frames follow each other without pause.
-    frame_ms: f64,
-    titled: Instant,
+    frames: u32,
 }
 
 impl Live {
-    async fn open(
-        window: Arc<Window>,
-        options: Options,
-        bricks: Vec<Brick>,
-    ) -> Result<Live, String> {
+    async fn open(window: Arc<Window>, options: Options, editor: Editor) -> Result<Live, String> {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
         let surface = instance.create_surface(window.clone()).map_err(|e| {
             format!("the window could not be drawn to ({e}); update the graphics driver.")
@@ -105,10 +80,18 @@ impl Live {
             wgpu::PresentMode::AutoNoVsync
         };
         surface.configure(&gpu.device, &config);
-        let mut renderer = Renderer::new(&gpu, format);
-        let shown = crate::show(&gpu, &mut renderer, &bricks);
-        let (low, high) = renderer.bounds().unwrap_or((Vec3::ZERO, Vec3::ONE));
-        let now = Instant::now();
+        let renderer = Renderer::new(&gpu, format);
+        let shell = Shell::new(&gpu, format, editor, options.view);
+        let scale = window.scale_factor() as f32;
+        let input = egui_winit::State::new(
+            shell.context.clone(),
+            egui::ViewportId::ROOT,
+            &window,
+            Some(scale),
+            None,
+            None,
+        );
+        crate::log("info", &format!("card: {}", gpu.name));
         Ok(Live {
             window,
             surface,
@@ -116,103 +99,87 @@ impl Live {
             format,
             gpu,
             renderer,
-            orbit: Orbit::framing(low, high, options.view),
-            summary: format!("{} bricks, {} faces", shown.bricks, shown.faces),
-            bricks,
-            last_frame: now,
-            frame_ms: 0.0,
-            titled: now,
+            shell,
+            input,
+            options,
+            last_frame: Instant::now(),
+            frames: 0,
         })
     }
 
     fn resize(&mut self, size: PhysicalSize<u32>) {
         (self.config.width, self.config.height) = (size.width.max(1), size.height.max(1));
         self.surface.configure(&self.gpu.device, &self.config);
-        self.window.request_redraw();
     }
 
-    /// Draws one frame. `moving` says frames follow each other (a key is
-    /// held or the camera spins), so the time between them is a frame time.
-    fn frame(&mut self, moving: bool) {
+    /// Draws one frame to the window. Returns whether another should follow
+    /// at once.
+    fn frame(&mut self) -> bool {
+        let now = Instant::now();
+        let seconds = (now - self.last_frame).as_secs_f32();
+        self.last_frame = now;
+        let spinning = self.options.spin || self.options.smoke;
+        if spinning {
+            self.shell.orbit(&self.gpu, &mut self.renderer).turn += 0.3 * seconds.min(0.1);
+        }
         use wgpu::CurrentSurfaceTexture as Current;
         let texture = match self.surface.get_current_texture() {
             Current::Success(texture) | Current::Suboptimal(texture) => texture,
             // The window changed under the surface: fit it again and retry.
-            Current::Outdated | Current::Lost => return self.resize(self.window.inner_size()),
+            Current::Outdated | Current::Lost => {
+                self.resize(self.window.inner_size());
+                return true;
+            }
             // Nothing to draw to just now (minimised, covered, slow): skip.
-            _ => return,
+            _ => return false,
         };
-        let view = texture.texture.create_view(&wgpu::TextureViewDescriptor {
+        let target = texture.texture.create_view(&wgpu::TextureViewDescriptor {
             format: Some(self.format),
             ..Default::default()
         });
-        let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
         let size = (self.config.width, self.config.height);
-        self.renderer.draw(&self.gpu, &mut encoder, &view, size, &self.orbit.camera());
+        let input = self.input.take_egui_input(&self.window);
+        let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
+        let asked = self.shell.frame(
+            &self.gpu,
+            &mut self.renderer,
+            &mut encoder,
+            &target,
+            size,
+            input,
+            seconds,
+            true,
+        );
+        self.input.handle_platform_output(&self.window, asked.platform);
         self.gpu.queue.submit([encoder.finish()]);
         self.window.pre_present_notify();
         self.gpu.queue.present(texture);
-
-        let now = Instant::now();
-        let ms = (now - self.last_frame).as_secs_f64() * 1000.0;
-        self.last_frame = now;
-        if moving && ms < 500.0 {
-            self.frame_ms =
-                if self.frame_ms == 0.0 { ms } else { self.frame_ms * 0.95 + ms * 0.05 };
-        }
-        if (now - self.titled).as_secs_f64() > 0.5 {
-            self.titled = now;
-            self.window.set_title(&format!(
-                "Brickwright | {} | {:.1} ms a frame while moving",
-                self.summary, self.frame_ms
-            ));
-        }
+        self.frames += 1;
+        spinning || asked.again
     }
 }
 
 struct App {
     options: Options,
-    /// The scene, until the window takes it.
-    bricks: Option<Vec<Brick>>,
+    /// The editor, until the window takes it.
+    editor: Option<Editor>,
     /// How the opened window reaches the event loop: at once on the
     /// desktop, later in a browser, where opening the card is asynchronous.
     ready: EventLoopProxy<Result<Live, String>>,
     live: Option<Live>,
-    held: Vec<KeyCode>,
-    /// Frames drawn so far.
-    frames: u32,
-    /// Whether the left and right mouse buttons are down.
-    buttons: [bool; 2],
-    cursor: Option<(f64, f64)>,
-    /// Whether a Ctrl key is down.
-    control: bool,
 }
 
 impl App {
-    fn moving(&self) -> bool {
-        self.options.spin || self.options.smoke || !self.held.is_empty()
-    }
-
-    /// Draws a frame, and asks for the next one while the camera is moving.
     fn draw(&mut self, event_loop: &ActiveEventLoop) {
-        let moving = self.moving();
         let Some(live) = &mut self.live else { return };
-        // Held keys and the spin move the camera by the time since the last
-        // frame, so the speed does not depend on the frame rate.
-        let seconds = live.last_frame.elapsed().as_secs_f32().min(0.1);
-        for (_, [right, forward, up]) in FLY.iter().filter(|(key, _)| self.held.contains(key)) {
-            let step = 0.6 * seconds;
-            live.orbit.move_by(right * step, forward * step, up * step);
+        if live.options.smoke && live.frames >= SMOKE_FRAMES {
+            return;
         }
-        if self.options.spin || self.options.smoke {
-            live.orbit.turn += 0.3 * seconds;
-        }
-        live.frame(moving);
-        self.frames += 1;
-        if self.options.smoke && self.frames == SMOKE_FRAMES {
-            println!("smoke: {SMOKE_FRAMES} frames, {:.2} ms a frame", live.frame_ms);
+        let again = live.frame();
+        if live.options.smoke && live.frames == SMOKE_FRAMES {
+            println!("smoke: {SMOKE_FRAMES} frames, {:.2} ms a frame", live.shell.frame_ms);
             event_loop.exit();
-        } else if moving {
+        } else if again {
             live.window.request_redraw();
         }
     }
@@ -220,9 +187,7 @@ impl App {
 
 impl ApplicationHandler<Result<Live, String>> for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        let Some(bricks) = self.bricks.take() else {
-            return;
-        };
+        let Some(editor) = self.editor.take() else { return };
         let attributes = Window::default_attributes()
             .with_title("Brickwright")
             .with_visible(!self.options.smoke);
@@ -244,7 +209,7 @@ impl ApplicationHandler<Result<Live, String>> for App {
                 return event_loop.exit();
             }
         };
-        let open = Live::open(window, self.options.clone(), bricks);
+        let open = Live::open(window, self.options.clone(), editor);
         let ready = self.ready.clone();
         #[cfg(not(target_arch = "wasm32"))]
         let _ = ready.send_event(pollster::block_on(open));
@@ -271,81 +236,22 @@ impl ApplicationHandler<Result<Live, String>> for App {
     /// is never asked to redraw, so its frames are drawn from here.
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         if self.options.smoke {
-            event_loop.set_control_flow(winit::event_loop::ControlFlow::Poll);
+            event_loop.set_control_flow(ControlFlow::Poll);
             self.draw(event_loop);
         }
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
         let Some(live) = &mut self.live else { return };
-        match event {
+        match &event {
             WindowEvent::CloseRequested => return event_loop.exit(),
-            WindowEvent::Resized(size) => return live.resize(size),
             WindowEvent::RedrawRequested => return self.draw(event_loop),
-            WindowEvent::MouseInput { state, button, .. } => {
-                let down = state == ElementState::Pressed;
-                match button {
-                    MouseButton::Left => self.buttons[0] = down,
-                    MouseButton::Right => self.buttons[1] = down,
-                    _ => {}
-                }
-                return;
-            }
-            WindowEvent::CursorMoved { position, .. } => {
-                let (x, y) = (position.x, position.y);
-                let (dx, dy) =
-                    self.cursor.map_or((0.0, 0.0), |(px, py)| ((x - px) as f32, (y - py) as f32));
-                self.cursor = Some((x, y));
-                match self.buttons {
-                    [true, _] => live.orbit.turn_by(dx, dy),
-                    // Sliding the scene with the cursor moves the target the other way.
-                    [_, true] => {
-                        let scale = 1.0 / live.config.height as f32;
-                        live.orbit.move_by(-dx * scale, 0.0, 0.0);
-                        live.orbit.move_by(0.0, dy * scale, 0.0);
-                    }
-                    _ => return,
-                }
-            }
-            WindowEvent::MouseWheel { delta, .. } => live.orbit.zoom_by(match delta {
-                MouseScrollDelta::LineDelta(_, lines) => lines,
-                MouseScrollDelta::PixelDelta(pixels) => pixels.y as f32 / 50.0,
-            }),
-            WindowEvent::ModifiersChanged(modifiers) => {
-                self.control = modifiers.state().control_key();
-                return;
-            }
-            WindowEvent::KeyboardInput { event, .. } => {
-                let PhysicalKey::Code(key) = event.physical_key else {
-                    return;
-                };
-                // Ctrl+C: the scene to the clipboard as a prefab. Not in a
-                // web page, which can put no file there.
-                #[cfg(not(target_arch = "wasm32"))]
-                if self.control && key == KeyCode::KeyC && event.state == ElementState::Pressed {
-                    let said = crate::export::clipboard::copy(&live.bricks);
-                    let (level, said) = match &said {
-                        Ok(said) => ("info", said),
-                        Err(why) => ("error", why),
-                    };
-                    crate::log(level, said);
-                    live.window.set_title(&format!("Brickwright | {said}"));
-                    return;
-                }
-                if !FLY.iter().any(|(fly, _)| *fly == key) {
-                    return;
-                }
-                self.held.retain(|held| *held != key);
-                if event.state == ElementState::Pressed {
-                    self.held.push(key);
-                }
-            }
-            // Focus lost with a key down would leave it held for ever.
-            WindowEvent::Focused(false) => self.held.clear(),
-            _ => return,
+            WindowEvent::Resized(size) => live.resize(*size),
+            _ => {}
         }
-        // Whatever reached here changed the picture: draw it. Nothing else
-        // asks for a frame, so a still window costs nothing.
+        // Every other event goes to egui, which the panel and the view both
+        // read their input from, and is a reason to draw a frame.
+        let _ = live.input.on_window_event(&live.window, &event);
         live.window.request_redraw();
     }
 }

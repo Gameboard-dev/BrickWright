@@ -67,6 +67,23 @@ pub struct Note {
     pub values: Vec<(&'static str, i64)>,
 }
 
+/// A dot on a form that is dragged to change one setting: the middle of one
+/// side of the form's box, moved along the axis through that side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Handle {
+    /// The setting it changes, as a place in the form's table.
+    pub setting: usize,
+    /// The axis it moves along, and whether it is on the high side.
+    pub axis: usize,
+    pub high: bool,
+    /// How much the setting changes for each microbrick the side moves.
+    pub gain: i64,
+    /// Whether the opposite side stays where it is as this one moves, so
+    /// that a wall laid against it stays against it. Otherwise the form
+    /// stays where it stands and grows about its origin.
+    pub anchored: bool,
+}
+
 /// Declares a form: its struct, with one whole-number field per setting, and
 /// its table. Each row is `field: kind = usual value`.
 macro_rules! form {
@@ -153,6 +170,11 @@ macro_rules! forms {
                 match self { $( Form::$name(form) => form.settle() ),* }
             }
 
+            /// The dots that resize the form.
+            pub fn handles(&self) -> Vec<Handle> {
+                match self { $( Form::$name(form) => form.handles() ),* }
+            }
+
             /// The form's solid, standing on the ground (z = 0) round the
             /// origin.
             pub fn slabs(&self, colour: [u8; 4]) -> Vec<Slab> {
@@ -167,6 +189,23 @@ forms!(Cube, Circle);
 impl Form {
     pub fn bricks(&self, colour: [u8; 4]) -> Vec<Brick> {
         build(&self.slabs(colour))
+    }
+
+    /// The box round the form's solid, about its own origin: its low
+    /// corner and its high one, in microbricks.
+    pub fn bounds(&self) -> ([i32; 3], [i32; 3]) {
+        let (mut low, mut high) = ([i32::MAX; 3], [i32::MIN; 3]);
+        for slab in self.slabs(UNPAINTED) {
+            let (u, v) = crate::solid::plane_axes(slab.axis);
+            let (from, to) = slab.region.bounds();
+            for (axis, a, b) in
+                [(u, from[0], to[0]), (v, from[1], to[1]), (slab.axis, slab.from, slab.to)]
+            {
+                low[axis] = low[axis].min(a);
+                high[axis] = high[axis].max(b);
+            }
+        }
+        (low, high)
     }
 
     /// The place of a setting in the table, by key.
@@ -195,6 +234,41 @@ mod tests {
                 assert_eq!(form.index(setting.key), Some(i));
             }
             assert!(!form.bricks(UNPAINTED).is_empty(), "{key} builds something as it starts");
+            // The box round the form is the box round its bricks.
+            let bricks = form.bricks(UNPAINTED);
+            let low: [i32; 3] =
+                std::array::from_fn(|a| bricks.iter().map(|b| b.min[a]).min().unwrap());
+            let high: [i32; 3] =
+                std::array::from_fn(|a| bricks.iter().map(|b| b.max()[a]).max().unwrap());
+            assert_eq!(form.bounds(), (low, high), "{key}");
+            // Dragging a handle a cell moves its side of the box that far.
+            for handle in form.handles() {
+                let mut grown = form;
+                grown.set(handle.setting, form.get(handle.setting) + handle.gain);
+                let (was, now) = (form.bounds(), grown.bounds());
+                let side = |b: ([i32; 3], [i32; 3])| {
+                    if handle.high {
+                        b.1[handle.axis]
+                    } else {
+                        -b.0[handle.axis]
+                    }
+                };
+                let other = |b: ([i32; 3], [i32; 3])| {
+                    if handle.high {
+                        -b.0[handle.axis]
+                    } else {
+                        b.1[handle.axis]
+                    }
+                };
+                let moved = (side(now) - side(was))
+                    + if handle.anchored { other(now) - other(was) } else { 0 };
+                assert_eq!(
+                    moved,
+                    1,
+                    "{key}: the handle of {}",
+                    form.settings()[handle.setting].key
+                );
+            }
         }
         assert!(Form::new("no such form").is_none());
     }

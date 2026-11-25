@@ -28,6 +28,8 @@ pub struct Options {
     pub hidden: bool,
     pub screenshot: Option<PathBuf>,
     pub bench: Option<u32>,
+    /// Whether a hidden screenshot shows the panel over the scene.
+    pub panel: bool,
     pub copy: bool,
     pub save_world: Option<String>,
     pub replace: bool,
@@ -36,7 +38,7 @@ pub struct Options {
 impl Default for Options {
     fn default() -> Options {
         Options {
-            scene: Scene::Synthetic,
+            scene: Scene::Form(Form::new("cube").expect("the cube is a form")),
             bricks: 1_600_000,
             size: (1600, 900),
             view: [35.0, 30.0, 1.0],
@@ -46,10 +48,24 @@ impl Default for Options {
             hidden: false,
             screenshot: None,
             bench: None,
+            panel: false,
             copy: false,
             save_world: None,
             replace: false,
         }
+    }
+}
+
+impl Options {
+    /// The editor these options start with: the scene's form as its
+    /// document, and `backdrop` as bricks shown beside it.
+    pub fn editor(&self, backdrop: Vec<brickwright_core::Brick>) -> crate::editor::Editor {
+        use brickwright_core::document::Document;
+        let document = match &self.scene {
+            Scene::Form(form) => Document::of(*form),
+            _ => Document::default(),
+        };
+        crate::editor::Editor::new(document, backdrop)
     }
 }
 
@@ -69,6 +85,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
             "--spin" => options.spin = true,
             "--smoke" => options.smoke = true,
             "--hidden" => options.hidden = true,
+            "--panel" => options.panel = true,
             "--copy" => options.copy = true,
             "--replace" => options.replace = true,
             "--save-world" => options.save_world = Some(value("a name for the world")?),

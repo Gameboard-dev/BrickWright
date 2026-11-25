@@ -23,6 +23,18 @@ brickwright-render.workspace = true
 # window-handle feature is on; the Linux backends come back with a Linux build.
 # https://docs.rs/winit
 winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
+# The panel: sliders, lists and buttons drawn each frame from the settings
+# tables. `egui-winit` feeds it the window's input and `egui-wgpu` draws it
+# with the renderer's own card. Only the fonts it ships are switched on.
+# https://docs.rs/egui
+egui = { version = "0.37", default-features = false, features = ["default_fonts"] }
+egui-winit = { version = "0.37", default-features = false }
+egui-wgpu = { version = "0.37", default-features = false }
+# Reads the panel's words (text.json), saves and MCP messages. Hostile JSON
+# is its job; a hand-written reader would have to get string escapes and
+# nesting limits right again. The desktop program builds it already, for brdb.
+# https://docs.rs/serde_json
+serde_json = "1"
 # A clock that also works in a browser, where the standard one does not
 # exist. winit builds it already, so it adds nothing to compile.
 # https://docs.rs/web-time

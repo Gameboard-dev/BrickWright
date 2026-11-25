@@ -2,7 +2,6 @@
 
 use brickwright_app::args::{self, Scene};
 use brickwright_app::{export, hidden, log, scene, window};
-use brickwright_core::form::UNPAINTED;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
@@ -20,22 +19,25 @@ fn run() -> Result<(), String> {
         println!("{}", args::USAGE);
         return Ok(());
     };
-    let bricks = match &options.scene {
+    // A form is a document to edit. Anything else is a backdrop: bricks
+    // shown and exported with the document, but not part of it.
+    let backdrop = match &options.scene {
         Scene::Synthetic => scene::synthetic(options.bricks),
         Scene::Shapes => scene::shapes(),
-        Scene::Form(form) => form.bricks(UNPAINTED),
         Scene::File(path) => scene::load(path)?,
+        Scene::Form(_) => Vec::new(),
     };
+    let editor = options.editor(backdrop);
     if options.copy {
-        log("info", &export::clipboard::copy(&bricks)?);
+        log("info", &export::clipboard::copy(&editor.bricks())?);
     }
     if let Some(name) = &options.save_world {
         let folder = export::save::folder()?;
-        log("info", &export::save::save(&bricks, &folder, name, options.replace)?);
+        log("info", &export::save::save(&editor.bricks(), &folder, name, options.replace)?);
     }
     if options.hidden {
-        hidden::run(&options, &bricks)
+        hidden::run(&options, editor)
     } else {
-        window::run(options, bricks)
+        window::run(options, editor)
     }
 }

@@ -1,8 +1,9 @@
 //! The circle: a flat band round a circle, lying or standing.
 
-use super::{form, Kind, Note};
+use super::{form, Handle, Kind, Note};
 use crate::merge::LONGEST;
 use crate::region::Region;
+use crate::solid::plane_axes;
 use crate::solid::Slab;
 
 form! {
@@ -25,6 +26,19 @@ impl Circle {
     /// Every circle its settings allow can be built.
     pub fn settle(&mut self) -> Vec<Note> {
         Vec::new()
+    }
+
+    /// A dot on the rim for the radius, and one on the face for the depth.
+    pub fn handles(&self) -> Vec<Handle> {
+        let facing = self.facing as usize;
+        // The rim's dot is on the side of the first axis of the circle's
+        // plane; the circle grows about its centre.
+        let radius =
+            Handle { setting: 0, axis: plane_axes(facing).0, high: true, gain: 1, anchored: false };
+        // Lying flat, the depth rises from the ground. Standing, it is
+        // centred, so each side moves half as far as the depth changes.
+        let depth = Handle { setting: 2, axis: facing, high: true, gain: 1, anchored: true };
+        vec![radius, depth]
     }
 
     /// The circle's slab: centred on the origin and standing on the ground.

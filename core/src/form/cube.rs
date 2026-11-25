@@ -1,6 +1,6 @@
 //! The cube: a box of whole microbricks, solid or hollow.
 
-use super::{form, Kind, Note};
+use super::{form, Handle, Kind, Note};
 use crate::merge::LONGEST;
 use crate::region::Region;
 use crate::solid::{plane_axes, Slab};
@@ -45,6 +45,19 @@ impl Cube {
         let most = (sizes[1] as i64 - 1) / 2;
         let asked = std::mem::replace(&mut self.wall, 0);
         vec![Note { key: "cube.no_room", values: vec![("asked", asked), ("most", most)] }]
+    }
+
+    /// A dot on each side but the foot. Each moves its own side and leaves
+    /// the opposite side where it is.
+    pub fn handles(&self) -> Vec<Handle> {
+        let side = |setting, axis, high| Handle { setting, axis, high, gain: 1, anchored: true };
+        vec![
+            side(0, 0, false),
+            side(0, 0, true),
+            side(1, 1, false),
+            side(1, 1, true),
+            side(2, 2, true),
+        ]
     }
 
     /// The cube's slabs: centred on the origin in x and y (a cube of odd

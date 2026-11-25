@@ -1,0 +1,68 @@
+{
+  "forms": {
+    "cube": {
+      "name": "Cube",
+      "help": "A box of whole microbricks, solid or hollow. A solid cube is a single brick.",
+      "settings": {
+        "width": {
+          "label": "Size along X",
+          "unit": "microbricks",
+          "help": "How long the cube is along x. The cube stays centred, so it grows on both sides."
+        },
+        "depth": {
+          "label": "Size along Y",
+          "unit": "microbricks",
+          "help": "How long the cube is along y. The cube stays centred, so it grows on both sides."
+        },
+        "height": {
+          "label": "Size along Z",
+          "unit": "microbricks",
+          "help": "How tall the cube is. Its foot stays where it is and its top moves."
+        },
+        "wall": {
+          "label": "Wall thickness",
+          "unit": "microbricks",
+          "help": "0 is a solid cube. Anything more makes the cube hollow, with walls this thick on all six sides. If one of the cube's lengths is too short to leave room between two walls, the cube is open through that length instead, which gives a frame."
+        }
+      }
+    },
+    "circle": {
+      "name": "Circle",
+      "help": "A flat band round a circle: a ring, lying on the ground or standing upright. A band thick enough to reach the centre is a disc.",
+      "settings": {
+        "radius": {
+          "label": "Radius",
+          "unit": "microbricks",
+          "help": "The radius of the circle the band follows."
+        },
+        "thickness": {
+          "label": "Thickness",
+          "unit": "microbricks",
+          "help": "How wide the band is in the circle's plane. Half of it lies inside the circle, rounded down, and the rest outside. At twice the radius or more the hole closes and the circle is a disc."
+        },
+        "depth": {
+          "label": "Depth",
+          "unit": "microbricks",
+          "help": "How deep the band is across the circle's plane: its height when it lies flat."
+        },
+        "facing": {
+          "label": "Facing",
+          "unit": "",
+          "help": "The axis the circle faces. Z lies flat on the ground. X and Y stand it upright."
+        }
+      }
+    }
+  },
+  "notes": {
+    "cube.no_room": "Wall thickness {asked} leaves no room inside this cube, so it was built solid and Wall thickness was set to 0. Set Wall thickness to {most} or less, or make the cube larger."
+  },
+  "panel": {
+    "place": "Where the form stands, in microbricks. Z is its height above the ground. You can also drag the form's yellow dot: along the ground, or up and down with Shift held.",
+    "colour": "The colour of every brick of this form. Opacity below 100% makes the bricks glass in the game.",
+    "pick": "Click this, then click any form in the view, to give the selected form that form's colour.",
+    "rulers": "Shows the selected form's size along x, y and z beside it, in microbricks.",
+    "save": "Saves the forms, not the bricks: a save is small, and opening it builds the bricks again. Saves are kept in the folder shown below.",
+    "copy": "Puts every form on the clipboard as one prefab. Paste it in Brickadia with Ctrl+V.",
+    "world": "Saves every form as a Brickadia world of this name, its lowest brick on the game's ground. The game lists it with your other worlds."
+  }
+}
