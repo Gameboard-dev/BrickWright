@@ -5,6 +5,7 @@
 //! for any one form. Their words come from `languages/en.json`. Every change is a
 //! [`Command`] handed to the editor.
 
+use crate::controls::{Action, Controls};
 use crate::editor::{Command, Editor};
 use crate::text;
 use brickwright_core::document::Placed;
@@ -61,6 +62,7 @@ impl Panel {
         &mut self,
         ui: &mut egui::Ui,
         editor: &mut Editor,
+        controls: &Controls,
         counts: (usize, usize),
         frame_ms: f64,
     ) {
@@ -97,7 +99,11 @@ impl Panel {
             });
         }
         ui.horizontal(|ui| {
-            let tip = |key: &str| text::panel(key);
+            // Each button's help names its key, as the controls have it now.
+            let tip = |key: &str| {
+                let action = if key == "undo" { Action::Undo } else { Action::Redo };
+                format!("{} ({})", text::panel(key), controls.key(action))
+            };
             let undo = ui.add_enabled(editor.can_undo(), egui::Button::new("Undo"));
             if undo.on_hover_text(tip("undo")).on_disabled_hover_text(tip("undo")).clicked() {
                 self.apply(editor, Command::Undo, true);

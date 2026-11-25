@@ -25,7 +25,7 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
     }
     shell.panel.controls = options.show.iter().any(|what| what == "controls");
     let start = Instant::now();
-    shell.orbit(&gpu, &mut renderer);
+    shell.camera(&gpu, &mut renderer);
     let (bricks, faces) = shell.stage.counts();
     let ms = start.elapsed().as_secs_f64() * 1000.0;
     crate::log(

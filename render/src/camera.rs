@@ -10,11 +10,17 @@ use glam::{Mat4, Vec3, Vec4};
 pub struct Camera {
     pub eye: Vec3,
     pub target: Vec3,
+    /// Which way is up in the picture. Not always the world's up: a camera
+    /// tilted over backwards has its own.
+    pub up: Vec3,
     /// The vertical field of view, in radians.
     pub fov: f32,
 }
 
 impl Camera {
+    /// The usual vertical field of view, in radians.
+    pub const FOV: f32 = 0.8;
+
     /// The nearest distance drawn, in microbricks.
     const NEAR: f32 = 0.5;
 
@@ -24,7 +30,7 @@ impl Camera {
         let (st, ct) = tilt.sin_cos();
         let (sy, cy) = turn.sin_cos();
         let eye = target + distance * Vec3::new(ct * cy, ct * sy, st);
-        Camera { eye, target, fov: 0.8 }
+        Camera { eye, target, up: Vec3::Z, fov: Self::FOV }
     }
 
     /// World to clip space. Depth is reversed with no far plane (1 at the
@@ -34,7 +40,7 @@ impl Camera {
     /// https://developer.nvidia.com/content/depth-precision-visualized
     pub fn view_proj(&self, aspect: f32) -> Mat4 {
         proj::perspective_infinite_reverse(self.fov, aspect, Self::NEAR)
-            * look_at_mat4(self.eye, self.target, Vec3::Z)
+            * look_at_mat4(self.eye, self.target, self.up)
     }
 }
 
@@ -86,7 +92,7 @@ mod tests {
     #[test]
     fn boxes_in_front_are_kept_and_boxes_aside_or_behind_are_not() {
         // Looking along +x from the origin.
-        let camera = Camera { eye: Vec3::ZERO, target: Vec3::X, fov: 0.8 };
+        let camera = Camera { eye: Vec3::ZERO, target: Vec3::X, up: Vec3::Z, fov: Camera::FOV };
         let clip = camera.view_proj(1.5);
         let unit = |at: Vec3| (at - Vec3::ONE, at + Vec3::ONE);
         let seen = |at: Vec3| !out_of_view(clip, unit(at).0, unit(at).1);

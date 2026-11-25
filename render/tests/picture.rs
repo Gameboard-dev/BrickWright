@@ -103,7 +103,12 @@ fn a_brick_is_lit_by_the_sun_and_casts_a_shadow() {
     let floor = cube([-60, -60, 0], [120, 120, 1], [255, 255, 255]);
     let slab = cube([-10, -10, 30], [20, 20, 2], [255, 0, 0]);
     let bricks = [floor, slab];
-    let camera = Camera { eye: Vec3::new(0.0, -1.0, 200.0), target: Vec3::ZERO, fov: 0.8 };
+    let camera = Camera {
+        eye: Vec3::new(0.0, -1.0, 200.0),
+        target: Vec3::ZERO,
+        up: Vec3::Z,
+        fov: Camera::FOV,
+    };
     let picture = picture(&gpu, &bricks, &seen(&bricks), &camera, true);
 
     let sky = pixel(&picture, 2, 2);

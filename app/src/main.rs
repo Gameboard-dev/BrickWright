@@ -1,10 +1,37 @@
 //! The desktop program.
 
+// On Windows, a program is either a console program, which is given a
+// terminal window whenever it is started from Explorer, or a windowed one,
+// which never is. The editor is windowed. `main` then joins the terminal
+// it was started from, if there was one, so that `--help`, the log and
+// hidden mode still print there.
+// https://learn.microsoft.com/en-us/cpp/build/reference/subsystem-specify-subsystem
+#![windows_subsystem = "windows"]
+
 use brickwright_app::args::{self, Scene};
 use brickwright_app::{export, hidden, log, scene, window};
 use std::process::ExitCode;
 
+/// Joins the terminal the program was started from, so that what it prints
+/// is seen there. Started from Explorer there is none, and nothing happens.
+/// Output sent to a file or a pipe needs no terminal and is left alone.
+/// https://learn.microsoft.com/en-us/windows/console/attachconsole
+#[cfg(windows)]
+fn join_terminal() {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn AttachConsole(process: u32) -> i32;
+    }
+    /// Windows' name for "the process that started this one".
+    const PARENT: u32 = u32::MAX;
+    // SAFETY: the call takes a number and gives one back; it touches no
+    // memory of this program's. Failing, it changes nothing.
+    unsafe { AttachConsole(PARENT) };
+}
+
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    join_terminal();
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {

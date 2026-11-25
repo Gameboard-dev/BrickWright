@@ -87,8 +87,16 @@ const ROWS: [Row; 15] = [
 
 /// What the mouse does in the view. It is shown in the menu so that every
 /// control is in one list, but it is not changed there.
-const MOUSE: [&str; 6] =
-    ["drag_form", "drag_form_shift", "drag_dot", "drag_empty", "drag_right", "wheel"];
+const MOUSE: [&str; 8] = [
+    "fly_fast",
+    "click",
+    "drag_form",
+    "drag_form_shift",
+    "drag_dot",
+    "turn_camera",
+    "slide_camera",
+    "wheel",
+];
 
 /// The size of the menu's small text, in points.
 const SMALL: f32 = 11.5;
@@ -145,6 +153,11 @@ impl Controls {
     /// The binding of an action.
     pub fn bind(&self, action: Action) -> Bind {
         self.binds[at(action)]
+    }
+
+    /// An action's key as the menu shows it, for help that names the key.
+    pub fn key(&self, action: Action) -> String {
+        written(self.bind(action))
     }
 
     /// Whether an action's key is down.

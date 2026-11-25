@@ -11,9 +11,11 @@
 //! 3. a white dot of the selected form: moves one side of it;
 //! 4. a form: moves it on its grid, along the ground, or up and down with
 //!    Shift;
-//! 5. nothing: turns the camera.
+//! 5. nothing.
 //!
-//! A press that lets go without moving is a click, which selects.
+//! A press that lets go without moving is a click, which selects. The
+//! other buttons are the camera's: a right-drag turns it, a middle-drag
+//! slides it, and the wheel brings it nearer what the pointer is on.
 //!
 //! A grid is free: it stands at any place and any angle. A form keeps to
 //! its grid's lattice: whole microbricks and quarter turns. So the rings
@@ -28,7 +30,7 @@
 
 use crate::controls::{Action, Controls};
 use crate::editor::{Command, Editor};
-use crate::orbit::Orbit;
+use crate::fly::Fly;
 use crate::panel::Panel;
 use crate::stage::Stage;
 use crate::view::View;
@@ -45,8 +47,9 @@ const CLICK: f32 = 4.0;
 /// from the eye: they stay the same size on the screen at any zoom.
 const ARROW: f32 = 0.13;
 const RING: f32 = 0.10;
-/// How far the camera flies in a second, as a share of its distance.
-const FLIGHT: f32 = 0.6;
+/// How far off the camera takes the scene to be where the pointer is on
+/// nothing, in microbricks: for sliding and for the wheel.
+const FAR: f32 = 100.0;
 
 const WHITE: egui::Color32 = egui::Color32::from_rgb(245, 245, 245);
 const INK: egui::Color32 = egui::Color32::from_rgb(30, 30, 30);
@@ -119,8 +122,9 @@ fn hub(document: &Document, grid: &Grid) -> Option<(Vec3, Vec3)> {
 enum Drag {
     #[default]
     Nothing,
-    /// The camera, and how far the pointer has moved since the press.
-    Camera { moved: f32 },
+    /// Nothing, and how far the pointer has moved since the press: a
+    /// press that does not move is a click on nothing.
+    Empty { moved: f32 },
     /// A form by its bricks: along the ground, or up and down. `grab` is the
     /// point of it that was pressed, `was` where it stood on its grid, and
     /// `back` the turn from the world to its grid.
@@ -147,6 +151,9 @@ enum Drag {
 #[derive(Default)]
 pub struct Viewport {
     drag: Drag,
+    /// How far off the scene was under the pointer when the middle button
+    /// went down: a slide keeps that point under the pointer.
+    depth: f32,
 }
 
 fn vec3(v: [i32; 3]) -> Vec3 {
@@ -192,7 +199,7 @@ impl Viewport {
     /// leaves. With `keys` off, the keys do nothing: the controls menu is
     /// open and is reading them.
     ///
-    /// Returns whether the camera is flying. A key held down sends no
+    /// Returns whether the camera is flying or coming to rest. A key held down sends no
     /// events of its own, so whoever draws the frames must draw the next
     /// one without waiting for an event, or the flight stops and starts.
     #[allow(clippy::too_many_arguments)]
@@ -202,7 +209,7 @@ impl Viewport {
         rect: egui::Rect,
         editor: &mut Editor,
         stage: &Stage,
-        orbit: &mut Orbit,
+        fly: &mut Fly,
         panel: &mut Panel,
         controls: &Controls,
         keys: bool,
@@ -211,7 +218,7 @@ impl Viewport {
         // The view is the whole window as the renderer draws it; the panel
         // covers its left edge.
         let screen = ctx.viewport_rect();
-        let view = View::new(&orbit.camera(), Vec2::new(screen.width(), screen.height()));
+        let view = View::new(&fly.camera(), Vec2::new(screen.width(), screen.height()));
         let pointer = ctx.input(|input| input.pointer.clone());
         let at = pointer.latest_pos().map(|p| Vec2::new(p.x, p.y));
         let over_view = pointer.latest_pos().is_some_and(|p| rect.contains(p))
@@ -221,11 +228,27 @@ impl Viewport {
         let keys = keys && !ctx.egui_wants_keyboard_input();
         let held = |action: Action| keys && ctx.input(|input| controls.held(input, action));
         let (arrows, rings) = (held(Action::Arrows), held(Action::Rings));
-        let flying = keys && self.keys(ctx, editor, orbit, panel, controls, seconds);
-        if over_view {
+        let flying = keys && self.keys(ctx, editor, fly, panel, controls, seconds);
+        // How far off the scene is under the pointer, and the way to it.
+        let under = |at: Vec2| {
+            let ray = view.ray(at);
+            (ray, stage.pick(view.eye, ray).map_or(FAR, |(_, far)| far))
+        };
+        if let (true, Some(at)) = (over_view, at) {
             let scroll = ctx.input(|input| input.smooth_scroll_delta.y);
             if scroll != 0.0 {
-                orbit.zoom_by(scroll / 50.0);
+                let (ray, depth) = under(at);
+                fly.zoom_by(scroll / 50.0, ray, depth);
+            }
+            if pointer.button_pressed(egui::PointerButton::Middle) {
+                self.depth = under(at).1;
+            }
+            let delta = pointer.delta();
+            if pointer.secondary_down() {
+                fly.turn_by(delta.x, delta.y);
+            }
+            if pointer.middle_down() {
+                fly.slide_by(delta.x, delta.y, self.depth, screen.height());
             }
         }
 
@@ -235,23 +258,18 @@ impl Viewport {
         }
         if let (true, Some(at)) = (pointer.primary_down(), at) {
             let delta = pointer.delta();
-            self.dragged(editor, &view, orbit, at, Vec2::new(delta.x, delta.y));
+            self.dragged(editor, &view, at, Vec2::new(delta.x, delta.y));
         }
         if pointer.primary_released() {
             if let Some(at) = at {
                 match self.drag {
-                    Drag::Camera { moved } | Drag::Form { moved, .. } if moved < CLICK => {
+                    Drag::Empty { moved } | Drag::Form { moved, .. } if moved < CLICK => {
                         click(editor, stage, &view, panel, at)
                     }
                     _ => {}
                 }
             }
             self.drag = Drag::Nothing;
-        }
-        if pointer.secondary_down() && over_view {
-            let delta = pointer.delta() / screen.height();
-            orbit.move_by(-delta.x, 0.0, 0.0);
-            orbit.move_by(0.0, delta.y, 0.0);
         }
 
         // Over the view and not over the panel.
@@ -266,22 +284,18 @@ impl Viewport {
         &mut self,
         ctx: &egui::Context,
         editor: &mut Editor,
-        orbit: &mut Orbit,
+        fly: &mut Fly,
         panel: &mut Panel,
         controls: &Controls,
         seconds: f32,
     ) -> bool {
         let mut flying = false;
         let pressed: Vec<Action> = ctx.input(|input| {
-            // The camera moves by the time since the last frame, so its
-            // speed does not depend on the frame rate.
-            for (_, [right, forward, up]) in
-                FLY.iter().filter(|(action, _)| controls.held(input, *action))
-            {
-                let step = FLIGHT * seconds;
-                orbit.move_by(right * step, forward * step, up * step);
-                flying = true;
-            }
+            // The keys held, added up: two that are opposite come to none.
+            let held = FLY.iter().filter(|(action, _)| controls.held(input, *action));
+            let wish = held.fold([0.0; 3], |sum, (_, way)| [0, 1, 2].map(|a| sum[a] + way[a]));
+            // Shift is the faster of its two speeds, as in the game.
+            flying = fly.fly(wish, input.modifiers.shift, seconds);
             let once = [
                 Action::Undo,
                 Action::Redo,
@@ -315,24 +329,12 @@ impl Viewport {
         flying
     }
 
-    fn dragged(
-        &mut self,
-        editor: &mut Editor,
-        view: &View,
-        orbit: &mut Orbit,
-        at: Vec2,
-        delta: Vec2,
-    ) {
+    fn dragged(&mut self, editor: &mut Editor, view: &View, at: Vec2, delta: Vec2) {
         // A form's place on its grid is in whole microbricks.
         let whole = |v: Vec3| -> [i32; 3] { std::array::from_fn(|a| v[a].round() as i32) };
         match &mut self.drag {
             Drag::Nothing => {}
-            Drag::Camera { moved } => {
-                *moved += delta.length();
-                if *moved >= CLICK {
-                    orbit.turn_by(delta.x, delta.y);
-                }
-            }
+            Drag::Empty { moved } => *moved += delta.length(),
             Drag::Form { id, upright, grab, from, was, back, moved, begun } => {
                 *moved += delta.length();
                 if *moved < CLICK {
@@ -469,7 +471,7 @@ fn press(
                 begun: false,
             }
         }
-        None => Drag::Camera { moved: 0.0 },
+        None => Drag::Empty { moved: 0.0 },
     }
 }
 
@@ -549,7 +551,7 @@ mod tests {
         context: egui::Context,
         viewport: Viewport,
         editor: Editor,
-        orbit: Orbit,
+        fly: Fly,
         panel: Panel,
         controls: Controls,
     }
@@ -557,19 +559,19 @@ mod tests {
     impl Rig {
         fn new() -> Rig {
             let editor = Editor::new(Document::of(Form::new("cube").unwrap()), Vec::new());
-            let orbit = Orbit::framing(Vec3::splat(-10.0), Vec3::splat(25.0), [35.0, 30.0, 1.0]);
+            let fly = Fly::framing(Vec3::splat(-10.0), Vec3::splat(25.0), [35.0, 30.0, 1.0]);
             Rig {
                 context: egui::Context::default(),
                 viewport: Viewport::default(),
                 editor,
-                orbit,
+                fly,
                 panel: Panel::default(),
                 controls: Controls::default(),
             }
         }
 
         fn view(&self) -> View {
-            View::new(&self.orbit.camera(), Vec2::new(SIZE.x, SIZE.y))
+            View::new(&self.fly.camera(), Vec2::new(SIZE.x, SIZE.y))
         }
 
         /// Where a point of the world is in the window.
@@ -580,26 +582,20 @@ mod tests {
 
         /// One frame with these events and no others. Returns whether the
         /// view says the camera is flying.
-        fn frame(&mut self, mut events: Vec<egui::Event>, shift: bool) -> bool {
+        fn frame(&mut self, events: Vec<egui::Event>, shift: bool) -> bool {
+            self.frame_with(events, egui::Modifiers { shift, ..Default::default() })
+        }
+
+        fn frame_with(&mut self, mut events: Vec<egui::Event>, modifiers: egui::Modifiers) -> bool {
             let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, SIZE);
-            let modifiers = egui::Modifiers { shift, ..Default::default() };
             events.insert(0, egui::Event::ModifiersChanged(modifiers));
             let input = egui::RawInput { screen_rect: Some(rect), events, ..Default::default() };
             let stage = Stage::built(&self.editor);
-            let Rig { context, viewport, editor, orbit, panel, controls } = self;
+            let Rig { context, viewport, editor, fly, panel, controls } = self;
             let mut flying = false;
             let _ = context.run_ui(input, |ui| {
-                flying = viewport.show(
-                    ui.ctx(),
-                    rect,
-                    editor,
-                    &stage,
-                    orbit,
-                    panel,
-                    controls,
-                    true,
-                    0.016,
-                )
+                flying =
+                    viewport.show(ui.ctx(), rect, editor, &stage, fly, panel, controls, true, 0.016)
             });
             flying
         }
@@ -618,9 +614,23 @@ mod tests {
 
         /// Presses at `from`, moves to `to` in steps, and lets go.
         fn drag(&mut self, from: egui::Pos2, to: egui::Pos2, shift: bool) {
+            self.drag_as(egui::PointerButton::Primary, from, to, shift)
+        }
+
+        fn drag_with(&mut self, button: egui::PointerButton, from: egui::Pos2, to: egui::Pos2) {
+            self.drag_as(button, from, to, false)
+        }
+
+        fn drag_as(
+            &mut self,
+            with: egui::PointerButton,
+            from: egui::Pos2,
+            to: egui::Pos2,
+            shift: bool,
+        ) {
             let button = |pos, pressed| egui::Event::PointerButton {
                 pos,
-                button: egui::PointerButton::Primary,
+                button: with,
                 pressed,
                 modifiers: egui::Modifiers { shift, ..Default::default() },
             };
@@ -821,12 +831,44 @@ mod tests {
     }
 
     #[test]
-    fn a_drag_on_nothing_turns_the_camera_and_changes_no_form() {
+    fn a_left_drag_on_nothing_changes_no_form_and_leaves_the_camera() {
         let mut rig = Rig::new();
-        let (document, turn) = (rig.editor.document.clone(), rig.orbit.turn);
+        let (document, camera) = (rig.editor.document.clone(), rig.fly);
         rig.drag(egui::pos2(1100.0, 60.0), egui::pos2(1150.0, 100.0), false);
         assert_eq!(rig.editor.document, document);
-        assert!(rig.orbit.turn != turn, "the camera turned");
+        let stands = |fly: &Fly| (fly.eye, fly.heading, fly.tilt);
+        assert_eq!(stands(&rig.fly), stands(&camera));
+    }
+
+    #[test]
+    fn the_right_button_turns_the_camera_and_the_middle_one_slides_it() {
+        let mut rig = Rig::new();
+        let (document, start) = (rig.editor.document.clone(), rig.fly);
+        // Dragged up the screen again and again, it tilts right over.
+        let (low, high) = (egui::pos2(900.0, 700.0), egui::pos2(900.0, 100.0));
+        for _ in 0..6 {
+            rig.drag_with(egui::PointerButton::Secondary, low, high);
+        }
+        assert_eq!(rig.fly.eye, start.eye, "it turns where it stands");
+        assert!(rig.fly.tilt - start.tilt > std::f32::consts::PI, "over the top: {}", rig.fly.tilt);
+
+        // The middle button, pressed on the cube's top: that point follows
+        // the pointer.
+        let mut rig = Rig::new();
+        let grab = rig.top();
+        let (from, to) = (rig.at(grab), rig.at(grab) + egui::vec2(120.0, -80.0));
+        rig.drag_with(egui::PointerButton::Middle, from, to);
+        assert_eq!(
+            (rig.fly.heading, rig.fly.tilt),
+            (start.heading, start.tilt),
+            "it does not turn"
+        );
+        let now = rig.at(grab);
+        assert!(
+            (now - to).length() < 3.0,
+            "the point grabbed is at {now:?}, the pointer at {to:?}"
+        );
+        assert_eq!(rig.editor.document, document, "neither button changes a form");
     }
 
     #[test]
@@ -836,15 +878,51 @@ mod tests {
         assert!(!rig.frame(Vec::new(), false), "still, with no key down");
         let start = eye(&rig);
         assert!(rig.key(egui::Key::W, true), "flying from the press");
-        let after_press = eye(&rig);
+        assert_eq!(eye(&rig), start, "the frame of the press only starts it: no jump");
         // The key sends nothing more while it is held: frames must follow
-        // all the same, and each must move the camera.
-        for _ in 0..3 {
+        // all the same, and each must move the camera, a little further
+        // each time as it gathers speed.
+        let mut steps = Vec::new();
+        for _ in 0..4 {
+            let before = eye(&rig);
             assert!(rig.frame(Vec::new(), false), "still flying");
+            steps.push((eye(&rig) - before).length());
         }
-        let flown = (eye(&rig) - after_press).length();
-        assert!(flown > 2.0 * (after_press - start).length(), "three more frames flew on: {flown}");
-        assert!(!rig.key(egui::Key::W, false), "and stops when the key is let go");
+        assert!(steps[0] > 0.0 && steps.windows(2).all(|pair| pair[1] > pair[0]), "{steps:?}");
+        // Shift is four times the speed it is gathering.
+        let slow = rig.fly;
+        let mut fast = Rig::new();
+        fast.key(egui::Key::W, true);
+        for _ in 0..4 {
+            fast.frame(Vec::new(), true);
+        }
+        let flown = |fly: &Fly| (fly.eye - start).length();
+        assert!((flown(&fast.fly) / flown(&slow) - 4.0).abs() < 0.1, "with Shift held");
+        // Let go, it comes to rest within a moment and then asks no more.
+        rig.key(egui::Key::W, false);
+        let mut frames = 0;
+        while rig.frame(Vec::new(), false) {
+            frames += 1;
+            assert!(frames < 100, "it never came to rest");
+        }
+    }
+
+    #[test]
+    fn ctrl_z_undoes_and_does_not_turn_the_form() {
+        let mut rig = Rig::new();
+        rig.editor.apply(Command::Move { id: 0, at: [5, 0, 0] }).unwrap();
+        let ctrl = egui::Modifiers { ctrl: true, command: true, ..Default::default() };
+        let z = egui::Event::Key {
+            key: egui::Key::Z,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: ctrl,
+        };
+        rig.frame_with(vec![z], ctrl);
+        let cube = rig.cube();
+        assert_eq!((cube.at, cube.quarter), ([0, 0, 0], brickwright_core::shape::UPRIGHT));
+        assert!(rig.editor.can_redo());
     }
 
     #[test]
@@ -873,9 +951,9 @@ mod tests {
         let input =
             egui::RawInput { screen_rect: Some(rect), events: vec![press], ..Default::default() };
         let stage = Stage::built(&rig.editor);
-        let Rig { context, viewport, editor, orbit, panel, controls } = &mut rig;
+        let Rig { context, viewport, editor, fly, panel, controls } = &mut rig;
         let _ = context.run_ui(input, |ui| {
-            viewport.show(ui.ctx(), rect, editor, &stage, orbit, panel, controls, false, 0.016);
+            viewport.show(ui.ctx(), rect, editor, &stage, fly, panel, controls, false, 0.016);
         });
         assert_eq!(rig.cube(), before);
     }

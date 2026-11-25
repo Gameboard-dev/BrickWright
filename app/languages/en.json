@@ -97,11 +97,11 @@
   "controls": {
     "forward": {
       "name": "Fly forward",
-      "help": "Moves the camera the way it looks, while held."
+      "help": "Flies the camera the way it looks, while held."
     },
     "back": {
       "name": "Fly back",
-      "help": "Moves the camera away from what it looks at, while held."
+      "help": "Flies the camera backwards, away from what it looks at, while held."
     },
     "left": {
       "name": "Fly left",
@@ -170,20 +170,30 @@
       "how": "Drag a white dot",
       "help": "Moves that side of the selected form. The opposite side stays where it is."
     },
-    "drag_empty": {
-      "name": "Turn the camera",
-      "how": "Drag empty space",
-      "help": "Turns the camera round what it looks at. A click selects a form, or nothing."
+    "fly_fast": {
+      "name": "Fly faster",
+      "how": "Shift + a fly key",
+      "help": "While Shift is held, the camera flies four times as fast."
     },
-    "drag_right": {
-      "name": "Slide the camera",
+    "turn_camera": {
+      "name": "Turn the camera",
       "how": "Right-button drag",
-      "help": "Moves the camera sideways and up and down."
+      "help": "Turns the camera where it stands. Dragged far enough up or down, it goes right over."
+    },
+    "slide_camera": {
+      "name": "Slide the camera",
+      "how": "Middle-button drag",
+      "help": "Moves the camera sideways and up and down. What was under the pointer stays under it."
     },
     "wheel": {
       "name": "Zoom",
       "how": "Mouse wheel",
-      "help": "Moves the camera nearer or farther."
+      "help": "Moves the camera nearer to what the pointer is on, or farther from it."
+    },
+    "click": {
+      "name": "Select",
+      "how": "Click",
+      "help": "A click on a form selects it. A click on nothing selects nothing."
     }
   }
 }

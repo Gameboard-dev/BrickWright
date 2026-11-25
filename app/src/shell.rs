@@ -7,7 +7,7 @@
 
 use crate::controls::Controls;
 use crate::editor::Editor;
-use crate::orbit::Orbit;
+use crate::fly::Fly;
 use crate::panel::Panel;
 use crate::stage::Stage;
 use crate::viewport::Viewport;
@@ -23,7 +23,7 @@ pub struct Shell {
     pub controls: Controls,
     viewport: Viewport,
     /// The camera. `None` until there is something to frame it on.
-    orbit: Option<Orbit>,
+    fly: Option<Fly>,
     /// Where the camera starts: the `--view` argument.
     view: [f32; 3],
     pub context: egui::Context,
@@ -55,7 +55,7 @@ impl Shell {
             panel: Panel::default(),
             controls: Controls::default(),
             viewport: Viewport::default(),
-            orbit: None,
+            fly: None,
             view,
             context: egui::Context::default(),
             painter: egui_wgpu::Renderer::new(&gpu.device, format, Default::default()),
@@ -66,26 +66,26 @@ impl Shell {
 
     /// The camera, started where it takes in what is there. With nothing
     /// there, it looks at the origin from a room's distance.
-    pub fn orbit(&mut self, gpu: &Gpu, renderer: &mut Renderer) -> &mut Orbit {
+    pub fn camera(&mut self, gpu: &Gpu, renderer: &mut Renderer) -> &mut Fly {
         self.stage.sync(&self.editor, gpu, renderer);
         let view = self.view;
-        self.orbit.get_or_insert_with(|| match renderer.bounds() {
-            Some((low, high)) => Orbit::framing(low, high, view),
-            None => Orbit::framing(Vec3::splat(-40.0), Vec3::splat(40.0), view),
+        self.fly.get_or_insert_with(|| match renderer.bounds() {
+            Some((low, high)) => Fly::framing(low, high, view),
+            None => Fly::framing(Vec3::splat(-40.0), Vec3::splat(40.0), view),
         })
     }
 
     /// Puts the camera back where it takes in everything there is. It is
     /// placed at the next frame.
     pub fn fit(&mut self) -> &mut Shell {
-        self.orbit = None;
+        self.fly = None;
         self
     }
 
     /// Turns the camera round the scene by an angle, in radians.
     pub fn turn(&mut self, by: f32) {
-        if let Some(orbit) = &mut self.orbit {
-            orbit.turn += by;
+        if let Some(fly) = &mut self.fly {
+            fly.swing(by);
         }
     }
 
@@ -159,10 +159,10 @@ impl Shell {
             self.frame_ms =
                 if self.frame_ms == 0.0 { ms } else { self.frame_ms * 0.95 + ms * 0.05 };
         }
-        self.orbit(gpu, renderer);
-        let orbit = self.orbit.as_mut().expect("made above");
+        self.camera(gpu, renderer);
+        let fly = self.fly.as_mut().expect("made above");
         if !panel {
-            let drawn = renderer.draw(gpu, encoder, target, size, &orbit.camera());
+            let drawn = renderer.draw(gpu, encoder, target, size, &fly.camera());
             return Asked { drawn, platform: Default::default(), again: false };
         }
 
@@ -174,7 +174,7 @@ impl Shell {
         let output = self.context.run_ui(input, |ui| {
             egui::Panel::left("panel").resizable(false).default_size(300.0).show(ui, |ui| {
                 egui::ScrollArea::vertical()
-                    .show(ui, |ui| shown.show(ui, editor, counts, frame_ms));
+                    .show(ui, |ui| shown.show(ui, editor, controls, counts, frame_ms));
             });
             // What the panel leaves of the window is the view.
             let rest = ui.available_rect_before_wrap();
@@ -183,14 +183,14 @@ impl Shell {
             let keys = !shown.controls;
             let seconds = seconds.min(0.1);
             flying =
-                viewport.show(ui.ctx(), rest, editor, stage, orbit, shown, controls, keys, seconds);
+                viewport.show(ui.ctx(), rest, editor, stage, fly, shown, controls, keys, seconds);
             if shown.controls {
                 controls.show(ui.ctx(), &mut shown.controls);
             }
         });
         // What the panel changed is shown in this same frame.
         self.stage.sync(&self.editor, gpu, renderer);
-        let camera = orbit.camera();
+        let camera = fly.camera();
         if std::mem::take(&mut self.panel.fit) {
             self.fit();
         }
@@ -226,7 +226,7 @@ impl Shell {
         // A camera to be fitted again is fitted in the next frame. A camera
         // flying must be drawn again at once: a key held down sends no
         // events, and frames drawn only on events would stop and start.
-        let again = self.orbit.is_none()
+        let again = self.fly.is_none()
             || flying
             || output.viewport_output.values().any(|viewport| viewport.repaint_delay.is_zero());
         Asked { drawn, platform: output.platform_output, again }

@@ -7,12 +7,12 @@ pub mod editor;
 // A web page can put no file on the clipboard and write no world.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod export;
+pub mod fly;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod hidden;
 // The MCP server listens on a socket, which a web page cannot.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mcp;
-pub mod orbit;
 pub mod panel;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod places;

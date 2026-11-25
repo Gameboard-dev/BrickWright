@@ -77,6 +77,14 @@ A whole drag is one step of undo.
 
 Which dots a form has is also declared by the form, beside its table.
 
+## The camera
+
+The camera is flown, as in the game. W, A, S and D fly it forward, left, back and right, and E and Q raise and lower it. Forward is the way the camera looks, so looking at something and holding W goes to it. It flies 80 microbricks a second, and four times that while Shift is held. It eases to its speed and to rest in a fraction of a second, so a tap of a key is a short glide and not a jump.
+
+A right-drag turns the camera where it stands. It can be turned right over backwards. A middle-drag slides it sideways and up and down, keeping what was under the pointer under it. The wheel moves it nearer to what the pointer is on.
+
+The camera's code is in [app/src/fly.rs](../app/src/fly.rs).
+
 ## The controls menu
 
 The **Controls** button at the top of the panel opens a menu over the view. It lists every control: its name, what it does in small text beneath, and its key. Clicking a key and pressing another changes it. The X at the top right closes the menu, and so does Escape. While the menu is open the keys do nothing in the view, because the next key pressed may be a control's new key.

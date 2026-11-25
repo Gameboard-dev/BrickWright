@@ -68,10 +68,11 @@ Changed keys are kept in `controls.json` in the program's own folder (`%LOCALAPP
 | Hold R | Shows the gyroscope on the selected form's grid: three rings in the same colours. Drag a ring to turn the grid, and every form on it, about that axis by any angle. |
 | X, Y, Z | Turns the selected form a quarter turn on its grid, about the grid's x, y or z. |
 | Drag a white dot | Moves that side of the selected form. The opposite side stays where it is. |
-| Left drag on nothing | Turns the camera. |
-| Right drag | Slides the scene. |
-| Wheel | Moves nearer or farther. |
-| W A S D, Q E | Fly: forward, left, back, right, down, up. |
+| Right drag | Turns the camera where it stands. Dragged far enough up or down, it goes right over. |
+| Middle drag | Slides the camera sideways and up and down. What was under the pointer stays under it. |
+| Wheel | Moves nearer to what the pointer is on, or farther from it. |
+| W A S D, Q E | Fly: forward, left, back, right, down, up. Forward is the way the camera looks. |
+| Shift, with a fly key | Flies four times as fast. |
 | F | Fit view: puts the camera back where it takes in every form. |
 | Ctrl+Z, Ctrl+Y | Undo and redo. |
 | Delete | Removes the selected form. |

@@ -1,0 +1,274 @@
+//! The camera's controls: the camera is flown.
+//!
+//! It turns where it stands, slides sideways, and flies the way it looks.
+//! There is no point it circles: such a point is left behind when the
+//! forms are moved, and makes the camera's speed depend on how far off the
+//! point happens to be.
+//!
+//! Its direction is kept as a heading about the upright and a tilt from
+//! level. The tilt is not held within a quarter turn, so the camera can be
+//! tilted right over backwards. Its own "up" is worked out from the two
+//! and is not fixed at the world's: with a fixed up, a view cannot pass
+//! straight up or down, where it would have no way to tell left from right.
+
+use brickwright_render::glam::Vec3;
+use brickwright_render::Camera;
+
+/// Its usual speed, in microbricks a second, and how many times faster it
+/// goes with Shift held: across a large build in a few seconds.
+const SPEED: f32 = 80.0;
+const FAST: f32 = 4.0;
+/// Radians turned for each point the mouse moves.
+const TURN: f32 = 0.005;
+/// How long it takes to come most of the way to its speed, and to rest
+/// again, in seconds. Long enough that a start is seen as a start and not
+/// as a jump; short enough that the camera does not feel to drift.
+const EASE: f32 = 0.07;
+/// The speed below which a camera coming to rest is at rest, in
+/// microbricks a second.
+const REST: f32 = 0.5;
+/// How much of the way to what the pointer is on one notch of the wheel
+/// goes.
+const NOTCH: f32 = 0.12;
+
+#[derive(Clone, Copy, Debug)]
+pub struct Fly {
+    pub eye: Vec3,
+    /// Which way it looks: radians round the upright from +x, and radians
+    /// up from level.
+    pub heading: f32,
+    pub tilt: f32,
+    /// How fast it is flying, in microbricks a second. Zero at rest.
+    velocity: Vec3,
+    /// The middle of what it was framed on, which [`Fly::swing`] turns it
+    /// round.
+    pivot: Vec3,
+}
+
+impl Fly {
+    /// How many of a box's diagonals away the camera stands to take the
+    /// whole box in: the ball round the box just fits the view's height.
+    const FITS: f32 = 1.3;
+
+    /// A camera that takes in the box from `low` to `high`. `view` is the
+    /// `--view` argument: degrees round the box and above the ground that
+    /// the camera stands at, and its distance as a multiple of the one
+    /// that just fits the box in.
+    pub fn framing(low: Vec3, high: Vec3, view: [f32; 3]) -> Fly {
+        let pivot = (low + high) / 2.0;
+        // It looks back at the box from where it stands: the other way
+        // round, and down by as much as it stands up.
+        let (heading, tilt) = (view[0].to_radians() + std::f32::consts::PI, -view[1].to_radians());
+        let distance = (high - low).length().max(1.0) * Self::FITS * view[2];
+        let mut fly = Fly { eye: pivot, heading, tilt, velocity: Vec3::ZERO, pivot };
+        fly.eye -= fly.facing().0 * distance;
+        fly
+    }
+
+    /// The direction it looks in, and which way is up for it: a quarter
+    /// turn of tilt further on.
+    fn facing(&self) -> (Vec3, Vec3) {
+        let (sin, cos) = self.heading.sin_cos();
+        let at = |tilt: f32| Vec3::new(cos * tilt.cos(), sin * tilt.cos(), tilt.sin());
+        (at(self.tilt), at(self.tilt + std::f32::consts::FRAC_PI_2))
+    }
+
+    pub fn camera(&self) -> Camera {
+        let (view, up) = self.facing();
+        Camera { eye: self.eye, target: self.eye + view, up, fov: Camera::FOV }
+    }
+
+    /// Turns it where it stands by a drag of `dx`, `dy` points. On its
+    /// back, the camera sees the heading turn the other way, so the
+    /// mouse's sideways travel is taken the other way too and the view
+    /// still follows the hand.
+    pub fn turn_by(&mut self, dx: f32, dy: f32) {
+        let upright = if self.tilt.cos() < 0.0 { -1.0 } else { 1.0 };
+        self.heading -= TURN * dx * upright;
+        self.tilt -= TURN * dy;
+    }
+
+    /// Slides it sideways and up and down by a drag of `dx`, `dy` points
+    /// on a screen `height` points high, so that a point `depth` away
+    /// stays under the pointer.
+    pub fn slide_by(&mut self, dx: f32, dy: f32, depth: f32, height: f32) {
+        let (view, up) = self.facing();
+        // How much of the world one point of the screen covers at `depth`.
+        let scale = depth * 2.0 * (Camera::FOV / 2.0).tan() / height.max(1.0);
+        self.eye += (up * dy - view.cross(up) * dx) * scale;
+    }
+
+    /// Moves it nearer (positive) or farther by wheel notches, along
+    /// `towards`, to something `depth` away.
+    pub fn zoom_by(&mut self, notches: f32, towards: Vec3, depth: f32) {
+        self.eye += towards * depth * (1.0 - (1.0 - NOTCH).powf(notches));
+    }
+
+    /// Flies it for a frame of `seconds`. `wish` is the keys held: right,
+    /// forward and up, each -1, 0 or 1. Forward is the way the camera
+    /// looks, tilt and all, so that looking at something and flying forward
+    /// goes to it; right is level; up is straight up.
+    ///
+    /// It eases to its speed and to rest. Returns whether it is still
+    /// moving, which is whether another frame must follow at once.
+    pub fn fly(&mut self, wish: [f32; 3], fast: bool, seconds: f32) -> bool {
+        let (view, up) = self.facing();
+        let right = view.cross(up);
+        let level = Vec3::new(right.x, right.y, 0.0).normalize_or_zero();
+        let way = (level * wish[0] + view * wish[1] + Vec3::Z * wish[2]).normalize_or_zero();
+        let wanted = way * SPEED * if fast { FAST } else { 1.0 };
+        if wanted == Vec3::ZERO && self.velocity == Vec3::ZERO {
+            return false;
+        }
+        // From rest, the time since the last frame is how long the camera
+        // sat still, not how long it has flown: it counts for nothing.
+        let seconds = if self.velocity == Vec3::ZERO { 0.0 } else { seconds };
+        // The speed closes on the one wanted by the same share in the same
+        // time, whatever the frame rate.
+        // https://en.wikipedia.org/wiki/Exponential_smoothing
+        self.velocity += (wanted - self.velocity) * (1.0 - (-seconds / EASE).exp());
+        if wanted == Vec3::ZERO && self.velocity.length() < REST {
+            self.velocity = Vec3::ZERO;
+            return false;
+        }
+        // The least speed that is not rest, so that the next frame counts.
+        if self.velocity == Vec3::ZERO {
+            self.velocity = way * REST;
+        }
+        self.eye += self.velocity * seconds;
+        true
+    }
+
+    /// Turns it round the middle of what it was framed on, by an angle in
+    /// radians: for measuring frames while every side goes by.
+    pub fn swing(&mut self, by: f32) {
+        let (sin, cos) = by.sin_cos();
+        let from = self.eye - self.pivot;
+        self.eye = self.pivot
+            + Vec3::new(from.x * cos - from.y * sin, from.x * sin + from.y * cos, from.z);
+        self.heading += by;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fly() -> Fly {
+        Fly::framing(Vec3::ZERO, Vec3::splat(10.0), [40.0, 30.0, 1.0])
+    }
+
+    #[test]
+    fn it_starts_looking_at_the_middle_of_the_box_from_above() {
+        let fly = fly();
+        let (view, up) = fly.facing();
+        let to_middle = (Vec3::splat(5.0) - fly.eye).normalize();
+        assert!(view.dot(to_middle) > 0.9999 && fly.eye.z > 5.0, "{fly:?}");
+        assert!(up.z > 0.0 && view.dot(up).abs() < 1e-5);
+    }
+
+    #[test]
+    fn forward_is_the_way_it_looks_and_right_is_level() {
+        let mut camera = fly();
+        let (start, view) = (camera.eye, camera.facing().0);
+        // From rest, the first frame only starts it.
+        assert!(camera.fly([0.0, 1.0, 0.0], false, 0.016) && camera.eye == start);
+        camera.fly([0.0, 1.0, 0.0], false, 0.016);
+        assert!((camera.eye - start).normalize().dot(view) > 0.9999, "tilt and all");
+        let mut camera = fly();
+        for _ in 0..3 {
+            camera.fly([1.0, 0.0, 0.0], false, 0.016);
+        }
+        let aside = camera.eye - start;
+        assert!(aside.z.abs() < 1e-4 && view.cross(Vec3::Z).dot(aside) > 0.0, "{aside:?}");
+    }
+
+    #[test]
+    fn it_eases_to_its_speed_and_to_rest_and_shift_is_four_times_as_fast() {
+        let mut camera = fly();
+        let mut steps = Vec::new();
+        for _ in 0..120 {
+            let before = camera.eye;
+            camera.fly([0.0, 1.0, 0.0], false, 0.01);
+            steps.push((camera.eye - before).length());
+        }
+        assert!(
+            steps.windows(2).all(|pair| pair[1] >= pair[0]),
+            "never slower while a key is held"
+        );
+        assert!(steps[1] < 0.2 * steps[119], "it starts gently: {} of {}", steps[1], steps[119]);
+        assert!((steps[119] / 0.01 - SPEED).abs() < 0.5, "and reaches its speed");
+        // A long frame after rest is not a long stride.
+        let mut late = fly();
+        late.fly([0.0, 1.0, 0.0], false, 0.1);
+        assert_eq!(late.eye, fly().eye);
+        // Let go, it comes to rest and says so.
+        let mut frames = 0;
+        while camera.fly([0.0; 3], false, 0.01) {
+            frames += 1;
+            assert!(frames < 100, "it never came to rest");
+        }
+        assert!(frames > 3, "it does not stop dead");
+        assert!(
+            !camera.fly([0.0; 3], false, 0.01),
+            "at rest, nothing moves and no frame is asked for"
+        );
+
+        let mut fast = fly();
+        for _ in 0..120 {
+            fast.fly([0.0, 1.0, 0.0], true, 0.01);
+        }
+        assert!((fast.velocity.length() - SPEED * FAST).abs() < 2.0);
+    }
+
+    #[test]
+    fn it_turns_right_over_and_the_hand_still_leads() {
+        let mut camera = fly();
+        // Dragged up and up, it passes straight up and goes on its back.
+        for _ in 0..80 {
+            camera.turn_by(0.0, -10.0);
+            let (view, up) = camera.facing();
+            assert!(view.dot(up).abs() < 1e-5 && (up.length() - 1.0).abs() < 1e-5);
+        }
+        assert!(camera.tilt > std::f32::consts::PI, "{}", camera.tilt);
+        // Upright, a drag to the right turns the view to the right.
+        let mut upright = fly();
+        let right = upright.facing().0.cross(upright.facing().1);
+        let before = upright.facing().0;
+        upright.turn_by(10.0, 0.0);
+        assert!((upright.facing().0 - before).dot(right) > 0.0);
+        // On its back, the same drag still turns the view to its right.
+        let mut on_its_back = fly();
+        on_its_back.tilt = 2.5;
+        let (before, up) = on_its_back.facing();
+        on_its_back.turn_by(10.0, 0.0);
+        assert!((on_its_back.facing().0 - before).dot(before.cross(up)) > 0.0);
+    }
+
+    #[test]
+    fn a_slide_keeps_what_was_grabbed_under_the_pointer() {
+        let mut camera = fly();
+        let (view, up) = camera.facing();
+        let (start, depth, height) = (camera.eye, 50.0, 800.0);
+        camera.slide_by(100.0, 0.0, depth, height);
+        let moved = camera.eye - start;
+        // The pointer went right, so the scene must: the camera goes left.
+        assert!(moved.dot(view.cross(up)) < 0.0 && moved.dot(view).abs() < 1e-3);
+        let wanted = 100.0 * depth * 2.0 * (Camera::FOV / 2.0).tan() / height;
+        assert!((moved.length() - wanted).abs() < 1e-3);
+        // The wheel goes a share of the way to what the pointer is on.
+        let mut camera = fly();
+        camera.zoom_by(1.0, view, 50.0);
+        assert!(((camera.eye - start).length() - 50.0 * NOTCH).abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_swing_goes_round_the_middle_and_keeps_looking_at_it() {
+        let mut camera = fly();
+        let far = (camera.eye - camera.pivot).length();
+        camera.swing(1.3);
+        let to_middle = (camera.pivot - camera.eye).normalize();
+        assert!(camera.facing().0.dot(to_middle) > 0.9999);
+        assert!(((camera.eye - camera.pivot).length() - far).abs() < 1e-3);
+    }
+}
