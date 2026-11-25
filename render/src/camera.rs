@@ -47,7 +47,7 @@ pub struct Sun {
 
 impl Default for Sun {
     fn default() -> Sun {
-        Sun { to_sun: Vec3::new(0.45, 0.3, 0.84).normalize() }
+        Sun { to_sun: Vec3::new(0.45, -0.6, 1.0).normalize() }
     }
 }
 

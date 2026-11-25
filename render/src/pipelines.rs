@@ -8,10 +8,15 @@ pub(crate) const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// (a landscape 1000 by 800, corner to corner) a texel is a third of a
 /// microbrick, so a shadow's edge is not visibly stepped.
 const SHADOW_SIZE: u32 = 4096;
+/// How many samples a pixel of the picture has. Four smooths the edges of
+/// bricks; every card and browser that runs WebGPU offers it.
+pub(crate) const SAMPLES: u32 = 4;
 /// The bytes of one tile's matrix.
 pub(crate) const TILE_BYTES: u64 = 64;
 
 pub(crate) struct Pipelines {
+    /// The format of the pictures drawn.
+    pub format: wgpu::TextureFormat,
     /// Draws the picture: faces lit by the sun and the sky.
     pub lit: wgpu::RenderPipeline,
     /// Draws the shadow map: the same faces from the sun, depth only.
@@ -80,7 +85,8 @@ impl Pipelines {
                         vertex,
                         fragment: Option<wgpu::FragmentState>,
                         depth_compare,
-                        bias| {
+                        bias,
+                        samples| {
             let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some(label),
                 bind_group_layouts: groups,
@@ -111,7 +117,7 @@ impl Pipelines {
                     stencil: Default::default(),
                     bias,
                 }),
-                multisample: Default::default(),
+                multisample: wgpu::MultisampleState { count: samples, ..Default::default() },
                 fragment,
                 multiview_mask: None,
                 cache: None,
@@ -130,6 +136,7 @@ impl Pipelines {
             // reversed depth: nearer is greater (see `Camera::view_proj`)
             wgpu::CompareFunction::Greater,
             Default::default(),
+            SAMPLES,
         );
         let shadow = pipeline(
             "shadow",
@@ -140,6 +147,7 @@ impl Pipelines {
             // Pushes the map's depths back in proportion to a face's slope
             // to the sun, so a lit face does not shadow itself in stripes.
             wgpu::DepthBiasState { constant: 2, slope_scale: 2.0, clamp: 0.0 },
+            1,
         );
 
         let globals = device.create_buffer(&wgpu::BufferDescriptor {
@@ -191,6 +199,15 @@ impl Pipelines {
                 },
             ],
         });
-        Pipelines { lit, shadow, globals, globals_group, tile_layout, shadow_view, shadow_group }
+        Pipelines {
+            format,
+            lit,
+            shadow,
+            globals,
+            globals_group,
+            tile_layout,
+            shadow_view,
+            shadow_group,
+        }
     }
 }

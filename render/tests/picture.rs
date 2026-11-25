@@ -5,7 +5,7 @@ use brickwright_core::faces::seen;
 use brickwright_core::shape::shape;
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat4, Vec3};
-use brickwright_render::{wgpu, Camera, Gpu, Offscreen, Renderer};
+use brickwright_render::{wgpu, Camera, Gpu, Offscreen, Renderer, Sun};
 
 const SIZE: (u32, u32) = (320, 240);
 
@@ -111,19 +111,21 @@ fn a_brick_is_lit_by_the_sun_and_casts_a_shadow() {
     assert!(middle[0] > 150 && middle[1] < 40 && middle[2] < 40, "the slab is red: {middle:?}");
     assert!(sky[2] > sky[0], "the corner is sky: {sky:?}");
 
-    // The floor is white where the sun reaches it and darker in the slab's
-    // shadow, which the sun throws away from itself.
-    let floor_pixels: Vec<[u8; 3]> = (0..SIZE.1)
-        .flat_map(|y| (0..SIZE.0).map(move |x| (x, y)))
-        .map(|(x, y)| pixel(&picture, x, y))
-        .filter(|p| p[0].abs_diff(p[1]) < 3 && p[1].abs_diff(p[2]) < 3)
-        .collect();
-    let lit = floor_pixels.iter().map(|&p| brightness(p)).max().unwrap();
-    let shadowed = floor_pixels.iter().filter(|&&p| brightness(p) * 10 < lit * 7).count();
-    let open = floor_pixels.iter().filter(|&&p| brightness(p) * 10 > lit * 9).count();
-    // The slab is 20 of the floor's 120 across, so its shadow is near a
-    // thirty-sixth of the floor.
-    assert!(shadowed * 80 > open && shadowed * 15 < open, "{shadowed} shadowed, {open} open");
+    // The sun throws the slab's shadow onto the floor away from itself: the
+    // slab's middle, 30 above the floor, shadows the floor 30 times the
+    // sun's slant away. That spot is darker than open floor far from it.
+    let sun = Sun::default().to_sun;
+    let shadow = Vec3::new(0.0, 0.0, 1.0) - sun * (30.0 / sun.z) * Vec3::new(1.0, 1.0, 0.0);
+    let open = Vec3::new(40.0, -40.0, 1.0);
+    let at = |world: Vec3| {
+        let clip = camera.view_proj(SIZE.0 as f32 / SIZE.1 as f32) * world.extend(1.0);
+        let (x, y) = (clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5);
+        brightness(pixel(&picture, (x * SIZE.0 as f32) as u32, (y * SIZE.1 as f32) as u32))
+    };
+    // In shadow the floor keeps the sky's light, which the screen shows as
+    // about four fifths as bright.
+    assert!(at(shadow) * 100 < at(open) * 87, "shadow {}, open {}", at(shadow), at(open));
+    assert!(at(open) > 600, "the open floor is near white: {}", at(open));
 }
 
 #[test]

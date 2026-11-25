@@ -11,7 +11,7 @@
 //! tile, the sides that face away.
 
 use crate::camera::out_of_view;
-use crate::pipelines::{Pipelines, DEPTH, TILE_BYTES};
+use crate::pipelines::{Pipelines, DEPTH, SAMPLES, TILE_BYTES};
 use crate::tiles::{tiles, GROUPS};
 use crate::{Camera, Gpu, Sun};
 use brickwright_core::Brick;
@@ -44,6 +44,15 @@ struct Set {
     tiles: Vec<Tile>,
 }
 
+/// What the picture is drawn into before it is averaged into the target:
+/// colour and depth with [`SAMPLES`] samples a pixel, remade when the size
+/// changes.
+struct Targets {
+    size: (u32, u32),
+    colour: wgpu::TextureView,
+    depth: wgpu::TextureView,
+}
+
 /// The tiles' matrices on the card: one slot per tile, in the order
 /// [`Renderer::each_tile`] walks them.
 struct Slots {
@@ -58,7 +67,7 @@ pub struct Renderer {
     /// alignment for a uniform picked by offset.
     stride: u64,
     slots: Option<Slots>,
-    depth: Option<((u32, u32), wgpu::TextureView)>,
+    targets: Option<Targets>,
     sets: BTreeMap<u32, Set>,
     pub sun: Sun,
     /// Whether tiles out of view and sides facing away are skipped. Always
@@ -77,7 +86,7 @@ impl Renderer {
             fixed: Pipelines::new(gpu, format),
             stride: TILE_BYTES.next_multiple_of(alignment),
             slots: None,
-            depth: None,
+            targets: None,
             sets: BTreeMap::new(),
             sun: Sun::default(),
             skip_unseen: true,
@@ -270,32 +279,43 @@ impl Renderer {
             });
         }
 
-        if self.depth.as_ref().is_none_or(|(of, _)| *of != size) {
-            let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("depth"),
-                size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: DEPTH,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-                view_formats: &[],
-            });
-            self.depth = Some((size, texture.create_view(&Default::default())));
+        if self.targets.as_ref().is_none_or(|targets| targets.size != size) {
+            // The picture is drawn with several samples a pixel and then
+            // averaged into `target`, which smooths the edges of bricks.
+            let view = |label, format| {
+                let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+                    label: Some(label),
+                    size: wgpu::Extent3d {
+                        width: size.0,
+                        height: size.1,
+                        depth_or_array_layers: 1,
+                    },
+                    mip_level_count: 1,
+                    sample_count: SAMPLES,
+                    dimension: wgpu::TextureDimension::D2,
+                    format,
+                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                    view_formats: &[],
+                });
+                texture.create_view(&Default::default())
+            };
+            let (colour, depth) = (view("samples", self.fixed.format), view("depth", DEPTH));
+            self.targets = Some(Targets { size, colour, depth });
         }
-        let depth = &self.depth.as_ref().expect("made above").1;
+        let targets = self.targets.as_ref().expect("made above");
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("lit"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: target,
+                view: &targets.colour,
                 depth_slice: None,
-                resolve_target: None,
+                resolve_target: Some(target),
                 ops: wgpu::Operations {
                     load: wgpu::LoadOp::Clear(SKY),
-                    store: wgpu::StoreOp::Store,
+                    // Only the averaged picture is kept.
+                    store: wgpu::StoreOp::Discard,
                 },
             })],
-            depth_stencil_attachment: Some(depth_pass(depth, 0.0)),
+            depth_stencil_attachment: Some(depth_pass(&targets.depth, 0.0)),
             ..Default::default()
         });
         pass.set_pipeline(&self.fixed.lit);
