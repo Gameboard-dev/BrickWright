@@ -1,7 +1,7 @@
 //! MCP: the editor driven by an AI model, over HTTP on this computer.
 //!
 //! The server speaks the Model Context Protocol's JSON-RPC over one POST
-//! endpoint, `/mcp`. Its tools are listed in `mcp_tools.json`. Every tool
+//! endpoint, `/mcp`. Its tools are listed in `app/mcp/tools.json`. Every tool
 //! that changes the forms makes the same [`Command`]s the panel makes.
 //!
 //! **Who may call it.** It listens on 127.0.0.1 only. A web page open in a
@@ -175,12 +175,12 @@ fn reply(message: &Value, calls: &Sender<Call>, wake: &impl Fn()) -> Option<Valu
     })
 }
 
-/// The tools, from `mcp_tools.json`, with the forms and their settings
+/// The tools, from `app/mcp/tools.json`, with the forms and their settings
 /// written into the descriptions from the settings tables: a new form or
 /// setting is listed here with no change to the JSON.
 pub fn tools() -> Value {
     let mut tools: Value =
-        serde_json::from_str(include_str!("mcp_tools.json")).expect("mcp_tools.json parses");
+        serde_json::from_str(include_str!("../mcp/tools.json")).expect("tools.json parses");
     let mut forms = String::from(" The forms and their settings:");
     for key in Form::KEYS {
         let form = Form::new(key).expect("a listed form");

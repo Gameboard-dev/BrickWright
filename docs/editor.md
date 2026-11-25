@@ -9,13 +9,13 @@ The mouse and keys are listed in [usage.md](usage.md).
 The panel on the left has, from the top:
 
 - **Add**: a button for each kind of form. A new form appears beside the ones already there and is selected.
-- **Undo, Redo, Rulers, Fit view.** Rulers draws the selected form's size along x, y and z beside it. Fit view puts the camera back where it takes in every form.
+- **Undo, Redo, Rulers, Fit view.** Rulers draws a ruler along each of the selected form's three directions, with a tick for every microbrick and the distance written at regular ticks. Fit view puts the camera back where it takes in every form.
 - **The forms**, one row each. Click a row to select the form; Remove takes it away.
 - **The selected form's settings**, then its place and its colour.
 - **Save**: a name, Save and Open, and the saves already there.
 - **To Brickadia**: Copy to clipboard and Save as World (see [export.md](export.md)).
 
-Hold the pointer over a setting to read what it does.
+Hold the pointer over any control to read what it does.
 
 ### Settings come from a table
 
@@ -39,12 +39,14 @@ Some combinations of settings cannot be built. A cube 4 by 3 microbricks cannot 
 
 The note goes when the setting is changed to something that can be built.
 
-## Moving and resizing in the view
+## Moving, turning and resizing in the view
 
-The selected form shows dots.
+The arrows and the gyroscope are drawn only while their key is held, so the view stays clear the rest of the time.
 
-- **The yellow dot**, in the middle of the form, moves it. Drag it to slide the form along the ground. Hold Shift as the drag starts to move the form up and down instead.
-- **The white dots**, one on each side, resize it. Dragging a side's dot moves that side by whole microbricks. The opposite side stays where it is, so a floor laid against a wall stays against it. A circle's rim dot changes its radius about its centre.
+- **Drag a form** by its bricks to slide it along the ground. Hold Shift as the drag starts to move it up and down instead. Dragging a form also selects it.
+- **Hold M** to show three arrows at the selected form: red for x, green for y and blue for z. Drag an arrow to move the form along that axis alone.
+- **Hold R** to show the gyroscope: three rings in the same colours. Drag a ring to turn the form about that axis, five degrees at a time. The form turns about its middle. **Stand upright** in the panel takes the turn away.
+- **The white dots**, one on each side of the selected form, resize it. Dragging a side's dot moves that side by whole microbricks. The opposite side stays where it is, so a floor laid against a wall stays against it. A circle's rim dot changes its radius about its centre.
 
 A whole drag is one step of undo.
 
@@ -60,7 +62,8 @@ A save holds the forms and nothing else, as readable JSON:
 
 ```json
 {"brickwright": 1, "forms": [
-  {"id": 0, "form": "cube", "at": [0, 0, 0], "colour": "#d6d0c4ff",
+  {"id": 0, "form": "cube", "at": [0, 0, 0], "turn": [0, 0, 0, 1],
+   "colour": "#d6d0c4ff",
    "settings": {"width": 17, "depth": 17, "height": 17, "wall": 0}}]}
 ```
 

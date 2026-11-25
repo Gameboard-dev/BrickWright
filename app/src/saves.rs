@@ -193,11 +193,11 @@ mod files {
     pub const FOLDER_VARIABLE: &str = "BRICKWRIGHT_SAVES";
 
     /// The folder saves are kept in: the one [`FOLDER_VARIABLE`] names, or
-    /// `brickwright\saves` under `%LOCALAPPDATA%`.
+    /// `saves` in the program's own folder (see [`crate::places::data`]).
     pub fn folder() -> Result<PathBuf, String> {
         let set = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
         set(FOLDER_VARIABLE)
-            .or_else(|| set("LOCALAPPDATA").map(|base| base.join("brickwright").join("saves")))
+            .or_else(|| crate::places::data().map(|data| data.join("saves")))
             .ok_or_else(|| format!("the folder for saves is not known. Set the environment variable {FOLDER_VARIABLE} to a folder."))
     }
 

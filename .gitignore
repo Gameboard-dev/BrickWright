@@ -1,4 +1,6 @@
 /target/
 /app/web/pkg/
+/dist/
 *.png
+!/app/assets/*.png
 *.bwraw

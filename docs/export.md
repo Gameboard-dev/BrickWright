@@ -36,6 +36,10 @@ Each kind of shape is one of the game's micro wedge bricks, turned one of the ga
 
 A colour with an alpha below 255 is written as the game's glass. The glass's intensity runs from 0 (not seen through) to 10 (wholly clear) and is taken from the alpha.
 
+## Turned forms
+
+A form that has been turned no longer lies along the world's grid, so its bricks cannot be written on it. It goes on a grid of its own, frozen where the form stands and turned as the form is. Its bricks are written on that grid just as they are built.
+
 ## Very large builds
 
 The game refuses more than 1,000,000 bricks in one chunk of one grid. A chunk is a cube 1,024 microbricks on a side. Where a chunk would hold more, the bricks over the limit are put on extra grids, frozen exactly where the main grid is. Nothing moves in the game.

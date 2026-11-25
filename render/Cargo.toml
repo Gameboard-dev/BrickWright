@@ -7,11 +7,10 @@ license.workspace = true
 
 [dependencies]
 brickwright-core.workspace = true
-# The one graphics layer, for Vulkan on the desktop and WebGPU in the
-# browser. Only those two backends are built: no OpenGL, no WebGL, no
-# DirectX and no Metal. A build for another system adds its backend here.
+# The one graphics layer. Which backend it is built with depends on the
+# system, and is set per target below: only the one each system uses.
 # https://docs.rs/wgpu
-wgpu = { version = "30", default-features = false, features = ["std", "vulkan", "webgpu", "wgsl"] }
+wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }
 # f32 matrices for the camera and the sun.
 # https://docs.rs/glam
 glam = { version = "0.34", default-features = false, features = ["std"] }
@@ -23,3 +22,14 @@ bytemuck = "1"
 # The picture tests wait for the card as the desktop program does.
 [dev-dependencies]
 pollster = "1"
+
+# Windows and Linux draw with Vulkan, macOS with Metal, a browser with WebGPU.
+# No OpenGL, WebGL or DirectX is built anywhere.
+[target.'cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))'.dependencies]
+wgpu = { version = "30", default-features = false, features = ["vulkan"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+wgpu = { version = "30", default-features = false, features = ["metal"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wgpu = { version = "30", default-features = false, features = ["webgpu"] }

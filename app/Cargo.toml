@@ -20,7 +20,7 @@ path = "src/main.rs"
 brickwright-core.workspace = true
 brickwright-render.workspace = true
 # The window and its input, on the desktop and in the browser. Only the
-# window-handle feature is on; the Linux backends come back with a Linux build.
+# window-handle feature is on here; Linux adds its two window systems below.
 # https://docs.rs/winit
 winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
 # The panel: sliders, lists and buttons drawn each frame from the settings
@@ -67,6 +67,10 @@ base64 = { version = "0.22", default-features = false, features = ["std"] }
 # Puts a file on the Windows clipboard as Explorer's Copy does, which is how
 # the game takes a prefab. The alternative is the raw Win32 calls it wraps.
 # https://docs.rs/clipboard-win
+# Linux has two window systems, and a window must speak the one in use.
+[target.'cfg(target_os = "linux")'.dependencies]
+winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }
+
 [target.'cfg(windows)'.dependencies]
 clipboard-win = "5"
 

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Brickwright</title>
+  <link rel="icon" href="icon.svg">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -11,6 +12,8 @@
     This page needs WebGPU, which this browser does not offer. Use a current
     version of Chrome or Edge, or the desktop program.
   </p>
-  <script type="module" src="loader.js"></script>
+  <script id="wasm" type="application/wasm-base64" src="brickwright_app_bg.wasm"></script>
+  <script src="brickwright_app.js"></script>
+  <script src="loader.js"></script>
 </body>
 </html>

@@ -1,0 +1,11 @@
+[package]
+name = "brickwright-pack"
+description = "Builds the Brickwright web page as one file that opens from disk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# The compiled program is carried in the page as base64 text.
+# https://docs.rs/base64
+base64 = { version = "0.22", default-features = false, features = ["std"] }

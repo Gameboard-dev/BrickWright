@@ -8,13 +8,12 @@
 use crate::editor::Build;
 use std::path::{Path, PathBuf};
 
-/// Where the prefab file is written: `clipboard\brickwright-build.brz` in
-/// the program's folder under `%LOCALAPPDATA%`.
+/// Where the prefab file is written: `clipboard/brickwright-build.brz` in
+/// the program's own folder (see [`crate::places::data`]).
 fn prefab_path() -> Result<PathBuf, String> {
-    let base = std::env::var_os("LOCALAPPDATA").filter(|v| !v.is_empty()).ok_or(
-        "the folder for the prefab file is not known: LOCALAPPDATA is not set. Copy works on Windows, where it always is.",
-    )?;
-    Ok(PathBuf::from(base).join("brickwright").join("clipboard").join("brickwright-build.brz"))
+    let data = crate::places::data()
+        .ok_or("the folder for the prefab file is not known: the system names no home folder.")?;
+    Ok(data.join("clipboard").join("brickwright-build.brz"))
 }
 
 /// Writes the bricks as a prefab and puts the file on the clipboard.

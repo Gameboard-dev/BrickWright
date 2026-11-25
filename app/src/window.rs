@@ -50,6 +50,17 @@ pub enum Wake {
     Call,
 }
 
+/// A window icon from a PNG file's bytes. The files are part of the
+/// program, so one that does not read is a fault in the build; the window
+/// then simply has no icon.
+#[cfg(not(target_arch = "wasm32"))]
+fn icon(png: &[u8]) -> Option<winit::window::Icon> {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(png)).read_info().ok()?;
+    let mut pixels = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut pixels).ok()?;
+    winit::window::Icon::from_rgba(pixels, info.width, info.height).ok()
+}
+
 /// Everything that exists once the window and the card are open.
 pub struct Live {
     window: Arc<Window>,
@@ -232,6 +243,15 @@ impl ApplicationHandler<Wake> for App {
         let attributes = Window::default_attributes()
             .with_title("Brickwright")
             .with_visible(!self.options.smoke);
+        // The icon, at the size a title bar shows and at the larger size a
+        // taskbar does. A page's icon is the page's own (`app/web/icon.svg`).
+        #[cfg(not(target_arch = "wasm32"))]
+        let attributes = attributes.with_window_icon(icon(include_bytes!("../assets/icon-32.png")));
+        #[cfg(windows)]
+        let attributes = winit::platform::windows::WindowAttributesExtWindows::with_taskbar_icon(
+            attributes,
+            icon(include_bytes!("../assets/icon-256.png")),
+        );
         // On the desktop the window has the size asked for. In a page the
         // canvas is added to the body and takes the size the page's style
         // gives it, so that it follows the browser's window.

@@ -29,14 +29,14 @@ Give that address to the model's MCP client as an HTTP server. Automated runs us
 | Tool | What it does |
 |---|---|
 | `get_workspace` | The forms as a save holds them, which form is selected, how many bricks they make, and any notes. |
-| `add_form` | Adds a form with settings, a place and a colour, and returns its id. |
-| `update_form` | Changes a form's settings, place or colour. |
+| `add_form` | Adds a form with settings, a place, a turn and a colour, and returns its id. |
+| `update_form` | Changes a form's settings, place, turn or colour. |
 | `remove_form` | Removes a form. |
 | `undo`, `redo` | Step back and forward through the changes. |
 | `screenshot` | A PNG of the editor, with the panel or without. |
 | `quit` | Closes the editor. |
 
-The tools are declared in [app/src/mcp_tools.json](../app/src/mcp_tools.json). The list the server gives a client also describes every form and setting, written in from the forms' settings tables, so a new form or setting needs no change here.
+The tools are declared in [app/mcp/tools.json](../app/mcp/tools.json). The list the server gives a client also describes every form and setting, written in from the forms' settings tables, so a new form or setting needs no change here.
 
 A call does everything it was asked or nothing. If one setting of several is wrong, none is changed, and the answer says which was wrong and what it should be. One call is one step of undo.
 

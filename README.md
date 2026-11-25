@@ -20,7 +20,7 @@ Open the editor:
 target/release/brickwright
 ```
 
-It starts with one cube. Add a circle from the panel, drag its yellow dot to move it, and press Copy to clipboard. Then paste in Brickadia with Ctrl+V.
+It starts with one cube. Add a circle from the panel, drag it to move it, and press Copy to clipboard. Then paste in Brickadia with Ctrl+V.
 
 Every launch argument, environment variable, mouse action and key is in [docs/usage.md](docs/usage.md), which `brickwright --help` prints.
 

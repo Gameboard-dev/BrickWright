@@ -44,7 +44,9 @@ Each frame is waited for until the card has finished it, so the time printed is 
 
 ## The web page
 
-The same program runs as a web page in a browser with WebGPU (current Chrome and Edge). It needs two tools, installed once:
+The same editor runs as a web page in a browser with WebGPU (current Chrome and Edge). The page is one file, `dist/index.html`, which opens straight from disk: double-click it, or drag it into the browser. It needs no web server.
+
+Building it needs two tools, installed once:
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -53,13 +55,18 @@ cargo install wasm-bindgen-cli --version 0.2.129
 
 The version of `wasm-bindgen-cli` must match the `wasm-bindgen` version pinned in [app/Cargo.toml](../app/Cargo.toml) exactly, or the tool refuses the build.
 
-Build the page into `app/web/pkg`:
+Then:
 
 ```sh
-cargo build --release -p brickwright-app --lib --target wasm32-unknown-unknown
-wasm-bindgen --target web --no-typescript --out-dir app/web/pkg target/wasm32-unknown-unknown/release/brickwright_app.wasm
+cargo run --release -p brickwright-pack
 ```
 
-A browser will not load the page's script from a file on disk, so the folder [app/web/](../app/web/) has to be served by a web server, even one that only your own computer can reach. Any static file server will do. Then open its address in the browser.
+A page opened from disk may not fetch other files, which is why a page made of several files needs a server. [pack/src/main.rs](../pack/src/main.rs) therefore makes the page one file. It compiles the editor to WebAssembly and writes `dist/index.html` from [app/web/index.html](../app/web/index.html), with the style, the icon, the scripts and the compiled program all inside it.
 
-The page is the editor with its panel. It has no saves and no export: a web page can write no files and put none on the clipboard. A browser without WebGPU gets a message saying so.
+The page has no saves and no export: a web page can write no files and put none on the clipboard. A browser without WebGPU gets a message saying so.
+
+## Other systems
+
+The program is written to build on Windows, Linux and macOS. Each draws with its own graphics layer, chosen in [render/Cargo.toml](../render/Cargo.toml): Vulkan on Windows and Linux, Metal on macOS. The program's own files go where each system keeps such files (see [app/src/places.rs](../app/src/places.rs)).
+
+Only the Windows build has been built and run so far. On Linux and macOS, Copy cannot put the prefab on the clipboard; it writes the prefab file and says where it is. Brickadia's worlds folder is known only on Windows, so elsewhere set `BRICKWRIGHT_WORLDS`.
