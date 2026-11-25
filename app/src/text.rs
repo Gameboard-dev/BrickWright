@@ -1,4 +1,6 @@
-//! The program's words: labels, help and notes, read from `text.json`.
+//! The program's words: labels, help and notes, read from the language
+//! file `languages/en.json`. Another language is another file there with
+//! the same keys.
 //!
 //! The settings tables in the core say what each setting is; this says what
 //! it is called. A test holds the two together: every form and setting of
@@ -12,7 +14,9 @@ fn text() -> &'static Value {
     // Read once. It is part of the program, so it cannot be missing or
     // hostile; a test checks that it parses and is complete.
     static TEXT: OnceLock<Value> = OnceLock::new();
-    TEXT.get_or_init(|| serde_json::from_str(include_str!("text.json")).expect("text.json parses"))
+    TEXT.get_or_init(|| {
+        serde_json::from_str(include_str!("../languages/en.json")).expect("en.json parses")
+    })
 }
 
 /// The words at a path of keys, or the path itself if there are none, so

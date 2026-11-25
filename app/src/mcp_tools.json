@@ -1,0 +1,73 @@
+[
+  {
+    "name": "get_workspace",
+    "description": "The forms in the editor, as a save holds them: each form's id, kind, place, colour and settings. Also which form is selected, how many bricks the forms make, and any notes about settings that could not be built as asked. All sizes and places are in microbricks.",
+    "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+  },
+  {
+    "name": "add_form",
+    "description": "Adds a form and returns its id. Settings left out keep their usual values. The form stands on the ground at `at`.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "form": { "type": "string", "description": "The kind of form." },
+        "at": { "type": "array", "items": { "type": "integer" }, "minItems": 3, "maxItems": 3, "description": "Where the form's origin stands: x, y, z in microbricks. Default 0, 0, 0." },
+        "colour": { "type": "string", "description": "The colour of its bricks, as #rrggbb or #rrggbbaa. An alpha below ff is glass in the game." },
+        "settings": { "type": "object", "description": "Settings of the form, by key." }
+      },
+      "required": ["form"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "update_form",
+    "description": "Changes a form: any of its settings, its place and its colour. What is left out stays as it is. If a setting cannot be built as asked, it is set to what was built, and the answer says so.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": { "type": "integer", "description": "The form's id, from get_workspace or add_form." },
+        "at": { "type": "array", "items": { "type": "integer" }, "minItems": 3, "maxItems": 3 },
+        "colour": { "type": "string" },
+        "settings": { "type": "object" }
+      },
+      "required": ["id"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "remove_form",
+    "description": "Removes a form.",
+    "inputSchema": {
+      "type": "object",
+      "properties": { "id": { "type": "integer" } },
+      "required": ["id"],
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "undo",
+    "description": "Takes back the last change to the forms.",
+    "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+  },
+  {
+    "name": "redo",
+    "description": "Makes again the change the last undo took back.",
+    "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+  },
+  {
+    "name": "screenshot",
+    "description": "A picture of the editor as a PNG.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "panel": { "type": "boolean", "description": "Whether the panel is shown over the scene. Default false: the scene alone." }
+      },
+      "additionalProperties": false
+    }
+  },
+  {
+    "name": "quit",
+    "description": "Closes the editor.",
+    "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
+  }
+]

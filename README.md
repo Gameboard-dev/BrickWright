@@ -1,6 +1,8 @@
 # Brickwright
 
-Brickwright is an editor that turns shapes into [Brickadia](https://brickadia.com) bricks. This is its rewrite, built in stages. So far it has a renderer that draws millions of bricks, a window with a camera, two forms (a cube and a circle), and the two ways into the game: a prefab on the clipboard and a saved world. The same program runs as a web page.
+Brickwright is an editor that turns shapes into [Brickadia](https://brickadia.com) bricks. You add forms, shape them in a panel or by dragging their dots, and send the result to the game as a prefab on the clipboard or as a saved world.
+
+This is its rewrite, built in stages. So far it has two forms (a cube and a circle), the editor around them (undo, saves, rulers), both ways into the game, a renderer that draws millions of bricks, and a server that lets an AI model drive it. The same program runs as a web page.
 
 Sizes and distances are in microbricks, the smallest step of Brickadia's grid.
 
@@ -12,17 +14,15 @@ Build the program with a current Rust toolchain:
 cargo build --release
 ```
 
-Open the window on a ring, standing upright:
+Open the editor:
 
 ```sh
-target/release/brickwright --scene circle:30x5x6:x
+target/release/brickwright
 ```
 
-Press Ctrl+C there to copy it, then paste it in Brickadia with Ctrl+V. Run with no arguments, the program shows a generated landscape of 1.6 million bricks.
+It starts with one cube. Add a circle from the panel, drag its yellow dot to move it, and press Copy to clipboard. Then paste in Brickadia with Ctrl+V.
 
-Drag with the left button to turn the camera, drag with the right button to slide the scene, and roll the wheel to move nearer. The keys W, A, S, D, Q and E fly. The window's title shows the number of bricks and the frame time.
-
-Every launch argument is listed by `brickwright --help`. The text it prints is [app/src/usage.txt](app/src/usage.txt).
+Every launch argument, environment variable, mouse action and key is in [docs/usage.md](docs/usage.md), which `brickwright --help` prints.
 
 ## What is where
 
@@ -30,11 +30,14 @@ Every launch argument is listed by `brickwright --help`. The text it prints is [
 |---|---|
 | [core/](core/) | Forms, the one path from a form to its bricks, the bricks' shapes, and which of their sides can be seen. It opens no window and no file. |
 | [render/](render/) | The renderer: brick sets in, frames out, through wgpu. |
-| [app/](app/) | The program: the window, the camera, hidden mode, export to the game and the web page. |
+| [app/](app/) | The program: the editor, its panel and view, saves, export to the game, the MCP server and the web page. Its words are in [app/languages/](app/languages/). |
 | [docs/](docs/) | How it works, by topic. |
 
 ## Read more
 
+- [docs/usage.md](docs/usage.md): arguments, environment variables, mouse and keys.
+- [docs/editor.md](docs/editor.md): the panel, moving and resizing, notes and saves.
+- [docs/mcp.md](docs/mcp.md): letting Claude drive the editor.
 - [docs/building.md](docs/building.md): building, testing, hidden mode and the web page.
 - [docs/pipeline.md](docs/pipeline.md): how a form becomes bricks.
 - [docs/export.md](docs/export.md): getting a build into Brickadia.

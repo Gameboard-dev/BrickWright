@@ -8,7 +8,7 @@
 //! [`form!`]). The row gives its key, its kind and range, and its usual
 //! value. The panel, saves, the MCP tools and the docs are all made from the
 //! table, so a new setting appears in all four by adding one row. Its words
-//! (label and help) are in the app's `text.json`, under the same key.
+//! (label and help) are in the app's `languages/en.json`, under the same key.
 //!
 //! **To add a form:** write its file with a `form!` table and a `slabs`
 //! function, and add its name to the `forms!` list below.
@@ -51,7 +51,7 @@ impl Kind {
 /// One row of a form's table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Setting {
-    /// Its name in saves, MCP and `text.json`.
+    /// Its name in saves, MCP and `languages/en.json`.
     pub key: &'static str,
     pub kind: Kind,
     /// Its usual value.
@@ -60,7 +60,7 @@ pub struct Setting {
 
 /// Something a form could not build as asked. The form has already been set
 /// to what it did build; this says why, for the panel to show. The words
-/// are in `text.json` under `key`, with `values` filled in.
+/// are in `languages/en.json` under `key`, with `values` filled in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Note {
     pub key: &'static str,
@@ -100,7 +100,7 @@ macro_rules! form {
         }
 
         impl $name {
-            /// The form's name in saves, MCP and `text.json`.
+            /// The form's name in saves, MCP and `languages/en.json`.
             pub const KEY: &'static str = $key;
             pub const SETTINGS: &'static [$crate::form::Setting] = &[
                 $( $crate::form::Setting { key: stringify!($field), kind: $kind, usual: $usual } ),*

@@ -1,0 +1,562 @@
+//! MCP: the editor driven by an AI model, over HTTP on this computer.
+//!
+//! The server speaks the Model Context Protocol's JSON-RPC over one POST
+//! endpoint, `/mcp`. Its tools are listed in `mcp_tools.json`. Every tool
+//! that changes the forms makes the same [`Command`]s the panel makes.
+//!
+//! **Who may call it.** It listens on 127.0.0.1 only. A web page open in a
+//! browser on this computer could still try to post to it, so a request is
+//! refused unless it names this computer as its host, comes from no web
+//! origin but a local one, and is JSON (which a page cannot send across
+//! origins without asking first). Requests are bounded in size.
+//! https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#security-warning
+//!
+//! **Threads.** A server thread takes requests and answers the protocol's
+//! own messages. A tool call is passed to the editor's thread as a [`Call`]
+//! and the server thread waits for its answer, so the editor is only ever
+//! touched from its own thread.
+
+use crate::editor::{Command, Editor};
+use crate::{saves, text};
+use brickwright_core::form::{Form, Kind};
+use serde_json::{json, Value};
+use std::io::Read;
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::time::Duration;
+
+/// The largest request body read, in bytes.
+const MOST_BYTES: usize = 1 << 20;
+/// How long the server thread waits for the editor to answer a tool call.
+const PATIENCE: Duration = Duration::from_secs(120);
+
+/// A tool call on its way to the editor's thread.
+pub struct Call {
+    pub tool: String,
+    pub arguments: Value,
+    pub answer: Sender<Answer>,
+}
+
+/// What a tool gives back.
+pub enum Answer {
+    Text(String),
+    /// A PNG's bytes.
+    Picture(Vec<u8>),
+    /// Why the tool could not do what was asked.
+    Refused(String),
+}
+
+/// What a tool asks of the editor's host, beyond changing the forms.
+pub enum Outcome {
+    Done(Answer),
+    /// A picture of the editor, with the panel or without.
+    Screenshot {
+        panel: bool,
+    },
+    Quit,
+}
+
+/// Starts the server on `port` of this computer (0 for any free port).
+/// Returns the port it took and where tool calls arrive. `wake` is called
+/// from the server thread whenever a call is waiting.
+pub fn serve(port: u16, wake: impl Fn() + Send + 'static) -> Result<(u16, Receiver<Call>), String> {
+    let server = tiny_http::Server::http(("127.0.0.1", port)).map_err(|e| {
+        format!("the MCP server could not listen on port {port} ({e}). Give --port another number, or 0 for any free port.")
+    })?;
+    let port = server.server_addr().to_ip().map_or(port, |address| address.port());
+    let (calls, arriving) = channel();
+    std::thread::spawn(move || {
+        for mut request in server.incoming_requests() {
+            let (status, body) = match received(&mut request, port) {
+                Err((status, why)) => (status, json!({ "error": why }).to_string()),
+                Ok(message) => match reply(&message, &calls, &wake) {
+                    Some(reply) => (200, reply.to_string()),
+                    // A notification has no answer.
+                    None => (202, String::new()),
+                },
+            };
+            let json = tiny_http::Header::from_bytes("Content-Type", "application/json")
+                .expect("a fixed header");
+            let _ = request.respond(
+                tiny_http::Response::from_string(body).with_status_code(status).with_header(json),
+            );
+        }
+    });
+    Ok((port, arriving))
+}
+
+/// A request's JSON, or the HTTP status and reason it is refused with.
+fn received(request: &mut tiny_http::Request, port: u16) -> Result<Value, (u16, String)> {
+    let header = |name: &str| {
+        request
+            .headers()
+            .iter()
+            .find(|h| h.field.as_str().as_str().eq_ignore_ascii_case(name))
+            .map(|h| h.value.as_str().to_ascii_lowercase())
+    };
+    let local = |host: &str| {
+        let name = host.rsplit_once(':').map_or(host, |(name, _)| name);
+        ["127.0.0.1", "localhost"].contains(&name)
+    };
+    if *request.method() != tiny_http::Method::Post || request.url() != "/mcp" {
+        return Err((404, "post JSON-RPC to /mcp".into()));
+    }
+    if !header("host").is_some_and(|host| local(&host)) {
+        return Err((
+            403,
+            format!("the request must name this computer as its host (127.0.0.1:{port})"),
+        ));
+    }
+    if header("origin").is_some_and(|origin| !local(origin.trim_start_matches("http://"))) {
+        return Err((403, "requests from web pages are refused".into()));
+    }
+    if !header("content-type").is_some_and(|kind| kind.starts_with("application/json")) {
+        return Err((415, "the body must be application/json".into()));
+    }
+    if request.body_length().is_none_or(|length| length > MOST_BYTES) {
+        return Err((
+            413,
+            format!("the body must say its length, and be at most {MOST_BYTES} bytes"),
+        ));
+    }
+    let mut body = String::new();
+    request
+        .as_reader()
+        .take(MOST_BYTES as u64)
+        .read_to_string(&mut body)
+        .map_err(|e| (400, format!("the body could not be read ({e})")))?;
+    serde_json::from_str(&body).map_err(|e| (400, format!("the body is not JSON ({e})")))
+}
+
+/// The answer to one JSON-RPC message, or `None` if it is a notification.
+fn reply(message: &Value, calls: &Sender<Call>, wake: &impl Fn()) -> Option<Value> {
+    let id = message.get("id")?.clone();
+    let params = message.get("params").cloned().unwrap_or(Value::Null);
+    let result = match message.get("method").and_then(Value::as_str).unwrap_or("") {
+        "initialize" => Ok(json!({
+            // The protocol version the client asked for is the one spoken:
+            // only its basic messages are used, which every version has.
+            "protocolVersion": params.get("protocolVersion").cloned().unwrap_or(json!("2025-06-18")),
+            "capabilities": { "tools": {} },
+            "serverInfo": { "name": "brickwright", "version": env!("CARGO_PKG_VERSION") },
+        })),
+        "ping" => Ok(json!({})),
+        "tools/list" => Ok(json!({ "tools": tools() })),
+        "tools/call" => {
+            let tool = params.get("name").and_then(Value::as_str).unwrap_or("").to_string();
+            let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
+            let (answer, waiting) = channel();
+            let sent = calls.send(Call { tool, arguments, answer }).is_ok();
+            wake();
+            let answer = match waiting.recv_timeout(PATIENCE) {
+                Ok(answer) if sent => answer,
+                _ => Answer::Refused("the editor did not answer; it may be closing.".into()),
+            };
+            Ok(match answer {
+                Answer::Text(text) => {
+                    json!({ "content": [{ "type": "text", "text": text }], "isError": false })
+                }
+                Answer::Refused(why) => {
+                    json!({ "content": [{ "type": "text", "text": why }], "isError": true })
+                }
+                Answer::Picture(png) => {
+                    use base64::Engine;
+                    let data = base64::engine::general_purpose::STANDARD.encode(png);
+                    json!({ "content": [{ "type": "image", "data": data, "mimeType": "image/png" }], "isError": false })
+                }
+            })
+        }
+        other => Err(
+            json!({ "code": -32601, "message": format!("{other} is not a method this server has") }),
+        ),
+    };
+    Some(match result {
+        Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+        Err(error) => json!({ "jsonrpc": "2.0", "id": id, "error": error }),
+    })
+}
+
+/// The tools, from `mcp_tools.json`, with the forms and their settings
+/// written into the descriptions from the settings tables: a new form or
+/// setting is listed here with no change to the JSON.
+pub fn tools() -> Value {
+    let mut tools: Value =
+        serde_json::from_str(include_str!("mcp_tools.json")).expect("mcp_tools.json parses");
+    let mut forms = String::from(" The forms and their settings:");
+    for key in Form::KEYS {
+        let form = Form::new(key).expect("a listed form");
+        forms += &format!(" {key} ({}):", text::form_help(key));
+        for setting in form.settings() {
+            let range = match setting.kind {
+                Kind::Whole { min, max } => {
+                    format!("a whole number from {min} to {max}, usually {}", setting.usual)
+                }
+                Kind::Choice(words) => format!(
+                    "one of \"{}\", usually \"{}\"",
+                    words.join("\", \""),
+                    words[setting.usual as usize]
+                ),
+                Kind::Flag => format!("true or false, usually {}", setting.usual != 0),
+            };
+            forms +=
+                &format!(" {} ({range}): {}", setting.key, text::setting(key, setting.key, "help"));
+        }
+    }
+    for tool in tools.as_array_mut().into_iter().flatten() {
+        if ["add_form", "update_form"].contains(&tool["name"].as_str().unwrap_or("")) {
+            let described = format!("{}{forms}", tool["description"].as_str().unwrap_or(""));
+            tool["description"] = json!(described);
+        }
+    }
+    tools
+}
+
+/// Carries out a tool on the editor. Changes to the forms are made here;
+/// what needs the card or the program's loop is handed back as an
+/// [`Outcome`] for the host to do.
+pub fn call(editor: &mut Editor, tool: &str, arguments: &Value) -> Outcome {
+    let done = match tool {
+        "get_workspace" => keys(arguments, &[]).map(|_| workspace(editor).to_string()),
+        "add_form" => add(editor, arguments),
+        "update_form" => update(editor, arguments),
+        "remove_form" => keys(arguments, &["id"]).and_then(|_| {
+            let id = id(arguments)?;
+            editor.apply(Command::Remove { id })?;
+            Ok(format!("Removed form {id}."))
+        }),
+        "undo" | "redo" => keys(arguments, &[]).and_then(|_| {
+            let (command, able) = if tool == "undo" {
+                (Command::Undo, editor.can_undo())
+            } else {
+                (Command::Redo, editor.can_redo())
+            };
+            editor.apply(command)?;
+            Ok(if able { format!("Done: {tool}.") } else { format!("There is nothing to {tool}.") })
+        }),
+        "screenshot" => match keys(arguments, &["panel"]) {
+            Ok(_) => {
+                return Outcome::Screenshot { panel: arguments["panel"].as_bool().unwrap_or(false) }
+            }
+            Err(why) => Err(why),
+        },
+        "quit" => return Outcome::Quit,
+        other => Err(format!("{other} is not a tool. See tools/list.")),
+    };
+    Outcome::Done(done.map_or_else(Answer::Refused, Answer::Text))
+}
+
+fn keys(arguments: &Value, allowed: &[&str]) -> Result<(), String> {
+    saves::keys(arguments, "the arguments", allowed).map(|_| ())
+}
+
+fn id(arguments: &Value) -> Result<u32, String> {
+    arguments["id"]
+        .as_u64()
+        .and_then(|id| u32::try_from(id).ok())
+        .ok_or_else(|| "id should be a form's id, a whole number.".into())
+}
+
+/// The workspace as JSON: the document as a save holds it, and what a save
+/// does not hold.
+fn workspace(editor: &Editor) -> Value {
+    let mut workspace = saves::to_json(&editor.document);
+    let notes: serde_json::Map<String, Value> = editor
+        .notes
+        .iter()
+        .filter(|(_, notes)| !notes.is_empty())
+        .map(|(id, notes)| (id.to_string(), notes.iter().map(text::note).collect()))
+        .collect();
+    workspace["selected"] = json!(editor.selected);
+    workspace["bricks"] = json!(editor.document.bricks().len());
+    workspace["notes"] = Value::Object(notes);
+    workspace
+}
+
+fn add(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
+    keys(arguments, &["form", "at", "colour", "settings"])?;
+    let form = arguments["form"].as_str().ok_or("form should be the kind of form, as a word.")?;
+    let at = match arguments.get("at") {
+        None => [0; 3],
+        Some(at) => saves::place(at).ok_or("at should be three whole numbers: x, y, z.")?,
+    };
+    // Adding the form and setting it up are one step of undo, and a call
+    // does all it was asked or nothing.
+    let id = editor.all_or_nothing(|editor| {
+        let id =
+            editor.apply(Command::Add { form: form.into(), at })?.expect("an added form has an id");
+        for command in changes(editor, id, arguments)? {
+            editor.apply_more(command)?;
+        }
+        Ok(id)
+    })?;
+    Ok(format!("Added form {id}.{}", noted(editor, id)))
+}
+
+fn update(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
+    keys(arguments, &["id", "at", "colour", "settings"])?;
+    let id = id(arguments)?;
+    editor.all_or_nothing(|editor| {
+        let mut commands = changes(editor, id, arguments)?;
+        if let Some(at) = arguments.get("at") {
+            let at = saves::place(at).ok_or("at should be three whole numbers: x, y, z.")?;
+            commands.push(Command::Move { id, at });
+        }
+        // The first change that changes anything is the step of undo.
+        let before = editor.document.clone();
+        for command in commands {
+            if editor.document == before {
+                editor.apply(command)?
+            } else {
+                editor.apply_more(command)?
+            };
+        }
+        Ok(())
+    })?;
+    Ok(format!("Changed form {id}.{}", noted(editor, id)))
+}
+
+/// The commands that set a form's settings and colour from a call's
+/// arguments. Every value is checked here, before any command is made.
+fn changes(editor: &Editor, id: u32, arguments: &Value) -> Result<Vec<Command>, String> {
+    let form = editor
+        .document
+        .get(id)
+        .ok_or_else(|| format!("there is no form {id}. Use an id from get_workspace."))?
+        .form;
+    let mut commands = Vec::new();
+    if let Some(settings) = arguments.get("settings") {
+        let settings =
+            settings.as_object().ok_or("settings should be an object of settings by key.")?;
+        for (key, value) in settings {
+            let index = form.index(key).ok_or_else(|| {
+                let known: Vec<&str> = form.settings().iter().map(|s| s.key).collect();
+                format!(
+                    "a {} has no setting {key}. Its settings are: {}.",
+                    form.key(),
+                    known.join(", ")
+                )
+            })?;
+            let value = saves::value_in(form.settings()[index].kind, value)
+                .map_err(|wanted| format!("{key} should be {wanted}."))?;
+            commands.push(Command::Set { id, key: key.clone(), value });
+        }
+    }
+    if let Some(colour) = arguments.get("colour") {
+        let colour = colour
+            .as_str()
+            .and_then(saves::colour_in)
+            .ok_or("colour should be written as #rrggbb or #rrggbbaa.")?;
+        commands.push(Command::Paint { id, colour });
+    }
+    Ok(commands)
+}
+
+/// A form's notes as a sentence to add to an answer.
+fn noted(editor: &Editor, id: u32) -> String {
+    editor
+        .notes
+        .get(&id)
+        .into_iter()
+        .flatten()
+        .map(|note| format!(" Note: {}", text::note(note)))
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    fn text_of(outcome: Outcome) -> Result<String, String> {
+        match outcome {
+            Outcome::Done(Answer::Text(text)) => Ok(text),
+            Outcome::Done(Answer::Refused(why)) => Err(why),
+            _ => panic!("not an answer in words"),
+        }
+    }
+
+    fn tool(editor: &mut Editor, name: &str, arguments: Value) -> Result<String, String> {
+        text_of(call(editor, name, &arguments))
+    }
+
+    #[test]
+    fn forms_are_added_changed_and_removed_through_the_tools() {
+        let mut editor = Editor::default();
+        let said = tool(&mut editor, "add_form", json!({"form": "circle", "at": [5, 0, 0], "colour": "#ff0000", "settings": {"radius": 40, "facing": "x"}})).unwrap();
+        assert_eq!(said, "Added form 0.");
+        let workspace: Value =
+            serde_json::from_str(&tool(&mut editor, "get_workspace", json!({})).unwrap()).unwrap();
+        let form = &workspace["forms"][0];
+        assert_eq!(
+            (&form["form"], &form["at"], &form["colour"]),
+            (&json!("circle"), &json!([5, 0, 0]), &json!("#ff0000ff"))
+        );
+        assert_eq!(
+            (&form["settings"]["radius"], &form["settings"]["facing"]),
+            (&json!(40), &json!("x"))
+        );
+        assert!(workspace["bricks"].as_u64().unwrap() > 50);
+
+        tool(
+            &mut editor,
+            "update_form",
+            json!({"id": 0, "settings": {"depth": 9}, "at": [0, 0, 3]}),
+        )
+        .unwrap();
+        let placed = editor.document.get(0).unwrap();
+        assert_eq!((placed.at, placed.form.get(2)), ([0, 0, 3], 9));
+        // One call is one step of undo, and adding with settings is too.
+        tool(&mut editor, "undo", json!({})).unwrap();
+        let placed = editor.document.get(0).unwrap();
+        assert_eq!((placed.at, placed.form.get(2), placed.form.get(0)), ([5, 0, 0], 4, 40));
+        tool(&mut editor, "undo", json!({})).unwrap();
+        assert!(editor.document.forms().is_empty());
+        assert_eq!(tool(&mut editor, "undo", json!({})).unwrap(), "There is nothing to undo.");
+        tool(&mut editor, "redo", json!({})).unwrap();
+        assert_eq!(tool(&mut editor, "remove_form", json!({"id": 0})).unwrap(), "Removed form 0.");
+    }
+
+    #[test]
+    fn a_setting_that_cannot_be_built_is_said_with_what_to_set() {
+        let mut editor = Editor::default();
+        let said = tool(
+            &mut editor,
+            "add_form",
+            json!({"form": "cube", "settings": {"width": 4, "depth": 3, "wall": 2}}),
+        )
+        .unwrap();
+        assert!(said.contains("Note:") && said.contains("to 1 or less"), "{said}");
+        let workspace: Value =
+            serde_json::from_str(&tool(&mut editor, "get_workspace", json!({})).unwrap()).unwrap();
+        assert_eq!(
+            workspace["forms"][0]["settings"]["wall"],
+            json!(0),
+            "the setting is what was built"
+        );
+        assert!(workspace["notes"]["0"][0].as_str().unwrap().contains("Wall thickness"));
+    }
+
+    #[test]
+    fn wrong_calls_are_refused_in_words_and_leave_everything_as_it_was() {
+        let mut editor = Editor::default();
+        tool(&mut editor, "add_form", json!({"form": "cube"})).unwrap();
+        let before = editor.document.clone();
+        let wrong = [
+            ("add_form", json!({"form": "dodecahedron"})),
+            ("add_form", json!({"form": "cube", "run": "calc.exe"})),
+            ("add_form", json!({"form": "cube", "settings": {"width": "wide"}})),
+            ("add_form", json!({"form": "cube", "settings": {"width": 5, "radius": 3}})),
+            ("add_form", json!({"form": "cube", "at": [1, 2]})),
+            ("add_form", json!({"form": "cube", "colour": "red"})),
+            ("update_form", json!({"id": 0, "at": [9, 9, 9], "settings": {"wall": -1}})),
+            ("update_form", json!({"id": 7, "settings": {"width": 3}})),
+            ("update_form", json!({"settings": {"width": 3}})),
+            ("remove_form", json!({"id": "0; drop"})),
+            ("get_workspace", json!({"path": "C:\\"})),
+            ("format_disk", json!({})),
+        ];
+        for (name, arguments) in wrong {
+            let said = tool(&mut editor, name, arguments.clone())
+                .expect_err(&format!("{name} {arguments}"));
+            assert!(said.len() > 15, "{name}: {said}");
+            assert_eq!(editor.document, before, "{name} {arguments} changed something");
+        }
+    }
+
+    #[test]
+    fn the_tools_list_every_form_and_setting_from_the_tables() {
+        let tools = tools();
+        let described = tools.as_array().unwrap().iter().find(|t| t["name"] == "add_form").unwrap()
+            ["description"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        for key in Form::KEYS {
+            for setting in Form::new(key).unwrap().settings() {
+                assert!(
+                    described.contains(&format!(" {} (", setting.key)),
+                    "{key}.{} is not described",
+                    setting.key
+                );
+            }
+        }
+        for tool in tools.as_array().unwrap() {
+            assert_eq!(
+                tool["inputSchema"]["additionalProperties"],
+                json!(false),
+                "{}",
+                tool["name"]
+            );
+        }
+    }
+
+    /// One HTTP request to the server, written by hand, and its answer.
+    fn post(port: u16, headers: &str, body: &str) -> String {
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        write!(
+            stream,
+            "POST /mcp HTTP/1.1\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        )
+        .unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).unwrap();
+        answer
+    }
+
+    #[test]
+    fn the_server_answers_local_json_and_refuses_the_rest() {
+        let (port, calls) = serve(0, || ()).unwrap();
+        // The editor's side: answer each call as the host would.
+        std::thread::spawn(move || {
+            let mut editor = Editor::default();
+            for call in calls {
+                if let Outcome::Done(answer) = super::call(&mut editor, &call.tool, &call.arguments)
+                {
+                    let _ = call.answer.send(answer);
+                }
+            }
+        });
+        let good = format!("Host: 127.0.0.1:{port}\r\nContent-Type: application/json\r\n");
+        let asked = |method: &str, params: Value| {
+            json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).to_string()
+        };
+
+        let started =
+            post(port, &good, &asked("initialize", json!({"protocolVersion": "2025-06-18"})));
+        assert!(
+            started.starts_with("HTTP/1.1 200") && started.contains("\"brickwright\""),
+            "{started}"
+        );
+        assert!(post(port, &good, &asked("tools/list", json!({}))).contains("add_form"));
+        let added = post(
+            port,
+            &good,
+            &asked("tools/call", json!({"name": "add_form", "arguments": {"form": "cube"}})),
+        );
+        assert!(added.contains("Added form 0.") && added.contains("\"isError\":false"), "{added}");
+        let refused = post(
+            port,
+            &good,
+            &asked("tools/call", json!({"name": "add_form", "arguments": {"form": "x"}})),
+        );
+        assert!(refused.contains("\"isError\":true"), "{refused}");
+        assert!(post(port, &good, &asked("no/such", json!({}))).contains("-32601"));
+        let notified = post(
+            port,
+            &good,
+            &json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string(),
+        );
+        assert!(notified.starts_with("HTTP/1.1 202"), "{notified}");
+
+        let body = asked("tools/list", json!({}));
+        let from_a_page = format!("{good}Origin: https://example.com\r\n");
+        assert!(post(port, &from_a_page, &body).starts_with("HTTP/1.1 403"));
+        let rebound = "Host: evil.example\r\nContent-Type: application/json\r\n";
+        assert!(post(port, rebound, &body).starts_with("HTTP/1.1 403"));
+        let as_a_form = format!("Host: 127.0.0.1:{port}\r\nContent-Type: text/plain\r\n");
+        assert!(post(port, &as_a_form, &body).starts_with("HTTP/1.1 415"));
+        assert!(post(port, &good, "{not json").starts_with("HTTP/1.1 400"));
+        let huge = format!("\"{}\"", "x".repeat(MOST_BYTES + 10));
+        assert!(post(port, &good, &huge).starts_with("HTTP/1.1 413"));
+    }
+}

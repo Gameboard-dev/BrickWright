@@ -30,7 +30,7 @@ winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
 egui = { version = "0.37", default-features = false, features = ["default_fonts"] }
 egui-winit = { version = "0.37", default-features = false }
 egui-wgpu = { version = "0.37", default-features = false }
-# Reads the panel's words (text.json), saves and MCP messages. Hostile JSON
+# Reads the panel's words (languages/en.json), saves and MCP messages. Hostile JSON
 # is its job; a hand-written reader would have to get string escapes and
 # nesting limits right again. The desktop program builds it already, for brdb.
 # https://docs.rs/serde_json
@@ -55,6 +55,14 @@ png = "0.18"
 # the `brdb` feature builds from C once.
 # https://docs.rs/brdb
 brdb = { version = "1.0.5", default-features = false, features = ["brz", "brdb"] }
+
+# The MCP server's HTTP: request lines, headers and body lengths, which are
+# easy to get subtly wrong by hand. No TLS: it listens on this computer only.
+# https://docs.rs/tiny_http
+tiny_http = { version = "0.12", default-features = false }
+# Writes a screenshot into an MCP answer, which carries pictures as base64.
+# https://docs.rs/base64
+base64 = { version = "0.22", default-features = false, features = ["std"] }
 
 # Puts a file on the Windows clipboard as Explorer's Copy does, which is how
 # the game takes a prefab. The alternative is the raw Win32 calls it wraps.

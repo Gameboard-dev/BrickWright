@@ -2,7 +2,7 @@
 //! buttons for undo, saves and export.
 //!
 //! The settings are drawn from the form's table, so the panel has no code
-//! for any one form. Their words come from `text.json`. Every change is a
+//! for any one form. Their words come from `languages/en.json`. Every change is a
 //! [`Command`] handed to the editor.
 
 use crate::editor::{Command, Editor};
@@ -12,14 +12,20 @@ use brickwright_core::form::{Form, Kind};
 /// What the panel remembers between frames.
 #[derive(Default)]
 pub struct Panel {
-    /// The name in the save box, and in the world box.
+    /// The name in the save box, and in the world box. A web page has
+    /// neither: it writes no files.
+    #[cfg(not(target_arch = "wasm32"))]
     save_name: String,
+    #[cfg(not(target_arch = "wasm32"))]
     world_name: String,
+    #[cfg(not(target_arch = "wasm32"))]
     replace: bool,
     /// Whether the selected form's sizes are drawn beside it.
     pub rulers: bool,
     /// Whether the next click in the view takes a form's colour.
     pub picking: bool,
+    /// Set when Fit view is pressed; the frame puts the camera back.
+    pub fit: bool,
     /// The last thing done, or why it could not be done.
     pub status: String,
 }
@@ -63,6 +69,7 @@ impl Panel {
                 self.apply(editor, Command::Redo, true);
             }
             ui.checkbox(&mut self.rulers, "Rulers").on_hover_text(text::panel("rulers"));
+            self.fit |= ui.button("Fit view").on_hover_text(text::panel("fit")).clicked();
         });
         ui.separator();
 

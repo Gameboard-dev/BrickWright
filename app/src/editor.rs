@@ -99,6 +99,27 @@ impl Editor {
         self.change(command, false)
     }
 
+    /// Does `work`, and if it fails puts everything back as it was: the
+    /// forms, the selection, the notes and the history. For a request made
+    /// of several commands, which must do all it was asked or nothing.
+    pub fn all_or_nothing<T>(
+        &mut self,
+        work: impl FnOnce(&mut Editor) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let kept = (
+            self.document.clone(),
+            self.selected,
+            self.notes.clone(),
+            self.undo.clone(),
+            self.redo.clone(),
+        );
+        let done = work(self);
+        if done.is_err() {
+            (self.document, self.selected, self.notes, self.undo, self.redo) = kept;
+        }
+        done
+    }
+
     fn change(&mut self, command: Command, step: bool) -> Result<Option<u32>, String> {
         let before = self.document.clone();
         let missing = |id: u32| format!("there is no form {id}. Use an id from the list of forms.");

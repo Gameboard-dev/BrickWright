@@ -1,10 +1,10 @@
-//! The launch arguments. Every one is described in `usage.txt`, which
-//! `--help` prints and the README points to.
+//! The launch arguments. Every one is described in `docs/usage.md`, which
+//! `--help` prints.
 
 use brickwright_core::form::{Form, Kind};
 use std::path::PathBuf;
 
-pub const USAGE: &str = include_str!("usage.txt");
+pub const USAGE: &str = include_str!("../../docs/usage.md");
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Scene {
@@ -30,6 +30,9 @@ pub struct Options {
     pub bench: Option<u32>,
     /// Whether a hidden screenshot shows the panel over the scene.
     pub panel: bool,
+    /// Whether the MCP server is started, and the port it listens on.
+    pub claude: bool,
+    pub port: u16,
     pub copy: bool,
     pub save_world: Option<String>,
     pub replace: bool,
@@ -49,6 +52,8 @@ impl Default for Options {
             screenshot: None,
             bench: None,
             panel: false,
+            claude: false,
+            port: 7878,
             copy: false,
             save_world: None,
             replace: false,
@@ -87,6 +92,11 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
             "--hidden" => options.hidden = true,
             "--panel" => options.panel = true,
             "--copy" => options.copy = true,
+            "--claude" => options.claude = true,
+            "--port" => {
+                let text = value("a port number")?;
+                options.port = number(&text, "--port", 0.0, 65535.0)? as u16;
+            }
             "--replace" => options.replace = true,
             "--save-world" => options.save_world = Some(value("a name for the world")?),
             "--scene" => {
@@ -133,9 +143,9 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
             }
         }
     }
-    let exports = options.copy || options.save_world.is_some();
+    let exports = options.copy || options.save_world.is_some() || options.claude;
     if options.hidden && options.screenshot.is_none() && options.bench.is_none() && !exports {
-        return Err("--hidden opens no window, so it needs --screenshot <file>, --bench <frames>, --copy or --save-world <name> to have something to do.".into());
+        return Err("--hidden opens no window, so it needs --screenshot <file>, --bench <frames>, --copy, --save-world <name> or --claude to have something to do.".into());
     }
     if options.replace && options.save_world.is_none() {
         return Err("--replace goes with --save-world <name>: it lets that save write over a world of the same name.".into());
@@ -224,6 +234,22 @@ mod tests {
         assert_eq!(parsed("--help"), Ok(None));
     }
 
+    /// Every launch argument and environment variable is documented: the
+    /// usage page names each one the program reads.
+    #[test]
+    fn every_argument_is_in_the_usage_page() {
+        let source = include_str!("args.rs");
+        let arguments = source
+            .split('"')
+            .filter(|word| word.starts_with("--") && word.len() > 2 && !word.contains(' '));
+        for argument in arguments {
+            assert!(USAGE.contains(&format!("`{argument}")), "{argument} is not in docs/usage.md");
+        }
+        for variable in [crate::saves::FOLDER_VARIABLE, crate::export::save::FOLDER_VARIABLE] {
+            assert!(USAGE.contains(variable), "{variable} is not in docs/usage.md");
+        }
+    }
+
     #[test]
     fn forms_and_exports_are_read() {
         let scene = |line: &str| parsed(line).unwrap().unwrap().scene;
@@ -238,6 +264,9 @@ mod tests {
         let options =
             parsed("--hidden --scene cube --copy --save-world tower --replace").unwrap().unwrap();
         assert!(options.copy && options.replace);
+        let served = parsed("--claude --hidden --port 0").unwrap().unwrap();
+        assert!(served.claude && served.port == 0);
+        assert_eq!(parsed("--claude").unwrap().unwrap().port, 7878);
         assert_eq!(options.save_world.as_deref(), Some("tower"));
     }
 
@@ -257,6 +286,8 @@ mod tests {
             "--scene cube:0x2x3",
             "--scene circle:24x4x4:w",
             "--replace",
+            "--port 70000",
+            "--port",
             "--scene",
         ];
         for line in wrong {

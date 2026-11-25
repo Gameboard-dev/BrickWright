@@ -23,7 +23,7 @@ const SMOKE_FRAMES: u32 = 60;
 /// Opens the window and runs until it is closed. In a browser it returns at
 /// once and the page keeps the window running.
 pub fn run(options: Options, editor: Editor) -> Result<(), String> {
-    let event_loop = EventLoop::<Result<Live, String>>::with_user_event()
+    let event_loop = EventLoop::<Wake>::with_user_event()
         .build()
         .map_err(|e| format!("the window system could not be started ({e})."))?;
     #[allow(unused_mut)]
@@ -41,6 +41,15 @@ pub fn run(options: Options, editor: Editor) -> Result<(), String> {
     }
 }
 
+/// What wakes the event loop from outside it.
+pub enum Wake {
+    /// The window and the card are open, or could not be opened.
+    Opened(Box<Result<Live, String>>),
+    /// An MCP call is waiting.
+    #[cfg(not(target_arch = "wasm32"))]
+    Call,
+}
+
 /// Everything that exists once the window and the card are open.
 pub struct Live {
     window: Arc<Window>,
@@ -56,6 +65,9 @@ pub struct Live {
     options: Options,
     last_frame: Instant,
     frames: u32,
+    /// Where MCP calls arrive, if the server was asked for.
+    #[cfg(not(target_arch = "wasm32"))]
+    calls: Option<std::sync::mpsc::Receiver<crate::mcp::Call>>,
 }
 
 impl Live {
@@ -104,12 +116,41 @@ impl Live {
             options,
             last_frame: Instant::now(),
             frames: 0,
+            #[cfg(not(target_arch = "wasm32"))]
+            calls: None,
         })
     }
 
     fn resize(&mut self, size: PhysicalSize<u32>) {
         (self.config.width, self.config.height) = (size.width.max(1), size.height.max(1));
         self.surface.configure(&self.gpu.device, &self.config);
+    }
+
+    /// Answers every MCP call that is waiting. Returns whether one of them
+    /// asked the editor to close.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn answer_calls(&mut self) -> bool {
+        use crate::mcp::{Answer, Outcome};
+        let waiting: Vec<crate::mcp::Call> =
+            self.calls.iter().flat_map(|calls| calls.try_iter()).collect();
+        for call in waiting {
+            let answer = match crate::mcp::call(&mut self.shell.editor, &call.tool, &call.arguments)
+            {
+                Outcome::Done(answer) => answer,
+                Outcome::Screenshot { panel } => {
+                    let size = (self.config.width, self.config.height);
+                    self.shell
+                        .picture(&self.gpu, &mut self.renderer, self.format, size, panel)
+                        .map_or_else(Answer::Refused, Answer::Picture)
+                }
+                Outcome::Quit => {
+                    let _ = call.answer.send(Answer::Text("Closing.".into()));
+                    return true;
+                }
+            };
+            let _ = call.answer.send(answer);
+        }
+        false
     }
 
     /// Draws one frame to the window. Returns whether another should follow
@@ -120,7 +161,7 @@ impl Live {
         self.last_frame = now;
         let spinning = self.options.spin || self.options.smoke;
         if spinning {
-            self.shell.orbit(&self.gpu, &mut self.renderer).turn += 0.3 * seconds.min(0.1);
+            self.shell.turn(0.3 * seconds.min(0.1));
         }
         use wgpu::CurrentSurfaceTexture as Current;
         let texture = match self.surface.get_current_texture() {
@@ -165,7 +206,7 @@ struct App {
     editor: Option<Editor>,
     /// How the opened window reaches the event loop: at once on the
     /// desktop, later in a browser, where opening the card is asynchronous.
-    ready: EventLoopProxy<Result<Live, String>>,
+    ready: EventLoopProxy<Wake>,
     live: Option<Live>,
 }
 
@@ -185,7 +226,7 @@ impl App {
     }
 }
 
-impl ApplicationHandler<Result<Live, String>> for App {
+impl ApplicationHandler<Wake> for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         let Some(editor) = self.editor.take() else { return };
         let attributes = Window::default_attributes()
@@ -212,22 +253,46 @@ impl ApplicationHandler<Result<Live, String>> for App {
         let open = Live::open(window, self.options.clone(), editor);
         let ready = self.ready.clone();
         #[cfg(not(target_arch = "wasm32"))]
-        let _ = ready.send_event(pollster::block_on(open));
+        let _ = ready.send_event(Wake::Opened(Box::new(pollster::block_on(open))));
         #[cfg(target_arch = "wasm32")]
         wasm_bindgen_futures::spawn_local(async move {
-            let _ = ready.send_event(open.await);
+            let _ = ready.send_event(Wake::Opened(Box::new(open.await)));
         });
     }
 
-    fn user_event(&mut self, event_loop: &ActiveEventLoop, opened: Result<Live, String>) {
-        match opened {
-            Ok(live) => {
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, wake: Wake) {
+        match wake {
+            Wake::Opened(opened) => match *opened {
+                #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
+                Ok(mut live) => {
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if live.options.claude {
+                        let ready = self.ready.clone();
+                        match crate::mcp::serve(live.options.port, move || {
+                            drop(ready.send_event(Wake::Call))
+                        }) {
+                            Ok((port, calls)) => {
+                                println!("mcp: http://127.0.0.1:{port}/mcp");
+                                live.calls = Some(calls);
+                            }
+                            Err(why) => crate::log("error", &why),
+                        }
+                    }
+                    live.window.request_redraw();
+                    self.live = Some(live);
+                }
+                Err(why) => {
+                    crate::log("error", &why);
+                    event_loop.exit();
+                }
+            },
+            #[cfg(not(target_arch = "wasm32"))]
+            Wake::Call => {
+                let Some(live) = &mut self.live else { return };
+                if live.answer_calls() {
+                    event_loop.exit();
+                }
                 live.window.request_redraw();
-                self.live = Some(live);
-            }
-            Err(why) => {
-                crate::log("error", &why);
-                event_loop.exit();
             }
         }
     }

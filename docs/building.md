@@ -8,7 +8,7 @@ cargo build --release
 
 The program is `target/release/brickwright` (`brickwright.exe` on Windows). It needs a graphics card with a Vulkan driver.
 
-Run without arguments, it opens a window on a generated landscape. `brickwright --help` prints every launch argument and environment variable; the text is [app/src/usage.txt](../app/src/usage.txt).
+Run without arguments, it opens the editor on one cube. `brickwright --help` prints every launch argument and environment variable; the text is [usage.md](usage.md).
 
 ## Tests
 
@@ -62,4 +62,4 @@ wasm-bindgen --target web --no-typescript --out-dir app/web/pkg target/wasm32-un
 
 A browser will not load the page's script from a file on disk, so the folder [app/web/](../app/web/) has to be served by a web server, even one that only your own computer can reach. Any static file server will do. Then open its address in the browser.
 
-The page shows a generated landscape of 400,000 bricks. A browser without WebGPU gets a message saying so.
+The page is the editor with its panel. It has no saves and no export: a web page can write no files and put none on the clipboard. A browser without WebGPU gets a message saying so.

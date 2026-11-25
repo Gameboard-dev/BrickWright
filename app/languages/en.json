@@ -60,6 +60,7 @@
     "place": "Where the form stands, in microbricks. Z is its height above the ground. You can also drag the form's yellow dot: along the ground, or up and down with Shift held.",
     "colour": "The colour of every brick of this form. Opacity below 100% makes the bricks glass in the game.",
     "pick": "Click this, then click any form in the view, to give the selected form that form's colour.",
+    "fit": "Puts the camera back where it takes in every form.",
     "rulers": "Shows the selected form's size along x, y and z beside it, in microbricks.",
     "save": "Saves the forms, not the bricks: a save is small, and opening it builds the bricks again. Saves are kept in the folder shown below.",
     "copy": "Puts every form on the clipboard as one prefab. Paste it in Brickadia with Ctrl+V.",

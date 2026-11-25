@@ -14,13 +14,19 @@ impl Offscreen {
     pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 
     pub fn new(gpu: &Gpu, size: (u32, u32)) -> Offscreen {
+        Offscreen::of(gpu, Self::FORMAT, size)
+    }
+
+    /// An offscreen picture of another format: a window's own, so that what
+    /// draws to the window can draw a screenshot too.
+    pub fn of(gpu: &Gpu, format: wgpu::TextureFormat, size: (u32, u32)) -> Offscreen {
         let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("offscreen"),
             size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: Self::FORMAT,
+            format,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
@@ -63,6 +69,12 @@ impl Offscreen {
             .get_mapped_range(..)
             .map_err(|e| format!("the picture could not be read from the card ({e})"))?;
         let rows = data.chunks(stride as usize).map(|row| &row[..4 * width as usize]);
-        Ok(rows.flatten().copied().collect())
+        let mut pixels: Vec<u8> = rows.flatten().copied().collect();
+        // A window's format may keep blue first; a picture has red first.
+        let blue_first = [wgpu::TextureFormat::Bgra8Unorm, wgpu::TextureFormat::Bgra8UnormSrgb];
+        if blue_first.contains(&self.texture.format()) {
+            pixels.chunks_exact_mut(4).for_each(|pixel| pixel.swap(0, 2));
+        }
+        Ok(pixels)
     }
 }

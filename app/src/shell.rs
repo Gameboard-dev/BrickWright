@@ -66,6 +66,57 @@ impl Shell {
         })
     }
 
+    /// Puts the camera back where it takes in everything there is. It is
+    /// placed at the next frame.
+    pub fn fit(&mut self) -> &mut Shell {
+        self.orbit = None;
+        self
+    }
+
+    /// Turns the camera round the scene by an angle, in radians.
+    pub fn turn(&mut self, by: f32) {
+        if let Some(orbit) = &mut self.orbit {
+            orbit.turn += by;
+        }
+    }
+
+    /// A picture of the editor as a PNG's bytes, drawn with no window and
+    /// no mouse: for `--screenshot` and for the MCP screenshot tool.
+    /// `format` is the format this shell was made for.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn picture(
+        &mut self,
+        gpu: &Gpu,
+        renderer: &mut Renderer,
+        format: wgpu::TextureFormat,
+        size: (u32, u32),
+        panel: bool,
+    ) -> Result<Vec<u8>, String> {
+        let target = brickwright_render::Offscreen::of(gpu, format, size);
+        // egui lays a panel out over two frames: the first measures it.
+        for _ in 0..3 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(size.0 as f32, size.1 as f32),
+                )),
+                ..Default::default()
+            };
+            let mut encoder = gpu.device.create_command_encoder(&Default::default());
+            self.frame(gpu, renderer, &mut encoder, &target.view, size, input, 0.0, panel);
+            gpu.queue.submit([encoder.finish()]);
+        }
+        let pixels = target.read(gpu)?;
+        let mut png = Vec::new();
+        let mut encoder = png::Encoder::new(&mut png, size.0, size.1);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let written =
+            encoder.write_header().and_then(|mut writer| writer.write_image_data(&pixels));
+        written.map_err(|e| format!("the picture could not be made into a PNG ({e})."))?;
+        Ok(png)
+    }
+
     /// Draws one frame into `target`, a picture of `size` pixels: the
     /// panel is laid out and its changes made, the renderer is brought up
     /// to date, the scene is drawn, and the panel over it. `input` is the
@@ -109,7 +160,11 @@ impl Shell {
         });
         // What the panel changed is shown in this same frame.
         self.stage.sync(&self.editor, gpu, renderer);
-        let drawn = renderer.draw(gpu, encoder, target, size, &orbit.camera());
+        let camera = orbit.camera();
+        if std::mem::take(&mut self.panel.fit) {
+            self.fit();
+        }
+        let drawn = renderer.draw(gpu, encoder, target, size, &camera);
 
         let shapes = self.context.tessellate(output.shapes, output.pixels_per_point);
         let screen = egui_wgpu::ScreenDescriptor {
@@ -138,8 +193,9 @@ impl Shell {
         for id in &output.textures_delta.free {
             self.painter.free_texture(id);
         }
-        let again =
-            output.viewport_output.values().any(|viewport| viewport.repaint_delay.is_zero());
+        // A camera to be fitted again is fitted in the next frame.
+        let again = self.orbit.is_none()
+            || output.viewport_output.values().any(|viewport| viewport.repaint_delay.is_zero());
         Asked { drawn, platform: output.platform_output, again }
     }
 }
