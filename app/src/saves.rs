@@ -1,24 +1,31 @@
 //! A document as text, and saves on disk.
 //!
-//! A save holds the forms and nothing else: bricks are built again when it
-//! is opened. It is JSON, written and read through the settings tables, so
-//! a new form or setting is saved with no code here. The same text is what
-//! the MCP tools give for the workspace.
+//! A save holds the grids and the forms on them, and nothing else: bricks
+//! are built again when it is opened. It is JSON, written and read through
+//! the settings tables, so a new form or setting is saved with no code here.
+//! The same text is what the MCP tools give for the workspace.
 //!
 //! ```json
-//! {"brickwright": 1, "forms": [
-//!   {"id": 0, "form": "cube", "at": [0, 0, 0], "turn": [0, 0, 0, 1],
+//! {"brickwright": 1,
+//!  "grids": [{"id": 0, "at": [0, 0, 0], "turn": [0, 0, 0, 1]}],
+//!  "forms": [
+//!   {"id": 0, "grid": 0, "form": "cube", "at": [0, 0, 0], "quarter": 16,
 //!    "colour": "#d6d0c4ff",
 //!    "settings": {"width": 17, "depth": 17, "height": 17, "wall": 0}}]}
 //! ```
+//!
+//! A grid's `at` is where it stands in the world and its `turn` is a
+//! quaternion x, y, z, w. A form's `at` is its place on its grid, and its
+//! `quarter` is one of the game's 24 orientations (16 is not turned).
 //!
 //! A save is input from outside the program. Only the keys above are
 //! accepted, each with its own type; a setting's value is held to its range;
 //! and the file's size and the number of forms are bounded.
 
-use brickwright_core::document::Document;
+use brickwright_core::document::{Document, Turn};
 use brickwright_core::form::{Form, Kind};
 use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
 
 /// The save format's number. A save with another number is refused: there
 /// is no compatibility with other formats.
@@ -67,6 +74,13 @@ pub fn colour_in(text: &str) -> Option<[u8; 4]> {
     Some([byte(0)?, byte(1)?, byte(2)?, if hex.len() == 8 { byte(3)? } else { 255 }])
 }
 
+/// A grid's number as JSON writes it: the shortest decimal that reads back
+/// as the same number, so that 0.4 is written as 0.4 and not as the sixteen
+/// digits of the nearest double.
+fn short(value: f32) -> f64 {
+    value.to_string().parse().expect("a number's own text is a number")
+}
+
 /// The document as JSON.
 pub fn to_json(document: &Document) -> Value {
     let forms: Vec<Value> = document
@@ -84,30 +98,77 @@ pub fn to_json(document: &Document) -> Value {
                 .collect();
             json!({
                 "id": placed.id,
+                "grid": placed.grid,
                 "form": placed.form.key(),
                 "at": placed.at,
-                "turn": placed.turn,
+                "quarter": placed.quarter,
                 "colour": colour_out(placed.colour),
                 "settings": settings,
             })
         })
         .collect();
-    json!({ "brickwright": FORMAT, "forms": forms })
+    let grids: Vec<Value> = document
+        .grids()
+        .iter()
+        .map(
+            |grid| json!({ "id": grid.id, "at": grid.at.map(short), "turn": grid.turn.map(short) }),
+        )
+        .collect();
+    json!({ "brickwright": FORMAT, "grids": grids, "forms": forms })
 }
 
-/// A document from a save's text, or what is wrong with the text. Forms are
-/// given new ids in order; a save's own ids are for reading, not kept.
+/// A document from a save's text, or what is wrong with the text. Forms and
+/// grids are given new ids in order; a save's own ids only say which form
+/// is on which grid.
 pub fn from_text(text: &str) -> Result<Document, String> {
     let value: Value = serde_json::from_str(text).map_err(|e| format!("it is not JSON ({e})"))?;
-    let top = keys(&value, "the save", &["brickwright", "forms"])?;
+    let top = keys(&value, "the save", &["brickwright", "grids", "forms"])?;
     if top.get("brickwright").and_then(Value::as_i64) != Some(FORMAT) {
         return Err(format!("it is not a Brickwright save of format {FORMAT}"));
     }
     let forms = top.get("forms").and_then(Value::as_array).ok_or("it has no list of forms")?;
     let mut document = Document::default();
+    // The save's grid ids, each with the grid made for it.
+    let mut grids: BTreeMap<u64, u32> = BTreeMap::new();
+    let none = Vec::new();
+    for (n, entry) in top
+        .get("grids")
+        .map_or(Some(&none), Value::as_array)
+        .ok_or("its grids are not a list")?
+        .iter()
+        .enumerate()
+    {
+        let what = format!("grid {n}");
+        let entry = keys(entry, &what, &["id", "at", "turn"])?;
+        let id = entry
+            .get("id")
+            .and_then(Value::as_u64)
+            .ok_or_else(|| format!("{what} has no id, a whole number"))?;
+        let at = match entry.get("at") {
+            None => [0.0; 3],
+            Some(at) => {
+                grid_place(at).ok_or_else(|| format!("{what}'s place should be three numbers"))?
+            }
+        };
+        let turned = match entry.get("turn") {
+            None => brickwright_core::document::UPRIGHT,
+            Some(value) => turn(value)
+                .ok_or_else(|| format!("{what}'s turn should be four numbers: x, y, z, w"))?,
+        };
+        // Every grid kept has a form on it, so the forms' bound is the grids'.
+        if grids.len() >= brickwright_core::document::MOST_FORMS {
+            return Err("it has more grids than a document may hold".into());
+        }
+        let made = document.add_grid(at, turned);
+        if grids.insert(id, made).is_some() {
+            return Err(format!("{what} has the id {id}, which another grid has"));
+        }
+    }
+    let mut used = std::collections::BTreeSet::new();
     for (n, entry) in forms.iter().enumerate() {
         let what = format!("form {n}");
-        let entry = keys(entry, &what, &["id", "form", "at", "turn", "colour", "settings"])?;
+        let entry =
+            keys(entry, &what, &["id", "grid", "form", "at", "quarter", "colour", "settings"])?;
         let key = entry.get("form").and_then(Value::as_str).unwrap_or("");
         let mut form = Form::new(key).ok_or_else(|| {
             format!("{what} is a \"{key}\", which is not a form ({})", Form::KEYS.join(", "))
@@ -138,20 +199,44 @@ pub fn from_text(text: &str) -> Result<Document, String> {
                 .and_then(colour_in)
                 .ok_or_else(|| format!("{what}'s colour should be written as \"#rrggbbaa\""))?,
         };
-        let turned = match entry.get("turn") {
-            None => brickwright_core::document::UPRIGHT,
-            Some(value) => turn(value)
-                .ok_or_else(|| format!("{what}'s turn should be four numbers: x, y, z, w"))?,
+        let quarter = match entry.get("quarter") {
+            None => brickwright_core::shape::UPRIGHT,
+            Some(value) => quarter(value)
+                .ok_or_else(|| format!("{what}'s quarter should be a whole number from 0 to 23"))?,
         };
-        let (id, _) =
-            document.add(form, at, colour).ok_or("it has more forms than a document may hold")?;
-        document.change(id, |placed| placed.turn = turned);
+        // A form that names no grid stands on a level one of its own.
+        let grid = match entry.get("grid") {
+            None => document.add_grid([0.0; 3], brickwright_core::document::UPRIGHT),
+            Some(grid) => *grid.as_u64().and_then(|grid| grids.get(&grid)).ok_or_else(|| {
+                format!("{what}'s grid should be the id of one of the save's grids")
+            })?,
+        };
+        used.insert(grid);
+        let (id, _) = document
+            .add(form, grid, at, colour)
+            .ok_or("it has more forms than a document may hold")?;
+        document.change(id, |placed| placed.quarter = quarter);
+    }
+    if let Some((id, _)) = grids.iter().find(|(_, made)| !used.contains(made)) {
+        return Err(format!("its grid {id} has no form on it"));
     }
     Ok(document)
 }
 
+/// One of the game's 24 orientations.
+pub fn quarter(value: &Value) -> Option<u8> {
+    value.as_u64().filter(|quarter| *quarter < 24).map(|quarter| quarter as u8)
+}
+
+/// A grid's place: three numbers.
+pub fn grid_place(value: &Value) -> Option<[f32; 3]> {
+    let list = value.as_array().filter(|list| list.len() == 3)?;
+    let at = |i: usize| list[i].as_f64().map(|v| v as f32).filter(|v| v.is_finite());
+    Some([at(0)?, at(1)?, at(2)?])
+}
+
 /// A turn: four numbers, x, y, z, w, that are not all nothing.
-pub fn turn(value: &Value) -> Option<[f32; 4]> {
+pub fn turn(value: &Value) -> Option<Turn> {
     let list = value.as_array().filter(|list| list.len() == 4)?;
     let at = |i: usize| list[i].as_f64().map(|v| v as f32).filter(|v| v.is_finite());
     let turn = [at(0)?, at(1)?, at(2)?, at(3)?];
@@ -254,16 +339,14 @@ mod tests {
 
     fn sample() -> Document {
         let mut document = Document::default();
-        document.add(
-            Form::Cube(Cube { width: 40, depth: 30, height: 12, wall: 2 }),
-            [5, -6, 7],
-            [1, 2, 3, 128],
-        );
-        document.add(
-            Form::Circle(Circle { radius: 30, thickness: 5, depth: 6, facing: 0 }),
-            [0, 0, 0],
-            [9, 9, 9, 255],
-        );
+        let level = document.add_grid([3.0, 4.0, 5.0], brickwright_core::document::UPRIGHT);
+        let leaning = document.add_grid([0.5, -7.25, 90.0], [0.0, 0.6, 0.0, 0.8]);
+        let cube = Form::Cube(Cube { width: 40, depth: 30, height: 12, wall: 2 });
+        let circle = Form::Circle(Circle { radius: 30, thickness: 5, depth: 6, facing: 0 });
+        document.add(cube, level, [5, -6, 7], [1, 2, 3, 128]);
+        let (turned, _) = document.add(circle, leaning, [0, 0, 0], [9, 9, 9, 255]).unwrap();
+        document.add(cube, leaning, [80, 0, 0], [9, 9, 9, 255]);
+        document.change(turned, |placed| placed.quarter = 2);
         document
     }
 
@@ -272,6 +355,7 @@ mod tests {
         let text = to_json(&sample()).to_string();
         assert_eq!(from_text(&text), Ok(sample()));
         assert!(text.contains("\"facing\":\"x\""), "a choice is saved as its word: {text}");
+        assert!(text.contains("[0.5,-7.25,90.0]") && text.contains("[0.0,0.6,0.0,0.8]"), "{text}");
         assert_eq!(from_text(&to_json(&Document::default()).to_string()), Ok(Document::default()));
     }
 
@@ -282,6 +366,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(document.forms()[0].form, Form::Cube(Cube { height: 3, ..Cube::default() }));
+        let grid = document.grid(document.forms()[0].grid).expect("a level grid of its own");
+        assert!(grid.is_level() && grid.at == [0.0; 3]);
     }
 
     #[test]
@@ -303,6 +389,13 @@ mod tests {
             form(r##"{"form": "cube", "at": [1, 2, 99999999999]}"##),
             form(r##"{"form": "cube", "colour": "red; rm -rf"}"##),
             form(r##"{"form": "cube", "colour": "#12345"}"##),
+            form(r##"{"form": "cube", "quarter": 24}"##),
+            form(r##"{"form": "cube", "grid": 3}"##),
+            form(r##"{"form": "cube", "turn": [0, 0, 0, 1]}"##),
+            r##"{"brickwright": 1, "grids": [{"id": 0}], "forms": []}"##.into(),
+            r##"{"brickwright": 1, "grids": [{"id": 0, "at": [0, 0, "up"]}], "forms": []}"##.into(),
+            r##"{"brickwright": 1, "grids": [{"id": 0, "turn": [0, 0, 0, 0]}], "forms": [{"form": "cube", "grid": 0}]}"##.into(),
+            r##"{"brickwright": 1, "grids": [{"id": 0}, {"id": 0}], "forms": [{"form": "cube", "grid": 0}]}"##.into(),
         ];
         for text in wrong {
             let said = from_text(&text).expect_err(&text);

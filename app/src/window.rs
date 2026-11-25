@@ -104,7 +104,14 @@ impl Live {
         };
         surface.configure(&gpu.device, &config);
         let renderer = Renderer::new(&gpu, format);
-        let shell = Shell::new(&gpu, format, editor, options.view);
+        #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
+        let mut shell = Shell::new(&gpu, format, editor, options.view);
+        // The user's own keys, from their controls file. The self-test
+        // reads no file of the user's.
+        #[cfg(not(target_arch = "wasm32"))]
+        if !options.smoke {
+            shell.controls = crate::controls::Controls::load();
+        }
         let scale = window.scale_factor() as f32;
         let input = egui_winit::State::new(
             shell.context.clone(),

@@ -1,6 +1,6 @@
 # The editor
 
-The editor holds a document: a list of forms, each with its settings, its place and its colour. Bricks are never kept. They are built from the document whenever it changes, and built again when a save is opened.
+The editor holds a document: grids, and the forms on them. Each form has its settings, its place on its grid and its colour. Bricks are never kept. They are built from the document whenever it changes, and built again when a save is opened.
 
 The mouse and keys are listed in [usage.md](usage.md).
 
@@ -8,10 +8,12 @@ The mouse and keys are listed in [usage.md](usage.md).
 
 The panel on the left has, from the top:
 
-- **Add**: a button for each kind of form. A new form appears beside the ones already there and is selected.
+- **Controls**: opens the menu of keys and mouse controls, where each key can be changed (see [usage.md](usage.md)).
+- **New grid** and **This grid**: a button for each kind of form. New grid adds the form on a grid of its own. This grid adds it to the selected form's grid, beside the forms already on it. The new form is selected.
 - **Undo, Redo, Rulers, Fit view.** Rulers draws a ruler along each of the selected form's three directions, with a tick for every microbrick and the distance written at regular ticks. Fit view puts the camera back where it takes in every form.
-- **The forms**, one row each. Click a row to select the form; Remove takes it away.
-- **The selected form's settings**, then its place and its colour.
+- **The grids**, each with its forms beneath it, one row each. Click a row to select the form; Remove takes it away.
+- **The selected form's settings**, then its place on its grid, its colour and its quarter turns.
+- **The selected form's grid**: whether it is level or turned, where it stands, and the buttons Own grid and Level the grid.
 - **Save**: a name, Save and Open, and the saves already there.
 - **To Brickadia**: Copy to clipboard and Save as World (see [export.md](export.md)).
 
@@ -39,18 +41,49 @@ Some combinations of settings cannot be built. A cube 4 by 3 microbricks cannot 
 
 The note goes when the setting is changed to something that can be built.
 
+## Grids
+
+Every form is on a grid. The rule that decides everything else is the game's own:
+
+- **A grid is free.** It can stand at any place and at any angle, and it carries its forms with it.
+- **A form keeps to its grid.** On its grid a form stands on whole microbricks and turns only by quarter turns, so its bricks stay in line with every other brick of that grid.
+
+These are two different kinds of turning, and the editor keeps them apart. To turn something by 30 degrees, turn its grid. To stand a form on its side within a build, give it a quarter turn.
+
+A small example. A cube and a circle are on one grid. Dragging a ring of the gyroscope by 23.7 degrees turns the grid, so both forms lean together and still fit each other exactly. Pressing Z turns only the selected form, by a quarter turn about the grid's upright axis, and the other form stays as it was.
+
+A grid that is not turned is **level**. A level grid is the world's own grid: it stands on whole microbricks, and its bricks go to the game as ordinary bricks. A **turned** grid goes to the game as a frozen grid of its own (see [export.md](export.md)). Grids may overlap each other. Forms on one grid should not overlap; joining and cutting forms on a grid comes with a later milestone, and until then the editor does not stop two forms on one grid from overlapping.
+
+The panel's buttons for grids:
+
+- **New grid** adds a form on a grid of its own.
+- **This grid** adds a form to the selected form's grid.
+- **Own grid** moves the selected form onto a new grid of its own, exactly where it stands, so that it can be moved and turned apart from the forms it shared a grid with.
+- **Level the grid** takes away the grid's turn. The grid moves to the nearest whole microbrick.
+
+The grid's code is in [core/src/document.rs](../core/src/document.rs).
+
 ## Moving, turning and resizing in the view
 
-The arrows and the gyroscope are drawn only while their key is held, so the view stays clear the rest of the time.
+The arrows and the gyroscope are drawn only while their key is held, so the view stays clear the rest of the time. The keys named here are the usual ones; the Controls menu changes them.
 
-- **Drag a form** by its bricks to slide it along the ground. Hold Shift as the drag starts to move it up and down instead. Dragging a form also selects it.
-- **Hold M** to show three arrows at the selected form: red for x, green for y and blue for z. Drag an arrow to move the form along that axis alone.
-- **Hold R** to show the gyroscope: three rings in the same colours. Drag a ring to turn the form about that axis, five degrees at a time. The form turns about its middle. **Stand upright** in the panel takes the turn away.
+- **Drag a form** by its bricks to slide it on its grid, along the ground, by whole microbricks. Hold Shift as the drag starts to move it up and down instead. Dragging a form also selects it.
+- **Hold M** to show three arrows on the selected form's grid: red for x, green for y and blue for z. Drag an arrow to move the grid along that axis, with every form on it. A level grid moves by whole microbricks. A turned grid moves by any distance.
+- **Hold R** to show the gyroscope: three rings in the same colours. Drag a ring to turn the grid about that axis by any angle, with every form on it. The grid turns about the middle of what is on it.
+- **Press X, Y or Z** to turn the selected form a quarter turn on its grid, about the grid's x, y or z. The form turns about the middle of its box. The panel's Quarter turn buttons do the same.
 - **The white dots**, one on each side of the selected form, resize it. Dragging a side's dot moves that side by whole microbricks. The opposite side stays where it is, so a floor laid against a wall stays against it. A circle's rim dot changes its radius about its centre.
 
 A whole drag is one step of undo.
 
 Which dots a form has is also declared by the form, beside its table.
+
+## The controls menu
+
+The **Controls** button at the top of the panel opens a menu over the view. It lists every control: its name, what it does in small text beneath, and its key. Clicking a key and pressing another changes it. The X at the top right closes the menu, and so does Escape. While the menu is open the keys do nothing in the view, because the next key pressed may be a control's new key.
+
+Each control is one row of a table in [app/src/controls.rs](../app/src/controls.rs). The view asks that table whether a control's key is down, so a key is named in one place. The names and help are in [app/languages/en.json](../app/languages/en.json) under `controls`.
+
+Changed keys are written to `controls.json` in the program's own folder. That file is checked as it is read: only the controls' own names are accepted, each with a key that exists, and no key may be given to two controls. A file that fails a check is not used, the log says why, and the usual keys apply.
 
 ## Colour
 
@@ -58,14 +91,18 @@ The colour button sets the colour of every brick of the form. An opacity below 1
 
 ## Saves
 
-A save holds the forms and nothing else, as readable JSON:
+A save holds the grids and their forms and nothing else, as readable JSON:
 
 ```json
-{"brickwright": 1, "forms": [
-  {"id": 0, "form": "cube", "at": [0, 0, 0], "turn": [0, 0, 0, 1],
+{"brickwright": 1,
+ "grids": [{"id": 0, "at": [0, 0, 0], "turn": [0, 0, 0, 1]}],
+ "forms": [
+  {"id": 0, "grid": 0, "form": "cube", "at": [0, 0, 0], "quarter": 16,
    "colour": "#d6d0c4ff",
    "settings": {"width": 17, "depth": 17, "height": 17, "wall": 0}}]}
 ```
+
+A grid's `at` is where it stands in the world, in microbricks, and its `turn` is a quaternion (x, y, z, w), where 0, 0, 0, 1 is level. A form's `at` is its place on its grid. Its `quarter` is one of the game's 24 orientations, which are all the ways of turning by quarter turns; 16 is not turned.
 
 Saves are kept in `%LOCALAPPDATA%\brickwright\saves`, or in the folder the environment variable `BRICKWRIGHT_SAVES` names. Saving under a name that exists replaces that save.
 
@@ -77,4 +114,6 @@ Everything that changes the document is a command, defined in [app/src/editor.rs
 
 The window and hidden mode draw the same frame, in [app/src/shell.rs](../app/src/shell.rs). A screenshot taken with no window shows exactly what the window would.
 
-After a change, only what changed is rebuilt ([app/src/stage.rs](../app/src/stage.rs)). A form whose settings or colour changed is built again. A form that only moved has its place changed on the card and builds nothing.
+After a change, only what changed is rebuilt ([app/src/stage.rs](../app/src/stage.rs)). A form whose settings, colour or quarter turns changed is built again. A form that only moved, or whose grid moved or turned, has its place changed on the card and builds nothing.
+
+A key held down sends no events of its own. So while a key that flies the camera is down, the view says so, and the next frame is drawn at once without waiting for an event. Without that, the camera would move only when some other event arrived, in jumps.

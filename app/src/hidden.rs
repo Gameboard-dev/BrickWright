@@ -2,6 +2,7 @@
 //! serves MCP until told to quit.
 
 use crate::args::Options;
+use crate::controls::Action;
 use crate::editor::Editor;
 use crate::mcp::{self, Answer, Outcome};
 use crate::shell::Shell;
@@ -17,11 +18,12 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
     let mut renderer = Renderer::new(&gpu, Offscreen::FORMAT);
     let mut shell = Shell::new(&gpu, Offscreen::FORMAT, editor, options.view);
     shell.panel.rulers = options.show.iter().any(|what| what == "rulers");
-    for (what, key) in [("arrows", egui::Key::M), ("rings", egui::Key::R)] {
+    for (what, action) in [("arrows", Action::Arrows), ("rings", Action::Rings)] {
         if options.show.iter().any(|shown| shown == what) {
-            shell.held.push(key);
+            shell.held.push(shell.controls.bind(action).key);
         }
     }
+    shell.panel.controls = options.show.iter().any(|what| what == "controls");
     let start = Instant::now();
     shell.orbit(&gpu, &mut renderer);
     let (bricks, faces) = shell.stage.counts();

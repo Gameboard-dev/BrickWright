@@ -1,5 +1,5 @@
-//! The panel: the list of forms, the selected form's settings, and the
-//! buttons for undo, saves and export.
+//! The panel: the grids and their forms, the selected form's settings, its
+//! grid, and the buttons for the controls menu, undo, saves and export.
 //!
 //! The settings are drawn from the form's table, so the panel has no code
 //! for any one form. Their words come from `languages/en.json`. Every change is a
@@ -7,6 +7,7 @@
 
 use crate::editor::{Command, Editor};
 use crate::text;
+use brickwright_core::document::Placed;
 use brickwright_core::form::{Form, Kind};
 
 /// What the panel remembers between frames.
@@ -26,8 +27,24 @@ pub struct Panel {
     pub picking: bool,
     /// Set when Fit view is pressed; the frame puts the camera back.
     pub fit: bool,
+    /// Whether the controls menu is open.
+    pub controls: bool,
     /// The last thing done, or why it could not be done.
     pub status: String,
+}
+
+/// A button as wide as the panel with its word in bold. The fonts egui
+/// ships have no bold face, so the word is drawn twice, half a point
+/// apart, which thickens every stroke of it.
+fn bold_button(ui: &mut egui::Ui, word: &str) -> egui::Response {
+    let font = egui::FontId::proportional(15.0);
+    let response = ui.add_sized([ui.available_width(), 28.0], egui::Button::new(""));
+    let colour = ui.visuals().strong_text_color();
+    for nudge in [0.0, 0.5] {
+        let at = response.rect.center() + egui::vec2(nudge, 0.0);
+        ui.painter().text(at, egui::Align2::CENTER_CENTER, word, font.clone(), colour);
+    }
+    response
 }
 
 impl Panel {
@@ -47,21 +64,38 @@ impl Panel {
         counts: (usize, usize),
         frame_ms: f64,
     ) {
+        if bold_button(ui, "Controls").on_hover_text(text::panel("controls")).clicked() {
+            self.controls = !self.controls;
+        }
         ui.heading("Brickwright");
         ui.label(format!("{} bricks, {} faces, {frame_ms:.1} ms a frame", counts.0, counts.1))
             .on_hover_text(text::panel("counts"));
         ui.separator();
 
-        ui.horizontal(|ui| {
-            ui.label("Add").on_hover_text(text::panel("add"));
-            for key in Form::KEYS {
-                if ui.button(text::form_name(key)).on_hover_text(text::form_help(key)).clicked() {
-                    // Beside the forms already there, so that it is seen.
-                    let at = [editor.document.forms().len() as i32 * 30, 0, 0];
-                    self.apply(editor, Command::Add { form: key.to_string(), at }, true);
+        // A new form goes on a new grid of its own, or joins the selected
+        // form's grid.
+        let this_grid = editor.selected().map(|placed| placed.grid);
+        for (label, tip, on_new) in
+            [("New grid", "new_grid", true), ("This grid", "this_grid", false)]
+        {
+            ui.horizontal(|ui| {
+                ui.label(label).on_hover_text(text::panel(tip));
+                for key in Form::KEYS {
+                    let button = egui::Button::new(text::form_name(key));
+                    let button = ui.add_enabled(on_new || this_grid.is_some(), button);
+                    let help = format!("{} {}", text::panel(tip), text::form_help(key));
+                    if button.on_hover_text(&help).on_disabled_hover_text(&help).clicked() {
+                        // A new grid stands beside the forms already there,
+                        // so that it is seen. On a grid, the editor sets
+                        // the form down clear of the others.
+                        let beside = [editor.document.forms().len() as i32 * 30, 0, 0];
+                        let (grid, at) =
+                            if on_new { (None, Some(beside)) } else { (this_grid, None) };
+                        self.apply(editor, Command::Add { form: key.to_string(), grid, at }, true);
+                    }
                 }
-            }
-        });
+            });
+        }
         ui.horizontal(|ui| {
             let tip = |key: &str| text::panel(key);
             let undo = ui.add_enabled(editor.can_undo(), egui::Button::new("Undo"));
@@ -77,10 +111,58 @@ impl Panel {
         });
         ui.separator();
 
-        let forms: Vec<(u32, &'static str)> =
-            editor.document.forms().iter().map(|placed| (placed.id, placed.form.key())).collect();
-        for (id, key) in forms {
+        let forms: Vec<(u32, u32, &'static str)> = editor
+            .document
+            .forms()
+            .iter()
+            .map(|placed| (placed.grid, placed.id, placed.form.key()))
+            .collect();
+        let grids: Vec<(u32, bool)> =
+            editor.document.grids().iter().map(|grid| (grid.id, grid.is_level())).collect();
+        for (grid, level) in grids {
+            let name = format!("Grid {grid}, {}", if level { "level" } else { "turned" });
+            ui.label(name).on_hover_text(text::panel("grid"));
+            self.forms_of(ui, editor, forms.iter().filter(|form| form.0 == grid));
+        }
+        ui.separator();
+
+        if let Some(placed) = editor.selected().copied() {
+            self.settings(ui, editor, placed.id, placed.form);
+            self.place_and_colour(ui, editor, placed.id, placed.at, placed.colour);
             ui.horizontal(|ui| {
+                ui.label("Quarter turn").on_hover_text(text::panel("quarter"));
+                for (axis, name) in ["X", "Y", "Z"].into_iter().enumerate() {
+                    if ui.button(name).on_hover_text(text::panel("quarter")).clicked() {
+                        self.apply(editor, Command::Quarter { id: placed.id, axis }, true);
+                    }
+                }
+            });
+            for note in editor.notes.get(&placed.id).into_iter().flatten() {
+                ui.colored_label(egui::Color32::from_rgb(230, 180, 60), text::note(note));
+            }
+            ui.separator();
+            self.grid(ui, editor, placed);
+            ui.separator();
+        }
+
+        #[cfg(not(target_arch = "wasm32"))]
+        self.files(ui, editor);
+        if !self.status.is_empty() {
+            ui.separator();
+            ui.label(&self.status);
+        }
+    }
+
+    /// The rows of one grid's forms, each of `(grid, id, form)`.
+    fn forms_of<'a>(
+        &mut self,
+        ui: &mut egui::Ui,
+        editor: &mut Editor,
+        forms: impl Iterator<Item = &'a (u32, u32, &'static str)>,
+    ) {
+        for &(_, id, key) in forms {
+            ui.horizontal(|ui| {
+                ui.add_space(12.0);
                 let name = format!("{} {id}", text::form_name(key));
                 let row = ui.selectable_label(editor.selected == Some(id), name);
                 if row.on_hover_text(text::panel("select")).clicked() {
@@ -91,35 +173,46 @@ impl Panel {
                 }
             });
         }
-        ui.separator();
+    }
 
-        ui.small(text::panel("keys"));
-        ui.separator();
-        if let Some(placed) = editor.selected().copied() {
-            self.settings(ui, editor, placed.id, placed.form);
-            self.place_and_colour(ui, editor, placed.id, placed.at, placed.colour);
-            ui.horizontal(|ui| {
-                ui.label("Turn").on_hover_text(text::panel("turn"));
-                let upright =
-                    ui.add_enabled(placed.is_turned(), egui::Button::new("Stand upright"));
-                let tip = text::panel("upright");
-                if upright.on_hover_text(&tip).on_disabled_hover_text(&tip).clicked() {
-                    let turn = brickwright_core::document::UPRIGHT;
-                    self.apply(editor, Command::Turn { id: placed.id, turn }, true);
-                }
-            });
-            for note in editor.notes.get(&placed.id).into_iter().flatten() {
-                ui.colored_label(egui::Color32::from_rgb(230, 180, 60), text::note(note));
+    /// The selected form's grid: whether it is level, where it stands, and
+    /// the buttons that split it off and level it.
+    fn grid(&mut self, ui: &mut egui::Ui, editor: &mut Editor, placed: Placed) {
+        let Some(grid) = editor.document.grid(placed.grid).copied() else { return };
+        let shared = editor.document.on_grid(grid.id).count() > 1;
+        let level = grid.is_level();
+        ui.strong(format!("Grid {}", grid.id)).on_hover_text(text::panel("grid"));
+        ui.small(text::panel(if level { "grid_level" } else { "grid_turned" }));
+        ui.horizontal(|ui| {
+            ui.label("Place").on_hover_text(text::panel("grid_place"));
+            let mut moved = grid.at;
+            let (mut changed, mut dragging) = (false, false);
+            for (axis, value) in ["x ", "y ", "z "].into_iter().zip(&mut moved) {
+                // A level grid stands on whole microbricks; a turned one
+                // anywhere.
+                let drag = egui::DragValue::new(value).prefix(axis);
+                let drag =
+                    if level { drag.fixed_decimals(0) } else { drag.max_decimals(2).speed(0.25) };
+                let response = ui.add(drag).on_hover_text(text::panel("grid_place"));
+                changed |= response.changed();
+                dragging |= response.dragged() && !response.drag_started();
             }
-            ui.separator();
-        }
-
-        #[cfg(not(target_arch = "wasm32"))]
-        self.files(ui, editor);
-        if !self.status.is_empty() {
-            ui.separator();
-            ui.label(&self.status);
-        }
+            if changed {
+                self.apply(editor, Command::MoveGrid { grid: grid.id, at: moved }, !dragging);
+            }
+        });
+        ui.horizontal(|ui| {
+            let own = ui.add_enabled(shared, egui::Button::new("Own grid"));
+            let tip = text::panel("own_grid");
+            if own.on_hover_text(&tip).on_disabled_hover_text(&tip).clicked() {
+                self.apply(editor, Command::OwnGrid { id: placed.id }, true);
+            }
+            let levelled = ui.add_enabled(!level, egui::Button::new("Level the grid"));
+            let tip = text::panel("level");
+            if levelled.on_hover_text(&tip).on_disabled_hover_text(&tip).clicked() {
+                self.apply(editor, Command::LevelGrid { grid: grid.id }, true);
+            }
+        });
     }
 
     /// One row for each setting of the form's table.

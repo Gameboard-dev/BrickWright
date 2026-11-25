@@ -218,6 +218,7 @@ pub fn call(editor: &mut Editor, tool: &str, arguments: &Value) -> Outcome {
         "get_workspace" => keys(arguments, &[]).map(|_| workspace(editor).to_string()),
         "add_form" => add(editor, arguments),
         "update_form" => update(editor, arguments),
+        "update_grid" => update_grid(editor, arguments),
         "remove_form" => keys(arguments, &["id"]).and_then(|_| {
             let id = id(arguments)?;
             editor.apply(Command::Remove { id })?;
@@ -266,23 +267,28 @@ fn workspace(editor: &Editor) -> Value {
         .map(|(id, notes)| (id.to_string(), notes.iter().map(text::note).collect()))
         .collect();
     workspace["selected"] = json!(editor.selected);
-    workspace["bricks"] = json!(editor.document.bricks().len());
+    workspace["bricks"] = json!(editor.build().len() - editor.backdrop.len());
     workspace["notes"] = Value::Object(notes);
     workspace
 }
 
 fn add(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
-    keys(arguments, &["form", "at", "turn", "colour", "settings"])?;
+    keys(arguments, &["form", "grid", "at", "quarter", "colour", "settings"])?;
     let form = arguments["form"].as_str().ok_or("form should be the kind of form, as a word.")?;
     let at = match arguments.get("at") {
-        None => [0; 3],
-        Some(at) => saves::place(at).ok_or("at should be three whole numbers: x, y, z.")?,
+        None => None,
+        Some(at) => Some(saves::place(at).ok_or("at should be three whole numbers: x, y, z.")?),
+    };
+    let grid = match arguments.get("grid") {
+        None => None,
+        Some(grid) => Some(grid_id(grid)?),
     };
     // Adding the form and setting it up are one step of undo, and a call
     // does all it was asked or nothing.
     let id = editor.all_or_nothing(|editor| {
-        let id =
-            editor.apply(Command::Add { form: form.into(), at })?.expect("an added form has an id");
+        let id = editor
+            .apply(Command::Add { form: form.into(), grid, at })?
+            .expect("an added form has an id");
         for command in changes(editor, id, arguments)? {
             editor.apply_more(command)?;
         }
@@ -292,14 +298,47 @@ fn add(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
 }
 
 fn update(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
-    keys(arguments, &["id", "at", "turn", "colour", "settings"])?;
+    keys(arguments, &["id", "at", "quarter", "own_grid", "colour", "settings"])?;
     let id = id(arguments)?;
+    let mut commands = changes(editor, id, arguments)?;
+    if let Some(at) = arguments.get("at") {
+        let at = saves::place(at).ok_or("at should be three whole numbers: x, y, z.")?;
+        commands.push(Command::Move { id, at });
+    }
+    match arguments.get("own_grid").map(Value::as_bool) {
+        None | Some(Some(false)) => {}
+        Some(Some(true)) => commands.push(Command::OwnGrid { id }),
+        Some(None) => return Err("own_grid should be true or false.".into()),
+    }
+    one_step(editor, commands)?;
+    Ok(format!("Changed form {id}.{}", noted(editor, id)))
+}
+
+fn update_grid(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
+    keys(arguments, &["grid", "at", "turn"])?;
+    let grid = grid_id(arguments.get("grid").unwrap_or(&Value::Null))?;
+    let mut commands = Vec::new();
+    // The turn first: a level grid stands on whole microbricks, so whether
+    // the place is rounded depends on the turn.
+    if let Some(turn) = arguments.get("turn") {
+        let turn = saves::turn(turn)
+            .ok_or("turn should be four numbers, a quaternion x, y, z, w; 0, 0, 0, 1 is level.")?;
+        commands.push(Command::TurnGrid { grid, turn });
+    }
+    if let Some(at) = arguments.get("at") {
+        let at = saves::grid_place(at).ok_or("at should be three numbers: x, y, z.")?;
+        commands.push(Command::MoveGrid { grid, at });
+    }
+    if commands.is_empty() && editor.document.grid(grid).is_none() {
+        return Err(format!("there is no grid {grid}. Use a grid from get_workspace."));
+    }
+    one_step(editor, commands)?;
+    Ok(format!("Changed grid {grid}."))
+}
+
+/// Carries out commands as one step of undo, all of them or none.
+fn one_step(editor: &mut Editor, commands: Vec<Command>) -> Result<(), String> {
     editor.all_or_nothing(|editor| {
-        let mut commands = changes(editor, id, arguments)?;
-        if let Some(at) = arguments.get("at") {
-            let at = saves::place(at).ok_or("at should be three whole numbers: x, y, z.")?;
-            commands.push(Command::Move { id, at });
-        }
         // The first change that changes anything is the step of undo.
         let before = editor.document.clone();
         for command in commands {
@@ -310,12 +349,18 @@ fn update(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
             };
         }
         Ok(())
-    })?;
-    Ok(format!("Changed form {id}.{}", noted(editor, id)))
+    })
 }
 
-/// The commands that set a form's settings and colour from a call's
-/// arguments. Every value is checked here, before any command is made.
+fn grid_id(value: &Value) -> Result<u32, String> {
+    value
+        .as_u64()
+        .and_then(|grid| u32::try_from(grid).ok())
+        .ok_or_else(|| "grid should be a grid's id, a whole number.".into())
+}
+
+/// The commands that set a form's settings, colour and orientation from a
+/// call's arguments. Every value is checked here, before any command is made.
 fn changes(editor: &Editor, id: u32, arguments: &Value) -> Result<Vec<Command>, String> {
     let form = editor
         .document
@@ -347,11 +392,10 @@ fn changes(editor: &Editor, id: u32, arguments: &Value) -> Result<Vec<Command>, 
             .ok_or("colour should be written as #rrggbb or #rrggbbaa.")?;
         commands.push(Command::Paint { id, colour });
     }
-    if let Some(turn) = arguments.get("turn") {
-        let turn = saves::turn(turn).ok_or(
-            "turn should be four numbers, a quaternion x, y, z, w; 0, 0, 0, 1 is upright.",
-        )?;
-        commands.push(Command::Turn { id, turn });
+    if let Some(quarter) = arguments.get("quarter") {
+        let quarter = saves::quarter(quarter)
+            .ok_or("quarter should be a whole number from 0 to 23; 16 is not turned.")?;
+        commands.push(Command::Orient { id, quarter });
     }
     Ok(commands)
 }
@@ -392,10 +436,12 @@ mod tests {
         let workspace: Value =
             serde_json::from_str(&tool(&mut editor, "get_workspace", json!({})).unwrap()).unwrap();
         let form = &workspace["forms"][0];
+        // With no grid named, the form has a level grid of its own at `at`.
         assert_eq!(
             (&form["form"], &form["at"], &form["colour"]),
-            (&json!("circle"), &json!([5, 0, 0]), &json!("#ff0000ff"))
+            (&json!("circle"), &json!([0, 0, 0]), &json!("#ff0000ff"))
         );
+        assert_eq!(workspace["grids"][0]["at"], json!([5.0, 0.0, 0.0]));
         assert_eq!(
             (&form["settings"]["radius"], &form["settings"]["facing"]),
             (&json!(40), &json!("x"))
@@ -413,12 +459,54 @@ mod tests {
         // One call is one step of undo, and adding with settings is too.
         tool(&mut editor, "undo", json!({})).unwrap();
         let placed = editor.document.get(0).unwrap();
-        assert_eq!((placed.at, placed.form.get(2), placed.form.get(0)), ([5, 0, 0], 4, 40));
+        assert_eq!((placed.at, placed.form.get(2), placed.form.get(0)), ([0, 0, 0], 4, 40));
         tool(&mut editor, "undo", json!({})).unwrap();
         assert!(editor.document.forms().is_empty());
         assert_eq!(tool(&mut editor, "undo", json!({})).unwrap(), "There is nothing to undo.");
         tool(&mut editor, "redo", json!({})).unwrap();
         assert_eq!(tool(&mut editor, "remove_form", json!({"id": 0})).unwrap(), "Removed form 0.");
+    }
+
+    #[test]
+    fn grids_are_turned_freely_and_forms_by_quarters() {
+        let mut editor = Editor::default();
+        tool(&mut editor, "add_form", json!({"form": "cube"})).unwrap();
+        let said =
+            tool(&mut editor, "add_form", json!({"form": "circle", "grid": 0, "quarter": 2}))
+                .unwrap();
+        assert_eq!(said, "Added form 1.");
+        let (cube, circle) = (*editor.document.get(0).unwrap(), *editor.document.get(1).unwrap());
+        assert_eq!((circle.grid, circle.quarter), (0, 2));
+        assert!(
+            circle.at[0] + circle.bounds().0[0] > cube.bounds().1[0],
+            "set down clear of the cube"
+        );
+
+        // A grid takes any turn and any place, and both in one step of undo.
+        tool(
+            &mut editor,
+            "update_grid",
+            json!({"grid": 0, "turn": [0, 0, 0.3, 0.9539], "at": [1.5, 2.25, 10]}),
+        )
+        .unwrap();
+        let grid = *editor.document.grid(0).unwrap();
+        assert!(!grid.is_level() && grid.at == [1.5, 2.25, 10.0], "{grid:?}");
+        assert!(workspace_of(&mut editor)["bricks"].as_u64().unwrap() > 50, "turned grids count");
+        tool(&mut editor, "undo", json!({})).unwrap();
+        assert!(editor.document.grid(0).unwrap().is_level());
+        // Level, it stands on whole microbricks.
+        tool(&mut editor, "update_grid", json!({"grid": 0, "at": [1.4, 2.6, 10]})).unwrap();
+        assert_eq!(editor.document.grid(0).unwrap().at, [1.0, 3.0, 10.0]);
+
+        // A form moved onto a grid of its own stays where it stands.
+        tool(&mut editor, "update_form", json!({"id": 1, "own_grid": true})).unwrap();
+        let own = editor.document.get(1).unwrap().grid;
+        assert_ne!(own, 0);
+        assert_eq!(editor.document.grid(own).unwrap().at, [1.0, 3.0, 10.0]);
+    }
+
+    fn workspace_of(editor: &mut Editor) -> Value {
+        serde_json::from_str(&tool(editor, "get_workspace", json!({})).unwrap()).unwrap()
     }
 
     #[test]
@@ -453,6 +541,16 @@ mod tests {
             ("add_form", json!({"form": "cube", "settings": {"width": 5, "radius": 3}})),
             ("add_form", json!({"form": "cube", "at": [1, 2]})),
             ("add_form", json!({"form": "cube", "colour": "red"})),
+            ("add_form", json!({"form": "cube", "grid": 9})),
+            ("add_form", json!({"form": "cube", "quarter": 24})),
+            ("add_form", json!({"form": "cube", "turn": [0, 0, 0, 1]})),
+            ("update_form", json!({"id": 0, "quarter": "upside down"})),
+            ("update_form", json!({"id": 0, "own_grid": "yes"})),
+            ("update_grid", json!({"grid": 9})),
+            ("update_grid", json!({"grid": 9, "at": [0, 0, 0]})),
+            ("update_grid", json!({"grid": 0, "turn": [0, 0, 0, 0]})),
+            ("update_grid", json!({"grid": 0, "at": [0, 0, "up"]})),
+            ("update_grid", json!({"at": [0, 0, 1]})),
             ("update_form", json!({"id": 0, "at": [9, 9, 9], "settings": {"wall": -1}})),
             ("update_form", json!({"id": 7, "settings": {"width": 3}})),
             ("update_form", json!({"settings": {"width": 3}})),

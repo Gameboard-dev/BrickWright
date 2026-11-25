@@ -1,18 +1,31 @@
-//! A document: the forms of a build, each with its place and colour.
+//! A document: the forms of a build and the grids they stand on.
 //!
-//! It is plain data and small, a few dozen bytes a form. Undo keeps whole
-//! copies of it, and a save is this and nothing more: bricks are never
-//! saved, since they are a pure function of it.
+//! The game keeps bricks on grids. The world has one, and any other grid can
+//! stand at any angle and any place, and pass through the others. Bricks on
+//! one grid are held to its lattice and to quarter turns; the grid itself is
+//! free. The document follows the game:
+//!
+//! - every form is on a numbered **grid**;
+//! - a grid has a place and a turn. A grid that is not turned is **level**:
+//!   it is the world's own grid, so its place is in whole microbricks. A
+//!   turned grid can stand anywhere;
+//! - a form has a place **within its grid**, in whole microbricks, and one
+//!   of the 24 quarter-turn orientations.
+//!
+//! The document is plain data and small. Undo keeps whole copies of it, and
+//! a save is this and nothing more: bricks are never saved, since they are a
+//! pure function of it.
 
-use crate::form::{Form, Note, UNPAINTED};
+use crate::form::{Form, Handle, Note, UNPAINTED};
+use crate::shape::{ORIENTATIONS, UPRIGHT as UNTURNED};
 use crate::Brick;
 
 /// The most forms a document may hold. A document can come from a file or
 /// from MCP, so its size is bounded.
 pub const MOST_FORMS: usize = 10_000;
 
-/// How far from the origin a form may be placed, in microbricks, along each
-/// axis. Far inside what a brick's place can hold.
+/// How far from the origin a form or a grid may be placed, in microbricks,
+/// along each axis. Far inside what a brick's place can hold.
 pub const REACH: i32 = 1 << 24;
 
 /// A turn in space, as a unit quaternion: x, y, z, w.
@@ -35,13 +48,56 @@ pub fn turned(turn: Turn, v: [f32; 3]) -> [f32; 3] {
 }
 
 /// A turn made fit to keep: of length one, or [`UPRIGHT`] if it is not a
-/// turn at all (zero, or not numbers).
+/// turn at all (zero, or not numbers). A turn within a hair of none is none,
+/// so that a grid turned back by hand is level again.
 pub fn sound(turn: Turn) -> Turn {
     let length = turn.iter().map(|c| c * c).sum::<f32>().sqrt();
-    if length.is_finite() && length > 1e-6 {
-        turn.map(|c| c / length)
-    } else {
+    if !length.is_finite() || length < 1e-6 {
+        return UPRIGHT;
+    }
+    let turn = turn.map(|c| c / length);
+    if turn[3].abs() > 1.0 - 1e-7 {
         UPRIGHT
+    } else {
+        turn
+    }
+}
+
+/// A grid: where it stands and how it is turned.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Grid {
+    pub id: u32,
+    /// Where the grid's origin stands in the world, in microbricks. Whole
+    /// numbers while the grid is level.
+    pub at: [f32; 3],
+    pub turn: Turn,
+}
+
+impl Grid {
+    /// Whether the grid is the world's own: not turned.
+    pub fn is_level(&self) -> bool {
+        self.turn == UPRIGHT
+    }
+
+    /// A point of the grid, in the world.
+    pub fn in_world(&self, local: [f32; 3]) -> [f32; 3] {
+        let v = turned(self.turn, local);
+        [v[0] + self.at[0], v[1] + self.at[1], v[2] + self.at[2]]
+    }
+
+    /// Holds the grid to what a grid may be: a sound turn, within reach,
+    /// and on whole microbricks while it is level.
+    fn settle(&mut self) {
+        self.turn = sound(self.turn);
+        let level = self.is_level();
+        self.at = self.at.map(|v| {
+            let v = if v.is_finite() { v.clamp(-(REACH as f32), REACH as f32) } else { 0.0 };
+            if level {
+                v.round()
+            } else {
+                v
+            }
+        });
     }
 }
 
@@ -51,48 +107,59 @@ pub struct Placed {
     /// A number that stays the form's own while the document lives, however
     /// forms before it come and go.
     pub id: u32,
+    /// The grid it is on.
+    pub grid: u32,
     pub form: Form,
-    /// Where the form's origin stands, in microbricks.
+    /// Where the form's origin stands on its grid, in microbricks.
     pub at: [i32; 3],
-    /// How the form is turned about its origin. A turned form stands on a
-    /// grid of its own, since its bricks no longer lie along the world's.
-    pub turn: Turn,
+    /// How the form is turned on its grid: one of the game's 24
+    /// orientations, which are the quarter turns.
+    pub quarter: u8,
     pub colour: [u8; 4],
 }
 
 impl Placed {
-    /// The form's bricks about its own origin: not yet moved to `at`. The
-    /// renderer moves a form by a matrix, so moving one builds nothing.
+    /// The form's bricks about its own origin, turned by its quarter turns
+    /// but not yet moved to `at`. The renderer moves a form by a matrix, so
+    /// moving one builds nothing.
     pub fn bricks(&self) -> Vec<Brick> {
-        self.form.bricks(self.colour)
+        let bricks = self.form.bricks(self.colour);
+        if self.quarter == UNTURNED {
+            return bricks;
+        }
+        bricks.iter().map(|brick| brick.turned(self.quarter)).collect()
     }
 
-    pub fn is_turned(&self) -> bool {
-        self.turn != UPRIGHT
-    }
-
-    /// A point of the form's own frame, in the world.
-    pub fn in_world(&self, local: [f32; 3]) -> [f32; 3] {
-        let v = turned(self.turn, local);
-        [v[0] + self.at[0] as f32, v[1] + self.at[1] as f32, v[2] + self.at[2] as f32]
-    }
-
-    /// The lowest point of the form's box, in the world: what rests on the
-    /// ground.
-    pub fn foot(&self) -> f32 {
+    /// The box round the form about its own origin, as it is turned: its
+    /// low and high corners.
+    pub fn bounds(&self) -> ([i32; 3], [i32; 3]) {
         let (low, high) = self.form.bounds();
-        let corner = |c: usize| -> [f32; 3] {
-            std::array::from_fn(|a| if c >> a & 1 == 1 { high[a] as f32 } else { low[a] as f32 })
+        let turn = ORIENTATIONS[self.quarter as usize % 24];
+        let ends: [(i32, i32); 3] = std::array::from_fn(|i| turn.stretch(i, low, high));
+        (ends.map(|(low, _)| low), ends.map(|(_, high)| high))
+    }
+
+    /// The form's handles, each on the side of the box it is on once the
+    /// form is turned.
+    pub fn handles(&self) -> Vec<Handle> {
+        let turn = ORIENTATIONS[self.quarter as usize % 24];
+        let turned = |handle: Handle| {
+            let axis = (0..3)
+                .find(|&i| turn.axis[i] as usize == handle.axis)
+                .expect("every axis goes somewhere");
+            Handle { axis, high: handle.high ^ (turn.flip >> axis & 1 == 1), ..handle }
         };
-        (0..8).map(|c| self.in_world(corner(c))[2]).fold(f32::INFINITY, f32::min)
+        self.form.handles().into_iter().map(turned).collect()
     }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Document {
+    grids: Vec<Grid>,
     forms: Vec<Placed>,
-    /// The id the next form added is given.
+    /// The ids the next form and the next grid are given.
     next: u32,
+    next_grid: u32,
 }
 
 impl Document {
@@ -100,53 +167,118 @@ impl Document {
         &self.forms
     }
 
+    pub fn grids(&self) -> &[Grid] {
+        &self.grids
+    }
+
     pub fn get(&self, id: u32) -> Option<&Placed> {
         self.forms.iter().find(|placed| placed.id == id)
     }
 
-    /// Adds a form, settled to what it can build. Returns its id and what
-    /// settling changed, or `None` if the document is full.
+    pub fn grid(&self, id: u32) -> Option<&Grid> {
+        self.grids.iter().find(|grid| grid.id == id)
+    }
+
+    /// The forms on a grid.
+    pub fn on_grid(&self, grid: u32) -> impl Iterator<Item = &Placed> {
+        self.forms.iter().filter(move |placed| placed.grid == grid)
+    }
+
+    /// A new grid at a place and a turn, with nothing on it yet.
+    pub fn add_grid(&mut self, at: [f32; 3], turn: Turn) -> u32 {
+        let id = self.next_grid;
+        self.next_grid += 1;
+        let mut grid = Grid { id, at, turn };
+        grid.settle();
+        self.grids.push(grid);
+        id
+    }
+
+    /// Adds a form to a grid, settled to what it can build. Returns its id
+    /// and what settling changed, or `None` if the document is full or
+    /// there is no such grid.
     pub fn add(
         &mut self,
         mut form: Form,
+        grid: u32,
         at: [i32; 3],
         colour: [u8; 4],
     ) -> Option<(u32, Vec<Note>)> {
-        if self.forms.len() >= MOST_FORMS {
+        if self.forms.len() >= MOST_FORMS || self.grid(grid).is_none() {
             return None;
         }
         let notes = form.settle();
         let id = self.next;
         self.next += 1;
         let at = at.map(|v| v.clamp(-REACH, REACH));
-        self.forms.push(Placed { id, form, at, turn: UPRIGHT, colour });
+        self.forms.push(Placed { id, grid, form, at, quarter: UNTURNED, colour });
         Some((id, notes))
     }
 
+    /// Removes a form, and its grid with it if that leaves the grid empty.
     pub fn remove(&mut self, id: u32) -> bool {
         let before = self.forms.len();
         self.forms.retain(|placed| placed.id != id);
+        self.drop_empty_grids();
         self.forms.len() != before
     }
 
-    /// Changes the form `id` with `change`, then holds its place within
-    /// reach and settles its form. Returns what settling changed, or `None`
-    /// if there is no such form.
+    fn drop_empty_grids(&mut self) {
+        let forms = &self.forms;
+        self.grids.retain(|grid| forms.iter().any(|placed| placed.grid == grid.id));
+    }
+
+    /// Changes the form `id` with `change`, then holds it to what a form
+    /// may be and settles it. Returns what settling changed, or `None` if
+    /// there is no such form.
     pub fn change(&mut self, id: u32, change: impl FnOnce(&mut Placed)) -> Option<Vec<Note>> {
+        let grids = &self.grids;
         let placed = self.forms.iter_mut().find(|placed| placed.id == id)?;
+        let grid = placed.grid;
         change(placed);
         placed.id = id;
         placed.at = placed.at.map(|v| v.clamp(-REACH, REACH));
-        placed.turn = sound(placed.turn);
-        Some(placed.form.settle())
+        placed.quarter %= 24;
+        // A form cannot be put on a grid that is not there.
+        if !grids.iter().any(|g| g.id == placed.grid) {
+            placed.grid = grid;
+        }
+        let notes = placed.form.settle();
+        // Only a form that left its grid can have left it empty.
+        if placed.grid != grid {
+            self.drop_empty_grids();
+        }
+        Some(notes)
     }
 
-    /// Every brick of the forms that are not turned, each moved to its
-    /// form's place: the bricks of the world's own grid. A turned form's
-    /// bricks stay with the form, for a grid of their own.
+    /// Changes the grid `id` with `change`, then holds it to what a grid
+    /// may be. Returns whether there is such a grid.
+    pub fn change_grid(&mut self, id: u32, change: impl FnOnce(&mut Grid)) -> bool {
+        let Some(grid) = self.grids.iter_mut().find(|grid| grid.id == id) else { return false };
+        change(grid);
+        grid.id = id;
+        grid.settle();
+        true
+    }
+
+    /// Every brick on the level grids, each where it stands in the world:
+    /// the bricks of the world's own grid.
     pub fn bricks(&self) -> Vec<Brick> {
         let mut out = Vec::new();
-        for placed in self.forms.iter().filter(|placed| !placed.is_turned()) {
+        for grid in self.grids.iter().filter(|grid| grid.is_level()) {
+            let at = grid.at.map(|v| v as i32);
+            out.extend(self.grid_bricks(grid.id).into_iter().map(|brick| Brick {
+                min: std::array::from_fn(|a| brick.min[a] + at[a]),
+                ..brick
+            }));
+        }
+        out
+    }
+
+    /// The bricks of every form on a grid, each where it stands on it.
+    pub fn grid_bricks(&self, grid: u32) -> Vec<Brick> {
+        let mut out = Vec::new();
+        for placed in self.on_grid(grid) {
             out.extend(placed.bricks().into_iter().map(|brick| Brick {
                 min: std::array::from_fn(|a| brick.min[a] + placed.at[a]),
                 ..brick
@@ -155,10 +287,34 @@ impl Document {
         out
     }
 
-    /// A document of one form at the origin, unpainted.
+    /// The box round everything on a grid, on the grid: its low and high
+    /// corners. `None` for a grid with nothing on it.
+    pub fn grid_bounds(&self, grid: u32) -> Option<([i32; 3], [i32; 3])> {
+        let boxes = self.on_grid(grid).map(|placed| {
+            let (low, high) = placed.bounds();
+            let at = placed.at;
+            ([0, 1, 2].map(|a| low[a] + at[a]), [0, 1, 2].map(|a| high[a] + at[a]))
+        });
+        boxes.reduce(|(low, high), (l, h)| {
+            ([0, 1, 2].map(|a| low[a].min(l[a])), [0, 1, 2].map(|a| high[a].max(h[a])))
+        })
+    }
+
+    /// The lowest point in the world of everything on a grid: what rests on
+    /// the ground.
+    pub fn grid_foot(&self, grid: &Grid) -> Option<f32> {
+        let (low, high) = self.grid_bounds(grid.id)?;
+        let corner = |c: usize| -> [f32; 3] {
+            std::array::from_fn(|a| if c >> a & 1 == 1 { high[a] as f32 } else { low[a] as f32 })
+        };
+        Some((0..8).map(|c| grid.in_world(corner(c))[2]).fold(f32::INFINITY, f32::min))
+    }
+
+    /// A document of one form on a level grid at the origin, unpainted.
     pub fn of(form: Form) -> Document {
         let mut document = Document::default();
-        document.add(form, [0; 3], UNPAINTED);
+        let grid = document.add_grid([0.0; 3], UPRIGHT);
+        document.add(form, grid, [0; 3], UNPAINTED);
         document
     }
 }
@@ -167,30 +323,43 @@ impl Document {
 mod tests {
     use super::*;
     use crate::form::{Cube, Form};
+    use crate::merge::digest;
+    use crate::shape::quarter;
+
+    fn cube(width: i64, depth: i64, height: i64) -> Form {
+        Form::Cube(Cube { width, depth, height, wall: 0 })
+    }
+
+    const QUARTER_Z: Turn =
+        [0.0, 0.0, std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2];
 
     #[test]
-    fn forms_keep_their_ids_as_others_come_and_go() {
+    fn forms_keep_their_ids_and_an_empty_grid_goes() {
         let mut document = Document::default();
-        let cube = Form::new("cube").unwrap();
-        let ids: Vec<u32> =
-            (0..3).map(|i| document.add(cube, [i, 0, 0], UNPAINTED).unwrap().0).collect();
-        assert!(document.remove(ids[1]));
-        assert!(!document.remove(ids[1]));
-        let (new, _) = document.add(cube, [9, 0, 0], UNPAINTED).unwrap();
-        assert!(!ids.contains(&new), "an id is never given twice");
-        assert_eq!(document.get(ids[2]).unwrap().at, [2, 0, 0]);
-        assert!(document.get(ids[1]).is_none());
+        let (a, b) =
+            (document.add_grid([0.0; 3], UPRIGHT), document.add_grid([50.0, 0.0, 0.0], UPRIGHT));
+        let first = document.add(cube(2, 2, 2), a, [0; 3], UNPAINTED).unwrap().0;
+        let second = document.add(cube(2, 2, 2), a, [9, 0, 0], UNPAINTED).unwrap().0;
+        let third = document.add(cube(2, 2, 2), b, [0; 3], UNPAINTED).unwrap().0;
+        assert!(document.add(cube(2, 2, 2), 99, [0; 3], UNPAINTED).is_none(), "no such grid");
+        assert!(document.remove(second) && !document.remove(second));
+        let new = document.add(cube(2, 2, 2), a, [0; 3], UNPAINTED).unwrap().0;
+        assert!(![first, second, third].contains(&new), "an id is never given twice");
+        assert!(document.remove(third));
+        assert!(document.grid(b).is_none(), "a grid with nothing on it is gone");
+        assert!(document.grid(a).is_some());
     }
 
     #[test]
-    fn a_change_is_settled_and_held_within_reach() {
-        let mut document =
-            Document::of(Form::Cube(Cube { width: 4, depth: 3, height: 9, wall: 0 }));
+    fn a_change_is_settled_and_held_to_what_a_form_may_be() {
+        let mut document = Document::of(cube(4, 3, 9));
         let id = document.forms()[0].id;
         let notes = document
             .change(id, |placed| {
                 placed.at = [i32::MAX, 5, i32::MIN];
                 placed.id = 77;
+                placed.grid = 12345;
+                placed.quarter = 200;
                 if let Form::Cube(cube) = &mut placed.form {
                     cube.wall = 2;
                 }
@@ -198,56 +367,89 @@ mod tests {
             .unwrap();
         let placed = document.get(id).expect("a change cannot give a form another id");
         assert_eq!(placed.at, [REACH, 5, -REACH]);
+        assert_eq!(placed.grid, 0, "nor put it on a grid that is not there");
+        assert!(placed.quarter < 24);
         assert_eq!(notes.len(), 1, "no room for walls of 2: built solid, and said");
-        assert_eq!(placed.form, Form::Cube(Cube { width: 4, depth: 3, height: 9, wall: 0 }));
         assert!(document.change(999, |_| ()).is_none());
     }
 
     #[test]
-    fn the_documents_bricks_stand_where_their_forms_do() {
-        let mut document = Document::default();
-        let cube = Form::Cube(Cube { width: 2, depth: 2, height: 2, wall: 0 });
-        document.add(cube, [10, 20, 30], [1, 2, 3, 255]);
-        document.add(cube, [-10, 0, 0], [4, 5, 6, 255]);
-        let bricks = document.bricks();
-        assert_eq!(bricks.len(), 2);
-        assert_eq!((bricks[0].min, bricks[0].colour), ([9, 19, 30], [1, 2, 3, 255]));
-        assert_eq!(bricks[1].min, [-11, -1, 0]);
+    fn a_level_grid_stands_on_whole_microbricks_and_a_turned_one_anywhere() {
+        let mut document = Document::of(cube(2, 2, 2));
+        document.change_grid(0, |grid| grid.at = [1.4, -2.6, 7.5]);
+        assert_eq!(document.grid(0).unwrap().at, [1.0, -3.0, 8.0]);
+        document
+            .change_grid(0, |grid| (grid.turn, grid.at) = ([0.0, 0.0, 3.0, 3.0], [1.4, -2.6, 7.5]));
+        let grid = *document.grid(0).unwrap();
+        assert!((grid.turn[2] - QUARTER_Z[2]).abs() < 1e-6, "made of length one");
+        assert_eq!(grid.at, [1.4, -2.6, 7.5], "a turned grid is free");
+        for bad in [[0.0; 4], [f32::NAN, 0.0, 0.0, 1.0], [f32::INFINITY; 4]] {
+            document.change_grid(0, |grid| grid.turn = bad);
+            assert!(document.grid(0).unwrap().is_level(), "{bad:?}");
+        }
+        assert_eq!(
+            document.grid(0).unwrap().at,
+            [1.0, -3.0, 8.0],
+            "level again, on the lattice again"
+        );
+        assert!(!document.change_grid(9, |_| ()));
     }
 
     #[test]
-    fn a_turn_turns_and_a_bad_turn_is_set_upright() {
-        // A quarter turn about z takes x to y.
-        let quarter = [0.0, 0.0, std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2];
-        let v = turned(quarter, [1.0, 0.0, 5.0]);
-        assert!(
-            (v[0]).abs() < 1e-5 && (v[1] - 1.0).abs() < 1e-5 && (v[2] - 5.0).abs() < 1e-5,
-            "{v:?}"
-        );
-        assert_eq!(turned(UPRIGHT, [1.0, 2.0, 3.0]), [1.0, 2.0, 3.0]);
+    fn level_grids_are_the_worlds_bricks_and_turned_grids_keep_theirs() {
+        let mut document = Document::default();
+        let (level, turned) =
+            (document.add_grid([10.0, 20.0, 30.0], UPRIGHT), document.add_grid([0.0; 3], UPRIGHT));
+        document.add(cube(2, 2, 2), level, [5, 0, 0], [1, 2, 3, 255]);
+        document.add(cube(2, 2, 2), turned, [0, 7, 0], [4, 5, 6, 255]);
+        document.change_grid(turned, |grid| grid.turn = QUARTER_Z);
+        let world = document.bricks();
+        assert_eq!(world.len(), 1);
+        assert_eq!((world[0].min, world[0].colour), ([14, 19, 30], [1, 2, 3, 255]));
+        let own = document.grid_bricks(turned);
+        assert_eq!(own[0].min, [-1, 6, 0], "on its grid, not in the world");
+        // The turned grid's lowest point is still the ground: it turned
+        // about the upright.
+        let grid = *document.grid(turned).unwrap();
+        assert!(document.grid_foot(&grid).unwrap().abs() < 1e-4);
+        assert_eq!(document.grid_bounds(turned), Some(([-1, 6, 0], [1, 8, 2])));
+    }
 
-        let mut document = Document::of(Form::new("cube").unwrap());
-        let id = document.forms()[0].id;
-        for bad in [[0.0; 4], [f32::NAN, 0.0, 0.0, 1.0], [f32::INFINITY; 4]] {
-            document.change(id, |placed| placed.turn = bad);
-            assert_eq!(document.get(id).unwrap().turn, UPRIGHT, "{bad:?}");
+    #[test]
+    fn a_quarter_turn_turns_the_forms_bricks_box_and_handles_together() {
+        // A bar 6 long along x, on the ground.
+        let mut document = Document::of(cube(6, 2, 1));
+        let before = document.forms()[0];
+        assert_eq!(before.bounds(), ([-3, -1, 0], [3, 1, 1]));
+        document.change(0, |placed| placed.quarter = quarter(2));
+        let after = document.forms()[0];
+        // About z, x goes to y: the bar now lies along y.
+        assert_eq!(after.bounds(), ([-1, -3, 0], [1, 3, 1]));
+        let bricks = after.bricks();
+        let low: [i32; 3] = std::array::from_fn(|a| bricks.iter().map(|b| b.min[a]).min().unwrap());
+        let high: [i32; 3] =
+            std::array::from_fn(|a| bricks.iter().map(|b| b.max()[a]).max().unwrap());
+        assert_eq!((low, high), after.bounds(), "the box is the bricks' box");
+        // The handle that was on the high x side is on the high y side.
+        let width =
+            |handles: Vec<Handle>| handles.into_iter().find(|h| h.setting == 0 && h.high).unwrap();
+        assert_eq!((width(before.handles()).axis, width(after.handles()).axis), (0, 1));
+        // Four quarter turns are none.
+        let mut turned = after;
+        for _ in 0..3 {
+            turned.quarter = crate::shape::compose(turned.quarter, quarter(2));
         }
-        document.change(id, |placed| placed.turn = [0.0, 0.0, 3.0, 3.0]);
-        let kept = document.get(id).unwrap();
-        assert!((kept.turn[2] - quarter[2]).abs() < 1e-6, "made of length one");
-        // Turned, the cube is no longer among the main grid's bricks, and
-        // its foot is still on the ground: it turned about the upright.
-        assert!(document.bricks().is_empty());
-        assert!(kept.foot().abs() < 1e-4);
+        assert_eq!(digest(&turned.bricks()), digest(&before.bricks()));
     }
 
     #[test]
     fn a_full_document_takes_no_more() {
         let mut document = Document::default();
+        let grid = document.add_grid([0.0; 3], UPRIGHT);
         let cube = Form::new("cube").unwrap();
         for _ in 0..MOST_FORMS {
-            assert!(document.add(cube, [0; 3], UNPAINTED).is_some());
+            assert!(document.add(cube, grid, [0; 3], UNPAINTED).is_some());
         }
-        assert!(document.add(cube, [0; 3], UNPAINTED).is_none());
+        assert!(document.add(cube, grid, [0; 3], UNPAINTED).is_none());
     }
 }

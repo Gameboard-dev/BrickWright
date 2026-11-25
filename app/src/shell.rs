@@ -5,6 +5,7 @@
 //! with no window shows exactly what the window would. The window feeds it
 //! the mouse and keys; hidden mode feeds it none.
 
+use crate::controls::Controls;
 use crate::editor::Editor;
 use crate::orbit::Orbit;
 use crate::panel::Panel;
@@ -17,6 +18,9 @@ pub struct Shell {
     pub editor: Editor,
     pub stage: Stage,
     pub panel: Panel,
+    /// Which key does what. The usual keys, unless whoever made the shell
+    /// puts the user's own here.
+    pub controls: Controls,
     viewport: Viewport,
     /// The camera. `None` until there is something to frame it on.
     orbit: Option<Orbit>,
@@ -24,8 +28,8 @@ pub struct Shell {
     view: [f32; 3],
     pub context: egui::Context,
     painter: egui_wgpu::Renderer,
-    /// The keys a picture drawn with no window shows as held: M for the
-    /// arrows, R for the gyroscope.
+    /// The keys a picture drawn with no window shows as held: those of
+    /// the arrows and of the gyroscope.
     pub held: Vec<egui::Key>,
     /// A running mean of the time from one frame to the next, in
     /// milliseconds, shown in the panel.
@@ -49,6 +53,7 @@ impl Shell {
             editor,
             stage: Stage::default(),
             panel: Panel::default(),
+            controls: Controls::default(),
             viewport: Viewport::default(),
             orbit: None,
             view,
@@ -163,7 +168,9 @@ impl Shell {
 
         let (editor, stage, shown, viewport) =
             (&mut self.editor, &self.stage, &mut self.panel, &mut self.viewport);
+        let controls = &mut self.controls;
         let (counts, frame_ms) = (stage.counts(), self.frame_ms);
+        let mut flying = false;
         let output = self.context.run_ui(input, |ui| {
             egui::Panel::left("panel").resizable(false).default_size(300.0).show(ui, |ui| {
                 egui::ScrollArea::vertical()
@@ -171,7 +178,15 @@ impl Shell {
             });
             // What the panel leaves of the window is the view.
             let rest = ui.available_rect_before_wrap();
-            viewport.show(ui.ctx(), rest, editor, stage, orbit, shown, seconds.min(0.1));
+            // While the controls menu is open the keys are its own: the
+            // next one pressed may be a control's new key.
+            let keys = !shown.controls;
+            let seconds = seconds.min(0.1);
+            flying =
+                viewport.show(ui.ctx(), rest, editor, stage, orbit, shown, controls, keys, seconds);
+            if shown.controls {
+                controls.show(ui.ctx(), &mut shown.controls);
+            }
         });
         // What the panel changed is shown in this same frame.
         self.stage.sync(&self.editor, gpu, renderer);
@@ -208,8 +223,11 @@ impl Shell {
         for id in &output.textures_delta.free {
             self.painter.free_texture(id);
         }
-        // A camera to be fitted again is fitted in the next frame.
+        // A camera to be fitted again is fitted in the next frame. A camera
+        // flying must be drawn again at once: a key held down sends no
+        // events, and frames drawn only on events would stop and start.
         let again = self.orbit.is_none()
+            || flying
             || output.viewport_output.values().any(|viewport| viewport.repaint_delay.is_zero());
         Asked { drawn, platform: output.platform_output, again }
     }

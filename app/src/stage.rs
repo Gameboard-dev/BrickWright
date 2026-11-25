@@ -1,10 +1,11 @@
 //! The editor's forms as the renderer has them.
 //!
-//! Each form is one set of the renderer's, placed by a matrix. After a
-//! change, only what changed is done again: a form whose settings or colour
-//! changed is built again; a form that only moved or turned has its matrix
-//! changed and builds nothing; a form removed is taken away. A still
-//! document costs nothing.
+//! Each form is one set of the renderer's, placed by a matrix: its grid's
+//! place and turn, then its own place on the grid. After a change, only
+//! what changed is done again. A form whose settings, colour or quarter
+//! turns changed is built again. A form that only moved, or whose grid
+//! moved or turned, has its matrix changed and builds nothing. A form
+//! removed is taken away. A still document costs nothing.
 //!
 //! It works in two steps. [`Stage::refresh`] compares the document with
 //! what was built and builds what differs; it needs no graphics card, so
@@ -12,7 +13,7 @@
 //! what `refresh` changed.
 
 use crate::editor::Editor;
-use brickwright_core::document::Placed;
+use brickwright_core::document::{Grid, Placed};
 use brickwright_core::faces::seen;
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat4, Quat, Vec3};
@@ -22,11 +23,25 @@ use std::collections::BTreeMap;
 /// The renderer's set for the backdrop. A form's set is its id plus one.
 const BACKDROP: u32 = 0;
 
-/// One form as shown: what it was built from, and its bricks.
+/// One form as shown: what it was built from, the grid it stands on, and
+/// its bricks.
 struct Shown {
     placed: Placed,
+    grid: Grid,
     bricks: Vec<Brick>,
     faces: usize,
+}
+
+impl Shown {
+    /// The matrix from the form's own frame to the world: its place on its
+    /// grid, then the grid's turn and place.
+    fn model(&self) -> Mat4 {
+        let grid = Mat4::from_rotation_translation(
+            Quat::from_array(self.grid.turn),
+            Vec3::from(self.grid.at),
+        );
+        grid * Mat4::from_translation(Vec3::from(self.placed.at.map(|v| v as f32)))
+    }
 }
 
 /// What `refresh` found to do for the card.
@@ -42,14 +57,6 @@ pub struct Stage {
     shown: BTreeMap<u32, Shown>,
     /// The backdrop's bricks and faces, once it has been looked at.
     backdrop: Option<(usize, usize)>,
-}
-
-/// The matrix that turns a form about its origin and stands it at its place.
-fn place(placed: &Placed) -> Mat4 {
-    Mat4::from_rotation_translation(
-        Quat::from_array(placed.turn),
-        Vec3::from(placed.at.map(|v| v as f32)),
-    )
 }
 
 impl Stage {
@@ -68,16 +75,18 @@ impl Stage {
             changes.push(Change::Gone(id));
         }
         for placed in editor.document.forms() {
+            let grid = *editor.document.grid(placed.grid).expect("a form's grid is there");
+            // What a form's bricks are made from. Its places are not part
+            // of it: they are in the matrix.
+            let made = |placed: &Placed| (placed.form, placed.colour, placed.quarter);
             match self.shown.get_mut(&placed.id) {
-                Some(shown) if shown.placed == *placed => {}
-                Some(shown)
-                    if (shown.placed.form, shown.placed.colour) == (placed.form, placed.colour) =>
-                {
-                    shown.placed = *placed;
+                Some(shown) if shown.placed == *placed && shown.grid == grid => {}
+                Some(shown) if made(&shown.placed) == made(placed) => {
+                    (shown.placed, shown.grid) = (*placed, grid);
                     changes.push(Change::Placed(placed.id));
                 }
                 _ => {
-                    let shown = Shown { placed: *placed, bricks: placed.bricks(), faces: 0 };
+                    let shown = Shown { placed: *placed, grid, bricks: placed.bricks(), faces: 0 };
                     self.shown.insert(placed.id, shown);
                     changes.push(Change::Built(placed.id));
                 }
@@ -100,10 +109,10 @@ impl Stage {
                 }
                 Change::Backdrop => {}
                 Change::Gone(id) => renderer.remove(id + 1),
-                Change::Placed(id) => renderer.set_model(id + 1, place(&self.shown[&id].placed)),
+                Change::Placed(id) => renderer.set_model(id + 1, self.shown[&id].model()),
                 Change::Built(id) => {
                     let shown = self.shown.get_mut(&id).expect("refresh built it");
-                    let model = place(&shown.placed);
+                    let model = shown.model();
                     shown.faces = renderer.set_bricks(
                         gpu,
                         id + 1,
@@ -131,10 +140,11 @@ impl Stage {
     pub fn pick(&self, eye: Vec3, direction: Vec3) -> Option<(u32, f32)> {
         let mut nearest: Option<(u32, f32)> = None;
         for (id, shown) in &self.shown {
-            // The ray in the form's own frame: moved and turned back.
-            let back = Quat::from_array(shown.placed.turn).inverse();
-            let origin = back * (eye - Vec3::from(shown.placed.at.map(|v| v as f32)));
-            let direction = back * direction;
+            // The ray in the form's own frame. The matrix only turns and
+            // moves, so a distance along the ray is the same in both.
+            let back = shown.model().inverse();
+            let (origin, direction) =
+                (back.transform_point3(eye), back.transform_vector3(direction));
             for brick in &shown.bricks {
                 let low = Vec3::from(brick.min.map(|v| v as f32));
                 let high = Vec3::from(brick.max().map(|v| v as f32));
@@ -206,8 +216,12 @@ mod tests {
         assert!(stage.refresh(&editor).is_empty(), "a still document costs nothing");
         editor.apply(Command::Move { id: 0, at: [5, 0, 0] }).unwrap();
         assert_eq!(kinds(stage.refresh(&editor)), ["placed"], "a move builds nothing");
-        editor.apply(Command::Turn { id: 0, turn: [0.0, 0.0, 0.6, 0.8] }).unwrap();
-        assert_eq!(kinds(stage.refresh(&editor)), ["placed"], "nor does a turn");
+        editor.apply(Command::TurnGrid { grid: 0, turn: [0.0, 0.0, 0.6, 0.8] }).unwrap();
+        assert_eq!(kinds(stage.refresh(&editor)), ["placed"], "nor does turning its grid");
+        editor.apply(Command::MoveGrid { grid: 0, at: [0.5, 0.25, 9.0] }).unwrap();
+        assert_eq!(kinds(stage.refresh(&editor)), ["placed"], "nor moving it");
+        editor.apply(Command::Quarter { id: 0, axis: 0 }).unwrap();
+        assert_eq!(kinds(stage.refresh(&editor)), ["built"], "a quarter turn turns the bricks");
         editor.apply(Command::Set { id: 0, key: "width".into(), value: 9 }).unwrap();
         assert_eq!(kinds(stage.refresh(&editor)), ["built"]);
         editor.apply(Command::Remove { id: 0 }).unwrap();
@@ -215,11 +229,13 @@ mod tests {
     }
 
     #[test]
-    fn a_form_is_picked_where_it_stands_and_as_it_is_turned() {
-        // A bar 40 long along x, moved up 100 and turned a quarter about z:
-        // it now lies along y.
+    fn a_form_is_picked_where_it_stands_and_as_its_grid_is_turned() {
+        // A bar 40 long along x on a grid 100 up; then the grid is turned a
+        // quarter about z, and the bar lies along y.
         let mut editor = Editor::default();
-        editor.apply(Command::Add { form: "cube".into(), at: [0, 0, 100] }).unwrap();
+        editor
+            .apply(Command::Add { form: "cube".into(), grid: None, at: Some([0, 0, 100]) })
+            .unwrap();
         for (key, value) in [("width", 40), ("depth", 2), ("height", 2)] {
             editor.apply(Command::Set { id: 0, key: key.into(), value }).unwrap();
         }
@@ -229,10 +245,14 @@ mod tests {
         let stage = Stage::built(&editor);
         assert_eq!((down(15.0, 0.0, &stage), down(0.0, 15.0, &stage)), (Some(0), None));
         let quarter = [0.0, 0.0, std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2];
-        editor.apply(Command::Turn { id: 0, turn: quarter }).unwrap();
+        editor.apply(Command::TurnGrid { grid: 0, turn: quarter }).unwrap();
         let stage = Stage::built(&editor);
         assert_eq!((down(15.0, 0.0, &stage), down(0.0, 15.0, &stage)), (None, Some(0)));
         let hit = stage.pick(Vec3::new(0.0, 15.0, 500.0), -Vec3::Z).unwrap();
         assert!((hit.1 - 398.0).abs() < 0.01, "its top is at 102: {}", hit.1);
+        // Moved along its grid's x, which now points along the world's y.
+        editor.apply(Command::Move { id: 0, at: [30, 0, 0] }).unwrap();
+        let stage = Stage::built(&editor);
+        assert_eq!((down(0.0, 5.0, &stage), down(0.0, 45.0, &stage)), (None, Some(0)));
     }
 }

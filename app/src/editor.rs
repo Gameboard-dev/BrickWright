@@ -5,8 +5,9 @@
 //! [`Editor::apply`], so each behaviour (settling a form, notes, undo) is
 //! written once and is the same from every direction.
 
-use brickwright_core::document::{Document, Placed, Turn};
+use brickwright_core::document::{Document, Placed, Turn, UPRIGHT};
 use brickwright_core::form::{Form, Note, UNPAINTED};
+use brickwright_core::shape::{compose, quarter};
 use brickwright_core::Brick;
 use std::collections::BTreeMap;
 
@@ -14,12 +15,19 @@ use std::collections::BTreeMap;
 /// history must not grow for ever.
 const MOST_UNDO: usize = 200;
 
+/// The gap left between a new form and the forms already on its grid, in
+/// microbricks.
+const GAP: i32 = 4;
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
-    /// A new form with its usual settings, by key, at a place.
+    /// A new form with its usual settings, by key. On `grid`, it is set
+    /// down at `at` on that grid, or clear of the forms there if `at` is
+    /// not given. With no grid, it gets a level grid of its own at `at`.
     Add {
         form: String,
-        at: [i32; 3],
+        grid: Option<u32>,
+        at: Option<[i32; 3]>,
     },
     Remove {
         id: u32,
@@ -30,18 +38,43 @@ pub enum Command {
         key: String,
         value: i64,
     },
+    /// A form's place on its grid.
     Move {
         id: u32,
         at: [i32; 3],
+    },
+    /// A form turned a quarter turn on its grid, about the grid's x, y or z.
+    Quarter {
+        id: u32,
+        axis: usize,
+    },
+    /// A form's orientation on its grid: one of the game's 24.
+    Orient {
+        id: u32,
+        quarter: u8,
     },
     Paint {
         id: u32,
         colour: [u8; 4],
     },
-    /// How a form is turned about its origin.
-    Turn {
-        id: u32,
+    /// A grid's place in the world.
+    MoveGrid {
+        grid: u32,
+        at: [f32; 3],
+    },
+    /// A grid's turn. Any turn at all: a grid is free.
+    TurnGrid {
+        grid: u32,
         turn: Turn,
+    },
+    /// A grid put back level: on the world's own grid.
+    LevelGrid {
+        grid: u32,
+    },
+    /// A form moved onto a grid of its own, where it stands: the new grid
+    /// has the old one's place and turn, so nothing moves.
+    OwnGrid {
+        id: u32,
     },
     Select(Option<u32>),
     Undo,
@@ -51,18 +84,18 @@ pub enum Command {
 }
 
 /// A build ready to leave the editor: bricks on the world's grid, and
-/// turned forms, each to stand on a grid of its own.
+/// turned grids, each with its own bricks.
 #[derive(Clone, Debug, Default)]
 pub struct Build {
     pub bricks: Vec<Brick>,
     pub turned: Vec<Turned>,
 }
 
-/// A turned form in a [`Build`]: its bricks about its own origin, and how
-/// that origin is placed and turned.
+/// A turned grid in a [`Build`]: its bricks as they stand on it, and how
+/// its origin is placed and turned.
 #[derive(Clone, Debug)]
 pub struct Turned {
-    pub at: [i32; 3],
+    pub at: [f32; 3],
     pub turn: Turn,
     /// The lowest point of its box in the world, in microbricks.
     pub foot: f32,
@@ -119,18 +152,18 @@ impl Editor {
         !self.redo.is_empty()
     }
 
-    /// What is exported: the backdrop's bricks and the upright forms' on
-    /// the world's grid, and each turned form on its own.
+    /// What is exported: the backdrop's bricks and the level grids' on the
+    /// world's grid, and each turned grid with its own.
     pub fn build(&self) -> Build {
         let mut bricks = self.backdrop.clone();
         bricks.extend(self.document.bricks());
-        let turned = self.document.forms().iter().filter(|placed| placed.is_turned());
+        let turned = self.document.grids().iter().filter(|grid| !grid.is_level());
         let turned = turned
-            .map(|placed| Turned {
-                at: placed.at,
-                turn: placed.turn,
-                foot: placed.foot(),
-                bricks: placed.bricks(),
+            .map(|grid| Turned {
+                at: grid.at,
+                turn: grid.turn,
+                foot: self.document.grid_foot(grid).unwrap_or(grid.at[2]),
+                bricks: self.document.grid_bricks(grid.id),
             })
             .collect();
         Build { bricks, turned }
@@ -173,6 +206,8 @@ impl Editor {
     fn change(&mut self, command: Command, step: bool) -> Result<Option<u32>, String> {
         let before = self.document.clone();
         let missing = |id: u32| format!("there is no form {id}. Use an id from the list of forms.");
+        let no_grid =
+            |grid: u32| format!("there is no grid {grid}. Use a grid from the list of forms.");
         let mut added = None;
         match command {
             Command::Select(id) => {
@@ -196,14 +231,25 @@ impl Editor {
                 self.selected = None;
                 self.notes.clear();
             }
-            Command::Add { form, at } => {
+            Command::Add { form, grid, at } => {
                 let made = Form::new(&form).ok_or_else(|| {
                     format!("{form} is not a form. The forms are: {}.", Form::KEYS.join(", "))
                 })?;
-                let (id, notes) = self
-                    .document
-                    .add(made, at, UNPAINTED)
-                    .ok_or("the document is full. Remove a form before adding another.")?;
+                let (grid, at) = match grid {
+                    Some(grid) => {
+                        let bounds =
+                            self.document.grid_bounds(grid).ok_or_else(|| no_grid(grid))?;
+                        // Beside what is on the grid, along x, with a gap.
+                        let clear = [bounds.1[0] + GAP - made.bounds().0[0], 0, 0];
+                        (grid, at.unwrap_or(clear))
+                    }
+                    None => {
+                        let at = at.unwrap_or([0; 3]).map(|v| v as f32);
+                        (self.document.add_grid(at, UPRIGHT), [0; 3])
+                    }
+                };
+                let full = "the document is full. Remove a form before adding another.";
+                let (id, notes) = self.document.add(made, grid, at, UNPAINTED).ok_or(full)?;
                 self.notes.insert(id, notes);
                 self.selected = Some(id);
                 added = Some(id);
@@ -231,13 +277,53 @@ impl Editor {
             Command::Move { id, at } => {
                 self.document.change(id, |placed| placed.at = at).ok_or_else(|| missing(id))?;
             }
-            Command::Turn { id, turn } => {
-                self.document.change(id, |placed| placed.turn = turn).ok_or_else(|| missing(id))?;
+            Command::Quarter { id, axis } => {
+                // A form turns about the middle of its box, not about its
+                // origin, so it stays where it stands. The middle can fall
+                // on half a microbrick; the form is then set half a
+                // microbrick low, which keeps it on the grid's lattice.
+                let turn = |placed: &mut Placed| {
+                    let (low, high) = placed.bounds();
+                    placed.quarter = compose(placed.quarter, quarter(axis));
+                    let (new_low, new_high) = placed.bounds();
+                    for a in 0..3 {
+                        placed.at[a] += (low[a] + high[a] - new_low[a] - new_high[a]).div_euclid(2);
+                    }
+                };
+                self.document.change(id, turn).ok_or_else(|| missing(id))?;
+            }
+            Command::Orient { id, quarter } => {
+                self.document
+                    .change(id, |placed| placed.quarter = quarter)
+                    .ok_or_else(|| missing(id))?;
             }
             Command::Paint { id, colour } => {
                 self.document
                     .change(id, |placed| placed.colour = colour)
                     .ok_or_else(|| missing(id))?;
+            }
+            Command::MoveGrid { grid, at } => {
+                if !self.document.change_grid(grid, |g| g.at = at) {
+                    return Err(no_grid(grid));
+                }
+            }
+            Command::TurnGrid { grid, turn } => {
+                if !self.document.change_grid(grid, |g| g.turn = turn) {
+                    return Err(no_grid(grid));
+                }
+            }
+            Command::LevelGrid { grid } => {
+                if !self.document.change_grid(grid, |g| g.turn = UPRIGHT) {
+                    return Err(no_grid(grid));
+                }
+            }
+            Command::OwnGrid { id } => {
+                let placed = *self.document.get(id).ok_or_else(|| missing(id))?;
+                let old = *self.document.grid(placed.grid).expect("a form's grid is there");
+                if self.document.on_grid(old.id).count() > 1 {
+                    let new = self.document.add_grid(old.at, old.turn);
+                    self.document.change(id, |placed| placed.grid = new);
+                }
             }
         }
         if step && self.document != before {
@@ -255,8 +341,9 @@ impl Editor {
 mod tests {
     use super::*;
 
-    fn add(editor: &mut Editor, form: &str) -> u32 {
-        editor.apply(Command::Add { form: form.into(), at: [0; 3] }).unwrap().unwrap()
+    /// Adds a form: on a grid of its own, or on `grid`.
+    fn add(editor: &mut Editor, form: &str, grid: Option<u32>) -> u32 {
+        editor.apply(Command::Add { form: form.into(), grid, at: None }).unwrap().unwrap()
     }
 
     fn set(id: u32, key: &str, value: i64) -> Command {
@@ -266,7 +353,7 @@ mod tests {
     #[test]
     fn undo_and_redo_walk_the_documents_history() {
         let mut editor = Editor::default();
-        let cube = add(&mut editor, "cube");
+        let cube = add(&mut editor, "cube", None);
         editor.apply(set(cube, "width", 40)).unwrap();
         editor.apply(Command::Move { id: cube, at: [5, 6, 7] }).unwrap();
         let end = editor.document.clone();
@@ -291,7 +378,7 @@ mod tests {
     #[test]
     fn a_drag_is_one_step_of_undo() {
         let mut editor = Editor::default();
-        let cube = add(&mut editor, "cube");
+        let cube = add(&mut editor, "cube", None);
         editor.apply(set(cube, "width", 18)).unwrap();
         for width in 19..60 {
             editor.apply_more(set(cube, "width", width)).unwrap();
@@ -304,7 +391,7 @@ mod tests {
     #[test]
     fn a_change_that_changes_nothing_is_no_step() {
         let mut editor = Editor::default();
-        let cube = add(&mut editor, "cube");
+        let cube = add(&mut editor, "cube", None);
         editor.apply(set(cube, "width", 17)).unwrap();
         editor.apply(Command::Select(Some(cube))).unwrap();
         editor.apply(Command::Undo).unwrap();
@@ -314,7 +401,7 @@ mod tests {
     #[test]
     fn what_cannot_be_built_is_set_right_and_noted_until_it_can() {
         let mut editor = Editor::default();
-        let cube = add(&mut editor, "cube");
+        let cube = add(&mut editor, "cube", None);
         for (key, value) in [("width", 4), ("depth", 3), ("wall", 2)] {
             editor.apply(set(cube, key, value)).unwrap();
         }
@@ -329,17 +416,102 @@ mod tests {
     }
 
     #[test]
+    fn a_form_added_to_a_grid_is_set_down_clear_of_the_others_on_it() {
+        let mut editor = Editor::default();
+        let first = add(&mut editor, "cube", None);
+        let grid = editor.document.get(first).unwrap().grid;
+        let second = add(&mut editor, "circle", Some(grid));
+        let third = add(&mut editor, "cube", None);
+        let placed = |id: u32| *editor.document.get(id).unwrap();
+        assert_eq!(placed(second).grid, grid);
+        assert_ne!(placed(third).grid, grid, "with no grid named, a grid of its own");
+        // The two on one grid do not overlap along x.
+        let ends = |id: u32| {
+            let (low, high) = placed(id).bounds();
+            (low[0] + placed(id).at[0], high[0] + placed(id).at[0])
+        };
+        assert!(ends(second).0 >= ends(first).1 + GAP, "{:?} then {:?}", ends(first), ends(second));
+    }
+
+    #[test]
+    fn grids_turn_freely_level_out_and_split() {
+        let mut editor = Editor::default();
+        let first = add(&mut editor, "cube", None);
+        let grid = editor.document.get(first).unwrap().grid;
+        let second = add(&mut editor, "cube", Some(grid));
+        // Any turn at all, and any place once turned.
+        let turn = [0.1, 0.2, 0.3, 0.927];
+        editor.apply(Command::TurnGrid { grid, turn }).unwrap();
+        editor.apply(Command::MoveGrid { grid, at: [1.25, -7.5, 3.125] }).unwrap();
+        let turned = *editor.document.grid(grid).unwrap();
+        assert!(!turned.is_level() && turned.at == [1.25, -7.5, 3.125]);
+        let build = editor.build();
+        assert_eq!(
+            (build.bricks.len(), build.turned.len()),
+            (0, 1),
+            "both forms go on the one turned grid"
+        );
+        assert_eq!(build.turned[0].bricks.len(), 2);
+
+        // A form given a grid of its own stays where it stands.
+        editor.apply(Command::OwnGrid { id: second }).unwrap();
+        let own = editor.document.get(second).unwrap().grid;
+        assert_ne!(own, grid);
+        assert_eq!(
+            (editor.document.grid(own).unwrap().at, editor.document.grid(own).unwrap().turn),
+            (turned.at, turned.turn)
+        );
+        editor.apply(Command::OwnGrid { id: second }).unwrap();
+        assert_eq!(editor.document.get(second).unwrap().grid, own, "alone on its grid already");
+
+        // Levelled, a grid is the world's again, on whole microbricks.
+        editor.apply(Command::LevelGrid { grid }).unwrap();
+        let level = *editor.document.grid(grid).unwrap();
+        assert!(level.is_level() && level.at == [1.0, -8.0, 3.0], "{level:?}");
+        assert_eq!(editor.build().bricks.len(), 1);
+    }
+
+    #[test]
+    fn a_form_is_turned_on_its_grid_by_quarter_turns_only() {
+        let mut editor = Editor::default();
+        let cube = add(&mut editor, "cube", None);
+        editor.apply(set(cube, "width", 6)).unwrap();
+        editor.apply(Command::Quarter { id: cube, axis: 2 }).unwrap();
+        let before = *editor.document.get(cube).unwrap();
+        editor.apply(Command::Undo).unwrap();
+        editor.apply(Command::Redo).unwrap();
+        let placed = *editor.document.get(cube).unwrap();
+        assert_eq!(placed, before);
+        assert_eq!(placed.bounds().1[1] - placed.bounds().0[1], 6, "its length now runs along y");
+        // It turned about the middle of its box, to within the half
+        // microbrick that keeps it on the lattice. Its middle was at 0, 0.
+        let middle = |a: usize| placed.bounds().0[a] + placed.bounds().1[a] + 2 * placed.at[a];
+        assert!((0..2).all(|a| middle(a).abs() <= 1), "{placed:?}");
+        for _ in 0..3 {
+            editor.apply(Command::Quarter { id: cube, axis: 2 }).unwrap();
+        }
+        assert_eq!(editor.document.get(cube).unwrap().quarter, brickwright_core::shape::UPRIGHT);
+        editor.apply(Command::Orient { id: cube, quarter: 250 }).unwrap();
+        assert!(editor.document.get(cube).unwrap().quarter < 24, "held to the 24 there are");
+    }
+
+    #[test]
     fn wrong_commands_are_refused_in_words_and_change_nothing() {
         let mut editor = Editor::default();
-        let cube = add(&mut editor, "cube");
+        let cube = add(&mut editor, "cube", None);
         let before = editor.document.clone();
         let wrong = [
-            Command::Add { form: "dodecahedron".into(), at: [0; 3] },
+            Command::Add { form: "dodecahedron".into(), grid: None, at: None },
+            Command::Add { form: "cube".into(), grid: Some(99), at: None },
             Command::Remove { id: 99 },
             set(99, "width", 3),
             set(cube, "radius", 3),
             Command::Move { id: 99, at: [0; 3] },
             Command::Paint { id: 99, colour: [0; 4] },
+            Command::Quarter { id: 99, axis: 0 },
+            Command::MoveGrid { grid: 99, at: [0.0; 3] },
+            Command::TurnGrid { grid: 99, turn: UPRIGHT },
+            Command::OwnGrid { id: 99 },
         ];
         for command in wrong {
             let said = editor.apply(command.clone()).expect_err("refused");

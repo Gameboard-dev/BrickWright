@@ -95,9 +95,8 @@ pub fn prefab(build: &Build) -> Result<World, String> {
 /// Raising happens here, before chunks are counted: bricks moved afterwards
 /// could fall into other chunks.
 ///
-/// A turned form goes on a grid of its own, frozen where the form stands
-/// and turned as it is. Its bricks are written about the grid's origin, as
-/// they are about the form's.
+/// A turned grid of the editor's is a grid of the game's, frozen where it
+/// stands and turned as it is. Its bricks are written as they stand on it.
 fn game_world(build: &Build, raise: i32, most: usize, as_prefab: bool) -> Result<World, String> {
     let mut world = World::new();
     world.meta.bundle.description = "Made with Brickwright".into();
@@ -114,7 +113,7 @@ fn game_world(build: &Build, raise: i32, most: usize, as_prefab: bool) -> Result
     }
     for turned in &build.turned {
         // The grid's origin in the game's units, two to a microbrick.
-        let [x, y, z] = turned.at.map(|v| 2.0 * v as f32);
+        let [x, y, z] = turned.at.map(|v| 2.0 * v);
         let [qx, qy, qz, qw] = turned.turn;
         let grid = Entity {
             frozen: true,
@@ -293,11 +292,12 @@ mod tests {
     }
 
     #[test]
-    fn a_turned_form_goes_on_a_grid_of_its_own_where_it_stands() {
+    fn a_turned_grid_goes_out_as_a_grid_where_it_stands() {
         use crate::editor::Turned;
         let bricks = Form::Cube(Cube { width: 4, depth: 2, height: 3, wall: 0 }).bricks(UNPAINTED);
         let quarter = [0.0, 0.0, std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2];
-        let turned = Turned { at: [10, -20, 5], turn: quarter, foot: 5.0, bricks: bricks.clone() };
+        let turned =
+            Turned { at: [10.0, -20.25, 5.0], turn: quarter, foot: 5.0, bricks: bricks.clone() };
         let world = game_world(
             &Build { bricks: Vec::new(), turned: vec![turned] },
             6,
@@ -308,15 +308,15 @@ mod tests {
         assert!(world.bricks.is_empty());
         let (grid, on_it) = &world.grids[0];
         assert!(grid.frozen);
-        assert_eq!((grid.location.x, grid.location.y, grid.location.z), (20.0, -40.0, 16.0));
+        assert_eq!((grid.location.x, grid.location.y, grid.location.z), (20.0, -40.5, 16.0));
         assert_eq!((grid.rotation.z, grid.rotation.w), (quarter[2], quarter[3]));
-        // The bricks are written about the grid's origin, not moved to the
-        // form's place: the grid carries the place and the turn.
+        // The bricks are written as they stand on the grid: the grid
+        // carries the place and the turn.
         assert_eq!(on_it.len(), bricks.len());
         let bytes = world.to_brz_vec().unwrap();
         assert!(
             read_back(&bytes, 2) == written(&bricks),
-            "the form's bricks, about its own origin"
+            "the bricks, as they stand on their grid"
         );
     }
 }

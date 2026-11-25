@@ -24,7 +24,7 @@ All sizes and places are in microbricks.
 | `--hidden` | Opens no window. Needs `--screenshot`, `--bench`, `--copy`, `--save-world` or `--claude`. |
 | `--screenshot <file>` | With `--hidden`: draws one frame and writes it as a PNG. |
 | `--panel` | With `--screenshot`: shows the panel over the scene, as the window does. Without it the picture is the scene alone. |
-| `--show <what>` | With `--screenshot`: draws what the window shows only on request over the selected form. Any of `rulers`, `arrows` (as with M held) and `rings` (as with R held), with commas between. |
+| `--show <what>` | With `--screenshot`: draws what the window shows only on request over the selected form. Any of `rulers`, `arrows` (as with the arrows key held), `rings` (as with the gyroscope key held) and `controls` (the Controls menu, which needs `--panel`), with commas between. |
 | `--bench <frames>` | With `--hidden`: draws that many frames while turning the camera once round the scene, and prints how long a frame takes. |
 | `--no-vsync` | Draws as fast as the card can, not at the screen's rate. For measuring frame times in the window. |
 | `--spin` | Turns the camera steadily, so that frames are drawn without input. For measuring frame times. |
@@ -56,16 +56,22 @@ A cube or a circle is a form to edit. The other three are bricks shown beside th
 
 ## In the view
 
+The keys below are the usual ones. Every key can be changed in the **Controls** menu, opened by the button at the top of the panel. The menu lists each control with what it does. Click a control's key, then press the key you want in its place. Escape leaves it as it was. If another control already has that key, the two swap keys, so no key ever does two things.
+
+Changed keys are kept in `controls.json` in the program's own folder (`%LOCALAPPDATA%\brickwright` on Windows). The web page keeps the usual keys.
+
 | Mouse or key | What it does |
 |---|---|
 | Click a form | Selects it. A click on nothing selects nothing. |
-| Drag a form | Moves it along the ground, and selects it. With Shift held as the drag starts, it moves up and down. |
-| Hold M | Shows three arrows at the selected form: red for x, green for y, blue for z. Drag an arrow to move the form along that axis alone. |
-| Hold R | Shows the gyroscope at the selected form: three rings in the same colours. Drag a ring to turn the form about that axis, five degrees at a time. |
+| Drag a form | Moves it on its grid, along the ground, by whole microbricks, and selects it. With Shift held as the drag starts, it moves up and down. |
+| Hold M | Shows three arrows on the selected form's grid: red for x, green for y, blue for z. Drag an arrow to move the grid, and every form on it, along that axis. |
+| Hold R | Shows the gyroscope on the selected form's grid: three rings in the same colours. Drag a ring to turn the grid, and every form on it, about that axis by any angle. |
+| X, Y, Z | Turns the selected form a quarter turn on its grid, about the grid's x, y or z. |
 | Drag a white dot | Moves that side of the selected form. The opposite side stays where it is. |
 | Left drag on nothing | Turns the camera. |
 | Right drag | Slides the scene. |
 | Wheel | Moves nearer or farther. |
 | W A S D, Q E | Fly: forward, left, back, right, down, up. |
+| F | Fit view: puts the camera back where it takes in every form. |
 | Ctrl+Z, Ctrl+Y | Undo and redo. |
 | Delete | Removes the selected form. |

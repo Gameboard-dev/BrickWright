@@ -10,7 +10,7 @@ Both are written with the [`brdb`](https://docs.rs/brdb) crate, in [app/src/expo
 brickwright --hidden --scene circle:30x5x6:x --copy
 ```
 
-In the window, Ctrl+C does the same. Then paste in Brickadia with Ctrl+V.
+In the window, the panel's Copy to clipboard button does the same. Then paste in Brickadia with Ctrl+V.
 
 The game takes a prefab from the clipboard as a file, the way a file copied in Explorer is pasted. So the prefab is written to one fixed file, `%LOCALAPPDATA%\brickwright\clipboard\brickwright-build.brz`, and the clipboard is given that file. The file is replaced at each copy. Copy works on Windows only.
 
@@ -36,9 +36,11 @@ Each kind of shape is one of the game's micro wedge bricks, turned one of the ga
 
 A colour with an alpha below 255 is written as the game's glass. The glass's intensity runs from 0 (not seen through) to 10 (wholly clear) and is taken from the alpha.
 
-## Turned forms
+## Turned grids
 
-A form that has been turned no longer lies along the world's grid, so its bricks cannot be written on it. It goes on a grid of its own, frozen where the form stands and turned as the form is. Its bricks are written on that grid just as they are built.
+Every form in the editor is on a grid (see [editor.md](editor.md)). A grid that is not turned is the world's own, and its bricks are written as ordinary bricks of the world.
+
+A turned grid no longer lies along the world's grid, so its bricks cannot be written there. It is written as a grid of the game's: frozen, at the place the editor's grid stands, and turned as it is. Every form on it is written on that one grid, each brick where it stands on it, so forms that fit each other in the editor fit each other in the game. The game allows a grid any place and any angle, so nothing is rounded.
 
 ## Very large builds
 

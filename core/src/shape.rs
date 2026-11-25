@@ -125,6 +125,21 @@ pub const ORIENTATIONS: [Orientation; 24] = [
 /// The orientation that turns nothing: Z+, no quarter turns.
 pub const UPRIGHT: u8 = 16;
 
+/// The orientation that is a quarter turn about x, y or z: the turn that
+/// takes y towards z, z towards x, or x towards y.
+pub const fn quarter(axis: usize) -> u8 {
+    [15, 2, 17][axis % 3]
+}
+
+/// The one orientation that does what `first` and then `then` do together.
+pub fn compose(first: u8, then: u8) -> u8 {
+    let (a, b) = (ORIENTATIONS[first as usize % 24], ORIENTATIONS[then as usize % 24]);
+    let axis = [0, 1, 2].map(|i| a.axis[b.axis[i] as usize]);
+    let flip = (0..3).fold(0u8, |n, i| n | ((b.flip >> i & 1) ^ (a.flip >> b.axis[i] & 1)) << i);
+    let found = ORIENTATIONS.iter().position(|o| o.axis == axis && o.flip == flip);
+    found.expect("the orientations are closed under composition") as u8
+}
+
 impl Orientation {
     /// Where a corner of the brick's own box is in the world's.
     fn corner(self, corner: u8) -> u8 {
@@ -132,8 +147,20 @@ impl Orientation {
     }
 
     /// A mask of the brick's own corners as the world's.
-    fn mask(self, mask: Mask) -> Mask {
+    pub fn mask(self, mask: Mask) -> Mask {
         corners(mask).iter().fold(0, |m, &c| m | 1 << self.corner(c))
+    }
+
+    /// A stretch of an axis of the brick's own frame, from `low` to `high`,
+    /// as the stretch of the world's axis `i` it turns into. A flipped axis
+    /// runs the other way, so its ends change places and signs.
+    pub fn stretch(self, i: usize, low: [i32; 3], high: [i32; 3]) -> (i32, i32) {
+        let a = self.axis[i] as usize;
+        if self.flip >> i & 1 == 1 {
+            (-high[a], -low[a])
+        } else {
+            (low[a], high[a])
+        }
     }
 
     /// A size along the world's axes as the size in the brick's own frame.
@@ -462,6 +489,27 @@ mod tests {
                 "mask {mask:#04x}: {share} against {expected}"
             );
         }
+    }
+
+    #[test]
+    fn four_quarter_turns_come_back_and_turns_compose() {
+        for axis in 0..3 {
+            let four = (0..4).fold(UPRIGHT, |o, _| compose(o, quarter(axis)));
+            assert_eq!(four, UPRIGHT, "axis {axis}");
+            assert_ne!(compose(UPRIGHT, quarter(axis)), UPRIGHT);
+        }
+        // Composing orientations is composing what they do to masks.
+        for first in 0..24u8 {
+            for then in [quarter(0), quarter(1), quarter(2), 7, 20] {
+                let both = ORIENTATIONS[compose(first, then) as usize];
+                let (a, b) = (ORIENTATIONS[first as usize], ORIENTATIONS[then as usize]);
+                assert_eq!(both.mask(0x17), b.mask(a.mask(0x17)), "{first} then {then}");
+            }
+        }
+        // A quarter turn about z takes the box from x 2..5 to y 2..5.
+        let z = ORIENTATIONS[quarter(2) as usize];
+        assert_eq!(z.stretch(1, [2, 0, 0], [5, 1, 1]), (2, 5));
+        assert_eq!(z.stretch(0, [2, 0, 0], [5, 1, 1]), (-1, 0));
     }
 
     #[test]

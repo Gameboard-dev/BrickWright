@@ -45,6 +45,12 @@ pub fn panel(key: &str) -> String {
     at(&["panel", key])
 }
 
+/// One of a control's words: its `name`, its `help`, or for what the mouse
+/// does, `how` it is done.
+pub fn control(key: &str, what: &str) -> String {
+    at(&["controls", key, what])
+}
+
 /// A note in words, its numbers filled in.
 pub fn note(note: &Note) -> String {
     let filled = |text: String, (name, value): &(&str, i64)| {

@@ -32,6 +32,20 @@ impl Brick {
         std::array::from_fn(|a| self.min[a] + self.ext[a] as i32)
     }
 
+    /// The brick turned about the origin by one of the game's orientations.
+    /// Its box stays on the lattice, and its shape turns with it.
+    pub fn turned(&self, orientation: u8) -> Brick {
+        let turn = crate::shape::ORIENTATIONS[orientation as usize % 24];
+        let (low, high) = (self.min, self.max());
+        let ends: [(i32, i32); 3] = std::array::from_fn(|i| turn.stretch(i, low, high));
+        Brick {
+            min: ends.map(|(low, _)| low),
+            ext: ends.map(|(low, high)| (high - low) as u16),
+            shape: turn.mask(self.shape),
+            ..*self
+        }
+    }
+
     /// Whether other bricks can be seen through this one.
     pub fn is_glass(&self) -> bool {
         self.colour[3] < 255

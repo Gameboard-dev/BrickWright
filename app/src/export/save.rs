@@ -192,7 +192,7 @@ mod tests {
         let bricks = Build::of(bricks);
         assert_eq!(on_ground(&bricks), 14);
         let leaning =
-            crate::editor::Turned { at: [0; 3], turn: [0.0; 4], foot: -9.3, bricks: Vec::new() };
+            crate::editor::Turned { at: [0.0; 3], turn: [0.0; 4], foot: -9.3, bricks: Vec::new() };
         let with_leaning = Build { turned: vec![leaning], ..bricks.clone() };
         assert_eq!(on_ground(&with_leaning), 19, "raised to the unit above a corner between units");
 

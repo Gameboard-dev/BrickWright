@@ -57,7 +57,7 @@
     "cube.no_room": "Wall thickness {asked} leaves no room inside this cube, so it was built solid and Wall thickness was set to 0. Set Wall thickness to {most} or less, or make the cube larger."
   },
   "panel": {
-    "place": "Where the form stands, in microbricks. Z is its height above the ground. You can also drag the form in the view: along the ground, or up and down with Shift held. Hold M for arrows that move it along one axis.",
+    "place": "Where the form stands on its grid, in whole microbricks along the grid's own x, y and z. You can also drag the form in the view: along the ground, or up and down with Shift held.",
     "colour": "The colour of every brick of this form. Opacity below 100% makes the bricks glass in the game.",
     "pick": "Click this, then click any form in the view, to give the selected form that form's colour.",
     "fit": "Puts the camera back where it takes in every form.",
@@ -66,20 +66,124 @@
     "copy": "Puts every form on the clipboard as one prefab. Paste it in Brickadia with Ctrl+V.",
     "world": "Saves every form as a Brickadia world of this name, its lowest brick on the game's ground. The game lists it with your other worlds.",
     "counts": "How many bricks the forms make, how many of their faces can be seen and are drawn, and how long a frame takes while the view is moving.",
-    "add": "Adds a new form beside the ones already there and selects it.",
-    "undo": "Takes back the last change to the forms (Ctrl+Z).",
-    "redo": "Makes again the change the last undo took back (Ctrl+Y).",
+    "undo": "Takes back the last change to the forms and grids.",
+    "redo": "Makes again the change the last undo took back.",
     "select": "Selects this form, to change its settings and to show its dots.",
-    "remove": "Removes this form (Delete removes the selected one).",
-    "keys": "Drag a form to move it (Shift: up and down). Hold M for arrows, hold R for the gyroscope.",
-    "turn": "Hold R in the view to show the gyroscope: three rings, red, green and blue for x, y and z. Drag a ring to turn the form about that axis, five degrees at a time. A turned form goes to the game on a grid of its own.",
-    "upright": "Takes away the form's turn, so that its bricks lie along the world's grid again.",
+    "remove": "Removes this form. A grid left with no form goes with it.",
     "save_name": "The name of the save to write or to open.",
     "open": "Opens the save of this name in place of the forms there now. Undo brings them back.",
     "saved": "A save in the folder. Click to put its name in the box.",
     "save_folder": "The folder saves are kept in. Set the environment variable BRICKWRIGHT_SAVES to use another.",
     "to_brickadia": "The two ways to get the forms into the game: a prefab on the clipboard, or a world file.",
     "world_name": "The name of the world to save.",
-    "replace": "Lets Save as World write over a world of the same name. Without it, the save is refused if the name is taken."
+    "replace": "Lets Save as World write over a world of the same name. Without it, the save is refused if the name is taken.",
+    "controls": "Opens the list of keys and mouse controls, where each key can be changed.",
+    "controls_title": "Controls",
+    "controls_how": "Click a key, then press the key you want in its place. Escape leaves it as it was. If another control has that key, the two swap keys.",
+    "controls_close": "Closes this menu.",
+    "controls_waiting": "Press a key",
+    "controls_usual": "Usual keys",
+    "controls_usual_help": "Puts every control back to the key it had at first.",
+    "new_grid": "Adds this form on a new grid of its own and selects it. A grid can be moved and turned freely, apart from every other grid, and grids may overlap.",
+    "this_grid": "Adds this form to the selected form's grid, beside the forms already on it. Forms on one grid move and turn together, and each keeps to the grid's lattice.",
+    "grid": "A grid holds one form or several. The forms on a grid keep to its lattice: whole microbricks, and quarter turns. The grid itself can stand anywhere, at any angle, and carries its forms with it.",
+    "grid_level": "Level: this grid is the world's own. It stands on whole microbricks and its bricks are saved as ordinary bricks.",
+    "grid_turned": "Turned: this grid goes to the game as a frozen grid of its own, at this place and angle.",
+    "grid_place": "Where the grid stands in the world, in microbricks. A level grid keeps to whole microbricks. A turned grid can stand anywhere. Hold the arrows key in the view to move it along one axis.",
+    "own_grid": "Moves this form onto a new grid of its own, exactly where it stands, so that it can be moved and turned apart from the forms it shared a grid with.",
+    "level": "Takes away the grid's turn, so that its forms lie along the world's grid again. The grid moves to the nearest whole microbrick.",
+    "quarter": "Turns the form a quarter turn on its grid, about the grid's x, y or z, around the middle of the form. A form can only turn on its grid by quarter turns. To turn it by any other angle, turn its grid: hold the gyroscope key in the view and drag a ring."
+  },
+  "controls": {
+    "forward": {
+      "name": "Fly forward",
+      "help": "Moves the camera the way it looks, while held."
+    },
+    "back": {
+      "name": "Fly back",
+      "help": "Moves the camera away from what it looks at, while held."
+    },
+    "left": {
+      "name": "Fly left",
+      "help": "Moves the camera to its left, while held."
+    },
+    "right": {
+      "name": "Fly right",
+      "help": "Moves the camera to its right, while held."
+    },
+    "up": {
+      "name": "Fly up",
+      "help": "Raises the camera, while held."
+    },
+    "down": {
+      "name": "Fly down",
+      "help": "Lowers the camera, while held."
+    },
+    "arrows": {
+      "name": "Show the arrows",
+      "help": "While held, three arrows stand on the selected form's grid: red, green and blue for x, y and z. Drag one to move the grid, and every form on it, along that axis. A level grid moves by whole microbricks and a turned grid by any distance."
+    },
+    "rings": {
+      "name": "Show the gyroscope",
+      "help": "While held, three rings stand round the selected form's grid: red, green and blue for x, y and z. Drag one to turn the grid, and every form on it, about that axis by any angle."
+    },
+    "quarter_x": {
+      "name": "Quarter turn about X",
+      "help": "Turns the selected form a quarter turn on its grid, about the grid's x axis."
+    },
+    "quarter_y": {
+      "name": "Quarter turn about Y",
+      "help": "Turns the selected form a quarter turn on its grid, about the grid's y axis."
+    },
+    "quarter_z": {
+      "name": "Quarter turn about Z",
+      "help": "Turns the selected form a quarter turn on its grid, about the grid's upright z axis."
+    },
+    "undo": {
+      "name": "Undo",
+      "help": "Takes back the last change to the forms and grids."
+    },
+    "redo": {
+      "name": "Redo",
+      "help": "Makes again the change the last undo took back."
+    },
+    "remove": {
+      "name": "Remove the form",
+      "help": "Removes the selected form."
+    },
+    "fit": {
+      "name": "Fit view",
+      "help": "Puts the camera back where it takes in every form."
+    },
+    "drag_form": {
+      "name": "Move a form",
+      "how": "Drag the form",
+      "help": "Moves the form on its grid, along the ground, by whole microbricks."
+    },
+    "drag_form_shift": {
+      "name": "Raise or lower a form",
+      "how": "Shift + drag the form",
+      "help": "Moves the form up and down on its grid, by whole microbricks."
+    },
+    "drag_dot": {
+      "name": "Resize a form",
+      "how": "Drag a white dot",
+      "help": "Moves that side of the selected form. The opposite side stays where it is."
+    },
+    "drag_empty": {
+      "name": "Turn the camera",
+      "how": "Drag empty space",
+      "help": "Turns the camera round what it looks at. A click selects a form, or nothing."
+    },
+    "drag_right": {
+      "name": "Slide the camera",
+      "how": "Right-button drag",
+      "help": "Moves the camera sideways and up and down."
+    },
+    "wheel": {
+      "name": "Zoom",
+      "how": "Mouse wheel",
+      "help": "Moves the camera nearer or farther."
+    }
   }
 }

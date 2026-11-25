@@ -8,6 +8,8 @@ cargo build --release
 
 The program is `target/release/brickwright` (`brickwright.exe` on Windows). It needs a graphics card with a Vulkan driver.
 
+On Windows the program file carries its own icon, which is what File Explorer and a pinned taskbar button show. [app/build.rs](../app/build.rs) writes it into the file at build time from the two pictures in `app/assets`, the same two the window uses. This works with Microsoft's linker, which is the usual Rust toolchain on Windows.
+
 Run without arguments, it opens the editor on one cube. `brickwright --help` prints every launch argument and environment variable; the text is [usage.md](usage.md).
 
 ## Tests
