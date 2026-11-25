@@ -6,7 +6,7 @@
 //! whole, so a save that fails leaves neither half a world nor the old one
 //! harmed.
 
-use brickwright_core::Brick;
+use crate::editor::Build;
 use std::path::{Path, PathBuf};
 
 /// The environment variable that names the folder worlds are saved in, for
@@ -61,16 +61,27 @@ pub fn file_stem(name: &str) -> String {
     stem.into()
 }
 
-/// How far to raise the bricks, in the game's units, so that the lowest
-/// rests on the game's ground: two units for each microbrick that the
-/// lowest brick's foot is below zero, or above it.
-pub fn on_ground(bricks: &[Brick]) -> i32 {
-    bricks.iter().map(|b| -2 * b.min[2]).max().unwrap_or(0)
+/// How far to raise the build, in the game's units, so that its lowest
+/// brick rests on the game's ground: two units for each microbrick that the
+/// lowest foot is below zero, or above it. A turned form's lowest corner
+/// may fall between units; it is raised to the unit above, so that nothing
+/// is below the ground.
+pub fn on_ground(build: &Build) -> i32 {
+    let upright = build.bricks.iter().map(|b| b.min[2] as f32);
+    let lowest =
+        upright.chain(build.turned.iter().map(|turned| turned.foot)).fold(f32::INFINITY, f32::min);
+    // Less a hair, so that a corner a rounding error above a whole unit is
+    // not raised a unit more.
+    if lowest.is_finite() {
+        (-2.0 * lowest - 1e-4).ceil() as i32
+    } else {
+        0
+    }
 }
 
-/// The bricks as a world called `name`, each `raise` units higher.
-pub fn world(bricks: &[Brick], name: &str, raise: i32) -> Result<brdb::World, String> {
-    let mut world = super::game_world(bricks, raise, super::MOST_IN_A_CHUNK, false)?;
+/// The build as a world called `name`, each brick `raise` units higher.
+pub fn world(build: &Build, name: &str, raise: i32) -> Result<brdb::World, String> {
+    let mut world = super::game_world(build, raise, super::MOST_IN_A_CHUNK, false)?;
     let bundle = &mut world.meta.bundle;
     bundle.level_type = "World".into();
     bundle.name = name.into();
@@ -118,8 +129,8 @@ impl Drop for Part {
 /// Writes the bricks as the world `name` in `folder`, resting on the ground.
 /// Refuses if a world of that name is there, unless `replace`. Returns what
 /// to tell the user.
-pub fn save(bricks: &[Brick], folder: &Path, name: &str, replace: bool) -> Result<String, String> {
-    if bricks.is_empty() {
+pub fn save(build: &Build, folder: &Path, name: &str, replace: bool) -> Result<String, String> {
+    if build.is_empty() {
         return Err("there are no bricks to save.".into());
     }
     let stem = file_stem(name);
@@ -130,7 +141,7 @@ pub fn save(bricks: &[Brick], folder: &Path, name: &str, replace: bool) -> Resul
     if !replace && path.exists() {
         return Err(taken());
     }
-    let world = world(bricks, &stem, on_ground(bricks))?;
+    let world = world(build, &stem, on_ground(build))?;
     let failed =
         |what: &str, at: &Path, e: String| format!("{what} {} failed ({e}).", at.display());
     std::fs::create_dir_all(folder)
@@ -149,7 +160,7 @@ pub fn save(bricks: &[Brick], folder: &Path, name: &str, replace: bool) -> Resul
     })?;
     part.1 = true;
     let bytes = std::fs::metadata(&path).map_or(0, |m| m.len());
-    Ok(format!("Saved {} bricks as the world {} ({bytes} bytes).", bricks.len(), path.display()))
+    Ok(format!("Saved {} bricks as the world {} ({bytes} bytes).", build.len(), path.display()))
 }
 
 #[cfg(test)]
@@ -157,6 +168,7 @@ mod tests {
     use super::*;
     use brdb::{Brdb, IntoReader};
     use brickwright_core::form::{Circle, Form, UNPAINTED};
+    use brickwright_core::Brick;
 
     /// A folder of this test's own in the system's temporary folder, so that
     /// no test writes among the player's worlds.
@@ -176,7 +188,13 @@ mod tests {
         bricks.extend(
             standing.into_iter().map(|b| Brick { min: [b.min[0], b.min[1], b.min[2] - 7], ..b }),
         );
+        let count_written = bricks.len();
+        let bricks = Build::of(bricks);
         assert_eq!(on_ground(&bricks), 14);
+        let leaning =
+            crate::editor::Turned { at: [0; 3], turn: [0.0; 4], foot: -9.3, bricks: Vec::new() };
+        let with_leaning = Build { turned: vec![leaning], ..bricks.clone() };
+        assert_eq!(on_ground(&with_leaning), 19, "raised to the unit above a corner between units");
 
         let said = save(&bricks, &folder, "ring: one?", false).unwrap();
         let path = folder.join("ring one.brdb");
@@ -197,7 +215,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(count, bricks.len());
+        assert_eq!(count, count_written);
         // The lowest brick is a ramp or cube at least one cell tall whose
         // foot is on the ground, so its centre is above 0.
         assert!(lowest >= 1, "lowest centre at {lowest}");

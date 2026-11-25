@@ -57,13 +57,29 @@
     "cube.no_room": "Wall thickness {asked} leaves no room inside this cube, so it was built solid and Wall thickness was set to 0. Set Wall thickness to {most} or less, or make the cube larger."
   },
   "panel": {
-    "place": "Where the form stands, in microbricks. Z is its height above the ground. You can also drag the form's yellow dot: along the ground, or up and down with Shift held.",
+    "place": "Where the form stands, in microbricks. Z is its height above the ground. You can also drag the form in the view: along the ground, or up and down with Shift held. Hold M for arrows that move it along one axis.",
     "colour": "The colour of every brick of this form. Opacity below 100% makes the bricks glass in the game.",
     "pick": "Click this, then click any form in the view, to give the selected form that form's colour.",
     "fit": "Puts the camera back where it takes in every form.",
     "rulers": "Shows the selected form's size along x, y and z beside it, in microbricks.",
     "save": "Saves the forms, not the bricks: a save is small, and opening it builds the bricks again. Saves are kept in the folder shown below.",
     "copy": "Puts every form on the clipboard as one prefab. Paste it in Brickadia with Ctrl+V.",
-    "world": "Saves every form as a Brickadia world of this name, its lowest brick on the game's ground. The game lists it with your other worlds."
+    "world": "Saves every form as a Brickadia world of this name, its lowest brick on the game's ground. The game lists it with your other worlds.",
+    "counts": "How many bricks the forms make, how many of their faces can be seen and are drawn, and how long a frame takes while the view is moving.",
+    "add": "Adds a new form beside the ones already there and selects it.",
+    "undo": "Takes back the last change to the forms (Ctrl+Z).",
+    "redo": "Makes again the change the last undo took back (Ctrl+Y).",
+    "select": "Selects this form, to change its settings and to show its dots.",
+    "remove": "Removes this form (Delete removes the selected one).",
+    "keys": "Drag a form to move it (Shift: up and down). Hold M for arrows, hold R for the gyroscope.",
+    "turn": "Hold R in the view to show the gyroscope: three rings, red, green and blue for x, y and z. Drag a ring to turn the form about that axis, five degrees at a time. A turned form goes to the game on a grid of its own.",
+    "upright": "Takes away the form's turn, so that its bricks lie along the world's grid again.",
+    "save_name": "The name of the save to write or to open.",
+    "open": "Opens the save of this name in place of the forms there now. Undo brings them back.",
+    "saved": "A save in the folder. Click to put its name in the box.",
+    "save_folder": "The folder saves are kept in. Set the environment variable BRICKWRIGHT_SAVES to use another.",
+    "to_brickadia": "The two ways to get the forms into the game: a prefab on the clipboard, or a world file.",
+    "world_name": "The name of the world to save.",
+    "replace": "Lets Save as World write over a world of the same name. Without it, the save is refused if the name is taken."
   }
 }

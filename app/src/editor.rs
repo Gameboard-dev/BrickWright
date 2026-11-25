@@ -5,7 +5,7 @@
 //! [`Editor::apply`], so each behaviour (settling a form, notes, undo) is
 //! written once and is the same from every direction.
 
-use brickwright_core::document::{Document, Placed};
+use brickwright_core::document::{Document, Placed, Turn};
 use brickwright_core::form::{Form, Note, UNPAINTED};
 use brickwright_core::Brick;
 use std::collections::BTreeMap;
@@ -38,11 +38,51 @@ pub enum Command {
         id: u32,
         colour: [u8; 4],
     },
+    /// How a form is turned about its origin.
+    Turn {
+        id: u32,
+        turn: Turn,
+    },
     Select(Option<u32>),
     Undo,
     Redo,
     /// Another document in place of this one: a save opened.
     Open(Document),
+}
+
+/// A build ready to leave the editor: bricks on the world's grid, and
+/// turned forms, each to stand on a grid of its own.
+#[derive(Clone, Debug, Default)]
+pub struct Build {
+    pub bricks: Vec<Brick>,
+    pub turned: Vec<Turned>,
+}
+
+/// A turned form in a [`Build`]: its bricks about its own origin, and how
+/// that origin is placed and turned.
+#[derive(Clone, Debug)]
+pub struct Turned {
+    pub at: [i32; 3],
+    pub turn: Turn,
+    /// The lowest point of its box in the world, in microbricks.
+    pub foot: f32,
+    pub bricks: Vec<Brick>,
+}
+
+impl Build {
+    /// A build of bricks on the world's grid alone.
+    pub fn of(bricks: Vec<Brick>) -> Build {
+        Build { bricks, turned: Vec::new() }
+    }
+
+    /// How many bricks it has in all.
+    pub fn len(&self) -> usize {
+        self.bricks.len() + self.turned.iter().map(|turned| turned.bricks.len()).sum::<usize>()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
 }
 
 #[derive(Default)]
@@ -79,11 +119,21 @@ impl Editor {
         !self.redo.is_empty()
     }
 
-    /// Every brick: the backdrop's and the document's. What is exported.
-    pub fn bricks(&self) -> Vec<Brick> {
+    /// What is exported: the backdrop's bricks and the upright forms' on
+    /// the world's grid, and each turned form on its own.
+    pub fn build(&self) -> Build {
         let mut bricks = self.backdrop.clone();
         bricks.extend(self.document.bricks());
-        bricks
+        let turned = self.document.forms().iter().filter(|placed| placed.is_turned());
+        let turned = turned
+            .map(|placed| Turned {
+                at: placed.at,
+                turn: placed.turn,
+                foot: placed.foot(),
+                bricks: placed.bricks(),
+            })
+            .collect();
+        Build { bricks, turned }
     }
 
     /// Carries out a command as one step of undo. Returns the id of a form
@@ -180,6 +230,9 @@ impl Editor {
             }
             Command::Move { id, at } => {
                 self.document.change(id, |placed| placed.at = at).ok_or_else(|| missing(id))?;
+            }
+            Command::Turn { id, turn } => {
+                self.document.change(id, |placed| placed.turn = turn).ok_or_else(|| missing(id))?;
             }
             Command::Paint { id, colour } => {
                 self.document

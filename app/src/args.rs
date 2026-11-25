@@ -30,6 +30,8 @@ pub struct Options {
     pub bench: Option<u32>,
     /// Whether a hidden screenshot shows the panel over the scene.
     pub panel: bool,
+    /// What else a hidden screenshot shows: rulers, arrows, rings.
+    pub show: Vec<String>,
     /// Whether the MCP server is started, and the port it listens on.
     pub claude: bool,
     pub port: u16,
@@ -52,6 +54,7 @@ impl Default for Options {
             screenshot: None,
             bench: None,
             panel: false,
+            show: Vec::new(),
             claude: false,
             port: 7878,
             copy: false,
@@ -91,6 +94,15 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
             "--smoke" => options.smoke = true,
             "--hidden" => options.hidden = true,
             "--panel" => options.panel = true,
+            "--show" => {
+                let text = value("what to show, such as rulers,arrows")?;
+                for what in text.split(',') {
+                    if !["rulers", "arrows", "rings"].contains(&what) {
+                        return Err(format!("--show {what}: give any of rulers, arrows and rings, with commas between."));
+                    }
+                    options.show.push(what.to_string());
+                }
+            }
             "--copy" => options.copy = true,
             "--claude" => options.claude = true,
             "--port" => {
@@ -287,6 +299,7 @@ mod tests {
             "--scene circle:24x4x4:w",
             "--replace",
             "--port 70000",
+            "--show everything",
             "--port",
             "--scene",
         ];

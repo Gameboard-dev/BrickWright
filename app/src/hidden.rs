@@ -16,6 +16,12 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
     let gpu = pollster::block_on(Gpu::new(&instance, None))?;
     let mut renderer = Renderer::new(&gpu, Offscreen::FORMAT);
     let mut shell = Shell::new(&gpu, Offscreen::FORMAT, editor, options.view);
+    shell.panel.rulers = options.show.iter().any(|what| what == "rulers");
+    for (what, key) in [("arrows", egui::Key::M), ("rings", egui::Key::R)] {
+        if options.show.iter().any(|shown| shown == what) {
+            shell.held.push(key);
+        }
+    }
     let start = Instant::now();
     shell.orbit(&gpu, &mut renderer);
     let (bricks, faces) = shell.stage.counts();

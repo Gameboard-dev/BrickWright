@@ -58,12 +58,19 @@ impl View {
         (b * e - c * d) / denominator
     }
 
+    /// Where the ray through a point of the screen meets the plane through
+    /// `point` with the normal `normal`, if it does in front of the eye.
+    pub fn on_plane(&self, screen: Vec2, point: Vec3, normal: Vec3) -> Option<Vec3> {
+        let ray = self.ray(screen);
+        let facing = ray.dot(normal);
+        let t = (point - self.eye).dot(normal) / facing;
+        (facing.abs() > 1e-6 && t > 0.0).then(|| self.eye + ray * t)
+    }
+
     /// Where the ray through a point of the screen meets the level plane at
     /// height `z`, if it does.
     pub fn on_level(&self, screen: Vec2, z: f32) -> Option<Vec3> {
-        let ray = self.ray(screen);
-        let t = (z - self.eye.z) / ray.z;
-        (ray.z.abs() > 1e-6 && t > 0.0).then(|| self.eye + ray * t)
+        self.on_plane(screen, Vec3::new(0.0, 0.0, z), Vec3::Z)
     }
 }
 

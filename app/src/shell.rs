@@ -24,6 +24,9 @@ pub struct Shell {
     view: [f32; 3],
     pub context: egui::Context,
     painter: egui_wgpu::Renderer,
+    /// The keys a picture drawn with no window shows as held: M for the
+    /// arrows, R for the gyroscope.
+    pub held: Vec<egui::Key>,
     /// A running mean of the time from one frame to the next, in
     /// milliseconds, shown in the panel.
     pub frame_ms: f64,
@@ -51,6 +54,7 @@ impl Shell {
             view,
             context: egui::Context::default(),
             painter: egui_wgpu::Renderer::new(&gpu.device, format, Default::default()),
+            held: Vec::new(),
             frame_ms: 0.0,
         }
     }
@@ -93,6 +97,16 @@ impl Shell {
         panel: bool,
     ) -> Result<Vec<u8>, String> {
         let target = brickwright_render::Offscreen::of(gpu, format, size);
+        // The keys a picture is to show as held go down in its first frame
+        // and stay down.
+        let key = |key: &egui::Key| egui::Event::Key {
+            key: *key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        };
+        let mut events: Vec<egui::Event> = self.held.iter().map(key).collect();
         // egui lays a panel out over two frames: the first measures it.
         for _ in 0..3 {
             let input = egui::RawInput {
@@ -100,6 +114,7 @@ impl Shell {
                     egui::Pos2::ZERO,
                     egui::vec2(size.0 as f32, size.1 as f32),
                 )),
+                events: std::mem::take(&mut events),
                 ..Default::default()
             };
             let mut encoder = gpu.device.create_command_encoder(&Default::default());

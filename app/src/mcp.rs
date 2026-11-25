@@ -272,7 +272,7 @@ fn workspace(editor: &Editor) -> Value {
 }
 
 fn add(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
-    keys(arguments, &["form", "at", "colour", "settings"])?;
+    keys(arguments, &["form", "at", "turn", "colour", "settings"])?;
     let form = arguments["form"].as_str().ok_or("form should be the kind of form, as a word.")?;
     let at = match arguments.get("at") {
         None => [0; 3],
@@ -292,7 +292,7 @@ fn add(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
 }
 
 fn update(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
-    keys(arguments, &["id", "at", "colour", "settings"])?;
+    keys(arguments, &["id", "at", "turn", "colour", "settings"])?;
     let id = id(arguments)?;
     editor.all_or_nothing(|editor| {
         let mut commands = changes(editor, id, arguments)?;
@@ -346,6 +346,12 @@ fn changes(editor: &Editor, id: u32, arguments: &Value) -> Result<Vec<Command>, 
             .and_then(saves::colour_in)
             .ok_or("colour should be written as #rrggbb or #rrggbbaa.")?;
         commands.push(Command::Paint { id, colour });
+    }
+    if let Some(turn) = arguments.get("turn") {
+        let turn = saves::turn(turn).ok_or(
+            "turn should be four numbers, a quaternion x, y, z, w; 0, 0, 0, 1 is upright.",
+        )?;
+        commands.push(Command::Turn { id, turn });
     }
     Ok(commands)
 }

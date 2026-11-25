@@ -24,6 +24,7 @@ All sizes and places are in microbricks.
 | `--hidden` | Opens no window. Needs `--screenshot`, `--bench`, `--copy`, `--save-world` or `--claude`. |
 | `--screenshot <file>` | With `--hidden`: draws one frame and writes it as a PNG. |
 | `--panel` | With `--screenshot`: shows the panel over the scene, as the window does. Without it the picture is the scene alone. |
+| `--show <what>` | With `--screenshot`: draws what the window shows only on request over the selected form. Any of `rulers`, `arrows` (as with M held) and `rings` (as with R held), with commas between. |
 | `--bench <frames>` | With `--hidden`: draws that many frames while turning the camera once round the scene, and prints how long a frame takes. |
 | `--no-vsync` | Draws as fast as the card can, not at the screen's rate. For measuring frame times in the window. |
 | `--spin` | Turns the camera steadily, so that frames are drawn without input. For measuring frame times. |
@@ -58,9 +59,11 @@ A cube or a circle is a form to edit. The other three are bricks shown beside th
 | Mouse or key | What it does |
 |---|---|
 | Click a form | Selects it. A click on nothing selects nothing. |
-| Drag the yellow dot | Moves the selected form along the ground. With Shift held as the drag starts, it moves up and down. |
+| Drag a form | Moves it along the ground, and selects it. With Shift held as the drag starts, it moves up and down. |
+| Hold M | Shows three arrows at the selected form: red for x, green for y, blue for z. Drag an arrow to move the form along that axis alone. |
+| Hold R | Shows the gyroscope at the selected form: three rings in the same colours. Drag a ring to turn the form about that axis, five degrees at a time. |
 | Drag a white dot | Moves that side of the selected form. The opposite side stays where it is. |
-| Left drag elsewhere | Turns the camera. |
+| Left drag on nothing | Turns the camera. |
 | Right drag | Slides the scene. |
 | Wheel | Moves nearer or farther. |
 | W A S D, Q E | Fly: forward, left, back, right, down, up. |

@@ -5,7 +5,7 @@
 //! and the clipboard is given that file's path. The file is replaced at each
 //! copy: a new name every time would leave a pile of them.
 
-use brickwright_core::Brick;
+use crate::editor::Build;
 use std::path::{Path, PathBuf};
 
 /// Where the prefab file is written: `clipboard\brickwright-build.brz` in
@@ -19,11 +19,11 @@ fn prefab_path() -> Result<PathBuf, String> {
 
 /// Writes the bricks as a prefab and puts the file on the clipboard.
 /// Returns what to tell the user.
-pub fn copy(bricks: &[Brick]) -> Result<String, String> {
-    if bricks.is_empty() {
+pub fn copy(build: &Build) -> Result<String, String> {
+    if build.is_empty() {
         return Err("there are no bricks to copy.".into());
     }
-    let bytes = super::prefab(bricks)?
+    let bytes = super::prefab(build)?
         .to_brz_vec()
         .map_err(|e| format!("the prefab could not be made ({e})."))?;
     let path = prefab_path()?;
@@ -37,7 +37,7 @@ pub fn copy(bricks: &[Brick]) -> Result<String, String> {
     })?;
     Ok(format!(
         "Copied {} bricks to the clipboard as {} ({} bytes). Paste in Brickadia with Ctrl+V.",
-        bricks.len(),
+        build.len(),
         path.display(),
         bytes.len()
     ))

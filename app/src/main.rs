@@ -29,11 +29,11 @@ fn run() -> Result<(), String> {
     };
     let editor = options.editor(backdrop);
     if options.copy {
-        log("info", &export::clipboard::copy(&editor.bricks())?);
+        log("info", &export::clipboard::copy(&editor.build())?);
     }
     if let Some(name) = &options.save_world {
         let folder = export::save::folder()?;
-        log("info", &export::save::save(&editor.bricks(), &folder, name, options.replace)?);
+        log("info", &export::save::save(&editor.build(), &folder, name, options.replace)?);
     }
     if options.hidden {
         hidden::run(&options, editor)

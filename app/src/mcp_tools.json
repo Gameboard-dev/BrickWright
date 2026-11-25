@@ -12,6 +12,7 @@
       "properties": {
         "form": { "type": "string", "description": "The kind of form." },
         "at": { "type": "array", "items": { "type": "integer" }, "minItems": 3, "maxItems": 3, "description": "Where the form's origin stands: x, y, z in microbricks. Default 0, 0, 0." },
+        "turn": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4, "description": "How the form is turned about its origin, as a quaternion x, y, z, w. 0, 0, 0, 1 is upright. A quarter turn about the upright z axis is 0, 0, 0.7071, 0.7071." },
         "colour": { "type": "string", "description": "The colour of its bricks, as #rrggbb or #rrggbbaa. An alpha below ff is glass in the game." },
         "settings": { "type": "object", "description": "Settings of the form, by key." }
       },
@@ -27,6 +28,7 @@
       "properties": {
         "id": { "type": "integer", "description": "The form's id, from get_workspace or add_form." },
         "at": { "type": "array", "items": { "type": "integer" }, "minItems": 3, "maxItems": 3 },
+        "turn": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
         "colour": { "type": "string" },
         "settings": { "type": "object" }
       },

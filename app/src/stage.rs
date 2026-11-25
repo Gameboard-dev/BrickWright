@@ -2,15 +2,20 @@
 //!
 //! Each form is one set of the renderer's, placed by a matrix. After a
 //! change, only what changed is done again: a form whose settings or colour
-//! changed is built again; a form that only moved has its matrix changed
-//! and builds nothing; a form removed is taken away. A still document costs
-//! nothing.
+//! changed is built again; a form that only moved or turned has its matrix
+//! changed and builds nothing; a form removed is taken away. A still
+//! document costs nothing.
+//!
+//! It works in two steps. [`Stage::refresh`] compares the document with
+//! what was built and builds what differs; it needs no graphics card, so
+//! picking can be tested without one. [`Stage::sync`] then gives the card
+//! what `refresh` changed.
 
 use crate::editor::Editor;
 use brickwright_core::document::Placed;
 use brickwright_core::faces::seen;
 use brickwright_core::Brick;
-use brickwright_render::glam::{Mat4, Vec3};
+use brickwright_render::glam::{Mat4, Quat, Vec3};
 use brickwright_render::{Gpu, Renderer};
 use std::collections::BTreeMap;
 
@@ -24,37 +29,43 @@ struct Shown {
     faces: usize,
 }
 
+/// What `refresh` found to do for the card.
+enum Change {
+    Backdrop,
+    Built(u32),
+    Placed(u32),
+    Gone(u32),
+}
+
 #[derive(Default)]
 pub struct Stage {
     shown: BTreeMap<u32, Shown>,
+    /// The backdrop's bricks and faces, once it has been looked at.
     backdrop: Option<(usize, usize)>,
 }
 
-fn place(at: [i32; 3]) -> Mat4 {
-    Mat4::from_translation(Vec3::from(at.map(|v| v as f32)))
+/// The matrix that turns a form about its origin and stands it at its place.
+fn place(placed: &Placed) -> Mat4 {
+    Mat4::from_rotation_translation(
+        Quat::from_array(placed.turn),
+        Vec3::from(placed.at.map(|v| v as f32)),
+    )
 }
 
 impl Stage {
-    /// Brings the renderer up to date with the editor. Returns whether
-    /// anything changed, which is whether a frame needs drawing.
-    pub fn sync(&mut self, editor: &Editor, gpu: &Gpu, renderer: &mut Renderer) -> bool {
-        let mut changed = false;
+    /// Builds again what the document changed, and says what the card must
+    /// be given.
+    fn refresh(&mut self, editor: &Editor) -> Vec<Change> {
+        let mut changes = Vec::new();
         if self.backdrop.is_none() {
-            let bricks = &editor.backdrop;
-            let faces = if bricks.is_empty() {
-                0
-            } else {
-                renderer.set_bricks(gpu, BACKDROP, bricks, &seen(bricks), Mat4::IDENTITY)
-            };
-            self.backdrop = Some((bricks.len(), faces));
-            changed = true;
+            self.backdrop = Some((editor.backdrop.len(), 0));
+            changes.push(Change::Backdrop);
         }
         let gone: Vec<u32> =
             self.shown.keys().copied().filter(|id| editor.document.get(*id).is_none()).collect();
         for id in gone {
             self.shown.remove(&id);
-            renderer.remove(id + 1);
-            changed = true;
+            changes.push(Change::Gone(id));
         }
         for placed in editor.document.forms() {
             match self.shown.get_mut(&placed.id) {
@@ -62,25 +73,48 @@ impl Stage {
                 Some(shown)
                     if (shown.placed.form, shown.placed.colour) == (placed.form, placed.colour) =>
                 {
-                    renderer.set_model(placed.id + 1, place(placed.at));
                     shown.placed = *placed;
-                    changed = true;
+                    changes.push(Change::Placed(placed.id));
                 }
                 _ => {
-                    let bricks = placed.bricks();
-                    let faces = renderer.set_bricks(
-                        gpu,
-                        placed.id + 1,
-                        &bricks,
-                        &seen(&bricks),
-                        place(placed.at),
-                    );
-                    self.shown.insert(placed.id, Shown { placed: *placed, bricks, faces });
-                    changed = true;
+                    let shown = Shown { placed: *placed, bricks: placed.bricks(), faces: 0 };
+                    self.shown.insert(placed.id, shown);
+                    changes.push(Change::Built(placed.id));
                 }
             }
         }
-        changed
+        changes
+    }
+
+    /// Brings the renderer up to date with the editor. Returns whether
+    /// anything changed, which is whether a frame needs drawing.
+    pub fn sync(&mut self, editor: &Editor, gpu: &Gpu, renderer: &mut Renderer) -> bool {
+        let changes = self.refresh(editor);
+        for change in &changes {
+            match *change {
+                Change::Backdrop if !editor.backdrop.is_empty() => {
+                    let bricks = &editor.backdrop;
+                    let faces =
+                        renderer.set_bricks(gpu, BACKDROP, bricks, &seen(bricks), Mat4::IDENTITY);
+                    self.backdrop = Some((bricks.len(), faces));
+                }
+                Change::Backdrop => {}
+                Change::Gone(id) => renderer.remove(id + 1),
+                Change::Placed(id) => renderer.set_model(id + 1, place(&self.shown[&id].placed)),
+                Change::Built(id) => {
+                    let shown = self.shown.get_mut(&id).expect("refresh built it");
+                    let model = place(&shown.placed);
+                    shown.faces = renderer.set_bricks(
+                        gpu,
+                        id + 1,
+                        &shown.bricks,
+                        &seen(&shown.bricks),
+                        model,
+                    );
+                }
+            }
+        }
+        !changes.is_empty()
     }
 
     /// How many bricks are shown, and how many faces the card was given.
@@ -97,8 +131,10 @@ impl Stage {
     pub fn pick(&self, eye: Vec3, direction: Vec3) -> Option<(u32, f32)> {
         let mut nearest: Option<(u32, f32)> = None;
         for (id, shown) in &self.shown {
-            // The ray in the form's own frame.
-            let origin = eye - Vec3::from(shown.placed.at.map(|v| v as f32));
+            // The ray in the form's own frame: moved and turned back.
+            let back = Quat::from_array(shown.placed.turn).inverse();
+            let origin = back * (eye - Vec3::from(shown.placed.at.map(|v| v as f32)));
+            let direction = back * direction;
             for brick in &shown.bricks {
                 let low = Vec3::from(brick.min.map(|v| v as f32));
                 let high = Vec3::from(brick.max().map(|v| v as f32));
@@ -110,6 +146,15 @@ impl Stage {
             }
         }
         nearest
+    }
+
+    /// A stage that has built an editor's forms, with no card: for tests of
+    /// picking and dragging.
+    #[cfg(test)]
+    pub fn built(editor: &Editor) -> Stage {
+        let mut stage = Stage::default();
+        stage.refresh(editor);
+        stage
     }
 }
 
@@ -129,6 +174,9 @@ fn ray_box(origin: Vec3, direction: Vec3, low: Vec3, high: Vec3) -> Option<f32> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::editor::Command;
+    use brickwright_core::document::Document;
+    use brickwright_core::form::Form;
 
     #[test]
     fn a_ray_meets_a_box_where_it_enters_it() {
@@ -139,5 +187,52 @@ mod tests {
         let slanted = Vec3::new(1.0, 0.2, 0.1).normalize();
         assert!(ray_box(Vec3::ZERO, slanted, low, high).is_some());
         assert_eq!(ray_box(Vec3::new(2.0, 0.0, 0.0), Vec3::Z, low, high), Some(0.0), "from inside");
+    }
+
+    #[test]
+    fn only_what_changed_is_built_again() {
+        let mut editor = Editor::new(Document::of(Form::new("cube").unwrap()), Vec::new());
+        let mut stage = Stage::default();
+        let kinds = |changes: Vec<Change>| -> Vec<&'static str> {
+            let name = |c: &Change| match c {
+                Change::Backdrop => "backdrop",
+                Change::Built(_) => "built",
+                Change::Placed(_) => "placed",
+                Change::Gone(_) => "gone",
+            };
+            changes.iter().map(name).collect()
+        };
+        assert_eq!(kinds(stage.refresh(&editor)), ["backdrop", "built"]);
+        assert!(stage.refresh(&editor).is_empty(), "a still document costs nothing");
+        editor.apply(Command::Move { id: 0, at: [5, 0, 0] }).unwrap();
+        assert_eq!(kinds(stage.refresh(&editor)), ["placed"], "a move builds nothing");
+        editor.apply(Command::Turn { id: 0, turn: [0.0, 0.0, 0.6, 0.8] }).unwrap();
+        assert_eq!(kinds(stage.refresh(&editor)), ["placed"], "nor does a turn");
+        editor.apply(Command::Set { id: 0, key: "width".into(), value: 9 }).unwrap();
+        assert_eq!(kinds(stage.refresh(&editor)), ["built"]);
+        editor.apply(Command::Remove { id: 0 }).unwrap();
+        assert_eq!(kinds(stage.refresh(&editor)), ["gone"]);
+    }
+
+    #[test]
+    fn a_form_is_picked_where_it_stands_and_as_it_is_turned() {
+        // A bar 40 long along x, moved up 100 and turned a quarter about z:
+        // it now lies along y.
+        let mut editor = Editor::default();
+        editor.apply(Command::Add { form: "cube".into(), at: [0, 0, 100] }).unwrap();
+        for (key, value) in [("width", 40), ("depth", 2), ("height", 2)] {
+            editor.apply(Command::Set { id: 0, key: key.into(), value }).unwrap();
+        }
+        let down = |x: f32, y: f32, stage: &Stage| {
+            stage.pick(Vec3::new(x, y, 500.0), -Vec3::Z).map(|hit| hit.0)
+        };
+        let stage = Stage::built(&editor);
+        assert_eq!((down(15.0, 0.0, &stage), down(0.0, 15.0, &stage)), (Some(0), None));
+        let quarter = [0.0, 0.0, std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2];
+        editor.apply(Command::Turn { id: 0, turn: quarter }).unwrap();
+        let stage = Stage::built(&editor);
+        assert_eq!((down(15.0, 0.0, &stage), down(0.0, 15.0, &stage)), (None, Some(0)));
+        let hit = stage.pick(Vec3::new(0.0, 15.0, 500.0), -Vec3::Z).unwrap();
+        assert!((hit.1 - 398.0).abs() < 0.01, "its top is at 102: {}", hit.1);
     }
 }

@@ -48,11 +48,12 @@ impl Panel {
         frame_ms: f64,
     ) {
         ui.heading("Brickwright");
-        ui.label(format!("{} bricks, {} faces, {frame_ms:.1} ms a frame", counts.0, counts.1));
+        ui.label(format!("{} bricks, {} faces, {frame_ms:.1} ms a frame", counts.0, counts.1))
+            .on_hover_text(text::panel("counts"));
         ui.separator();
 
         ui.horizontal(|ui| {
-            ui.label("Add");
+            ui.label("Add").on_hover_text(text::panel("add"));
             for key in Form::KEYS {
                 if ui.button(text::form_name(key)).on_hover_text(text::form_help(key)).clicked() {
                     // Beside the forms already there, so that it is seen.
@@ -62,10 +63,13 @@ impl Panel {
             }
         });
         ui.horizontal(|ui| {
-            if ui.add_enabled(editor.can_undo(), egui::Button::new("Undo")).clicked() {
+            let tip = |key: &str| text::panel(key);
+            let undo = ui.add_enabled(editor.can_undo(), egui::Button::new("Undo"));
+            if undo.on_hover_text(tip("undo")).on_disabled_hover_text(tip("undo")).clicked() {
                 self.apply(editor, Command::Undo, true);
             }
-            if ui.add_enabled(editor.can_redo(), egui::Button::new("Redo")).clicked() {
+            let redo = ui.add_enabled(editor.can_redo(), egui::Button::new("Redo"));
+            if redo.on_hover_text(tip("redo")).on_disabled_hover_text(tip("redo")).clicked() {
                 self.apply(editor, Command::Redo, true);
             }
             ui.checkbox(&mut self.rulers, "Rulers").on_hover_text(text::panel("rulers"));
@@ -78,19 +82,32 @@ impl Panel {
         for (id, key) in forms {
             ui.horizontal(|ui| {
                 let name = format!("{} {id}", text::form_name(key));
-                if ui.selectable_label(editor.selected == Some(id), name).clicked() {
+                let row = ui.selectable_label(editor.selected == Some(id), name);
+                if row.on_hover_text(text::panel("select")).clicked() {
                     self.apply(editor, Command::Select(Some(id)), true);
                 }
-                if ui.small_button("Remove").clicked() {
+                if ui.small_button("Remove").on_hover_text(text::panel("remove")).clicked() {
                     self.apply(editor, Command::Remove { id }, true);
                 }
             });
         }
         ui.separator();
 
+        ui.small(text::panel("keys"));
+        ui.separator();
         if let Some(placed) = editor.selected().copied() {
             self.settings(ui, editor, placed.id, placed.form);
             self.place_and_colour(ui, editor, placed.id, placed.at, placed.colour);
+            ui.horizontal(|ui| {
+                ui.label("Turn").on_hover_text(text::panel("turn"));
+                let upright =
+                    ui.add_enabled(placed.is_turned(), egui::Button::new("Stand upright"));
+                let tip = text::panel("upright");
+                if upright.on_hover_text(&tip).on_disabled_hover_text(&tip).clicked() {
+                    let turn = brickwright_core::document::UPRIGHT;
+                    self.apply(editor, Command::Turn { id: placed.id, turn }, true);
+                }
+            });
             for note in editor.notes.get(&placed.id).into_iter().flatten() {
                 ui.colored_label(egui::Color32::from_rgb(230, 180, 60), text::note(note));
             }
@@ -162,7 +179,8 @@ impl Panel {
             let mut moved = at;
             let (mut changed, mut dragging) = (false, false);
             for (axis, value) in ["x ", "y ", "z "].into_iter().zip(&mut moved) {
-                let response = ui.add(egui::DragValue::new(value).prefix(axis));
+                let drag = egui::DragValue::new(value).prefix(axis);
+                let response = ui.add(drag).on_hover_text(text::panel("place"));
                 changed |= response.changed();
                 dragging |= response.dragged() && !response.drag_started();
             }
@@ -173,14 +191,15 @@ impl Panel {
         ui.horizontal(|ui| {
             ui.label("Colour").on_hover_text(text::panel("colour"));
             let mut picked = colour;
-            let response = ui.color_edit_button_srgba_unmultiplied(&mut picked);
+            let response = ui
+                .color_edit_button_srgba_unmultiplied(&mut picked)
+                .on_hover_text(text::panel("colour"));
             if picked != colour {
                 // The colour window stays open while it is used: its changes
                 // are one step from when it opened.
                 self.apply(editor, Command::Paint { id, colour: picked }, response.clicked());
             }
-            ui.toggle_value(&mut self.picking, "Pick from a form")
-                .on_hover_text(text::panel("pick"));
+            ui.toggle_value(&mut self.picking, "Pick").on_hover_text(text::panel("pick"));
         });
     }
 
@@ -201,11 +220,12 @@ impl Panel {
                         egui::TextEdit::singleline(&mut self.save_name)
                             .hint_text("name")
                             .desired_width(120.0),
-                    );
-                    if ui.button("Save").clicked() {
+                    )
+                    .on_hover_text(text::panel("save_name"));
+                    if ui.button("Save").on_hover_text(text::panel("save")).clicked() {
                         self.status = said(saves::save(&editor.document, &folder, &self.save_name));
                     }
-                    if ui.button("Open").clicked() {
+                    if ui.button("Open").on_hover_text(text::panel("open")).clicked() {
                         match saves::open(&folder, &self.save_name) {
                             Ok(document) => {
                                 self.apply(editor, Command::Open(document), true);
@@ -216,29 +236,30 @@ impl Panel {
                     }
                 });
                 for name in saves::list(&folder) {
-                    if ui.small_button(&name).clicked() {
+                    if ui.small_button(&name).on_hover_text(text::panel("saved")).clicked() {
                         self.save_name = name;
                     }
                 }
-                ui.small(folder.display().to_string());
+                ui.small(folder.display().to_string()).on_hover_text(text::panel("save_folder"));
             }
         }
         ui.separator();
-        ui.strong("To Brickadia");
+        ui.strong("To Brickadia").on_hover_text(text::panel("to_brickadia"));
         if ui.button("Copy to clipboard").on_hover_text(text::panel("copy")).clicked() {
-            self.status = said(export::clipboard::copy(&editor.bricks()));
+            self.status = said(export::clipboard::copy(&editor.build()));
         }
         ui.horizontal(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut self.world_name)
                     .hint_text("world name")
                     .desired_width(120.0),
-            );
-            ui.checkbox(&mut self.replace, "Replace");
+            )
+            .on_hover_text(text::panel("world_name"));
+            ui.checkbox(&mut self.replace, "Replace").on_hover_text(text::panel("replace"));
         });
         if ui.button("Save as World").on_hover_text(text::panel("world")).clicked() {
             let saved = export::save::folder().and_then(|folder| {
-                export::save::save(&editor.bricks(), &folder, &self.world_name, self.replace)
+                export::save::save(&editor.build(), &folder, &self.world_name, self.replace)
             });
             self.status = said(saved);
         }

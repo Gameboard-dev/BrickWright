@@ -7,7 +7,8 @@
 //!
 //! ```json
 //! {"brickwright": 1, "forms": [
-//!   {"id": 0, "form": "cube", "at": [0, 0, 0], "colour": "#d6d0c4ff",
+//!   {"id": 0, "form": "cube", "at": [0, 0, 0], "turn": [0, 0, 0, 1],
+//!    "colour": "#d6d0c4ff",
 //!    "settings": {"width": 17, "depth": 17, "height": 17, "wall": 0}}]}
 //! ```
 //!
@@ -85,6 +86,7 @@ pub fn to_json(document: &Document) -> Value {
                 "id": placed.id,
                 "form": placed.form.key(),
                 "at": placed.at,
+                "turn": placed.turn,
                 "colour": colour_out(placed.colour),
                 "settings": settings,
             })
@@ -105,7 +107,7 @@ pub fn from_text(text: &str) -> Result<Document, String> {
     let mut document = Document::default();
     for (n, entry) in forms.iter().enumerate() {
         let what = format!("form {n}");
-        let entry = keys(entry, &what, &["id", "form", "at", "colour", "settings"])?;
+        let entry = keys(entry, &what, &["id", "form", "at", "turn", "colour", "settings"])?;
         let key = entry.get("form").and_then(Value::as_str).unwrap_or("");
         let mut form = Form::new(key).ok_or_else(|| {
             format!("{what} is a \"{key}\", which is not a form ({})", Form::KEYS.join(", "))
@@ -136,9 +138,24 @@ pub fn from_text(text: &str) -> Result<Document, String> {
                 .and_then(colour_in)
                 .ok_or_else(|| format!("{what}'s colour should be written as \"#rrggbbaa\""))?,
         };
-        document.add(form, at, colour).ok_or("it has more forms than a document may hold")?;
+        let turned = match entry.get("turn") {
+            None => brickwright_core::document::UPRIGHT,
+            Some(value) => turn(value)
+                .ok_or_else(|| format!("{what}'s turn should be four numbers: x, y, z, w"))?,
+        };
+        let (id, _) =
+            document.add(form, at, colour).ok_or("it has more forms than a document may hold")?;
+        document.change(id, |placed| placed.turn = turned);
     }
     Ok(document)
+}
+
+/// A turn: four numbers, x, y, z, w, that are not all nothing.
+pub fn turn(value: &Value) -> Option<[f32; 4]> {
+    let list = value.as_array().filter(|list| list.len() == 4)?;
+    let at = |i: usize| list[i].as_f64().map(|v| v as f32).filter(|v| v.is_finite());
+    let turn = [at(0)?, at(1)?, at(2)?, at(3)?];
+    (turn.iter().map(|c| c * c).sum::<f32>() > 1e-6).then_some(turn)
 }
 
 /// Three whole numbers that fit a place.

@@ -13,6 +13,7 @@
 pub mod clipboard;
 pub mod save;
 
+use crate::editor::Build;
 use brdb::assets::materials::{GLASS, PLASTIC};
 use brdb::{BString, BrickSize, BrickType, Direction, Entity, Position, Rotation, World};
 use brickwright_core::shape::{shape, Kind, ORIENTATIONS};
@@ -79,33 +80,54 @@ fn game_brick(brick: &Brick, raise: i32) -> Result<brdb::Brick, String> {
     })
 }
 
-/// The bricks as a prefab: what Copy puts on the clipboard. The game sets a
+/// The build as a prefab: what Copy puts on the clipboard. The game sets a
 /// prefab down by its own box wherever the player puts it, so it is not
 /// raised.
-pub fn prefab(bricks: &[Brick]) -> Result<World, String> {
-    game_world(bricks, 0, MOST_IN_A_CHUNK, true)
+pub fn prefab(build: &Build) -> Result<World, String> {
+    game_world(build, 0, MOST_IN_A_CHUNK, true)
 }
 
-/// The bricks as the game's bricks in a `World`, with no chunk of more than
+/// The build as the game's bricks in a `World`, with no chunk of more than
 /// `most` bricks.
 ///
 /// A chunk with more has the bricks over the limit put on grids of their
-/// own, frozen exactly where the main grid is, so nothing moves in the game.
+/// own, frozen exactly where their grid is, so nothing moves in the game.
 /// Raising happens here, before chunks are counted: bricks moved afterwards
 /// could fall into other chunks.
-fn game_world(bricks: &[Brick], raise: i32, most: usize, as_prefab: bool) -> Result<World, String> {
+///
+/// A turned form goes on a grid of its own, frozen where the form stands
+/// and turned as it is. Its bricks are written about the grid's origin, as
+/// they are about the form's.
+fn game_world(build: &Build, raise: i32, most: usize, as_prefab: bool) -> Result<World, String> {
     let mut world = World::new();
     world.meta.bundle.description = "Made with Brickwright".into();
-    world.bricks = bricks.iter().map(|b| game_brick(b, raise)).collect::<Result<_, _>>()?;
+    world.bricks = build.bricks.iter().map(|b| game_brick(b, raise)).collect::<Result<_, _>>()?;
     if as_prefab {
-        // The prefab's pivot and box are those of all its bricks, so they
-        // are worked out before any brick leaves the main grid.
+        // The prefab's pivot and box are those of the world's grid as
+        // built, so they are worked out before any brick leaves it.
         world.make_prefab();
     }
-    let mut pieces = pieces(std::mem::take(&mut world.bricks), most).into_iter();
-    world.bricks = pieces.next().unwrap_or_default();
-    for piece in pieces {
+    let mut main = pieces(std::mem::take(&mut world.bricks), 0, most).into_iter();
+    world.bricks = main.next().unwrap_or_default();
+    for piece in main {
         world.add_brick_grid(Entity { frozen: true, ..Default::default() }, piece);
+    }
+    for turned in &build.turned {
+        // The grid's origin in the game's units, two to a microbrick.
+        let [x, y, z] = turned.at.map(|v| 2.0 * v as f32);
+        let [qx, qy, qz, qw] = turned.turn;
+        let grid = Entity {
+            frozen: true,
+            location: (x, y, z + raise as f32).into(),
+            rotation: brdb::Quat4f { x: qx, y: qy, z: qz, w: qw },
+            ..Default::default()
+        };
+        let bricks = turned.bricks.iter().map(|b| game_brick(b, 0)).collect::<Result<_, _>>()?;
+        // The writer moves a brick of any grid but the world's by half a
+        // chunk, so the chunks are counted as it will write them.
+        for piece in pieces(bricks, brdb::CHUNK_HALF, most) {
+            world.add_brick_grid(grid.clone(), piece);
+        }
     }
     if !world.grids.is_empty() {
         world.register_all_components();
@@ -113,17 +135,17 @@ fn game_world(bricks: &[Brick], raise: i32, most: usize, as_prefab: bool) -> Res
     Ok(world)
 }
 
-/// The bricks of the main grid in pieces: the first stays on the grid, and
+/// The bricks of one grid in pieces: the first stays on the grid, and
 /// each other goes on a grid of its own, so that no chunk holds more than
 /// `most`. A chunk with too many is cut into as few pieces as will do, of
 /// even size, in layers from the bottom up, so that each grid is one block
 /// of the build. A build under the limit, which is nearly every build,
 /// comes back whole after one count.
-fn pieces(bricks: Vec<brdb::Brick>, most: usize) -> Vec<Vec<brdb::Brick>> {
+fn pieces(bricks: Vec<brdb::Brick>, shift: i32, most: usize) -> Vec<Vec<brdb::Brick>> {
     use std::collections::BTreeMap;
     let most = most.max(1);
     let chunk = |b: &brdb::Brick| {
-        let c = b.position.to_relative().0;
+        let c = (b.position - Position::new(shift, shift, shift)).to_relative().0;
         (c.x, c.y, c.z)
     };
     let mut full: BTreeMap<(i16, i16, i16), Vec<u32>> = BTreeMap::new();
@@ -203,7 +225,7 @@ mod tests {
         let cube = Form::Cube(Cube { width: 9, depth: 8, height: 7, wall: 2 });
         for form in [circle, cube] {
             let bricks = form.bricks(UNPAINTED);
-            let bytes = prefab(&bricks).unwrap().to_brz_vec().unwrap();
+            let bytes = prefab(&Build::of(bricks.clone())).unwrap().to_brz_vec().unwrap();
             assert!(
                 read_back(&bytes, 1) == written(&bricks),
                 "the prefab does not read back as written"
@@ -255,7 +277,7 @@ mod tests {
         };
         let mut bricks: Vec<Brick> = (0..600).map(|i| cube(i % 30, i / 30)).collect();
         bricks.extend((0..20).map(|i| cube(1100 + i, 0)));
-        let world = game_world(&bricks, 0, 250, true).unwrap();
+        let world = game_world(&Build::of(bricks.clone()), 0, 250, true).unwrap();
         let sizes: Vec<usize> = std::iter::once(world.bricks.len())
             .chain(world.grids.iter().map(|g| g.1.len()))
             .collect();
@@ -268,5 +290,33 @@ mod tests {
         all.sort();
         assert_eq!(all.len(), bricks.len());
         assert!(all == written(&bricks), "a brick moved or changed");
+    }
+
+    #[test]
+    fn a_turned_form_goes_on_a_grid_of_its_own_where_it_stands() {
+        use crate::editor::Turned;
+        let bricks = Form::Cube(Cube { width: 4, depth: 2, height: 3, wall: 0 }).bricks(UNPAINTED);
+        let quarter = [0.0, 0.0, std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2];
+        let turned = Turned { at: [10, -20, 5], turn: quarter, foot: 5.0, bricks: bricks.clone() };
+        let world = game_world(
+            &Build { bricks: Vec::new(), turned: vec![turned] },
+            6,
+            MOST_IN_A_CHUNK,
+            false,
+        )
+        .unwrap();
+        assert!(world.bricks.is_empty());
+        let (grid, on_it) = &world.grids[0];
+        assert!(grid.frozen);
+        assert_eq!((grid.location.x, grid.location.y, grid.location.z), (20.0, -40.0, 16.0));
+        assert_eq!((grid.rotation.z, grid.rotation.w), (quarter[2], quarter[3]));
+        // The bricks are written about the grid's origin, not moved to the
+        // form's place: the grid carries the place and the turn.
+        assert_eq!(on_it.len(), bricks.len());
+        let bytes = world.to_brz_vec().unwrap();
+        assert!(
+            read_back(&bytes, 2) == written(&bricks),
+            "the form's bricks, about its own origin"
+        );
     }
 }

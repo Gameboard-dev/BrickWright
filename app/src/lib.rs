@@ -13,6 +13,7 @@ pub mod hidden;
 pub mod mcp;
 pub mod orbit;
 pub mod panel;
+pub mod ruler;
 pub mod saves;
 pub mod scene;
 pub mod shell;
