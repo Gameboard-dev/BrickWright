@@ -1,0 +1,23 @@
+//! Brickwright's renderer: brick sets in, frames out, through wgpu alone.
+//!
+//! The same code draws in a window, in a browser (WebGPU) and with no window
+//! at all (tests, screenshots, measurements). It uses no feature that one of
+//! those lacks: no mesh shaders, no compute pass, no indirect draws. The
+//! speed comes from giving the card little to do (see [`tiles`]).
+
+pub mod camera;
+mod gpu;
+// Reading a picture back waits for the card, which a browser forbids.
+#[cfg(not(target_arch = "wasm32"))]
+mod offscreen;
+mod pipelines;
+mod renderer;
+pub mod tiles;
+
+pub use camera::{Camera, Sun};
+pub use glam;
+pub use gpu::Gpu;
+#[cfg(not(target_arch = "wasm32"))]
+pub use offscreen::Offscreen;
+pub use renderer::{Drawn, Renderer};
+pub use wgpu;

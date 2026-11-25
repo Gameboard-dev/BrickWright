@@ -1,0 +1,13 @@
+[package]
+name = "brickwright-core"
+description = "Shapes to Brickadia bricks: no window, no files, native and wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# A fast hash for integer keys (the block coordinates in `faces`). The
+# standard SipHash is built to resist hostile keys, which these are not, and
+# costs several times as much per lookup. No dependencies of its own.
+# https://docs.rs/rustc-hash
+rustc-hash = { version = "2", default-features = false, features = ["std"] }

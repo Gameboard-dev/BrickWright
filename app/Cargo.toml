@@ -1,0 +1,44 @@
+[package]
+name = "brickwright-app"
+description = "The Brickwright editor: the window, the camera and hidden mode"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+# cdylib is what wasm-bindgen packages for the web page; rlib lets
+# src/main.rs run the same editor as the desktop program.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# Named apart from the library: on Windows a program and a library of one
+# name both want the same .pdb file.
+[[bin]]
+name = "brickwright"
+path = "src/main.rs"
+
+[dependencies]
+brickwright-core.workspace = true
+brickwright-render.workspace = true
+# The window and its input, on the desktop and in the browser. Only the
+# window-handle feature is on; the Linux backends come back with a Linux build.
+# https://docs.rs/winit
+winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
+# A clock that also works in a browser, where the standard one does not
+# exist. winit builds it already, so it adds nothing to compile.
+# https://docs.rs/web-time
+web-time = "1"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Waits for the card to open. wgpu answers asynchronously because a browser
+# must; on the desktop there is nothing else to do meanwhile.
+# https://docs.rs/pollster
+pollster = "1"
+# Writes screenshots. Writing PNG by hand would mean writing its compression.
+# https://docs.rs/png
+png = "0.18"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# Pinned to the installed wasm-bindgen program: the two must match exactly.
+wasm-bindgen = "=0.2.129"
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["console"] }

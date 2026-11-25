@@ -1,0 +1,25 @@
+[package]
+name = "brickwright-render"
+description = "Draws bricks with wgpu: brick sets in, frames out"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+brickwright-core.workspace = true
+# The one graphics layer, for Vulkan on the desktop and WebGPU in the
+# browser. Only those two backends are built (and Metal, so a Mac build is
+# not ruled out): no OpenGL and no WebGL, by the user's choice of one path.
+# https://docs.rs/wgpu
+wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "vulkan", "metal", "webgpu", "wgsl"] }
+# f32 matrices for the camera and the sun.
+# https://docs.rs/glam
+glam = { version = "0.34", default-features = false, features = ["std"] }
+# Reads a slice of plain numbers as bytes for the card, without unsafe code
+# here. Its derive macro is not used.
+# https://docs.rs/bytemuck
+bytemuck = "1"
+
+# The picture tests wait for the card as the desktop program does.
+[dev-dependencies]
+pollster = "1"

@@ -1,0 +1,77 @@
+# How the renderer draws
+
+The renderer's job is to draw every brick of a build many times a second. A large landscape has over a million bricks, and most of what those bricks are made of can never be seen: a brick buried in a hill shows nothing, and a brick on a flat lawn shows only its top. The renderer is fast because it never sends the hidden parts to the graphics card.
+
+One renderer serves the desktop window, the web page and hidden mode. It is written against [wgpu](https://docs.rs/wgpu), which runs on Vulkan on the desktop and on WebGPU in a browser. It uses only what both offer.
+
+## A brick is a box and a corner mask
+
+Every brick is a box of microbricks. Its shape is described by which of the box's eight corners it keeps. A cube keeps all eight. A ramp keeps six: it lacks the two corners along one top edge, and the solid is what remains when those two are cut away.
+
+The eight corners are numbered 0 to 7. Bit 0 of the number says whether the corner is on the low or the high x side, bit 1 the same for y, and bit 2 for z. A shape is then one byte, with one bit per corner it keeps. [core/src/shape.rs](../core/src/shape.rs) lists the kinds:
+
+```rust
+const CANONICAL: [(Kind, Mask); 9] = [
+    (Kind::Cube, 0xff),
+    (Kind::Ramp, 0x77),
+    (Kind::Tet, 0x17),
+```
+
+Each kind is listed once, and the file works out its other poses by turning the corners. There are 125 shapes in all.
+
+This description has a useful consequence. Every flat face of every shape is a triangle or a four-sided face whose points are corners of the box. So a face can be stored as four corner numbers, and the renderer needs no separate mesh for each shape.
+
+## Hidden sides are found once, on the processor
+
+A side of a brick is hidden when solid neighbours cover the whole of that side. [core/src/faces.rs](../core/src/faces.rs) finds this for every brick when a build changes, and gives each brick seven bits: one for each side of its box, and one for its sloped faces, which always count as seen.
+
+The method marks cells. For each of the six directions, it marks every microbrick cell whose face in that direction is covered by a neighbour's whole side. A brick's side is hidden if every cell along that side is marked. For example, a cube standing on a floor has its underside hidden, because the floor's top marks all the cells under the cube.
+
+The six directions share no data, so they run on six threads. On the measured landscape of 1.58 million bricks this takes about 0.1 seconds.
+
+## The card is given faces, grouped by tile and direction
+
+Each face that can be seen becomes one 16-byte record: where the brick's box is, how large it is, which four corners make the face, and the colour. [render/src/tiles.rs](../render/src/tiles.rs) packs it:
+
+```rust
+tile.groups[face.side as usize].push([
+    at[0] | at[1] << 6 | at[2] << 12 | corners << 18,
+    x | y << 16,
+    z,
+    u32::from_le_bytes(brick.colour),
+]);
+```
+
+The shader in [render/src/shaders/brick.wgsl](../render/src/shaders/brick.wgsl) draws each record as a strip of four points, and each point reads its own corner out of the record.
+
+The records are grouped twice, and each grouping lets a frame skip work:
+
+- **By tile.** A tile is a cube 64 microbricks on a side. A tile outside the view is not drawn at all. When a build changes, only its own tiles need to be sent again.
+- **By direction within a tile.** The faces that look towards low x are stored together, then those that look towards high x, and so on for y and z, with the sloped faces last. A camera above a landscape cannot see any underside, so those groups are skipped whole.
+
+Tiles stay on the card until their bricks change. A frame of a still scene uploads nothing.
+
+## A frame
+
+A frame is at most two passes over the tiles, both made by the same code in [render/src/renderer.rs](../render/src/renderer.rs):
+
+1. The shadow map: the scene's depth as the sun sees it. It is redrawn only when the scene changes.
+2. The picture: each face lit by the sun and the sky, and darkened where the shadow map says something stands between it and the sun.
+
+Depth is stored reversed, with 1 at the camera and 0 far away. A depth buffer of floating-point numbers is then precise at every distance, so a landscape thousands of microbricks across needs no near and far limits to be tuned.
+
+## Measured
+
+On an RTX 4060 Ti at 1600 by 900, in hidden mode, each frame waited for until the card finished it:
+
+| Scene | Bricks | Faces kept | Median frame | Slowest frame |
+|---|---|---|---|---|
+| Generated landscape | 1,600,000 | 3,335,360 | 1.2 ms | 1.8 ms |
+| The old editor's landscape, 1000 by 800 | 597,947 | 1,977,516 | 1.0 ms | 1.5 ms |
+| The same with grass everywhere | 1,580,781 | 4,137,210 | 1.7 ms | 2.3 ms |
+
+The old editor drew its 1.57 million brick landscape in about 7 ms with Vulkan mesh shaders and about 19 ms with OpenGL.
+
+## Not drawn yet
+
+Glass is drawn as if it were solid. There is no smoothing of edges, no floor, and none of the editor's handles. These come with the milestones that need them.

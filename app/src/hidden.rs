@@ -1,0 +1,84 @@
+//! Hidden mode: no window. Draws a picture to a file, or times frames.
+
+use crate::args::Options;
+use crate::orbit::Orbit;
+use brickwright_core::Brick;
+use brickwright_render::glam::Vec3;
+use brickwright_render::{wgpu, Drawn, Gpu, Offscreen, Renderer};
+use std::time::Instant;
+
+pub fn run(options: &Options, bricks: &[Brick]) -> Result<(), String> {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let gpu = pollster::block_on(Gpu::new(&instance, None))?;
+    let mut renderer = Renderer::new(&gpu, Offscreen::FORMAT);
+    crate::show(&gpu, &mut renderer, bricks);
+    let (low, high) = renderer.bounds().unwrap_or((Vec3::ZERO, Vec3::ONE));
+    let mut orbit = Orbit::framing(low, high, options.view);
+    let target = Offscreen::new(&gpu, options.size);
+
+    // One frame, waited for: the time is the processor's work to issue the
+    // frame plus the card's to finish it, with no screen's pace in it.
+    let mut frame = |orbit: &Orbit| -> Result<(f64, Drawn), String> {
+        let start = Instant::now();
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        let drawn = renderer.draw(&gpu, &mut encoder, &target.view, target.size, &orbit.camera());
+        let sent = gpu.queue.submit([encoder.finish()]);
+        gpu.device
+            .poll(wgpu::PollType::Wait { submission_index: Some(sent), timeout: None })
+            .map_err(|e| format!("the card did not finish a frame ({e}); update its driver."))?;
+        Ok((start.elapsed().as_secs_f64() * 1000.0, drawn))
+    };
+
+    if let Some(path) = &options.screenshot {
+        frame(&orbit)?;
+        let pixels = target.read(&gpu)?;
+        write_png(path, target.size, &pixels)?;
+        println!("screenshot: {}", path.display());
+    }
+    if let Some(frames) = options.bench {
+        // The first frames make the shadow map and warm the driver.
+        for _ in 0..3 {
+            frame(&orbit)?;
+        }
+        let mut times = Vec::with_capacity(frames as usize);
+        let mut most = Drawn::default();
+        for _ in 0..frames {
+            orbit.turn += std::f32::consts::TAU / frames as f32;
+            let (ms, drawn) = frame(&orbit)?;
+            times.push(ms);
+            if drawn.faces > most.faces {
+                most = drawn;
+            }
+        }
+        times.sort_by(f64::total_cmp);
+        let at = |part: f64| times[((times.len() - 1) as f64 * part) as usize];
+        println!(
+            "bench: {frames} frames at {}x{}: median {:.2} ms, 99th percentile {:.2} ms, slowest {:.2} ms",
+            target.size.0,
+            target.size.1,
+            at(0.5),
+            at(0.99),
+            at(1.0)
+        );
+        println!(
+            "bench: the fullest frame drew {} faces in {} tiles with {} draw calls",
+            most.faces, most.tiles, most.draws
+        );
+    }
+    Ok(())
+}
+
+fn write_png(path: &std::path::Path, size: (u32, u32), rgba: &[u8]) -> Result<(), String> {
+    let failed = |why: String| {
+        format!(
+            "the screenshot {} could not be written: {why}. Give --screenshot a path in a folder that exists and can be written to.",
+            path.display()
+        )
+    };
+    let file = std::fs::File::create(path).map_err(|e| failed(e.to_string()))?;
+    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), size.0, size.1);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().map_err(|e| failed(e.to_string()))?;
+    writer.write_image_data(rgba).map_err(|e| failed(e.to_string()))
+}

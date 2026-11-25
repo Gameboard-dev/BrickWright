@@ -1,0 +1,90 @@
+//! The bricks to show: a generated landscape or a raw brick file.
+//!
+//! Both stand in for the forms until the pipeline that builds forms exists.
+
+use brickwright_core::Brick;
+
+/// A rolling landscape of about `bricks` bricks: for every microbrick of
+/// ground, a column of earth and one piece of turf on it, a cube or a ramp.
+/// Columns one microbrick wide are the hardest ground for the renderer: no
+/// brick is large, and each hill shows its columns' sides.
+pub fn synthetic(bricks: usize) -> Vec<Brick> {
+    // Two bricks a column, on a rectangle of 5 by 4.
+    let columns = (bricks / 2).max(1) as f32;
+    let width = (columns * 1.25).sqrt().round().max(1.0) as i32;
+    let depth = (columns / width as f32).round().max(1.0) as i32;
+    // Turf with its top sloping towards one of four sides, or flat.
+    const TURF: [u8; 5] = [0xff, 0xcf, 0x3f, 0xaf, 0x5f];
+    let mut out = Vec::with_capacity((2 * width * depth) as usize);
+    for y in 0..depth {
+        for x in 0..width {
+            let (fx, fy) = (x as f32, y as f32);
+            let height = 40.0
+                + 22.0 * (fx / 71.0).sin() * (fy / 53.0).cos()
+                + 9.0 * ((fx + fy) / 29.0).sin()
+                + 3.0 * (fx / 7.3).sin() * (fy / 9.1).sin();
+            let height = height.round().max(1.0) as u16;
+            let chance = hash(x as u32, y as u32);
+            let min = [x - width / 2, y - depth / 2, 0];
+            let earth = [112 + (chance >> 8 & 15) as u8, 84, 56, 255];
+            let green = [58, 128 + (chance >> 12 & 63) as u8, 52, 255];
+            out.push(Brick { min, ext: [1, 1, height], shape: 0xff, material: 0, colour: earth });
+            out.push(Brick {
+                min: [min[0], min[1], height as i32],
+                ext: [1, 1, 1],
+                shape: TURF[(chance % 5) as usize],
+                material: 0,
+                colour: green,
+            });
+        }
+    }
+    out
+}
+
+/// A well-mixed number from two coordinates.
+/// https://github.com/skeeto/hash-prospector (the lowbias32 finisher)
+fn hash(x: u32, y: u32) -> u32 {
+    let mut h = x.wrapping_mul(0x9e37_79b9) ^ y.wrapping_mul(0x85eb_ca6b);
+    h ^= h >> 16;
+    h = h.wrapping_mul(0x7feb_352d);
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x846c_a68b);
+    h ^ h >> 16
+}
+
+/// Reads a raw brick file. The file is input from outside: its length is
+/// checked before it is read, and its contents by `raw::decode`.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn load(path: &std::path::Path) -> Result<Vec<Brick>, String> {
+    use brickwright_core::raw;
+    let failed = |why: String| {
+        format!(
+            "the scene {} could not be opened: {why}. Give --scene the path of a raw brick file, or \"synthetic\".",
+            path.display()
+        )
+    };
+    let length = std::fs::metadata(path).map_err(|e| failed(e.to_string()))?.len();
+    let most = (16 + raw::MOST * Brick::BYTES) as u64;
+    if length > most {
+        return Err(failed(format!("it is {length} bytes, more than the {most} allowed")));
+    }
+    let bytes = std::fs::read(path).map_err(|e| failed(e.to_string()))?;
+    raw::decode(&bytes).map_err(failed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_synthetic_scene_has_the_bricks_asked_for_and_no_overlap() {
+        let bricks = synthetic(20_000);
+        assert!((19_000..=21_000).contains(&bricks.len()), "{}", bricks.len());
+        assert_eq!(bricks, synthetic(20_000), "the same scene every time");
+        // Each column is earth from the ground up and turf directly on it.
+        for pair in bricks.chunks(2) {
+            assert_eq!(pair[1].min, [pair[0].min[0], pair[0].min[1], pair[0].max()[2]]);
+            assert!(brickwright_core::shape::shape(pair[1].shape).is_some());
+        }
+    }
+}

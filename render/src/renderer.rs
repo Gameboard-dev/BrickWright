@@ -1,0 +1,326 @@
+//! The renderer: brick sets kept on the card, and the frame drawn from them.
+//!
+//! A **set** is the bricks of one grid with the matrix that places the grid
+//! in the world. Its faces stay on the card as one buffer per tile until the
+//! set is given again, so a still scene uploads nothing, and moving or
+//! turning a set changes one matrix per tile and no faces.
+//!
+//! A frame is two passes over the same tiles with the same vertex code: the
+//! shadow map from the sun (only when the scene changed), then the picture
+//! from the camera. Each pass skips the tiles outside its view and, in every
+//! tile, the sides that face away.
+
+use crate::camera::out_of_view;
+use crate::pipelines::{Pipelines, DEPTH, TILE_BYTES};
+use crate::tiles::{tiles, GROUPS};
+use crate::{Camera, Gpu, Sun};
+use brickwright_core::Brick;
+use glam::{Mat4, Vec3};
+use std::collections::BTreeMap;
+use wgpu::util::DeviceExt;
+
+/// The sky, in linear light.
+const SKY: wgpu::Color = wgpu::Color { r: 0.42, g: 0.60, b: 0.85, a: 1.0 };
+
+/// What one frame drew, for reports and measurements.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Drawn {
+    pub tiles: u32,
+    pub draws: u32,
+    pub faces: u64,
+}
+
+struct Tile {
+    faces: wgpu::Buffer,
+    starts: [u32; GROUPS + 1],
+    /// The tile's low corner and the box round its bricks, on the set's grid.
+    origin: Vec3,
+    low: Vec3,
+    high: Vec3,
+}
+
+struct Set {
+    model: Mat4,
+    tiles: Vec<Tile>,
+}
+
+/// The tiles' matrices on the card: one slot per tile, in the order
+/// [`Renderer::each_tile`] walks them.
+struct Slots {
+    buffer: wgpu::Buffer,
+    group: wgpu::BindGroup,
+    capacity: usize,
+}
+
+pub struct Renderer {
+    fixed: Pipelines,
+    /// The distance between two tiles' matrices in [`Slots`]: the card's
+    /// alignment for a uniform picked by offset.
+    stride: u64,
+    slots: Option<Slots>,
+    depth: Option<((u32, u32), wgpu::TextureView)>,
+    sets: BTreeMap<u32, Set>,
+    pub sun: Sun,
+    /// Whether tiles out of view and sides facing away are skipped. Always
+    /// on; the tests turn it off to check that skipping changes no pixel.
+    pub skip_unseen: bool,
+    /// Set when the sets changed: the slots and the shadow map are remade
+    /// at the next frame.
+    stale: bool,
+}
+
+impl Renderer {
+    /// A renderer that draws pictures of `format`.
+    pub fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Renderer {
+        let alignment = gpu.device.limits().min_uniform_buffer_offset_alignment as u64;
+        Renderer {
+            fixed: Pipelines::new(gpu, format),
+            stride: TILE_BYTES.next_multiple_of(alignment),
+            slots: None,
+            depth: None,
+            sets: BTreeMap::new(),
+            sun: Sun::default(),
+            skip_unseen: true,
+            stale: true,
+        }
+    }
+
+    /// Gives the bricks of set `id`, replacing what the set had. `seen` is
+    /// each brick's seen sides (`brickwright_core::faces::seen`), and `model`
+    /// places the set's grid in the world. Returns how many faces the card
+    /// was given.
+    pub fn set_bricks(
+        &mut self,
+        gpu: &Gpu,
+        id: u32,
+        bricks: &[Brick],
+        seen: &[u8],
+        model: Mat4,
+    ) -> usize {
+        let tiles: Vec<Tile> = tiles(bricks, seen)
+            .into_iter()
+            .map(|tile| Tile {
+                faces: gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("tile faces"),
+                    contents: bytemuck::cast_slice(&tile.faces),
+                    usage: wgpu::BufferUsages::VERTEX,
+                }),
+                starts: tile.starts,
+                origin: Vec3::from(tile.origin.map(|v| v as f32)),
+                low: Vec3::from(tile.low.map(|v| v as f32)),
+                high: Vec3::from(tile.high.map(|v| v as f32)),
+            })
+            .collect();
+        let faces = tiles.iter().map(|tile| tile.starts[GROUPS] as usize).sum();
+        self.sets.insert(id, Set { model, tiles });
+        self.stale = true;
+        faces
+    }
+
+    /// Moves or turns set `id` without giving its bricks again.
+    pub fn set_model(&mut self, id: u32, model: Mat4) {
+        if let Some(set) = self.sets.get_mut(&id) {
+            set.model = model;
+            self.stale = true;
+        }
+    }
+
+    pub fn remove(&mut self, id: u32) {
+        self.stale |= self.sets.remove(&id).is_some();
+    }
+
+    /// The box round everything, in the world. `None` when there is nothing.
+    pub fn bounds(&self) -> Option<(Vec3, Vec3)> {
+        let mut bounds: Option<(Vec3, Vec3)> = None;
+        self.each_tile(|_, set, tile| {
+            for c in 0..8 {
+                let pick = |a: usize| {
+                    if c >> a & 1 == 1 {
+                        tile.high[a]
+                    } else {
+                        tile.low[a]
+                    }
+                };
+                let p = set.model.transform_point3(Vec3::new(pick(0), pick(1), pick(2)));
+                let (low, high) = bounds.get_or_insert((p, p));
+                (*low, *high) = (low.min(p), high.max(p));
+            }
+        });
+        bounds
+    }
+
+    fn each_tile<'a>(&'a self, mut each: impl FnMut(u64, &'a Set, &'a Tile)) {
+        let sets = self.sets.values().flat_map(|set| set.tiles.iter().map(move |tile| (set, tile)));
+        sets.enumerate().for_each(|(slot, (set, tile))| each(slot as u64, set, tile));
+    }
+
+    /// Writes every tile's matrix to the card, with room made if there are
+    /// more tiles than before.
+    fn fill_slots(&mut self, gpu: &Gpu) {
+        let count = self.sets.values().map(|set| set.tiles.len()).sum::<usize>().max(1);
+        if self.slots.as_ref().is_none_or(|slots| slots.capacity < count) {
+            let capacity = count.next_power_of_two();
+            let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("tile matrices"),
+                size: capacity as u64 * self.stride,
+                usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("tile matrices"),
+                layout: &self.fixed.tile_layout,
+                entries: &[wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer: &buffer,
+                        offset: 0,
+                        size: wgpu::BufferSize::new(TILE_BYTES),
+                    }),
+                }],
+            });
+            self.slots = Some(Slots { buffer, group, capacity });
+        }
+        let mut bytes = vec![0u8; count * self.stride as usize];
+        self.each_tile(|slot, set, tile| {
+            let model = set.model * Mat4::from_translation(tile.origin);
+            let at = (slot * self.stride) as usize;
+            bytes[at..at + 64].copy_from_slice(bytemuck::cast_slice(&model.to_cols_array()));
+        });
+        gpu.queue.write_buffer(&self.slots.as_ref().expect("made above").buffer, 0, &bytes);
+    }
+
+    /// Draws the tiles into `pass`. `sides` says which of a tile's groups to
+    /// draw, as bits; zero skips the tile.
+    fn draw_tiles(&self, pass: &mut wgpu::RenderPass, sides: impl Fn(&Set, &Tile) -> u8) -> Drawn {
+        let mut drawn = Drawn::default();
+        let Some(slots) = &self.slots else {
+            return drawn;
+        };
+        pass.set_bind_group(0, &self.fixed.globals_group, &[]);
+        self.each_tile(|slot, set, tile| {
+            let sides = sides(set, tile);
+            if sides == 0 {
+                return;
+            }
+            pass.set_bind_group(1, &slots.group, &[(slot * self.stride) as u32]);
+            pass.set_vertex_buffer(0, tile.faces.slice(..));
+            drawn.tiles += 1;
+            // Groups next to each other in the buffer go out as one draw.
+            let mut g = 0;
+            while g < GROUPS {
+                let from = g;
+                while g < GROUPS && sides >> g & 1 == 1 {
+                    g += 1;
+                }
+                let (start, end) = (tile.starts[from], tile.starts[g]);
+                if end > start {
+                    pass.draw(0..4, start..end);
+                    drawn.draws += 1;
+                    drawn.faces += (end - start) as u64;
+                }
+                g += (g == from) as usize;
+            }
+        });
+        drawn
+    }
+
+    /// Draws one frame from `camera` into `target`, a picture of `size`
+    /// pixels in the format the renderer was made for.
+    pub fn draw(
+        &mut self,
+        gpu: &Gpu,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &wgpu::TextureView,
+        size: (u32, u32),
+        camera: &Camera,
+    ) -> Drawn {
+        let remake_shadows = std::mem::take(&mut self.stale);
+        if remake_shadows {
+            self.fill_slots(gpu);
+        }
+        let (low, high) = self.bounds().unwrap_or((Vec3::ZERO, Vec3::ONE));
+        let view_proj = camera.view_proj(size.0 as f32 / size.1.max(1) as f32);
+        let mut globals = [0f32; 36];
+        globals[..16].copy_from_slice(&view_proj.to_cols_array());
+        globals[16..32].copy_from_slice(&self.sun.proj(low, high).to_cols_array());
+        globals[32..35].copy_from_slice(&self.sun.to_sun.to_array());
+        gpu.queue.write_buffer(&self.fixed.globals, 0, bytemuck::cast_slice(&globals));
+
+        let depth_pass = |view, clear| wgpu::RenderPassDepthStencilAttachment {
+            view,
+            depth_ops: Some(wgpu::Operations {
+                load: wgpu::LoadOp::Clear(clear),
+                store: wgpu::StoreOp::Store,
+            }),
+            stencil_ops: None,
+        };
+        if remake_shadows {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("shadow"),
+                color_attachments: &[],
+                depth_stencil_attachment: Some(depth_pass(&self.fixed.shadow_view, 1.0)),
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.fixed.shadow);
+            let to_sun = self.sun.to_sun;
+            self.draw_tiles(&mut pass, |set, _| {
+                // Only the sides that face the sun can be lit or cast.
+                let d = set.model.inverse().transform_vector3(to_sun);
+                facing([d.x, d.y, d.z].map(|v| (v < 0.0, v > 0.0)))
+            });
+        }
+
+        if self.depth.as_ref().is_none_or(|(of, _)| *of != size) {
+            let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("depth"),
+                size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: DEPTH,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+            });
+            self.depth = Some((size, texture.create_view(&Default::default())));
+        }
+        let depth = &self.depth.as_ref().expect("made above").1;
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("lit"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(SKY),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: Some(depth_pass(depth, 0.0)),
+            ..Default::default()
+        });
+        pass.set_pipeline(&self.fixed.lit);
+        pass.set_bind_group(2, &self.fixed.shadow_group, &[]);
+        self.draw_tiles(&mut pass, |set, tile| {
+            if !self.skip_unseen {
+                return u8::MAX;
+            }
+            if out_of_view(view_proj * set.model, tile.low, tile.high) {
+                return 0;
+            }
+            // A side looking down an axis can be seen only from beyond it:
+            // the low sides from below the tile's high edge, the high sides
+            // from above its low edge.
+            let eye = set.model.inverse().transform_point3(camera.eye);
+            facing([0, 1, 2].map(|a| (eye[a] < tile.high[a], eye[a] > tile.low[a])))
+        })
+    }
+}
+
+/// The groups to draw, as bits, given for each axis whether its low side and
+/// its high side can be seen. Slopes face no one way, so they are always drawn.
+fn facing(axes: [(bool, bool); 3]) -> u8 {
+    let sides = axes.iter().enumerate().fold(0, |bits, (a, &(low, high))| {
+        bits | (low as u8) << (2 * a) | (high as u8) << (2 * a + 1)
+    });
+    sides | 1 << brickwright_core::shape::SLOPE
+}

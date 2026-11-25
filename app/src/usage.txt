@@ -1,0 +1,35 @@
+Brickwright
+
+  brickwright [options]
+
+Options
+  --scene <what>        What to show. "synthetic" (the default) is a generated
+                        landscape; anything else is the path of a raw brick
+                        file (.bwraw).
+  --bricks <n>          About how many bricks the synthetic scene has.
+                        Default 1600000.
+  --size <w>x<h>        The size of the window or of hidden pictures, in
+                        pixels. Default 1600x900.
+  --view <turn>,<tilt>,<distance>
+                        Where the camera starts: degrees round the scene,
+                        degrees above the ground, and the distance as a
+                        multiple of the scene's size. Default 35,30,1.
+  --no-vsync            Draw as fast as the card can, not at the screen's
+                        rate. For measuring frame times in the window.
+  --spin                Turn the camera steadily, so that frames are drawn
+                        without input. For measuring frame times.
+  --smoke               A self-test of the window: open it without showing
+                        it, draw 60 frames while turning the camera, print
+                        the frame time and close.
+  --hidden              Open no window. Needs --screenshot or --bench.
+  --screenshot <file>   With --hidden: draw one frame and write it as a PNG.
+  --bench <frames>      With --hidden: draw that many frames while turning
+                        the camera once round the scene, and print how long
+                        a frame takes.
+  --help                Print this text.
+
+In the window
+  Left drag             turn the camera round the scene
+  Right drag            slide the scene
+  Wheel                 move nearer or farther
+  W A S D, Q E          fly: forward, left, back, right, down, up

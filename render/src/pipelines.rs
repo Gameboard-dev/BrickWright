@@ -1,0 +1,196 @@
+//! What the renderer makes once and keeps: the two pipelines, the layouts
+//! of what they are given, and the shadow map.
+
+use crate::Gpu;
+
+pub(crate) const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+/// The shadow map's side, in texels. On a scene 1,300 microbricks across
+/// (a landscape 1000 by 800, corner to corner) a texel is a third of a
+/// microbrick, so a shadow's edge is not visibly stepped.
+const SHADOW_SIZE: u32 = 4096;
+/// The bytes of one tile's matrix.
+pub(crate) const TILE_BYTES: u64 = 64;
+
+pub(crate) struct Pipelines {
+    /// Draws the picture: faces lit by the sun and the sky.
+    pub lit: wgpu::RenderPipeline,
+    /// Draws the shadow map: the same faces from the sun, depth only.
+    pub shadow: wgpu::RenderPipeline,
+    /// The camera's and the sun's matrices, written every frame.
+    pub globals: wgpu::Buffer,
+    pub globals_group: wgpu::BindGroup,
+    /// The layout of one tile's matrix, picked by offset from a shared buffer.
+    pub tile_layout: wgpu::BindGroupLayout,
+    pub shadow_view: wgpu::TextureView,
+    pub shadow_group: wgpu::BindGroup,
+}
+
+impl Pipelines {
+    pub fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Pipelines {
+        let device = &gpu.device;
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("brick"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("shaders/brick.wgsl").into()),
+        });
+        let uniform = |binding, visibility, has_dynamic_offset| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset,
+                min_binding_size: None,
+            },
+            count: None,
+        };
+        let layout = |label, entries: &[wgpu::BindGroupLayoutEntry]| {
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some(label),
+                entries,
+            })
+        };
+        let both = wgpu::ShaderStages::VERTEX_FRAGMENT;
+        let globals_layout = layout("globals", &[uniform(0, both, false)]);
+        let tile_layout = layout("tile", &[uniform(0, wgpu::ShaderStages::VERTEX, true)]);
+        let shadow_layout = layout(
+            "shadow map",
+            &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Depth,
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
+                    count: None,
+                },
+            ],
+        );
+
+        // Both pipelines draw the same instances with the same strip; they
+        // differ in the entry points, the depth test and the targets.
+        let pipeline = |label,
+                        groups: &[Option<&wgpu::BindGroupLayout>],
+                        vertex,
+                        fragment: Option<wgpu::FragmentState>,
+                        depth_compare,
+                        bias| {
+            let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some(label),
+                bind_group_layouts: groups,
+                immediate_size: 0,
+            });
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(&layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some(vertex),
+                    compilation_options: Default::default(),
+                    buffers: &[Some(wgpu::VertexBufferLayout {
+                        array_stride: 16,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &wgpu::vertex_attr_array![0 => Uint32x4],
+                    })],
+                },
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleStrip,
+                    cull_mode: Some(wgpu::Face::Back),
+                    ..Default::default()
+                },
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: DEPTH,
+                    depth_write_enabled: Some(true),
+                    depth_compare: Some(depth_compare),
+                    stencil: Default::default(),
+                    bias,
+                }),
+                multisample: Default::default(),
+                fragment,
+                multiview_mask: None,
+                cache: None,
+            })
+        };
+        let lit = pipeline(
+            "lit",
+            &[Some(&globals_layout), Some(&tile_layout), Some(&shadow_layout)],
+            "lit_vertex",
+            Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("lit_fragment"),
+                compilation_options: Default::default(),
+                targets: &[Some(format.into())],
+            }),
+            // reversed depth: nearer is greater (see `Camera::view_proj`)
+            wgpu::CompareFunction::Greater,
+            Default::default(),
+        );
+        let shadow = pipeline(
+            "shadow",
+            &[Some(&globals_layout), Some(&tile_layout)],
+            "shadow_vertex",
+            None,
+            wgpu::CompareFunction::Less,
+            // Pushes the map's depths back in proportion to a face's slope
+            // to the sun, so a lit face does not shadow itself in stripes.
+            wgpu::DepthBiasState { constant: 2, slope_scale: 2.0, clamp: 0.0 },
+        );
+
+        let globals = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("globals"),
+            size: 144,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let globals_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("globals"),
+            layout: &globals_layout,
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: globals.as_entire_binding() }],
+        });
+        let shadow_view = device
+            .create_texture(&wgpu::TextureDescriptor {
+                label: Some("shadow map"),
+                size: wgpu::Extent3d {
+                    width: SHADOW_SIZE,
+                    height: SHADOW_SIZE,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: DEPTH,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            })
+            .create_view(&Default::default());
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("shadow map"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            compare: Some(wgpu::CompareFunction::LessEqual),
+            ..Default::default()
+        });
+        let shadow_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("shadow map"),
+            layout: &shadow_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&shadow_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&sampler),
+                },
+            ],
+        });
+        Pipelines { lit, shadow, globals, globals_group, tile_layout, shadow_view, shadow_group }
+    }
+}

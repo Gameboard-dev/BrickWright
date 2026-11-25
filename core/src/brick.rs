@@ -1,0 +1,101 @@
+//! One brick on a grid.
+
+use crate::shape::Mask;
+
+/// A brick: a box of microbricks and the shape cut from it.
+///
+/// Bricks are kept as a plain `Vec<Brick>` per grid. At 24 bytes with no
+/// pointers, a pass over a million of them reads 24 MB in order; every pass
+/// here reads most fields of each brick, so separate arrays per field would
+/// save nothing.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Brick {
+    /// The low corner of the box, in microbricks.
+    pub min: [i32; 3],
+    /// The size of the box, in microbricks. Never zero.
+    pub ext: [u16; 3],
+    /// Which corners of the box the shape keeps (see [`crate::shape`]).
+    pub shape: Mask,
+    /// The game's material. Not used yet; export gives it meaning.
+    pub material: u8,
+    /// Red, green, blue, alpha. An alpha below 255 is glass.
+    pub colour: [u8; 4],
+}
+
+impl Brick {
+    /// The size of one brick in a raw brick file, and in memory.
+    pub const BYTES: usize = 24;
+
+    /// The high corner of the box, exclusive.
+    pub fn max(&self) -> [i32; 3] {
+        std::array::from_fn(|a| self.min[a] + self.ext[a] as i32)
+    }
+
+    /// Whether other bricks can be seen through this one.
+    pub fn is_glass(&self) -> bool {
+        self.colour[3] < 255
+    }
+
+    /// The brick as it is stored in a raw brick file: little-endian fields in
+    /// declaration order.
+    pub fn to_bytes(&self) -> [u8; Self::BYTES] {
+        let mut out = [0; Self::BYTES];
+        for a in 0..3 {
+            out[4 * a..4 * a + 4].copy_from_slice(&self.min[a].to_le_bytes());
+            out[12 + 2 * a..14 + 2 * a].copy_from_slice(&self.ext[a].to_le_bytes());
+        }
+        out[18] = self.shape;
+        out[19] = self.material;
+        out[20..24].copy_from_slice(&self.colour);
+        out
+    }
+
+    /// Reads a brick written by [`Brick::to_bytes`]. `None` if the bytes are
+    /// not a brick this program can draw: an unknown shape or an empty box.
+    pub fn from_bytes(b: &[u8; Self::BYTES]) -> Option<Brick> {
+        let brick = Brick {
+            min: std::array::from_fn(|a| i32::from_le_bytes([0, 1, 2, 3].map(|i| b[4 * a + i]))),
+            ext: std::array::from_fn(|a| u16::from_le_bytes([b[12 + 2 * a], b[13 + 2 * a]])),
+            shape: b[18],
+            material: b[19],
+            colour: [b[20], b[21], b[22], b[23]],
+        };
+        let sound = crate::shape::shape(brick.shape).is_some()
+            && brick.ext.iter().all(|&e| e > 0)
+            // far inside i32, so no later sum of a corner and a size overflows
+            && brick.min.iter().all(|&m| m.abs() < 1 << 28);
+        sound.then_some(brick)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_brick_survives_its_bytes() {
+        let brick = Brick {
+            min: [-5, 70_000, 3],
+            ext: [1, 300, 65_535],
+            shape: 0x77,
+            material: 2,
+            colour: [1, 2, 3, 128],
+        };
+        assert_eq!(Brick::from_bytes(&brick.to_bytes()), Some(brick));
+        assert_eq!(std::mem::size_of::<Brick>(), Brick::BYTES);
+    }
+
+    #[test]
+    fn hostile_bytes_are_refused() {
+        let good = Brick { min: [0; 3], ext: [1; 3], shape: 0xff, material: 0, colour: [0; 4] };
+        let bad = [
+            Brick { shape: 0x03, ..good },           // a flat mask is no shape
+            Brick { ext: [1, 0, 1], ..good },        // an empty box
+            Brick { min: [i32::MAX, 0, 0], ..good }, // would overflow min + ext
+        ];
+        for brick in bad {
+            assert_eq!(Brick::from_bytes(&brick.to_bytes()), None, "{brick:?}");
+        }
+    }
+}
