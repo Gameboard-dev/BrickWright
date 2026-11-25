@@ -1,30 +1,32 @@
 //! The circle: a flat band round a circle, lying or standing.
 
+use super::{form, Kind, Note};
+use crate::merge::LONGEST;
 use crate::region::Region;
 use crate::solid::Slab;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Circle {
-    /// The radius of the circle the band follows, in microbricks.
-    pub radius: u32,
-    /// The band's width in the circle's plane, in whole microbricks: half
-    /// of it inside the circle, rounded down, and the rest outside. Where
-    /// that reaches the centre there is no hole left, and the circle is a
-    /// disc.
-    pub thickness: u32,
-    /// The band's depth across the plane.
-    pub depth: u32,
-    /// The axis the circle faces: 2 (z) lies flat, 0 and 1 stand upright.
-    pub facing: usize,
-}
-
-impl Default for Circle {
-    fn default() -> Circle {
-        Circle { radius: 24, thickness: 4, depth: 4, facing: 2 }
+form! {
+    /// A ring, or a disc where the band reaches the centre.
+    Circle, "circle" {
+        /// The radius of the circle the band follows, in microbricks.
+        radius: Kind::Whole { min: 1, max: LONGEST as i64 / 2 } => 24,
+        /// The band's width in the circle's plane: half of it inside the
+        /// circle, rounded down, and the rest outside. Where that reaches
+        /// the centre there is no hole left, and the circle is a disc.
+        thickness: Kind::Whole { min: 1, max: LONGEST as i64 / 2 } => 4,
+        /// The band's depth across the plane.
+        depth: Kind::Whole { min: 1, max: LONGEST as i64 } => 4,
+        /// The axis the circle faces: z lies flat, x and y stand upright.
+        facing: Kind::Choice(&["x", "y", "z"]) => 2,
     }
 }
 
 impl Circle {
+    /// Every circle its settings allow can be built.
+    pub fn settle(&mut self) -> Vec<Note> {
+        Vec::new()
+    }
+
     /// The circle's slab: centred on the origin and standing on the ground.
     /// The centre is on a lattice point, so the band is the same in all
     /// eight directions.
@@ -33,10 +35,9 @@ impl Circle {
         // the band is exactly `thickness` cells wide where it crosses the
         // axes. An edge half a cell out would be rounded outward on both
         // sides and make the band a cell too wide.
-        let thickness = self.thickness.max(1) as i32;
-        let inner = (self.radius as i32 - thickness / 2) as f64;
-        let outer = inner + thickness as f64;
-        let (axis, depth) = (self.facing.min(2), self.depth.max(1) as i32);
+        let inner = (self.radius - self.thickness / 2) as f64;
+        let outer = inner + self.thickness as f64;
+        let (axis, depth) = (self.facing as usize, self.depth as i32);
         // Lying flat, its depth rises from the ground. Standing, its depth
         // is centred and its lowest point is on the ground.
         let (centre, from) =
@@ -91,6 +92,7 @@ mod tests {
             let standing = bricks(Circle { radius: 20, thickness: 5, depth: 6, facing });
             let low = standing.iter().map(|b| b.min[2]).min().unwrap();
             assert_eq!(low, 0, "facing {facing}");
+            let facing = facing as usize;
             assert!(standing.iter().all(|b| (b.min[facing], b.ext[facing]) == (-3, 6)));
         }
     }

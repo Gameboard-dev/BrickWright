@@ -200,7 +200,7 @@ mod tests {
     #[test]
     fn a_prefab_reads_back_with_every_brick_where_it_was_put() {
         let circle = Form::Circle(Circle { radius: 30, thickness: 5, depth: 6, facing: 0 });
-        let cube = Form::Cube(Cube { size: [9, 8, 7], wall: 2 });
+        let cube = Form::Cube(Cube { width: 9, depth: 8, height: 7, wall: 2 });
         for form in [circle, cube] {
             let bricks = form.bricks(UNPAINTED);
             let bytes = prefab(&bricks).unwrap().to_brz_vec().unwrap();

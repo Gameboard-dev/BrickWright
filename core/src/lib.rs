@@ -3,6 +3,7 @@
 //! and no file, so it builds for native and wasm.
 
 pub mod brick;
+pub mod document;
 pub mod faces;
 pub mod form;
 pub mod merge;

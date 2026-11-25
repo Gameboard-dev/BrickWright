@@ -1,7 +1,7 @@
 //! The launch arguments. Every one is described in `usage.txt`, which
 //! `--help` prints and the README points to.
 
-use brickwright_core::form::{Circle, Cube, Form};
+use brickwright_core::form::{Form, Kind};
 use std::path::PathBuf;
 
 pub const USAGE: &str = include_str!("usage.txt");
@@ -74,11 +74,11 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
             "--save-world" => options.save_world = Some(value("a name for the world")?),
             "--scene" => {
                 let text = value("\"synthetic\", a form or a file's path")?;
-                options.scene = match text.split(':').collect::<Vec<_>>()[..] {
-                    ["synthetic"] => Scene::Synthetic,
-                    ["shapes"] => Scene::Shapes,
-                    ["cube", ref rest @ ..] => Scene::Form(Form::Cube(cube(rest)?)),
-                    ["circle", ref rest @ ..] => Scene::Form(Form::Circle(circle(rest)?)),
+                let parts: Vec<&str> = text.split(':').collect();
+                options.scene = match (&parts[..], form(&parts)) {
+                    (["synthetic"], _) => Scene::Synthetic,
+                    (["shapes"], _) => Scene::Shapes,
+                    (_, Some(form)) => Scene::Form(form?),
                     _ => Scene::File(text.into()),
                 }
             }
@@ -129,53 +129,49 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
     Ok(Some(options))
 }
 
-/// Three sizes written as 17x4x9.
-fn sizes(text: &str, what: &str) -> Result<[u32; 3], String> {
-    let parts: Vec<&str> = text.split('x').collect();
-    let [a, b, c] = parts[..] else {
-        return Err(format!("--scene {what}:{text}: write three sizes, such as {what}:24x4x4."));
+/// A form from `--scene`: its key, then its settings in the order of its
+/// table, as `cube:17x4x9:2` or `circle:24x4x4:x`. Numbers are joined by
+/// `x`; a choice is written as its word. Settings left out keep their usual
+/// values.
+fn form(parts: &[&str]) -> Option<Result<Form, String>> {
+    let mut form = Form::new(parts.first()?)?;
+    let key = form.key();
+    // A part with a digit in it is numbers joined by `x`; one without is a
+    // word, which may itself be `x`.
+    let numbers = |part: &&str| part.chars().any(|c| c.is_ascii_digit());
+    let values: Vec<&str> = parts[1..]
+        .iter()
+        .flat_map(|part| if numbers(part) { part.split('x').collect() } else { vec![*part] })
+        .collect();
+    let example = match key {
+        "circle" => "circle:24x4x4:x (radius, thickness, depth, the axis it faces)",
+        _ => "cube:17x4x9:2 (sizes along x, y and z, then the wall thickness)",
     };
-    let size = |text| number(text, "--scene", 1.0, 4000.0).map(|n| n as u32);
-    Ok([size(a)?, size(b)?, size(c)?])
-}
-
-/// A cube from what follows `cube` in `--scene`: nothing, its sizes, or its
-/// sizes and a wall thickness.
-fn cube(rest: &[&str]) -> Result<Cube, String> {
-    let usual = Cube::default();
-    match rest {
-        [] => Ok(usual),
-        [size] => Ok(Cube { size: sizes(size, "cube")?, ..usual }),
-        [size, wall] => {
-            Ok(Cube { size: sizes(size, "cube")?, wall: number(wall, "--scene", 0.0, 2000.0)? as u32 })
-        }
-        _ => Err("--scene cube: write it as cube, cube:17x4x9 or cube:17x4x9:2 (the last number is the wall thickness of a hollow cube).".into()),
+    if values.len() > form.settings().len() {
+        return Some(Err(format!("--scene {key}: too many values. Write it like {example}.")));
     }
-}
-
-/// A circle from what follows `circle` in `--scene`: nothing, its radius,
-/// thickness and depth, or those and the axis it faces.
-fn circle(rest: &[&str]) -> Result<Circle, String> {
-    let usual = Circle::default();
-    let sized = |text: &str| {
-        sizes(text, "circle").map(|[radius, thickness, depth]| Circle {
-            radius,
-            thickness,
-            depth,
-            ..usual
-        })
-    };
-    match rest {
-        [] => Ok(usual),
-        [size] => sized(size),
-        [size, axis] => {
-            let facing = ["x", "y", "z"].iter().position(|a| a == axis).ok_or_else(|| {
-                format!("--scene circle: {axis} is not an axis. Write x, y or z after the sizes.")
-            })?;
-            Ok(Circle { facing, ..sized(size)? })
+    for (i, text) in values.iter().enumerate() {
+        let setting = form.settings()[i];
+        let value = match setting.kind {
+            Kind::Choice(words) => words.iter().position(|word| word == text).map(|at| at as i64),
+            _ => text.parse::<i64>().ok(),
+        };
+        match value {
+            Some(value) if setting.kind.clamp(value) == value => form.set(i, value),
+            _ => {
+                let allowed = match setting.kind {
+                    Kind::Whole { min, max } => format!("a whole number from {min} to {max}"),
+                    Kind::Choice(words) => format!("one of {}", words.join(", ")),
+                    Kind::Flag => "0 or 1".into(),
+                };
+                return Some(Err(format!(
+                    "--scene {key}: {text} is not a value for {}. Give {allowed}. Write it like {example}.",
+                    setting.key
+                )));
+            }
         }
-        _ => Err("--scene circle: write it as circle, circle:24x4x4 (radius, thickness, depth) or circle:24x4x4:x.".into()),
     }
+    Some(Ok(form))
 }
 
 fn number(text: &str, arg: &str, least: f32, most: f32) -> Result<f32, String> {
@@ -214,8 +210,9 @@ mod tests {
     #[test]
     fn forms_and_exports_are_read() {
         let scene = |line: &str| parsed(line).unwrap().unwrap().scene;
+        use brickwright_core::form::{Circle, Cube};
         assert_eq!(scene("--scene cube"), Scene::Form(Form::Cube(Cube::default())));
-        let hollow = Cube { size: [17, 4, 9], wall: 2 };
+        let hollow = Cube { width: 17, depth: 4, height: 9, wall: 2 };
         assert_eq!(scene("--scene cube:17x4x9:2"), Scene::Form(Form::Cube(hollow)));
         let standing = Circle { radius: 30, thickness: 5, depth: 6, facing: 0 };
         assert_eq!(scene("--scene circle:30x5x6:x"), Scene::Form(Form::Circle(standing)));
@@ -239,7 +236,7 @@ mod tests {
             "--hidden",
             "--screenshot a.png",
             "--colour red",
-            "--scene cube:1x2",
+            "--scene cube:1x2x3x4x5",
             "--scene cube:0x2x3",
             "--scene circle:24x4x4:w",
             "--replace",
