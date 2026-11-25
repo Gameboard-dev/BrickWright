@@ -1,0 +1,45 @@
+# Getting a build into Brickadia
+
+There are two ways, and both write the same bricks. Copy puts the build on the clipboard as a prefab, to paste into a world you have open. Save as World writes a whole world file, which the game lists with your other worlds.
+
+Both are written with the [`brdb`](https://docs.rs/brdb) crate, in [app/src/export/](../app/src/export/). Neither exists in the web page: a page can put no file on the clipboard and write no world.
+
+## Copy
+
+```sh
+brickwright --hidden --scene circle:30x5x6:x --copy
+```
+
+In the window, Ctrl+C does the same. Then paste in Brickadia with Ctrl+V.
+
+The game takes a prefab from the clipboard as a file, the way a file copied in Explorer is pasted. So the prefab is written to one fixed file, `%LOCALAPPDATA%\brickwright\clipboard\brickwright-build.brz`, and the clipboard is given that file. The file is replaced at each copy. Copy works on Windows only.
+
+## Save as World
+
+```sh
+brickwright --hidden --scene cube:40x30x12:2 --save-world "My hall"
+```
+
+The world goes in Brickadia's own worlds folder, `%LOCALAPPDATA%\Brickadia\Saved\Worlds`. If the game keeps its worlds somewhere else, set the environment variable `BRICKWRIGHT_WORLDS` to that folder.
+
+Three things are done for you:
+
+- **The build rests on the ground.** The world is lifted or lowered so that its lowest brick stands on the game's ground.
+- **A world is never written over unasked.** If a world of that name exists, the save refuses and says so. Add `--replace` to write over it.
+- **A failed save leaves nothing behind.** The world is written under another name and moved into place only when it is whole.
+
+## How a brick is written
+
+The game places a brick by its centre, in units of half a microbrick, and sizes it by half its extent. A brick whose cells run from `min` to `min + ext` is therefore centred at `2 min + ext` units, and its half-extent is `ext`. The game's ground is at 0, so a brick whose cells start at height 0 rests on it.
+
+Each kind of shape is one of the game's micro wedge bricks, turned one of the game's 24 ways. The table of shapes in [core/src/shape.rs](../core/src/shape.rs) holds both: the same table draws a shape in the editor and says how to write it to the game. For example, a ramp lying along x is the game's micro wedge, which is made along its own z, turned so that its z points along x.
+
+A colour with an alpha below 255 is written as the game's glass. The glass's intensity runs from 0 (not seen through) to 10 (wholly clear) and is taken from the alpha.
+
+## Very large builds
+
+The game refuses more than 1,000,000 bricks in one chunk of one grid. A chunk is a cube 1,024 microbricks on a side. Where a chunk would hold more, the bricks over the limit are put on extra grids, frozen exactly where the main grid is. Nothing moves in the game.
+
+## The shapes scene
+
+`--scene shapes` is every brick shape in every pose, 125 bricks, one row and one colour for each kind. Each brick is 2 by 3 by 4 microbricks, a different length along each axis. A brick that the game turned the wrong way, or sized along the wrong axis, would not look like the editor's. It is the scene to compare between the editor and the game.

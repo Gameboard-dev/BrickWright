@@ -1,6 +1,7 @@
 //! The launch arguments. Every one is described in `usage.txt`, which
 //! `--help` prints and the README points to.
 
+use brickwright_core::form::{Circle, Cube, Form};
 use std::path::PathBuf;
 
 pub const USAGE: &str = include_str!("usage.txt");
@@ -8,6 +9,8 @@ pub const USAGE: &str = include_str!("usage.txt");
 #[derive(Clone, Debug, PartialEq)]
 pub enum Scene {
     Synthetic,
+    Shapes,
+    Form(Form),
     File(PathBuf),
 }
 
@@ -25,6 +28,9 @@ pub struct Options {
     pub hidden: bool,
     pub screenshot: Option<PathBuf>,
     pub bench: Option<u32>,
+    pub copy: bool,
+    pub save_world: Option<String>,
+    pub replace: bool,
 }
 
 impl Default for Options {
@@ -40,6 +46,9 @@ impl Default for Options {
             hidden: false,
             screenshot: None,
             bench: None,
+            copy: false,
+            save_world: None,
+            replace: false,
         }
     }
 }
@@ -60,10 +69,17 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
             "--spin" => options.spin = true,
             "--smoke" => options.smoke = true,
             "--hidden" => options.hidden = true,
+            "--copy" => options.copy = true,
+            "--replace" => options.replace = true,
+            "--save-world" => options.save_world = Some(value("a name for the world")?),
             "--scene" => {
-                options.scene = match value("\"synthetic\" or a file's path")?.as_str() {
-                    "synthetic" => Scene::Synthetic,
-                    path => Scene::File(path.into()),
+                let text = value("\"synthetic\", a form or a file's path")?;
+                options.scene = match text.split(':').collect::<Vec<_>>()[..] {
+                    ["synthetic"] => Scene::Synthetic,
+                    ["shapes"] => Scene::Shapes,
+                    ["cube", ref rest @ ..] => Scene::Form(Form::Cube(cube(rest)?)),
+                    ["circle", ref rest @ ..] => Scene::Form(Form::Circle(circle(rest)?)),
+                    _ => Scene::File(text.into()),
                 }
             }
             "--bricks" => {
@@ -100,13 +116,66 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
             }
         }
     }
-    if options.hidden && options.screenshot.is_none() && options.bench.is_none() {
-        return Err("--hidden opens no window, so it needs --screenshot <file> or --bench <frames> to have something to do.".into());
+    let exports = options.copy || options.save_world.is_some();
+    if options.hidden && options.screenshot.is_none() && options.bench.is_none() && !exports {
+        return Err("--hidden opens no window, so it needs --screenshot <file>, --bench <frames>, --copy or --save-world <name> to have something to do.".into());
+    }
+    if options.replace && options.save_world.is_none() {
+        return Err("--replace goes with --save-world <name>: it lets that save write over a world of the same name.".into());
     }
     if !options.hidden && (options.screenshot.is_some() || options.bench.is_some()) {
         return Err("--screenshot and --bench work only with --hidden. Add --hidden.".into());
     }
     Ok(Some(options))
+}
+
+/// Three sizes written as 17x4x9.
+fn sizes(text: &str, what: &str) -> Result<[u32; 3], String> {
+    let parts: Vec<&str> = text.split('x').collect();
+    let [a, b, c] = parts[..] else {
+        return Err(format!("--scene {what}:{text}: write three sizes, such as {what}:24x4x4."));
+    };
+    let size = |text| number(text, "--scene", 1.0, 4000.0).map(|n| n as u32);
+    Ok([size(a)?, size(b)?, size(c)?])
+}
+
+/// A cube from what follows `cube` in `--scene`: nothing, its sizes, or its
+/// sizes and a wall thickness.
+fn cube(rest: &[&str]) -> Result<Cube, String> {
+    let usual = Cube::default();
+    match rest {
+        [] => Ok(usual),
+        [size] => Ok(Cube { size: sizes(size, "cube")?, ..usual }),
+        [size, wall] => {
+            Ok(Cube { size: sizes(size, "cube")?, wall: number(wall, "--scene", 0.0, 2000.0)? as u32 })
+        }
+        _ => Err("--scene cube: write it as cube, cube:17x4x9 or cube:17x4x9:2 (the last number is the wall thickness of a hollow cube).".into()),
+    }
+}
+
+/// A circle from what follows `circle` in `--scene`: nothing, its radius,
+/// thickness and depth, or those and the axis it faces.
+fn circle(rest: &[&str]) -> Result<Circle, String> {
+    let usual = Circle::default();
+    let sized = |text: &str| {
+        sizes(text, "circle").map(|[radius, thickness, depth]| Circle {
+            radius,
+            thickness,
+            depth,
+            ..usual
+        })
+    };
+    match rest {
+        [] => Ok(usual),
+        [size] => sized(size),
+        [size, axis] => {
+            let facing = ["x", "y", "z"].iter().position(|a| a == axis).ok_or_else(|| {
+                format!("--scene circle: {axis} is not an axis. Write x, y or z after the sizes.")
+            })?;
+            Ok(Circle { facing, ..sized(size)? })
+        }
+        _ => Err("--scene circle: write it as circle, circle:24x4x4 (radius, thickness, depth) or circle:24x4x4:x.".into()),
+    }
 }
 
 fn number(text: &str, arg: &str, least: f32, most: f32) -> Result<f32, String> {
@@ -143,6 +212,22 @@ mod tests {
     }
 
     #[test]
+    fn forms_and_exports_are_read() {
+        let scene = |line: &str| parsed(line).unwrap().unwrap().scene;
+        assert_eq!(scene("--scene cube"), Scene::Form(Form::Cube(Cube::default())));
+        let hollow = Cube { size: [17, 4, 9], wall: 2 };
+        assert_eq!(scene("--scene cube:17x4x9:2"), Scene::Form(Form::Cube(hollow)));
+        let standing = Circle { radius: 30, thickness: 5, depth: 6, facing: 0 };
+        assert_eq!(scene("--scene circle:30x5x6:x"), Scene::Form(Form::Circle(standing)));
+        assert_eq!(scene("--scene circle.bwraw"), Scene::File("circle.bwraw".into()));
+
+        let options =
+            parsed("--hidden --scene cube --copy --save-world tower --replace").unwrap().unwrap();
+        assert!(options.copy && options.replace);
+        assert_eq!(options.save_world.as_deref(), Some("tower"));
+    }
+
+    #[test]
     fn wrong_arguments_are_refused_with_what_to_do() {
         let wrong = [
             "--size 800",
@@ -154,6 +239,10 @@ mod tests {
             "--hidden",
             "--screenshot a.png",
             "--colour red",
+            "--scene cube:1x2",
+            "--scene cube:0x2x3",
+            "--scene circle:24x4x4:w",
+            "--replace",
             "--scene",
         ];
         for line in wrong {

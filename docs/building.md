@@ -8,7 +8,7 @@ cargo build --release
 
 The program is `target/release/brickwright` (`brickwright.exe` on Windows). It needs a graphics card with a Vulkan driver.
 
-Run without arguments, it opens a window on a generated landscape. `brickwright --help` prints every launch argument; the text is [app/src/usage.txt](../app/src/usage.txt). The program reads no environment variables.
+Run without arguments, it opens a window on a generated landscape. `brickwright --help` prints every launch argument and environment variable; the text is [app/src/usage.txt](../app/src/usage.txt).
 
 ## Tests
 
@@ -40,7 +40,7 @@ Each frame is waited for until the card has finished it, so the time printed is 
 
 ## Raw brick files
 
-`--scene <file>` shows a raw brick file in place of the generated landscape. A raw brick file is a plain list of bricks, for carrying a scene from one program to another when measuring. It is not a save format. [core/src/raw.rs](../core/src/raw.rs) describes the layout and reads it. A file is refused, with the reason in words, if its length or any brick in it is wrong.
+`--scene <file>` shows a raw brick file in place of a form or the generated landscape. A raw brick file is a plain list of bricks, for carrying a scene from one program to another when measuring. It is not a save format. [core/src/raw.rs](../core/src/raw.rs) describes the layout and reads it. A file is refused, with the reason in words, if its length or any brick in it is wrong.
 
 ## The web page
 

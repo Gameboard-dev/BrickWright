@@ -41,6 +41,40 @@ pub fn synthetic(bricks: usize) -> Vec<Brick> {
     out
 }
 
+/// Every shape in every pose, in rows: one row a kind, one colour a kind.
+/// Each brick is 2 by 3 by 4 microbricks, a different length along each
+/// axis, so that a brick the game turns the wrong way or sizes along the
+/// wrong axis does not look like the editor's. It is the scene to compare
+/// between the editor and the game.
+pub fn shapes() -> Vec<Brick> {
+    use brickwright_core::shape::{shape, Kind};
+    const KINDS: [(Kind, [u8; 3]); 9] = [
+        (Kind::Cube, [214, 208, 196]),
+        (Kind::Ramp, [200, 60, 50]),
+        (Kind::Tet, [230, 140, 40]),
+        (Kind::Cut, [225, 200, 50]),
+        (Kind::Hip, [70, 160, 70]),
+        (Kind::Inner, [50, 150, 170]),
+        (Kind::HalfOuter, [60, 90, 190]),
+        (Kind::HalfInner, [140, 80, 180]),
+        (Kind::HalfInnerInv, [200, 90, 150]),
+    ];
+    let mut out = Vec::new();
+    for (row, (kind, [r, g, b])) in KINDS.into_iter().enumerate() {
+        let poses = (0..=255u8).filter(|&mask| shape(mask).is_some_and(|s| s.kind == kind));
+        for (column, mask) in poses.enumerate() {
+            out.push(Brick {
+                min: [6 * column as i32, 7 * row as i32, 0],
+                ext: [2, 3, 4],
+                shape: mask,
+                material: 0,
+                colour: [r, g, b, 255],
+            });
+        }
+    }
+    out
+}
+
 /// A well-mixed number from two coordinates.
 /// https://github.com/skeeto/hash-prospector (the lowbias32 finisher)
 fn hash(x: u32, y: u32) -> u32 {
@@ -75,6 +109,16 @@ pub fn load(path: &std::path::Path) -> Result<Vec<Brick>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_shapes_scene_has_every_pose_once() {
+        let bricks = shapes();
+        assert_eq!(bricks.len(), 125);
+        let mut masks: Vec<u8> = bricks.iter().map(|b| b.shape).collect();
+        masks.sort();
+        masks.dedup();
+        assert_eq!(masks.len(), 125);
+    }
 
     #[test]
     fn the_synthetic_scene_has_the_bricks_asked_for_and_no_overlap() {

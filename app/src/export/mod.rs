@@ -1,0 +1,272 @@
+//! Bricks as the game's own: a prefab for the clipboard, a world to open.
+//!
+//! Both are the same list of the game's bricks, written by the `brdb` crate.
+//! This file turns a [`Brick`] into the game's brick; [`clipboard`] and
+//! [`save`] put the result where the game finds it.
+//!
+//! **Units.** The game places bricks in units of half a microbrick, by
+//! their centres, and sizes them by half their extent. A brick of cells
+//! `min` to `min + ext` is therefore centred at `2 min + ext` units and has
+//! the half-extent `ext`. The game's ground is at 0, so a brick whose cells
+//! start at z = 0 rests on it.
+
+pub mod clipboard;
+pub mod save;
+
+use brdb::assets::materials::{GLASS, PLASTIC};
+use brdb::{BString, BrickSize, BrickType, Direction, Entity, Position, Rotation, World};
+use brickwright_core::shape::{shape, Kind, ORIENTATIONS};
+use brickwright_core::Brick;
+
+/// The most bricks the game reads in one chunk of one grid. A chunk is a
+/// cube 1,024 microbricks on a side.
+pub const MOST_IN_A_CHUNK: usize = 1_000_000;
+
+/// The game's brick for each kind of shape.
+fn asset(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Cube => "PB_DefaultMicroBrick",
+        Kind::Ramp => "PB_DefaultMicroWedge",
+        Kind::Tet => "PB_DefaultMicroWedgeTriangleCorner",
+        Kind::Cut => "PB_DefaultMicroWedgeOuterCorner",
+        Kind::Hip => "PB_DefaultMicroWedgeCorner",
+        Kind::Inner => "PB_DefaultMicroWedgeInnerCorner",
+        Kind::HalfOuter => "PB_DefaultMicroWedgeHalfOuterCorner",
+        Kind::HalfInner => "PB_DefaultMicroWedgeHalfInnerCorner",
+        Kind::HalfInnerInv => "PB_DefaultMicroWedgeHalfInnerCornerInverted",
+    }
+}
+
+/// The game's glass has an intensity from 0 to 10: 0 is not seen through
+/// and 10 is wholly clear. A colour's alpha is 255 for not seen through,
+/// so the intensity is the alpha's distance from 255 in tenths, rounded.
+fn glass_intensity(alpha: u8) -> u8 {
+    (((255 - alpha as u32) * 10 + 127) / 255) as u8
+}
+
+/// One brick as the game's, `raise` units higher.
+fn game_brick(brick: &Brick, raise: i32) -> Result<brdb::Brick, String> {
+    let shape = shape(brick.shape).ok_or_else(|| {
+        format!("the brick at {:?} has a shape the game has no brick for", brick.min)
+    })?;
+    // The game's brick is made in its own frame and then turned, so its
+    // size is given in that frame.
+    let size = ORIENTATIONS[shape.orientation as usize].local_size(brick.ext);
+    let centre: [i32; 3] = std::array::from_fn(|a| 2 * brick.min[a] + brick.ext[a] as i32);
+    let [r, g, b, alpha] = brick.colour;
+    Ok(brdb::Brick {
+        asset: BrickType::Procedural {
+            asset: BString::str(asset(shape.kind)),
+            size: BrickSize { x: size[0], y: size[1], z: size[2] },
+        },
+        position: Position::new(centre[0], centre[1], centre[2] + raise),
+        // The game numbers an orientation as its direction times four plus
+        // its quarter turns (see `ORIENTATIONS`).
+        direction: [
+            Direction::XPositive,
+            Direction::XNegative,
+            Direction::YPositive,
+            Direction::YNegative,
+            Direction::ZPositive,
+            Direction::ZNegative,
+        ][shape.orientation as usize / 4],
+        rotation: [Rotation::Deg0, Rotation::Deg90, Rotation::Deg180, Rotation::Deg270]
+            [shape.orientation as usize % 4],
+        color: (r, g, b).into(),
+        material: if alpha < 255 { GLASS } else { PLASTIC },
+        material_intensity: if alpha < 255 { glass_intensity(alpha) } else { 5 },
+        ..Default::default()
+    })
+}
+
+/// The bricks as a prefab: what Copy puts on the clipboard. The game sets a
+/// prefab down by its own box wherever the player puts it, so it is not
+/// raised.
+pub fn prefab(bricks: &[Brick]) -> Result<World, String> {
+    game_world(bricks, 0, MOST_IN_A_CHUNK, true)
+}
+
+/// The bricks as the game's bricks in a `World`, with no chunk of more than
+/// `most` bricks.
+///
+/// A chunk with more has the bricks over the limit put on grids of their
+/// own, frozen exactly where the main grid is, so nothing moves in the game.
+/// Raising happens here, before chunks are counted: bricks moved afterwards
+/// could fall into other chunks.
+fn game_world(bricks: &[Brick], raise: i32, most: usize, as_prefab: bool) -> Result<World, String> {
+    let mut world = World::new();
+    world.meta.bundle.description = "Made with Brickwright".into();
+    world.bricks = bricks.iter().map(|b| game_brick(b, raise)).collect::<Result<_, _>>()?;
+    if as_prefab {
+        // The prefab's pivot and box are those of all its bricks, so they
+        // are worked out before any brick leaves the main grid.
+        world.make_prefab();
+    }
+    let mut pieces = pieces(std::mem::take(&mut world.bricks), most).into_iter();
+    world.bricks = pieces.next().unwrap_or_default();
+    for piece in pieces {
+        world.add_brick_grid(Entity { frozen: true, ..Default::default() }, piece);
+    }
+    if !world.grids.is_empty() {
+        world.register_all_components();
+    }
+    Ok(world)
+}
+
+/// The bricks of the main grid in pieces: the first stays on the grid, and
+/// each other goes on a grid of its own, so that no chunk holds more than
+/// `most`. A chunk with too many is cut into as few pieces as will do, of
+/// even size, in layers from the bottom up, so that each grid is one block
+/// of the build. A build under the limit, which is nearly every build,
+/// comes back whole after one count.
+fn pieces(bricks: Vec<brdb::Brick>, most: usize) -> Vec<Vec<brdb::Brick>> {
+    use std::collections::BTreeMap;
+    let most = most.max(1);
+    let chunk = |b: &brdb::Brick| {
+        let c = b.position.to_relative().0;
+        (c.x, c.y, c.z)
+    };
+    let mut full: BTreeMap<(i16, i16, i16), Vec<u32>> = BTreeMap::new();
+    for (i, b) in bricks.iter().enumerate() {
+        full.entry(chunk(b)).or_default().push(i as u32);
+    }
+    full.retain(|_, of| of.len() > most);
+    if full.is_empty() {
+        return vec![bricks];
+    }
+    // Which piece each brick goes in: 0 stays on the main grid.
+    let mut piece = vec![0u32; bricks.len()];
+    let mut next = 1;
+    for mut of in full.into_values() {
+        of.sort_unstable_by_key(|&i| {
+            let p = bricks[i as usize].position;
+            (p.z, p.y, p.x, i)
+        });
+        let (n, k) = (of.len(), of.len().div_ceil(most));
+        for (rank, &i) in of.iter().enumerate() {
+            let cut = (rank * k / n) as u32;
+            piece[i as usize] = if cut == 0 { 0 } else { next + cut - 1 };
+        }
+        next += k as u32 - 1;
+    }
+    let mut out: Vec<Vec<brdb::Brick>> = (0..next).map(|_| Vec::new()).collect();
+    for (b, p) in bricks.into_iter().zip(piece) {
+        out[p as usize].push(b);
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use brdb::{Brz, IntoReader};
+    use brickwright_core::form::{Circle, Cube, Form, UNPAINTED};
+
+    /// Every brick of a prefab's file on the given grid: its centre in
+    /// units and the game's orientation number.
+    fn read_back(bytes: &[u8], grid: usize) -> Vec<([i32; 3], u8)> {
+        let db = Brz::read_slice(bytes).expect("the prefab is a brz").into_reader();
+        // The reader gives bricks of grids other than the main one half a
+        // chunk low on every axis.
+        let low = if grid == 1 { 0 } else { 1024 };
+        let mut out = Vec::new();
+        for chunk in db.brick_chunk_index(grid).expect("the grid has chunks") {
+            let soa = db.brick_chunk_soa(grid, chunk.index).expect("the chunk reads");
+            let base =
+                [chunk.index.x, chunk.index.y, chunk.index.z].map(|c| c as i32 * 2048 + 1024 + low);
+            for (at, &turn) in soa.relative_positions.iter().zip(&soa.orientations) {
+                out.push((
+                    [base[0] + at.x as i32, base[1] + at.y as i32, base[2] + at.z as i32],
+                    turn,
+                ));
+            }
+        }
+        out.sort();
+        out
+    }
+
+    fn written(bricks: &[Brick]) -> Vec<([i32; 3], u8)> {
+        let mut out: Vec<([i32; 3], u8)> = bricks
+            .iter()
+            .map(|b| {
+                let turn = shape(b.shape).unwrap().orientation;
+                (std::array::from_fn(|a| 2 * b.min[a] + b.ext[a] as i32), turn)
+            })
+            .collect();
+        out.sort();
+        out
+    }
+
+    #[test]
+    fn a_prefab_reads_back_with_every_brick_where_it_was_put() {
+        let circle = Form::Circle(Circle { radius: 30, thickness: 5, depth: 6, facing: 0 });
+        let cube = Form::Cube(Cube { size: [9, 8, 7], wall: 2 });
+        for form in [circle, cube] {
+            let bricks = form.bricks(UNPAINTED);
+            let bytes = prefab(&bricks).unwrap().to_brz_vec().unwrap();
+            assert!(
+                read_back(&bytes, 1) == written(&bricks),
+                "the prefab does not read back as written"
+            );
+        }
+    }
+
+    #[test]
+    fn a_brick_is_sized_in_its_own_frame_and_centred_on_its_cells() {
+        // A ramp lying along x: the game's wedge is made along its own z.
+        let ramp =
+            Brick { min: [2, -4, 0], ext: [10, 1, 3], shape: 0x3f, material: 0, colour: UNPAINTED };
+        assert_eq!(shape(ramp.shape).unwrap().kind, Kind::Ramp);
+        let made = game_brick(&ramp, 6).unwrap();
+        assert_eq!(made.position, Position::new(14, -7, 9));
+        let BrickType::Procedural { asset, size } = made.asset else { panic!("not sized") };
+        assert_eq!(asset, BString::str("PB_DefaultMicroWedge"));
+        let mut sides = [size.x, size.y, size.z];
+        sides.sort();
+        assert_eq!(sides, [1, 3, 10]);
+        assert_eq!(size.z, 10, "its length is along the wedge's own z");
+    }
+
+    #[test]
+    fn glass_is_written_by_its_alpha() {
+        let brick = |alpha| Brick {
+            min: [0; 3],
+            ext: [1; 3],
+            shape: 0xff,
+            material: 0,
+            colour: [1, 2, 3, alpha],
+        };
+        let made = |alpha| game_brick(&brick(alpha), 0).unwrap();
+        assert_eq!((made(255).material, made(255).material_intensity), (PLASTIC, 5));
+        assert_eq!((made(128).material, made(128).material_intensity), (GLASS, 5));
+        assert_eq!(made(0).material_intensity, 10);
+        assert_eq!(made(254).material, GLASS);
+    }
+
+    #[test]
+    fn a_chunk_over_the_limit_is_shared_among_grids_and_nothing_moves() {
+        // 600 cubes in one chunk and 20 in the next, with at most 250 a chunk.
+        let cube = |x: i32, z: i32| Brick {
+            min: [x, 0, z],
+            ext: [1; 3],
+            shape: 0xff,
+            material: 0,
+            colour: UNPAINTED,
+        };
+        let mut bricks: Vec<Brick> = (0..600).map(|i| cube(i % 30, i / 30)).collect();
+        bricks.extend((0..20).map(|i| cube(1100 + i, 0)));
+        let world = game_world(&bricks, 0, 250, true).unwrap();
+        let sizes: Vec<usize> = std::iter::once(world.bricks.len())
+            .chain(world.grids.iter().map(|g| g.1.len()))
+            .collect();
+        assert_eq!(sizes, [220, 200, 200], "the main grid keeps a third and the other chunk");
+        assert!(world.grids.iter().all(|(grid, _)| grid.frozen));
+        // Read back, the grids together hold every brick where it was.
+        let bytes = world.to_brz_vec().unwrap();
+        let mut all: Vec<([i32; 3], u8)> =
+            (1..=3).flat_map(|grid| read_back(&bytes, grid)).collect();
+        all.sort();
+        assert_eq!(all.len(), bricks.len());
+        assert!(all == written(&bricks), "a brick moved or changed");
+    }
+}

@@ -8,6 +8,9 @@ use brickwright_render::{wgpu, Drawn, Gpu, Offscreen, Renderer};
 use std::time::Instant;
 
 pub fn run(options: &Options, bricks: &[Brick]) -> Result<(), String> {
+    if options.screenshot.is_none() && options.bench.is_none() {
+        return Ok(());
+    }
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
     let gpu = pollster::block_on(Gpu::new(&instance, None))?;
     let mut renderer = Renderer::new(&gpu, Offscreen::FORMAT);

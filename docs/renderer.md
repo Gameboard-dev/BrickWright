@@ -56,7 +56,9 @@ Tiles stay on the card until their bricks change. A frame of a still scene uploa
 A frame is at most two passes over the tiles, both made by the same code in [render/src/renderer.rs](../render/src/renderer.rs):
 
 1. The shadow map: the scene's depth as the sun sees it. It is redrawn only when the scene changes.
-2. The picture: each face lit by the sun and the sky, and darkened where the shadow map says something stands between it and the sun.
+2. The picture: each face lit by a warm sun, a weak blue light from the other side and a little light from everywhere, and darkened where the shadow map says something stands between it and the sun. A dark line is drawn round every face, which shows where one brick ends and the next begins. The line fades out on faces too small to hold it, so a distant lawn does not turn dark.
+
+The picture is drawn with four samples a pixel and averaged, which smooths the edges of bricks.
 
 Depth is stored reversed, with 1 at the camera and 0 far away. A depth buffer of floating-point numbers is then precise at every distance, so a landscape thousands of microbricks across needs no near and far limits to be tuned.
 
@@ -66,12 +68,12 @@ On an RTX 4060 Ti at 1600 by 900, in hidden mode, each frame waited for until th
 
 | Scene | Bricks | Faces kept | Median frame | Slowest frame |
 |---|---|---|---|---|
-| Generated landscape | 1,600,000 | 3,335,360 | 1.2 ms | 1.8 ms |
-| The old editor's landscape, 1000 by 800 | 597,947 | 1,977,516 | 1.0 ms | 1.5 ms |
-| The same with grass everywhere | 1,580,781 | 4,137,210 | 1.7 ms | 2.3 ms |
+| Generated landscape | 1,600,000 | 3,335,360 | 1.5 ms | 1.9 ms |
+| The old editor's landscape, 1000 by 800 | 597,947 | 1,977,516 | 1.3 ms | 1.7 ms |
+| The same with grass everywhere | 1,580,781 | 4,137,210 | 2.3 ms | 3.3 ms |
 
 The old editor drew its 1.57 million brick landscape in about 7 ms with Vulkan mesh shaders and about 19 ms with OpenGL.
 
 ## Not drawn yet
 
-Glass is drawn as if it were solid. There is no smoothing of edges, no floor, and none of the editor's handles. These come with the milestones that need them.
+Glass is drawn as if it were solid. There is no floor, and none of the editor's handles. These come with the milestones that need them.

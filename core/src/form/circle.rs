@@ -1,0 +1,104 @@
+//! The circle: a flat band round a circle, lying or standing.
+
+use crate::region::Region;
+use crate::solid::Slab;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Circle {
+    /// The radius of the circle the band follows, in microbricks.
+    pub radius: u32,
+    /// The band's width in the circle's plane, in whole microbricks: half
+    /// of it inside the circle, rounded down, and the rest outside. Where
+    /// that reaches the centre there is no hole left, and the circle is a
+    /// disc.
+    pub thickness: u32,
+    /// The band's depth across the plane.
+    pub depth: u32,
+    /// The axis the circle faces: 2 (z) lies flat, 0 and 1 stand upright.
+    pub facing: usize,
+}
+
+impl Default for Circle {
+    fn default() -> Circle {
+        Circle { radius: 24, thickness: 4, depth: 4, facing: 2 }
+    }
+}
+
+impl Circle {
+    /// The circle's slab: centred on the origin and standing on the ground.
+    /// The centre is on a lattice point, so the band is the same in all
+    /// eight directions.
+    pub fn slabs(&self, colour: [u8; 4]) -> Vec<Slab> {
+        // Both edges are whole numbers of microbricks from the centre, so
+        // the band is exactly `thickness` cells wide where it crosses the
+        // axes. An edge half a cell out would be rounded outward on both
+        // sides and make the band a cell too wide.
+        let thickness = self.thickness.max(1) as i32;
+        let inner = (self.radius as i32 - thickness / 2) as f64;
+        let outer = inner + thickness as f64;
+        let (axis, depth) = (self.facing.min(2), self.depth.max(1) as i32);
+        // Lying flat, its depth rises from the ground. Standing, its depth
+        // is centred and its lowest point is on the ground.
+        let (centre, from) =
+            if axis == 2 { ([0.0, 0.0], 0) } else { ([0.0, outer.ceil()], -(depth / 2)) };
+        let disc = |radius| Region::Disc { centre, radius };
+        let region = if inner > 0.0 {
+            Region::Less(Box::new(disc(outer)), Box::new(disc(inner)))
+        } else {
+            disc(outer)
+        };
+        vec![Slab { region, axis, from, to: from + depth, colour }]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::solid::build;
+    use crate::Brick;
+
+    fn bricks(circle: Circle) -> Vec<Brick> {
+        build(&circle.slabs([1, 2, 3, 255]))
+    }
+
+    /// The solid's volume: a ramp is half its box.
+    fn volume(bricks: &[Brick]) -> f64 {
+        let share = |b: &Brick| if b.shape == 0xff { 1.0 } else { 0.5 };
+        bricks.iter().map(|b| share(b) * b.ext.iter().map(|&e| e as f64).product::<f64>()).sum()
+    }
+
+    #[test]
+    fn a_band_has_the_area_of_its_ring() {
+        for (radius, thickness) in [(24, 4), (60, 7), (11, 3), (100, 2)] {
+            let circle = Circle { radius, thickness, depth: 3, facing: 2 };
+            let inner = (radius - thickness / 2) as f64;
+            let outer = inner + thickness as f64;
+            let ring = std::f64::consts::PI * (outer.powi(2) - inner.powi(2)) * 3.0;
+            let made = volume(&bricks(circle));
+            assert!((made / ring - 1.0).abs() < 0.03, "radius {radius}: {made} against {ring}");
+        }
+    }
+
+    #[test]
+    fn a_thick_band_is_a_disc_and_a_standing_one_rests_on_the_ground() {
+        let disc = bricks(Circle { radius: 6, thickness: 12, depth: 2, facing: 2 });
+        let area = std::f64::consts::PI * 144.0 * 2.0;
+        assert!((volume(&disc) / area - 1.0).abs() < 0.03);
+
+        for facing in [0, 1] {
+            let standing = bricks(Circle { radius: 20, thickness: 5, depth: 6, facing });
+            let low = standing.iter().map(|b| b.min[2]).min().unwrap();
+            assert_eq!(low, 0, "facing {facing}");
+            assert!(standing.iter().all(|b| (b.min[facing], b.ext[facing]) == (-3, 6)));
+        }
+    }
+
+    #[test]
+    fn each_layer_of_a_band_is_one_set_of_bricks_as_deep_as_the_band() {
+        let made = bricks(Circle { radius: 30, thickness: 4, depth: 9, facing: 2 });
+        assert!(made.iter().all(|b| (b.min[2], b.ext[2]) == (0, 9)));
+        // Far fewer bricks than cells: runs of whole cells are joined.
+        let cells: f64 = volume(&made) / 9.0;
+        assert!((made.len() as f64) < cells / 2.0, "{} bricks for {cells} cells", made.len());
+    }
+}

@@ -1,0 +1,221 @@
+//! Save as World: the bricks as a world file the game lists and opens.
+//!
+//! A world is lifted whole so that its lowest brick rests on the game's
+//! ground. A world already there is never written over unasked. The file is
+//! written under another name beside its place and moved there only when
+//! whole, so a save that fails leaves neither half a world nor the old one
+//! harmed.
+
+use brickwright_core::Brick;
+use std::path::{Path, PathBuf};
+
+/// The environment variable that names the folder worlds are saved in, for
+/// when the game's own is somewhere else.
+pub const FOLDER_VARIABLE: &str = "BRICKWRIGHT_WORLDS";
+
+/// The longest name a world's file is given, in characters.
+const LONGEST: usize = 100;
+
+/// The folder worlds are saved in: the one [`FOLDER_VARIABLE`] names, or
+/// else the game's own, `Brickadia\Saved\Worlds` under `%LOCALAPPDATA%`, if
+/// it is there. The game's folder is never made here: worlds in a folder the
+/// game does not read would never be listed.
+pub fn folder() -> Result<PathBuf, String> {
+    let set = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
+    if let Some(given) = set(FOLDER_VARIABLE) {
+        return Ok(given);
+    }
+    let game = set("LOCALAPPDATA").map(|base| base.join("Brickadia").join("Saved").join("Worlds"));
+    match game {
+        Some(game) if game.is_dir() => Ok(game),
+        Some(game) => Err(format!("Brickadia's worlds folder ({}) was not found. Set the environment variable {FOLDER_VARIABLE} to the folder to save worlds in.", game.display())),
+        None => Err(format!("where Brickadia keeps its worlds on this system is not known. Set the environment variable {FOLDER_VARIABLE} to the folder to save worlds in.")),
+    }
+}
+
+/// A name as a Windows file name, without `.brdb`: the characters Windows
+/// refuses are left out, spaces and dots at the ends are trimmed (Windows
+/// drops them, so the file would not be the one asked for), and a device
+/// name such as `CON` is given a `_` before it.
+pub fn file_stem(name: &str) -> String {
+    let allowed = |c: &char| !c.is_control() && !"<>:\"/\\|?*".contains(*c);
+    let kept: String = name.chars().filter(allowed).collect();
+    // Cut to length before trimming, so the cut cannot leave a space or a
+    // dot at the end.
+    let cut: String = kept.trim().chars().take(LONGEST).collect();
+    let stem = cut.trim_matches(|c: char| c == ' ' || c == '.');
+    if stem.is_empty() {
+        return "Brickwright world".into();
+    }
+    // A device name is the part before the first dot, in any case.
+    let device = stem.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+    let numbered = |prefix: &str| {
+        device
+            .strip_prefix(prefix)
+            .is_some_and(|n| n.len() == 1 && n.as_bytes()[0].is_ascii_digit())
+    };
+    let reserved = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].contains(&device.as_str());
+    if reserved || numbered("COM") || numbered("LPT") {
+        return format!("_{stem}");
+    }
+    stem.into()
+}
+
+/// How far to raise the bricks, in the game's units, so that the lowest
+/// rests on the game's ground: two units for each microbrick that the
+/// lowest brick's foot is below zero, or above it.
+pub fn on_ground(bricks: &[Brick]) -> i32 {
+    bricks.iter().map(|b| -2 * b.min[2]).max().unwrap_or(0)
+}
+
+/// The bricks as a world called `name`, each `raise` units higher.
+pub fn world(bricks: &[Brick], name: &str, raise: i32) -> Result<brdb::World, String> {
+    let mut world = super::game_world(bricks, raise, super::MOST_IN_A_CHUNK, false)?;
+    let bundle = &mut world.meta.bundle;
+    bundle.level_type = "World".into();
+    bundle.name = name.into();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let now = stamp(now.map_or(0, |d| d.as_secs()));
+    (bundle.created_at, bundle.updated_at) = (now.clone(), now);
+    Ok(world)
+}
+
+/// A time as the game writes it in a world, `2026.11.17-22.35.53`, in UTC,
+/// from seconds since 1970. One line of calendar arithmetic, in place of a
+/// date crate.
+/// https://howardhinnant.github.io/date_algorithms.html#civil_from_days
+fn stamp(seconds: u64) -> String {
+    let (days, rest) = ((seconds / 86_400) as i64, seconds % 86_400);
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}.{month:02}.{day:02}-{:02}.{:02}.{:02}",
+        rest / 3600,
+        rest / 60 % 60,
+        rest % 60
+    )
+}
+
+/// A file being written. It is taken away when dropped unless kept, so a
+/// save that fails leaves nothing behind.
+struct Part(PathBuf, bool);
+
+impl Drop for Part {
+    fn drop(&mut self) {
+        if !self.1 {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+}
+
+/// Writes the bricks as the world `name` in `folder`, resting on the ground.
+/// Refuses if a world of that name is there, unless `replace`. Returns what
+/// to tell the user.
+pub fn save(bricks: &[Brick], folder: &Path, name: &str, replace: bool) -> Result<String, String> {
+    if bricks.is_empty() {
+        return Err("there are no bricks to save.".into());
+    }
+    let stem = file_stem(name);
+    let path = folder.join(format!("{stem}.brdb"));
+    let taken = || {
+        format!("a world is already saved as {}. Add --replace to write over it, or choose another name.", path.display())
+    };
+    if !replace && path.exists() {
+        return Err(taken());
+    }
+    let world = world(bricks, &stem, on_ground(bricks))?;
+    let failed =
+        |what: &str, at: &Path, e: String| format!("{what} {} failed ({e}).", at.display());
+    std::fs::create_dir_all(folder)
+        .map_err(|e| failed("making the folder", folder, e.to_string()))?;
+    // Written under a name the game does not list, then moved into place.
+    // Writing into the world's own file would add a revision to the world
+    // that is there, not replace it.
+    let mut part = Part(folder.join(format!("{stem}.brdb.part")), false);
+    let _ = std::fs::remove_file(&part.0);
+    world.write_brdb(&part.0).map_err(|e| failed("writing the world", &part.0, e.to_string()))?;
+    if !replace && path.exists() {
+        return Err(taken());
+    }
+    std::fs::rename(&part.0, &path).map_err(|e| {
+        format!("the world could not be put in place as {} ({e}). If that world is open in Brickadia, leave it and try again.", path.display())
+    })?;
+    part.1 = true;
+    let bytes = std::fs::metadata(&path).map_or(0, |m| m.len());
+    Ok(format!("Saved {} bricks as the world {} ({bytes} bytes).", bricks.len(), path.display()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use brdb::{Brdb, IntoReader};
+    use brickwright_core::form::{Circle, Form, UNPAINTED};
+
+    /// A folder of this test's own in the system's temporary folder, so that
+    /// no test writes among the player's worlds.
+    fn scratch(test: &str) -> PathBuf {
+        let folder =
+            std::env::temp_dir().join(format!("brickwright-test-{test}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        folder
+    }
+
+    #[test]
+    fn a_world_is_saved_resting_on_the_ground_and_not_written_over_unasked() {
+        let folder = scratch("save");
+        // A standing circle sunk 7 cells: its lowest cell is at z = -7.
+        let mut bricks = Form::Circle(Circle::default()).bricks(UNPAINTED);
+        let standing = Form::Circle(Circle { facing: 0, ..Circle::default() }).bricks(UNPAINTED);
+        bricks.extend(
+            standing.into_iter().map(|b| Brick { min: [b.min[0], b.min[1], b.min[2] - 7], ..b }),
+        );
+        assert_eq!(on_ground(&bricks), 14);
+
+        let said = save(&bricks, &folder, "ring: one?", false).unwrap();
+        let path = folder.join("ring one.brdb");
+        assert!(path.is_file() && said.contains("ring one.brdb"), "{said}");
+        assert!(!folder.join("ring one.brdb.part").exists());
+
+        // Read back: every brick is there, and the lowest stands on 0.
+        let (mut count, mut lowest) = (0, i32::MAX);
+        {
+            // Closed again before the world is replaced below: Windows will
+            // not replace a file that is open.
+            let db = Brdb::open(&path).unwrap().into_reader();
+            for chunk in db.brick_chunk_index(1).unwrap() {
+                let soa = db.brick_chunk_soa(1, chunk.index).unwrap();
+                count += soa.relative_positions.len();
+                for at in &soa.relative_positions {
+                    lowest = lowest.min(chunk.index.z as i32 * 2048 + 1024 + at.z as i32);
+                }
+            }
+        }
+        assert_eq!(count, bricks.len());
+        // The lowest brick is a ramp or cube at least one cell tall whose
+        // foot is on the ground, so its centre is above 0.
+        assert!(lowest >= 1, "lowest centre at {lowest}");
+
+        let again = save(&bricks, &folder, "ring: one?", false).unwrap_err();
+        assert!(again.contains("--replace"), "{again}");
+        save(&bricks, &folder, "ring: one?", true).unwrap();
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn names_become_file_names_windows_accepts() {
+        assert_eq!(file_stem("  my: world?. "), "my world");
+        assert_eq!(file_stem("con"), "_con");
+        assert_eq!(file_stem("COM1.old"), "_COM1.old");
+        assert_eq!(file_stem("../../etc/passwd"), "etcpasswd");
+        assert_eq!(file_stem("***"), "Brickwright world");
+        assert_eq!(file_stem(&"x".repeat(300)).len(), 100);
+        assert_eq!(stamp(1_794_436_553), "2026.11.11-22.35.53");
+    }
+}

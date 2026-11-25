@@ -3,9 +3,18 @@ Brickwright
   brickwright [options]
 
 Options
-  --scene <what>        What to show. "synthetic" (the default) is a generated
-                        landscape; anything else is the path of a raw brick
-                        file (.bwraw).
+  --scene <what>        What to show, one of:
+                          synthetic         a generated landscape (the default)
+                          shapes            every brick shape in every pose, to
+                                            compare with the game
+                          cube              a cube 17 microbricks each way
+                          cube:17x4x9       a cube of that size along x, y, z
+                          cube:17x4x9:2     the same, hollow, with walls 2 thick
+                          circle            a ring of radius 24, lying flat
+                          circle:24x4x4     radius, thickness and depth
+                          circle:24x4x4:x   the same standing, facing x (or y)
+                          <path>            a raw brick file (.bwraw)
+                        All sizes are in microbricks.
   --bricks <n>          About how many bricks the synthetic scene has.
                         Default 1600000.
   --size <w>x<h>        The size of the window or of hidden pictures, in
@@ -21,14 +30,27 @@ Options
   --smoke               A self-test of the window: open it without showing
                         it, draw 60 frames while turning the camera, print
                         the frame time and close.
-  --hidden              Open no window. Needs --screenshot or --bench.
+  --copy                Put the scene on the clipboard as a prefab, to paste
+                        in Brickadia with Ctrl+V. In the window, Ctrl+C does
+                        the same.
+  --save-world <name>   Save the scene as a Brickadia world of that name, its
+                        lowest brick on the game's ground. The world goes in
+                        Brickadia's own worlds folder.
+  --replace             With --save-world: write over a world of that name.
+  --hidden              Open no window. Needs --screenshot, --bench, --copy
+                        or --save-world.
   --screenshot <file>   With --hidden: draw one frame and write it as a PNG.
   --bench <frames>      With --hidden: draw that many frames while turning
                         the camera once round the scene, and print how long
                         a frame takes.
   --help                Print this text.
 
+Environment
+  BRICKWRIGHT_WORLDS    The folder --save-world saves in. Without it, worlds
+                        go in %LOCALAPPDATA%\Brickadia\Saved\Worlds.
+
 In the window
+  Ctrl+C                copy the scene to the clipboard as a prefab
   Left drag             turn the camera round the scene
   Right drag            slide the scene
   Wheel                 move nearer or farther

@@ -44,6 +44,7 @@ pub fn run(options: Options, bricks: Vec<Brick>) -> Result<(), String> {
         frames: 0,
         buttons: [false; 2],
         cursor: None,
+        control: false,
     };
     #[cfg(not(target_arch = "wasm32"))]
     return event_loop
@@ -68,6 +69,9 @@ pub struct Live {
     renderer: Renderer,
     orbit: Orbit,
     summary: String,
+    /// The scene's bricks, kept for Copy, which a web page does not have.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    bricks: Vec<Brick>,
     last_frame: Instant,
     /// A running mean of the time from one frame to the next, in
     /// milliseconds, while frames follow each other without pause.
@@ -114,6 +118,7 @@ impl Live {
             renderer,
             orbit: Orbit::framing(low, high, options.view),
             summary: format!("{} bricks, {} faces", shown.bricks, shown.faces),
+            bricks,
             last_frame: now,
             frame_ms: 0.0,
             titled: now,
@@ -179,6 +184,8 @@ struct App {
     /// Whether the left and right mouse buttons are down.
     buttons: [bool; 2],
     cursor: Option<(f64, f64)>,
+    /// Whether a Ctrl key is down.
+    control: bool,
 }
 
 impl App {
@@ -304,10 +311,27 @@ impl ApplicationHandler<Result<Live, String>> for App {
                 MouseScrollDelta::LineDelta(_, lines) => lines,
                 MouseScrollDelta::PixelDelta(pixels) => pixels.y as f32 / 50.0,
             }),
+            WindowEvent::ModifiersChanged(modifiers) => {
+                self.control = modifiers.state().control_key();
+                return;
+            }
             WindowEvent::KeyboardInput { event, .. } => {
                 let PhysicalKey::Code(key) = event.physical_key else {
                     return;
                 };
+                // Ctrl+C: the scene to the clipboard as a prefab. Not in a
+                // web page, which can put no file there.
+                #[cfg(not(target_arch = "wasm32"))]
+                if self.control && key == KeyCode::KeyC && event.state == ElementState::Pressed {
+                    let said = crate::export::clipboard::copy(&live.bricks);
+                    let (level, said) = match &said {
+                        Ok(said) => ("info", said),
+                        Err(why) => ("error", why),
+                    };
+                    crate::log(level, said);
+                    live.window.set_title(&format!("Brickwright | {said}"));
+                    return;
+                }
                 if !FLY.iter().any(|(fly, _)| *fly == key) {
                     return;
                 }

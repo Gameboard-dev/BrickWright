@@ -2,6 +2,9 @@
 //! camera, and hidden mode for pictures and measurements.
 
 pub mod args;
+// A web page can put no file on the clipboard and write no world.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod export;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod hidden;
 pub mod orbit;

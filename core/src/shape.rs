@@ -15,6 +15,11 @@
 //! are corners of the box, because a plane holds at most four corners of a
 //! cube. That is why a face is stored as four corner numbers and nothing
 //! else, and why the renderer needs no mesh per shape.
+//!
+//! The shapes are the game's micro wedge bricks. Each kind is listed once,
+//! in the pose the game makes it in, and its other poses are that pose turned
+//! by the game's 24 orientations ([`ORIENTATIONS`]). So the table that draws
+//! a shape also says how to write it to the game.
 
 use std::sync::OnceLock;
 
@@ -49,7 +54,7 @@ pub enum Kind {
     HalfInnerInv,
 }
 
-/// Each kind in the pose that the others are turns of.
+/// Each kind in the pose the game makes it in, unturned.
 const CANONICAL: [(Kind, Mask); 9] = [
     (Kind::Cube, 0xff),
     (Kind::Ramp, 0x77),
@@ -68,6 +73,78 @@ const CANONICAL: [(Kind, Mask); 9] = [
 const INNER_FACES: [Mask; 7] = [0x0f, 0x55, 0x33, 0x2a, 0x4c, 0x58, 0x38];
 /// A point inside the canonical inner corner.
 const INNER_INSIDE: [f32; 3] = [0.25, 0.25, 0.25];
+/// The canonical inner corner as two ramps that overlap: x + z <= 1 and
+/// y + z <= 1.
+const INNER_PARTS: [Mask; 2] = [0x5f, 0x3f];
+
+/// One of the game's 24 ways to turn a brick. A vector `l` in the brick's own
+/// frame points in the world along `world[i] = l[axis[i]]`, negated where
+/// bit `i` of `flip` is set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Orientation {
+    pub axis: [u8; 3],
+    pub flip: u8,
+}
+
+const fn o(axis: [u8; 3], flip: u8) -> Orientation {
+    Orientation { axis, flip }
+}
+
+/// The game's orientations, indexed by its own number for each: the
+/// direction the brick's top faces (X+, X-, Y+, Y-, Z+, Z-) times four, plus
+/// the quarter turns about that direction. The comments give the world
+/// vector of a local (x, y, z). The game's files store this number, so the
+/// table must not be reordered.
+pub const ORIENTATIONS: [Orientation; 24] = [
+    o([2, 1, 0], 0b010), // 0  X+   0: ( z, -y,  x)
+    o([2, 0, 1], 0b110), // 1  X+  90: ( z, -x, -y)
+    o([2, 1, 0], 0b100), // 2  X+ 180: ( z,  y, -x)
+    o([2, 0, 1], 0b000), // 3  X+ 270: ( z,  x,  y)
+    o([2, 1, 0], 0b001), // 4  X-   0: (-z,  y,  x)
+    o([2, 0, 1], 0b101), // 5  X-  90: (-z,  x, -y)
+    o([2, 1, 0], 0b111), // 6  X- 180: (-z, -y, -x)
+    o([2, 0, 1], 0b011), // 7  X- 270: (-z, -x,  y)
+    o([1, 2, 0], 0b000), // 8  Y+   0: ( y,  z,  x)
+    o([0, 2, 1], 0b100), // 9  Y+  90: ( x,  z, -y)
+    o([1, 2, 0], 0b101), // 10 Y+ 180: (-y,  z, -x)
+    o([0, 2, 1], 0b001), // 11 Y+ 270: (-x,  z,  y)
+    o([1, 2, 0], 0b011), // 12 Y-   0: (-y, -z,  x)
+    o([0, 2, 1], 0b111), // 13 Y-  90: (-x, -z, -y)
+    o([1, 2, 0], 0b110), // 14 Y- 180: ( y, -z, -x)
+    o([0, 2, 1], 0b010), // 15 Y- 270: ( x, -z,  y)
+    o([0, 1, 2], 0b000), // 16 Z+   0: ( x,  y,  z)
+    o([1, 0, 2], 0b001), // 17 Z+  90: (-y,  x,  z)
+    o([0, 1, 2], 0b011), // 18 Z+ 180: (-x, -y,  z)
+    o([1, 0, 2], 0b010), // 19 Z+ 270: ( y, -x,  z)
+    o([0, 1, 2], 0b101), // 20 Z-   0: (-x,  y, -z)
+    o([1, 0, 2], 0b100), // 21 Z-  90: ( y,  x, -z)
+    o([0, 1, 2], 0b110), // 22 Z- 180: ( x, -y, -z)
+    o([1, 0, 2], 0b111), // 23 Z- 270: (-y, -x, -z)
+];
+
+/// The orientation that turns nothing: Z+, no quarter turns.
+pub const UPRIGHT: u8 = 16;
+
+impl Orientation {
+    /// Where a corner of the brick's own box is in the world's.
+    fn corner(self, corner: u8) -> u8 {
+        (0..3).fold(0, |to, i| to | ((corner >> self.axis[i] ^ self.flip >> i) & 1) << i)
+    }
+
+    /// A mask of the brick's own corners as the world's.
+    fn mask(self, mask: Mask) -> Mask {
+        corners(mask).iter().fold(0, |m, &c| m | 1 << self.corner(c))
+    }
+
+    /// A size along the world's axes as the size in the brick's own frame.
+    pub fn local_size<T: Copy + Default>(self, world: [T; 3]) -> [T; 3] {
+        let mut local = [T::default(); 3];
+        for i in 0..3 {
+            local[self.axis[i] as usize] = world[i];
+        }
+        local
+    }
+}
 
 /// One flat face of a shape.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -87,6 +164,9 @@ pub struct Face {
 #[derive(Clone, Copy, Debug)]
 pub struct Shape {
     pub kind: Kind,
+    /// The game's orientation (an index into [`ORIENTATIONS`]) that turns the
+    /// kind's own pose into this one. Where several do, the most upright.
+    pub orientation: u8,
     faces: [Face; 7],
     len: u8,
     /// Bit `s` is set where the shape fills side `s` of its box entirely.
@@ -94,11 +174,45 @@ pub struct Shape {
     /// Bit `s` is set where the shape has a face on side `s`; bit [`SLOPE`]
     /// where it has a sloped face.
     pub sides: u8,
+    /// Hulls whose union is the solid: the mask itself twice for a hull, two
+    /// ramps for an inner corner.
+    pub parts: [Mask; 2],
 }
 
 impl Shape {
     pub fn faces(&self) -> &[Face] {
         &self.faces[..self.len as usize]
+    }
+
+    /// Whether a point of the box, each coordinate from 0 to `ext`, is in
+    /// the solid or on its surface. Exact: all the arithmetic is whole
+    /// numbers, so the answer for a point on a face does not depend on
+    /// rounding.
+    pub fn holds(&self, ext: [i64; 3], p: [i64; 3]) -> bool {
+        self.parts.iter().any(|&part| {
+            // A point is in a hull if it is behind every face. The two parts
+            // of an inner corner are shapes themselves, and are hulls.
+            let hull = if self.parts[0] == self.parts[1] {
+                self
+            } else {
+                shape(part).expect("an inner corner's parts are ramps")
+            };
+            hull.faces().iter().all(|face| {
+                let at = |i: usize| {
+                    let c = point(face.strip[i]);
+                    [c[0] as i64 * ext[0], c[1] as i64 * ext[1], c[2] as i64 * ext[2]]
+                };
+                let (a, b, c) = (at(0), at(1), at(2));
+                let (u, v) = (sub(b, a), sub(c, a));
+                let normal = [
+                    u[1] * v[2] - u[2] * v[1],
+                    u[2] * v[0] - u[0] * v[2],
+                    u[0] * v[1] - u[1] * v[0],
+                ];
+                let d = sub(p, a);
+                normal[0] * d[0] + normal[1] * d[1] + normal[2] * d[2] <= 0
+            })
+        })
     }
 }
 
@@ -111,24 +225,38 @@ pub fn shape(mask: Mask) -> Option<&'static Shape> {
 }
 
 fn table() -> Box<[Option<Shape>; 256]> {
+    // Upright orientations are tried last, so that they are the ones kept
+    // where several give the same pose: a cube is then always written Z+.
+    let order = (0..24u8).map(|n| (n + UPRIGHT) % 24).rev();
     let mut out = Box::new([None; 256]);
     for (kind, mask) in CANONICAL {
-        let faces: Vec<Face> = match kind {
-            Kind::Inner => INNER_FACES.iter().map(|&f| ordered(f, INNER_INSIDE)).collect(),
-            _ => hull(mask).into_iter().map(|f| ordered(f, middle(mask))).collect(),
+        let (faces, parts): (Vec<Face>, [Mask; 2]) = match kind {
+            Kind::Inner => {
+                (INNER_FACES.iter().map(|&f| ordered(f, INNER_INSIDE)).collect(), INNER_PARTS)
+            }
+            _ => (hull(mask).into_iter().map(|f| ordered(f, middle(mask))).collect(), [mask; 2]),
         };
-        for turn in turns() {
-            let turned =
-                (0..8).filter(|c| mask >> c & 1 == 1).fold(0, |m, c: usize| m | 1 << turn[c]);
-            let mut shape = Shape { kind, faces: [faces[0]; 7], len: 0, full_sides: 0, sides: 0 };
+        for orientation in order.clone() {
+            let turn = ORIENTATIONS[orientation as usize];
+            let mut shape = Shape {
+                kind,
+                orientation,
+                faces: [faces[0]; 7],
+                len: 0,
+                full_sides: 0,
+                sides: 0,
+                parts: parts.map(|part| turn.mask(part)),
+            };
             for face in &faces {
-                let face = Face::of(face.strip.map(|c| turn[c as usize]));
+                let face = Face::of(face.strip.map(|c| turn.corner(c)));
                 shape.faces[shape.len as usize] = face;
                 shape.len += 1;
                 shape.sides |= 1 << face.side;
                 shape.full_sides |= (face.full as u8) << face.side;
             }
-            out[turned as usize] = Some(shape);
+            let slot: &mut Option<Shape> = &mut out[turn.mask(mask) as usize];
+            assert!(slot.is_none_or(|other| other.kind == kind), "two kinds share a mask");
+            *slot = Some(shape);
         }
     }
     out
@@ -138,7 +266,7 @@ fn point(corner: u8) -> [i32; 3] {
     [0, 1, 2].map(|a| (corner >> a & 1) as i32)
 }
 
-fn sub(a: [i32; 3], b: [i32; 3]) -> [i32; 3] {
+fn sub<T: std::ops::Sub<Output = T> + Copy>(a: [T; 3], b: [T; 3]) -> [T; 3] {
     [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
 }
 
@@ -152,32 +280,6 @@ fn dot(a: [i32; 3], b: [i32; 3]) -> i32 {
 
 fn corners(mask: Mask) -> Vec<u8> {
     (0..8).filter(|c| mask >> c & 1 == 1).collect()
-}
-
-/// The 24 turns of a cube, each as where it sends every corner. A turn is a
-/// reordering of the axes with some of them reversed; it is a turn, and not
-/// a mirror image, when the reordering's parity matches the number reversed.
-fn turns() -> Vec<[u8; 8]> {
-    const ORDERS: [([usize; 3], bool); 6] = [
-        ([0, 1, 2], false),
-        ([1, 2, 0], false),
-        ([2, 0, 1], false),
-        ([0, 2, 1], true),
-        ([2, 1, 0], true),
-        ([1, 0, 2], true),
-    ];
-    let mut out = Vec::new();
-    for (order, odd) in ORDERS {
-        for reversed in 0..8u8 {
-            if (reversed.count_ones() % 2 == 1) != odd {
-                continue;
-            }
-            out.push(std::array::from_fn(|c| {
-                (0..3).fold(0, |to, a| to | ((c as u8 >> order[a] ^ reversed >> a) & 1) << a)
-            }));
-        }
-    }
-    out
 }
 
 /// The faces of the convex hull of a mask's corners, each as a mask. With at
@@ -287,6 +389,21 @@ mod tests {
         assert_eq!(all().len(), 125);
     }
 
+    #[test]
+    fn a_shape_is_its_kind_turned_by_its_orientation() {
+        for (mask, shape) in all() {
+            let canonical = CANONICAL.iter().find(|(kind, _)| *kind == shape.kind).unwrap().1;
+            let turn = ORIENTATIONS[shape.orientation as usize];
+            assert_eq!(turn.mask(canonical), mask);
+            // A size in the brick's own frame, carried to the world, is the
+            // brick's size there.
+            let local = turn.local_size([2, 3, 4]);
+            assert_eq!([0, 1, 2].map(|i| local[turn.axis[i] as usize]), [2, 3, 4]);
+        }
+        assert_eq!(shape(CUBE).unwrap().orientation, UPRIGHT);
+        assert_eq!(shape(0x77).unwrap().orientation, UPRIGHT, "the game's own pose is upright");
+    }
+
     /// Six times the volume of a shape, from its faces alone (the divergence
     /// theorem). It is right only if every face looks outward.
     fn volume6(shape: &Shape) -> i32 {
@@ -322,6 +439,28 @@ mod tests {
                 Kind::Inner => 4,
             };
             assert_eq!(volume6(shape), expected, "mask {mask:#04x} {:?}", shape.kind);
+        }
+    }
+
+    /// `holds` agrees with the faces: counting the points of a fine lattice
+    /// it holds gives the volume the faces enclose.
+    #[test]
+    fn what_a_shape_holds_has_its_volume() {
+        let n = 12i64;
+        for (mask, shape) in all() {
+            // Lattice points at odd places of a box 2n across: none lies on
+            // a side of the box.
+            let odd = || (0..n).map(|k| 2 * k + 1);
+            let held = odd()
+                .flat_map(|x| odd().flat_map(move |y| odd().map(move |z| [x, y, z])))
+                .filter(|&p| shape.holds([2 * n; 3], p))
+                .count() as f64;
+            let share = held / (n * n * n) as f64;
+            let expected = volume6(shape) as f64 / 6.0;
+            assert!(
+                (share - expected).abs() < 0.06,
+                "mask {mask:#04x}: {share} against {expected}"
+            );
         }
     }
 

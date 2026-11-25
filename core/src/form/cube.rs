@@ -1,0 +1,109 @@
+//! The cube: a box of whole microbricks, solid or hollow.
+
+use crate::region::Region;
+use crate::solid::{plane_axes, Slab};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Cube {
+    /// Its size along x, y and z, in microbricks.
+    pub size: [u32; 3],
+    /// The thickness of its walls, in microbricks. Zero is a solid cube.
+    pub wall: u32,
+}
+
+impl Default for Cube {
+    fn default() -> Cube {
+        Cube { size: [17; 3], wall: 0 }
+    }
+}
+
+impl Cube {
+    /// The cube's slabs: centred on the origin in x and y (a cube of odd
+    /// size is centred on the middle of a cell), its foot on the ground.
+    ///
+    /// A hollow cube is a floor, a ceiling and a frame of four walls between
+    /// them. Where one length is too short to leave room between two walls,
+    /// the cube is open through that length instead, which gives a frame: a
+    /// window's surround, or the border of a rug. Where two or more are too
+    /// short there is no room inside at all, and the cube is solid.
+    pub fn slabs(&self, colour: [u8; 4]) -> Vec<Slab> {
+        let size = self.size.map(|s| s.max(1) as i32);
+        let low = [-(size[0] / 2), -(size[1] / 2), 0];
+        let high = [low[0] + size[0], low[1] + size[1], size[2]];
+        let wall = self.wall as i32;
+        let rect = |axis: usize, inset: i32| {
+            let (u, v) = plane_axes(axis);
+            Region::Rect {
+                low: [(low[u] + inset) as f64, (low[v] + inset) as f64],
+                high: [(high[u] - inset) as f64, (high[v] - inset) as f64],
+            }
+        };
+        let slab = |region, axis: usize, from, to| Slab { region, axis, from, to, colour };
+        let frame = |axis| Region::Less(Box::new(rect(axis, 0)), Box::new(rect(axis, wall)));
+        let cramped: Vec<usize> = (0..3).filter(|&a| size[a] <= 2 * wall).collect();
+        match cramped[..] {
+            _ if wall == 0 => vec![slab(rect(2, 0), 2, low[2], high[2])],
+            [] => vec![
+                slab(rect(2, 0), 2, low[2], low[2] + wall),
+                slab(frame(2), 2, low[2] + wall, high[2] - wall),
+                slab(rect(2, 0), 2, high[2] - wall, high[2]),
+            ],
+            [axis] => vec![slab(frame(axis), axis, low[axis], high[axis])],
+            _ => vec![slab(rect(2, 0), 2, low[2], high[2])],
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::merge::digest;
+    use crate::solid::build;
+    use crate::Brick;
+
+    fn bricks(cube: Cube) -> Vec<Brick> {
+        build(&cube.slabs([1, 2, 3, 255]))
+    }
+
+    fn volume(bricks: &[Brick]) -> u64 {
+        bricks.iter().map(|b| b.ext.iter().map(|&e| e as u64).product::<u64>()).sum()
+    }
+
+    #[test]
+    fn a_solid_cube_is_one_brick_of_its_size_on_the_ground() {
+        let made = bricks(Cube { size: [17, 4, 9], wall: 0 });
+        assert_eq!(made.len(), 1);
+        assert_eq!((made[0].min, made[0].ext, made[0].shape), ([-8, -2, 0], [17, 4, 9], 0xff));
+    }
+
+    #[test]
+    fn a_hollow_cube_is_the_box_less_its_inside() {
+        let made = bricks(Cube { size: [10, 8, 7], wall: 2 });
+        assert_eq!(volume(&made), 10 * 8 * 7 - 6 * 4 * 3);
+        assert!(made.iter().all(|b| b.shape == 0xff));
+        assert!(made.len() <= 6, "{} bricks", made.len());
+        // The same cells as the box of unit cubes less the room inside.
+        let mut cells = Vec::new();
+        for x in -5..5 {
+            for y in -4..4 {
+                for z in 0..7 {
+                    let inside =
+                        (-3..3).contains(&x) && (-2..2).contains(&y) && (2..5).contains(&z);
+                    if !inside {
+                        cells.push(Brick { min: [x, y, z], ext: [1; 3], ..made[0] });
+                    }
+                }
+            }
+        }
+        assert_eq!(digest(&made), digest(&cells));
+    }
+
+    #[test]
+    fn a_cube_too_short_for_a_room_is_a_frame_and_a_tiny_one_is_solid() {
+        // 3 deep with walls of 2: open through its depth.
+        let frame = bricks(Cube { size: [12, 3, 9], wall: 2 });
+        assert_eq!(volume(&frame), (12 * 9 - 8 * 5) * 3);
+        let solid = bricks(Cube { size: [4, 3, 9], wall: 2 });
+        assert_eq!(volume(&solid), 4 * 3 * 9);
+    }
+}
