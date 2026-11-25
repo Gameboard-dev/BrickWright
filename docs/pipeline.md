@@ -20,25 +20,39 @@ pub enum Region {
     Disc { centre: [f64; 2], radius: f64 },
 ```
 
+A region can also be one region less another, which is how a ring and a hollow frame are described. A hole's own edge belongs to the hole, so a slot one cell wide stays open.
+
 A circle is a centre and a radius here, never a list of cells. Nothing is rounded until the next step, and it is rounded only once. That is what keeps a form symmetric.
 
 Each form has its own file in [core/src/form/](../core/src/form/). A form reads nothing but its own parameters.
 
 ## One rule lays a region on the grid
 
-Every brick's corners are on the grid, so a region's edge has to be moved onto it. [core/src/quantise.rs](../core/src/quantise.rs) does this for every form, in three steps.
+Every brick's corners are on the grid, so a region's edge has to be moved onto it. [core/src/quantise.rs](../core/src/quantise.rs) does this for every form, in four steps.
 
 1. **Sides.** Each side of each cell is in the region or out of it, judged at the side's middle. A cell is whole where three or four of its sides are in, or two opposite sides. It is a wedge where two sides that meet at a corner are in: the edge cuts the opposite corner off. Otherwise it is empty.
 2. **Square corners.** A cell whose sides say "wedge" may be the square corner of the region, where the edge comes in level and leaves upright. Cutting it would bevel a corner that is square, so it is left whole or empty.
 3. **Ramps.** Where an edge is nearer level than 45 degrees, step 1 would lay it as a level run, one wedge, and another level run. It is laid as one ramp stretched over the run instead. The same is done down a column for an edge nearer upright.
 
+4. **Taut outlines.** The first three steps move each crossing of the edge to its nearest grid point on its own. On a curve that leaves small dents: a run of ramps 3, 2 and 3 cells long where the curve wants 3, 3 and 2, or a lone wedge beside a level cell at the top of a circle. The last step removes them, and is described below.
+
 For example, a circle's top is nearly level, so it becomes a flat run with long ramps on either side. Its shoulders are at 45 degrees and become a row of wedges.
 
 The rule treats every direction alike, so a region that is its own mirror image comes out as its own mirror image.
 
-### What the rule does not yet do
+### Pulling an outline taut
 
-A laid circle is not perfectly smooth. The rule moves each crossing of the edge to its nearest grid point on its own. A run of ramps can therefore come out 3, 2 and 3 cells long where the curve wants 3, 3 and 2, which leaves a dent a fraction of a cell deep. Measured over radii from 2 to 60 microbricks, 87% of discs have between 4 and 40 such dents round their outline. The test `a_disc_is_laid_with_a_convex_outline` in the same file states the target and is switched off until the rule meets it.
+A dent is a corner of the outline that bends the other way from both of its neighbours. [core/src/taut.rs](../core/src/taut.rs) walks each outline as a polygon and removes such corners, smallest first, joining the two neighbours with a straight edge.
+
+Three limits keep this honest:
+
+- **Less than one cell.** A corner is removed only if every corner the new edge passes over stays less than one microbrick from it. The distance is always measured to the outline as the first three steps laid it, so repeated passes cannot drift.
+- **Square corners stay.** A right angle between two edges along the grid is a corner of the region itself, and is never removed. A staircase of whole cells stays a staircase.
+- **Only bricks that exist.** A new edge may rise several cells over several cells, which no single ramp one cell high can make. It is cut into ramps that each rise one cell, with the longer ramps at the end that keeps the outline bending one way.
+
+The result for a disc is an outline that bends one way all the way round. The test `a_disc_is_laid_with_a_convex_outline` checks this for every radius from 2 to 60 microbricks in steps of a tenth, at three positions of the centre, and a ring's hole is checked the same way.
+
+Where an outline touches itself, or a band is so thin that two ramps would need the same cell, this step leaves the pieces as they were.
 
 ## Depth makes bricks, and bricks are joined
 

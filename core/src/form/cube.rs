@@ -98,6 +98,17 @@ mod tests {
         assert_eq!(digest(&made), digest(&cells));
     }
 
+    /// A room one microbrick wide is still a room: its walls' faces are the
+    /// room's edge, and must not close it.
+    #[test]
+    fn a_room_one_cell_wide_stays_open() {
+        for size in [[5, 5, 9], [5, 12, 9], [12, 5, 5]] {
+            let made = bricks(Cube { size, wall: 2 });
+            let [x, y, z] = size.map(|s| s as u64);
+            assert_eq!(volume(&made), x * y * z - (x - 4) * (y - 4) * (z - 4), "{size:?}");
+        }
+    }
+
     #[test]
     fn a_cube_too_short_for_a_room_is_a_frame_and_a_tiny_one_is_solid() {
         // 3 deep with walls of 2: open through its depth.

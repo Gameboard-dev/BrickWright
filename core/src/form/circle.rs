@@ -75,7 +75,9 @@ mod tests {
             let outer = inner + thickness as f64;
             let ring = std::f64::consts::PI * (outer.powi(2) - inner.powi(2)) * 3.0;
             let made = volume(&bricks(circle));
-            assert!((made / ring - 1.0).abs() < 0.03, "radius {radius}: {made} against {ring}");
+            // Within a twentieth: a band three cells wide laid a tenth of a
+            // cell thin on each edge is 7% out.
+            assert!((made / ring - 1.0).abs() < 0.05, "radius {radius}: {made} against {ring}");
         }
     }
 

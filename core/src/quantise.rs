@@ -6,7 +6,7 @@
 //! wedge and no staircase of cubes. Every form's outline goes through it, so
 //! a fault in an outline is fixed here once.
 //!
-//! The rule has three steps.
+//! The rule has four steps.
 //!
 //! 1. **Sides.** Each side of each cell is in the region or out of it, by
 //!    its middle. An edge then crosses a row of sides between the last side
@@ -25,6 +25,10 @@
 //!    the other. Step 1 would lay it level, a wedge, and level again. It is
 //!    laid as one ramp stretched from point to point instead. The same down
 //!    a column for an edge nearer upright.
+//!
+//! 4. **Taut outlines.** The three steps above move each crossing of the
+//!    edge on its own, which leaves small dents in a curve. The last step,
+//!    in [`crate::taut`], removes them.
 //!
 //! The rule is the same turned or mirrored any way, so a region that is its
 //! own mirror image is laid as one.
@@ -46,6 +50,12 @@ const WHOLE: u8 = 0xf;
 /// reach at least one cell past the region on every side, so that every edge
 /// is seen whole.
 pub fn quantise(low: [i32; 2], high: [i32; 2], inside: impl Fn([f64; 2]) -> bool) -> Vec<Piece> {
+    crate::taut::taut(lay(low, high, inside))
+}
+
+/// Steps 1 to 3: the region as whole cells, wedges and ramps, each crossing
+/// of its edge moved to the nearest lattice point.
+pub(crate) fn lay(low: [i32; 2], high: [i32; 2], inside: impl Fn([f64; 2]) -> bool) -> Vec<Piece> {
     let (nu, nv) = ((high[0] - low[0]).max(0) as usize, (high[1] - low[1]).max(0) as usize);
     let at = |x: f64, y: f64| inside([low[0] as f64 + x, low[1] as f64 + y]);
     let sides = Sides {
@@ -183,6 +193,24 @@ impl Sides {
         } else {
             return None;
         };
+        // A circle's edge at 45 degrees can also cross one line at each end
+        // of a single cell. A square corner has straight edges: the edge is
+        // still level one cell further along from its level end, and still
+        // upright one cell further from its upright end. The cell further
+        // along is the one away from the other end.
+        let (level_end, upright_end) =
+            if at == ends[0] { (ends[0], ends[1]) } else { (ends[1], ends[0]) };
+        let point = |e: u8| (x as i32 + (e & 1) as i32, y as i32 + (e >> 1) as i32);
+        let (lx, ly) = point(level_end);
+        let (ux, uy) = point(upright_end);
+        let further = |x: i32, y: i32| {
+            (x >= 0 && y >= 0).then(|| self.through(x as usize, y as usize)).flatten()
+        };
+        let still_level = further(lx + (lx - ux).signum(), ly).is_some_and(level);
+        let still_upright = further(ux, uy + (uy - ly).signum()).is_some_and(upright);
+        if !(still_level && still_upright) {
+            return None;
+        }
         // The sides at `corner` are the region of the side below; the cell
         // is the other region where the level edge ends at that corner.
         Some(if at ^ 1 == corner { !below } else { below })
@@ -337,6 +365,17 @@ mod tests {
         assert!(pieces.iter().all(|p| (-3..4).contains(&p.low[0]) && (2..5).contains(&p.low[1])));
     }
 
+    /// A rectangle whose edges are half a cell off the lattice is laid as a
+    /// rectangle, its corners square: no corner is cut to a wedge.
+    #[test]
+    fn a_rectangle_off_the_lattice_keeps_square_corners() {
+        let rect = Region::Rect { low: [0.5, 0.5], high: [9.5, 6.5] };
+        let pieces = laid(&rect);
+        assert!(pieces.iter().all(|p| p.corners == WHOLE), "a corner was cut");
+        let loops = outlines(&pieces);
+        assert_eq!((loops.len(), loops[0].len()), (1, 4), "one loop of four corners");
+    }
+
     #[test]
     fn a_frame_keeps_square_corners_inside_and_out() {
         let outer = Region::Rect { low: [0.0, 0.0], high: [9.0, 7.0] };
@@ -379,52 +418,8 @@ mod tests {
         }
     }
 
-    /// The outline of the pieces as loops of corners: the edges of every
-    /// piece, less the edges two pieces share, joined end to end. Each loop
-    /// runs anticlockwise round what it bounds, so a hole's loop runs
-    /// clockwise.
     fn outlines(pieces: &[Piece]) -> Vec<Vec<[i32; 2]>> {
-        use std::collections::{HashMap, HashSet};
-        let mut edges: HashSet<([i32; 2], [i32; 2])> = HashSet::new();
-        for piece in pieces {
-            // The box's corners anticlockwise, keeping those the piece holds.
-            let ring: Vec<[i32; 2]> = [0u8, 1, 3, 2]
-                .into_iter()
-                .filter(|c| piece.corners >> c & 1 == 1)
-                .map(|c| {
-                    let (u, v) = ((c & 1) as i32, (c >> 1) as i32);
-                    [piece.low[0] + u * piece.ext[0], piece.low[1] + v * piece.ext[1]]
-                })
-                .collect();
-            for (k, &a) in ring.iter().enumerate() {
-                let b = ring[(k + 1) % ring.len()];
-                let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
-                // An edge along an axis is cut into cell-long steps, so that
-                // it cancels against a neighbour's, whatever their lengths.
-                let steps = if dx == 0 || dy == 0 { dx.abs().max(dy.abs()) } else { 1 };
-                for n in 0..steps {
-                    let at = |n: i32| [a[0] + dx * n / steps, a[1] + dy * n / steps];
-                    if !edges.remove(&(at(n + 1), at(n))) {
-                        edges.insert((at(n), at(n + 1)));
-                    }
-                }
-            }
-        }
-        let mut next: HashMap<[i32; 2], [i32; 2]> = HashMap::new();
-        for (a, b) in &edges {
-            assert!(next.insert(*a, *b).is_none(), "two edges leave {a:?}: the outline pinches");
-        }
-        let mut loops = Vec::new();
-        while let Some(&start) = next.keys().min() {
-            let mut ring = vec![start];
-            let mut at = next.remove(&start).unwrap();
-            while at != start {
-                ring.push(at);
-                at = next.remove(&at).expect("an outline closes");
-            }
-            loops.push(ring);
-        }
-        loops
+        crate::taut::outlines(pieces).expect("the outline does not touch itself")
     }
 
     /// How many corners of a loop turn right, walking it as given. A convex
@@ -440,16 +435,10 @@ mod tests {
             .count()
     }
 
-    /// A disc is convex, so its outline on the lattice should be convex too:
-    /// no staircase of cubes and no ramp standing out of the curve.
-    ///
-    /// Not yet true. The rule moves each crossing of the edge to its nearest
-    /// lattice point on its own, so a run of ramps comes out 3, 2, 3 cells
-    /// long where the curve wants 3, 3, 2: a dent a fraction of a cell deep.
-    /// Measured for radii 2 to 60: 87% of discs have between 4 and 40 such
-    /// dents. This test is the target for the rule that replaces it.
+    /// A disc is convex, so its outline on the lattice must be convex too:
+    /// no staircase of cubes, no lone wedge and no ramp standing out of the
+    /// curve.
     #[test]
-    #[ignore = "the rule leaves shallow dents in curves; see the comment"]
     fn a_disc_is_laid_with_a_convex_outline() {
         for tenths in 20..=600 {
             let radius = tenths as f64 / 10.0;
@@ -463,26 +452,30 @@ mod tests {
     }
 
     /// A ring's hole is convex too: its loop, walked the other way, has no
-    /// left turn. Not yet true, as above; the two loops are checked.
+    /// right turn.
     #[test]
-    fn a_ring_is_two_loops_with_few_dents() {
-        for (inner, outer) in [(10.0, 13.0), (22.0, 26.0), (40.5, 43.5), (7.0, 8.0)] {
+    fn a_ring_is_two_convex_loops() {
+        for (inner, outer) in [(10.0, 13.0), (22.0, 26.0), (40.5, 43.5), (7.0, 8.0), (57.0, 64.0)] {
             let ring =
                 Region::Less(Box::new(disc([0.0, 0.0], outer)), Box::new(disc([0.0, 0.0], inner)));
             let mut loops = outlines(&laid(&ring));
             assert_eq!(loops.len(), 2, "ring {inner} to {outer}");
             loops.sort_by_key(|ring| ring.len());
-            // Dents are shallow and few: far fewer right turns than corners.
-            assert!(
-                right_turns(&loops[1]) * 3 < loops[1].len(),
-                "ring {inner} to {outer}: the rim"
-            );
-            loops[0].reverse();
-            assert!(
-                right_turns(&loops[0]) * 3 < loops[0].len(),
-                "ring {inner} to {outer}: the hole"
-            );
+            let (rim, hole) = if signed_area(&loops[0]) > 0 { (0, 1) } else { (1, 0) };
+            assert_eq!(right_turns(&loops[rim]), 0, "ring {inner} to {outer}: the rim");
+            loops[hole].reverse();
+            assert_eq!(right_turns(&loops[hole]), 0, "ring {inner} to {outer}: the hole");
         }
+    }
+
+    /// Twice the area a loop encloses: positive walked anticlockwise.
+    fn signed_area(ring: &[[i32; 2]]) -> i64 {
+        (0..ring.len())
+            .map(|k| {
+                let (a, b) = (ring[k], ring[(k + 1) % ring.len()]);
+                a[0] as i64 * b[1] as i64 - a[1] as i64 * b[0] as i64
+            })
+            .sum()
     }
 
     /// The rule is the same mirrored and turned, so a disc centred on a

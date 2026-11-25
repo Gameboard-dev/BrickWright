@@ -11,5 +11,6 @@ pub mod raw;
 pub mod region;
 pub mod shape;
 pub mod solid;
+mod taut;
 
 pub use brick::Brick;

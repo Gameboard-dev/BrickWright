@@ -33,9 +33,15 @@ impl Region {
         }
     }
 
-    /// Whether a point is in the region. A point on the edge is in.
+    /// Whether a point is in the region. A point on the region's outer edge
+    /// is in. A point on the edge of a hole is in the hole, and so out: a
+    /// slot one cell wide then has nothing of the region on either of its
+    /// long sides, and stays open.
     pub fn holds(&self, p: [f64; 2]) -> bool {
-        self.side(p) <= 0.0
+        match self {
+            Region::Less(whole, hole) => whole.holds(p) && !hole.holds(p),
+            _ => self.side(p) <= 0.0,
+        }
     }
 
     /// The whole cells the region can reach: its box, rounded outward.
@@ -60,7 +66,7 @@ mod tests {
         let disc = |radius| Region::Disc { centre: [1.0, 2.0], radius };
         let ring = Region::Less(Box::new(disc(5.0)), Box::new(disc(3.0)));
         assert!(ring.holds([6.0, 2.0]), "the outer edge");
-        assert!(ring.holds([4.0, 2.0]), "the inner edge");
+        assert!(!ring.holds([4.0, 2.0]), "the hole's edge is the hole's");
         assert!(ring.holds([1.0, 6.0]));
         assert!(!ring.holds([1.0, 2.0]), "the hole");
         assert!(!ring.holds([6.1, 2.0]));
