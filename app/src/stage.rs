@@ -71,7 +71,8 @@ impl Shown {
     /// matrix that stands them in the world.
     fn bodies(&self) -> impl Iterator<Item = (Mat4, &[Brick])> {
         let stands = |part| stands(&self.grid, self.placed.at, part);
-        let parts = self.parts.iter().map(move |(frame, bricks)| (stands(Some(frame)), &bricks[..]));
+        let parts =
+            self.parts.iter().map(move |(frame, bricks)| (stands(Some(frame)), &bricks[..]));
         std::iter::once((stands(None), &self.bricks[..])).chain(parts)
     }
 }
@@ -209,11 +210,13 @@ impl Stage {
         // as it was built, which the document may have moved on from.
         let show = |shown: &mut BTreeMap<u32, Shown>, built: Built, grid: Grid| {
             let (placed, bricks, parts, sides) = built;
-            let was = shown.insert(placed.id, Shown { placed, grid, bricks, parts, sides, faces: 0 });
+            let was =
+                shown.insert(placed.id, Shown { placed, grid, bricks, parts, sides, faces: 0 });
             Change::Built(placed.id, was.map_or(0, |was| 1 + was.parts.len()))
         };
         if let Some(built) = self.finished() {
-            let grid = editor.document.get(built.0.id).and_then(|now| editor.document.grid(now.grid));
+            let grid =
+                editor.document.get(built.0.id).and_then(|now| editor.document.grid(now.grid));
             changes.extend(grid.map(|grid| show(&mut self.shown, built, *grid)));
         }
         // The backdrop is given once, and again if a file opened added to it.
@@ -232,7 +235,14 @@ impl Stage {
             // What a form's bricks are made from. Its places are not part
             // of it: they are in the matrix.
             let made = |placed: &Placed| {
-                (placed.form, placed.colour, placed.material, placed.quarter, placed.flip, placed.mirror)
+                (
+                    placed.form,
+                    placed.colour,
+                    placed.material,
+                    placed.quarter,
+                    placed.flip,
+                    placed.mirror,
+                )
             };
             match self.shown.get_mut(&placed.id) {
                 Some(shown) if shown.placed == *placed && shown.grid == grid => {}
@@ -263,7 +273,9 @@ impl Stage {
                     self.backdrop = Some((bricks.len(), faces));
                 }
                 Change::Backdrop => {}
-                Change::Gone(id, bodies) => (0..bodies).for_each(|body| renderer.remove(set(id, body))),
+                Change::Gone(id, bodies) => {
+                    (0..bodies).for_each(|body| renderer.remove(set(id, body)))
+                }
                 Change::Placed(id) => {
                     for (body, (model, _)) in self.shown[&id].bodies().enumerate() {
                         renderer.set_model(set(id, body), model);
@@ -297,11 +309,9 @@ impl Stage {
     /// How many bricks are shown, and how many faces the card was given.
     pub fn counts(&self) -> (usize, usize) {
         let (bricks, faces) = self.backdrop.unwrap_or((0, 0));
-        self.shown
-            .values()
-            .fold((bricks, faces), |(b, f), shown| {
-                (b + shown.bodies().map(|(_, bricks)| bricks.len()).sum::<usize>(), f + shown.faces)
-            })
+        self.shown.values().fold((bricks, faces), |(b, f), shown| {
+            (b + shown.bodies().map(|(_, bricks)| bricks.len()).sum::<usize>(), f + shown.faces)
+        })
     }
 
     /// The form a ray from `eye` along `direction` meets first, and how far
@@ -309,7 +319,8 @@ impl Stage {
     /// is near enough.
     pub fn pick(&self, eye: Vec3, direction: Vec3) -> Option<(u32, f32)> {
         let mut nearest: Option<(u32, f32)> = None;
-        let bodies = self.shown.iter().flat_map(|(id, shown)| shown.bodies().map(move |body| (id, body)));
+        let bodies =
+            self.shown.iter().flat_map(|(id, shown)| shown.bodies().map(move |body| (id, body)));
         for (id, (model, bricks)) in bodies {
             // The ray in the body's own frame. The matrix only turns and
             // moves, so a distance along the ray is the same in both.

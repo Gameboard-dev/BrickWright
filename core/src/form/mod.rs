@@ -102,16 +102,7 @@ pub struct Handle {
 impl Handle {
     /// A dot at the middle of a side, for one setting.
     pub const fn new(setting: usize, axis: usize, high: bool) -> Handle {
-        Handle {
-            setting,
-            axis,
-            high,
-            gain: 1,
-            anchored: true,
-            even: &[],
-            alike: &[],
-            aside: None,
-        }
+        Handle { setting, axis, high, gain: 1, anchored: true, even: &[], alike: &[], aside: None }
     }
 }
 

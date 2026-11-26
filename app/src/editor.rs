@@ -175,7 +175,10 @@ impl Turned {
         let turn = if turn.w < 0.0 { -turn } else { turn };
         let own = turn.inverse() * Vec3::from(self.at);
         let held = |v: f32| (v * 1000.0).round() as i32;
-        (turn.to_array().map(held), (own - own.round()).to_array().map(|v| held(v).rem_euclid(1000)))
+        (
+            turn.to_array().map(held),
+            (own - own.round()).to_array().map(|v| held(v).rem_euclid(1000)),
+        )
     }
 }
 
@@ -214,10 +217,12 @@ impl Build {
             let back = Quat::from_array(into.turn).inverse();
             let along = (back * (Vec3::from(turned.at) - Vec3::from(into.at))).round();
             let along = along.to_array().map(|v| v as i32);
-            into.bricks.extend(turned.bricks.into_iter().map(|brick| Brick {
-                min: [0, 1, 2].map(|a| brick.min[a] + along[a]),
-                ..brick
-            }));
+            into.bricks.extend(
+                turned.bricks.into_iter().map(|brick| Brick {
+                    min: [0, 1, 2].map(|a| brick.min[a] + along[a]),
+                    ..brick
+                }),
+            );
             into.foot = into.foot.min(turned.foot);
         }
         self.turned = kept;
@@ -337,12 +342,7 @@ impl Editor {
         &mut self,
         work: impl FnOnce(&mut Editor) -> Result<T, String>,
     ) -> Result<T, String> {
-        let kept = (
-            self.document.clone(),
-            self.selected,
-            self.undo.clone(),
-            self.redo.clone(),
-        );
+        let kept = (self.document.clone(), self.selected, self.undo.clone(), self.redo.clone());
         let done = work(self);
         if done.is_err() {
             (self.document, self.selected, self.undo, self.redo) = kept;

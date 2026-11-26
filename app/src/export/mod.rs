@@ -36,11 +36,13 @@ pub const RECORD: &str = "Brickwright/Forms.json";
 /// among them if it has one.
 fn entries(world: &World, record: &str) -> Result<BrPendingFs, String> {
     let failed = |e: brdb::BrError| format!("the file could not be made ({e}).");
-    let mut entries = world.to_unsaved().and_then(|unsaved| unsaved.to_pending()).map_err(failed)?;
+    let mut entries =
+        world.to_unsaved().and_then(|unsaved| unsaved.to_pending()).map_err(failed)?;
     if !record.is_empty() {
         let (folder, name) = RECORD.split_once('/').expect("a folder and a name");
         let file = BrPendingFs::File(Some(record.as_bytes().to_vec()));
-        let folder = (folder.to_string(), BrPendingFs::Folder(Some(vec![(name.to_string(), file)])));
+        let folder =
+            (folder.to_string(), BrPendingFs::Folder(Some(vec![(name.to_string(), file)])));
         entries.patch(BrPendingFs::Root(vec![folder])).map_err(|e| failed(e.into()))?;
     }
     Ok(entries)
@@ -131,9 +133,9 @@ fn game_brick(brick: &Brick, raise: i32) -> Result<brdb::Brick, String> {
     let size = ORIENTATIONS[shape.orientation as usize].local_size(brick.ext);
     let centre: [i32; 3] = std::array::from_fn(|a| 2 * brick.min[a] + brick.ext[a] as i32);
     let [r, g, b, alpha] = brick.colour;
-    let (material, _) = MATERIALS.get(brick.material as usize).ok_or_else(|| {
-        format!("the brick at {:?} has a material the game has not", brick.min)
-    })?;
+    let (material, _) = MATERIALS
+        .get(brick.material as usize)
+        .ok_or_else(|| format!("the brick at {:?} has a material the game has not", brick.min))?;
     Ok(brdb::Brick {
         asset: BrickType::Procedural {
             asset: BString::str(asset(shape.kind)),
@@ -350,7 +352,8 @@ mod tests {
         // Every transparency comes back as it was set.
         assert!((0..=MOST_INTENSE).all(|level| intensity(alpha(level)) == level));
         assert!(slider(glass).is_some() && slider(0).is_none());
-        let names: Vec<String> = MATERIALS.iter().map(|material| material_name(material.0)).collect();
+        let names: Vec<String> =
+            MATERIALS.iter().map(|material| material_name(material.0)).collect();
         assert_eq!(names[..3], ["Plastic", "Glass", "Translucent Plastic"]);
     }
 

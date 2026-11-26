@@ -266,7 +266,10 @@ fn workspace(editor: &Editor) -> Value {
 }
 
 fn add(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
-    keys(arguments, &["form", "grid", "at", "quarter", "flip", "mirror", "colour", "material", "settings"])?;
+    keys(
+        arguments,
+        &["form", "grid", "at", "quarter", "flip", "mirror", "colour", "material", "settings"],
+    )?;
     let form = arguments["form"].as_str().ok_or("form should be the kind of form, as a word.")?;
     let at = match arguments.get("at") {
         None => None,
@@ -292,7 +295,10 @@ fn add(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
 }
 
 fn update(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
-    keys(arguments, &["id", "at", "quarter", "flip", "mirror", "own_grid", "colour", "material", "settings"])?;
+    keys(
+        arguments,
+        &["id", "at", "quarter", "flip", "mirror", "own_grid", "colour", "material", "settings"],
+    )?;
     let id = id(arguments)?;
     let mut commands = changes(editor, id, arguments)?;
     let before = editor.document.get(id).expect("found by changes").form;
@@ -394,8 +400,11 @@ fn changes(editor: &Editor, id: u32, arguments: &Value) -> Result<Vec<Command>, 
         use crate::export::{material_name, MATERIALS};
         let known = |material: &u64| (*material as usize) < MATERIALS.len();
         let material = material.as_u64().filter(known).ok_or_else(|| {
-            let list: Vec<String> =
-                MATERIALS.iter().enumerate().map(|(i, m)| format!("{i} {}", material_name(m.0))).collect();
+            let list: Vec<String> = MATERIALS
+                .iter()
+                .enumerate()
+                .map(|(i, m)| format!("{i} {}", material_name(m.0)))
+                .collect();
             format!("material should be one of these numbers: {}.", list.join(", "))
         })?;
         commands.push(Command::Material { id, material: material as u8 });
@@ -434,7 +443,8 @@ fn settled(editor: &Editor, id: u32, before: Form, arguments: &Value) -> String 
     let form = placed.form;
     let said = |(index, setting): (usize, &Setting)| {
         let value = |form: &Form| saves::value_out(setting.kind, form.get(index));
-        let asked = arguments["settings"].get(setting.key).cloned().unwrap_or_else(|| value(&before));
+        let asked =
+            arguments["settings"].get(setting.key).cloned().unwrap_or_else(|| value(&before));
         let built = value(&form);
         let words = text::mcp("settled")
             .replace("{why}", &text::setting(form.key(), setting.key, "limit"))
@@ -569,11 +579,13 @@ mod tests {
         // A triangular arch's rise is passed over where no wedge of its
         // slope fits the band, and a setting that was not named is said
         // too: here the span is changed, and the rise moves.
-        let made = json!({"form": "arch", "settings": {"kind": "triangular", "span": 44, "rise": 36}});
+        let made =
+            json!({"form": "arch", "settings": {"kind": "triangular", "span": 44, "rise": 36}});
         let said = tool(&mut editor, "add_form", made).unwrap();
         assert!(said.contains("rise was asked or left as 36 and was built as 33"), "{said}");
         assert!(said.contains("cannot be further along than the Thickness"), "why, too: {said}");
-        let said = tool(&mut editor, "update_form", json!({"id": 1, "settings": {"span": 46}})).unwrap();
+        let said =
+            tool(&mut editor, "update_form", json!({"id": 1, "settings": {"span": 46}})).unwrap();
         assert!(said.contains("rise was asked or left as 33 and was built as 23"), "{said}");
     }
 

@@ -19,11 +19,11 @@ pub mod panel;
 pub mod places;
 pub mod ruler;
 pub mod saves;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod task;
 pub mod scene;
 pub mod shell;
 pub mod stage;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod task;
 pub mod text;
 pub mod turning;
 pub mod ui;

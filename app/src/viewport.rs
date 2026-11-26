@@ -337,10 +337,12 @@ impl Viewport {
         self.marks.clear();
         // While grids are looked into, the grid of the form under the
         // pointer: its forms glow, and its box is drawn.
-        let pointed = ray.filter(|_| panel.debug && over_view).and_then(|ray| stage.pick(view.eye, ray));
+        let pointed =
+            ray.filter(|_| panel.debug && over_view).and_then(|ray| stage.pick(view.eye, ray));
         let pointed = pointed.and_then(|(id, _)| editor.document.get(id));
         // Forms selected together glow, so that it is seen which they are.
-        self.glowing = Some(editor.chosen()).filter(|chosen| chosen.len() > 1).into_iter().flatten().collect();
+        self.glowing =
+            Some(editor.chosen()).filter(|chosen| chosen.len() > 1).into_iter().flatten().collect();
         if let Some(grid) = pointed.and_then(|placed| editor.document.grid(placed.grid)) {
             if let Some((low, high)) = editor.document.grid_bounds(grid.id) {
                 let corner = |c: usize| {
@@ -348,7 +350,9 @@ impl Viewport {
                     Vec3::from(grid.in_world(on_grid.map(|v| v as f32)))
                 };
                 // An edge joins two corners that differ along one axis.
-                let edges = (0..8).flat_map(|c| (0..3).filter(move |a| c >> a & 1 == 0).map(move |a| (c, c | 1 << a)));
+                let edges = (0..8).flat_map(|c| {
+                    (0..3).filter(move |a| c >> a & 1 == 0).map(move |a| (c, c | 1 << a))
+                });
                 self.marks.extend(edges.map(|(a, b)| line(corner(a), corner(b), FRAME, [255; 3])));
             }
             self.glowing.extend(editor.document.on_grid(grid.id).map(|placed| placed.id));
@@ -429,14 +433,17 @@ impl Viewport {
                     Drag::Box { from, .. } => {
                         let (low, high) = (from.min(at), from.max(at));
                         let within = |placed: &&Placed| {
-                            let Some(grid) = editor.document.grid(placed.grid) else { return false };
+                            let Some(grid) = editor.document.grid(placed.grid) else {
+                                return false;
+                            };
                             let (a, b) = placed.bounds();
                             let middle = (vec3(a) + vec3(b)) / 2.0 + vec3(placed.at);
                             let seen = view.on_screen(Vec3::from(grid.in_world(middle.to_array())));
                             seen.is_some_and(|p| p.cmpge(low).all() && p.cmple(high).all())
                         };
                         let inside = editor.document.forms().iter().filter(within);
-                        let ids = inside.flat_map(|placed| editor.group(placed.id, whole)).collect();
+                        let ids =
+                            inside.flat_map(|placed| editor.group(placed.id, whole)).collect();
                         let _ = editor.apply(Command::Choose { ids, toggle: false });
                         // The tool is for the one rectangle.
                         panel.selecting = false;
@@ -450,7 +457,8 @@ impl Viewport {
         // Over the view and not over the panel.
         let painter = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(rect);
         if let (Drag::Box { from, .. }, Some(at)) = (self.drag, at) {
-            let drawn = egui::Rect::from_two_pos(egui::pos2(from.x, from.y), egui::pos2(at.x, at.y));
+            let drawn =
+                egui::Rect::from_two_pos(egui::pos2(from.x, from.y), egui::pos2(at.x, at.y));
             let stroke = egui::Stroke::new(1.5, egui::Color32::WHITE);
             painter.rect_stroke(drawn, 0.0, stroke, egui::StrokeKind::Middle);
         }
@@ -1522,7 +1530,11 @@ mod tests {
         rig.editor.apply(Command::Add { form: "arch".into(), grid: None, at: None }).unwrap();
         assert!(rig.cube().at[2] > 0, "set down above the ground, which would hide the dots");
         // Seen from low down: from above, each leg hides the dot under it.
-        rig.fly = Fly::framing(Vec3::new(-25.0, -5.0, 0.0), Vec3::new(25.0, 5.0, 45.0), [35.0, -15.0, 1.0]);
+        rig.fly = Fly::framing(
+            Vec3::new(-25.0, -5.0, 0.0),
+            Vec3::new(25.0, 5.0, 45.0),
+            [35.0, -15.0, 1.0],
+        );
         let top = |rig: &Rig| rig.cube().at[2] + rig.cube().bounds().1[2];
         let crown = top(&rig);
         for (high, by, legs) in [(true, 5.0, 5), (false, 3.0, 8), (true, -20.0, 0)] {

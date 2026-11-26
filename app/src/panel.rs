@@ -126,7 +126,8 @@ impl Panel {
     ) {
         // While grids are looked into, how to, at the foot of the view.
         if self.debug {
-            let words = egui::RichText::new(text::console("debug_hint")).color(egui::Color32::WHITE);
+            let words =
+                egui::RichText::new(text::console("debug_hint")).color(egui::Color32::WHITE);
             let corner = view.left_bottom() + egui::vec2(14.0, -14.0);
             ui::hint(ctx, egui::Align2::LEFT_BOTTOM, corner, words);
         }
@@ -260,7 +261,8 @@ impl Panel {
         // the one frame it is pressed, every list is told which.
         let all = ui
             .horizontal(|ui| {
-                let pressed = ui::fold(ui, !self.folded).on_hover_text(text::panel("fold")).clicked();
+                let pressed =
+                    ui::fold(ui, !self.folded).on_hover_text(text::panel("fold")).clicked();
                 ui.label("Grids").on_hover_text(text::panel("grid"));
                 self.folded ^= pressed;
                 pressed.then_some(!self.folded)
@@ -477,7 +479,9 @@ impl Panel {
     /// seen through where the material is one that is.
     #[cfg(not(target_arch = "wasm32"))]
     fn material(&mut self, ui: &mut egui::Ui, editor: &mut Editor, id: u32, colour: [u8; 4]) {
-        use crate::export::{alpha, intensity, material_name, slider, MATERIALS, MOST_INTENSE, USUAL};
+        use crate::export::{
+            alpha, intensity, material_name, slider, MATERIALS, MOST_INTENSE, USUAL,
+        };
         let Some(was) = editor.document.get(id).map(|placed| placed.material) else { return };
         let name = |material: u8| {
             MATERIALS.get(material as usize).map_or(String::new(), |m| material_name(m.0))

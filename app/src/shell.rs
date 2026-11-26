@@ -76,7 +76,10 @@ impl Shell {
             true => self.editor.document.grid_bounds(grid.id)?,
             false => {
                 let (low, high) = placed.bounds();
-                ([0, 1, 2].map(|a| low[a] + placed.at[a]), [0, 1, 2].map(|a| high[a] + placed.at[a]))
+                (
+                    [0, 1, 2].map(|a| low[a] + placed.at[a]),
+                    [0, 1, 2].map(|a| high[a] + placed.at[a]),
+                )
             }
         };
         // The box round its corners as the grid stands.
@@ -139,7 +142,10 @@ impl Shell {
         // Nobody points in a picture, so while grids are looked into the
         // middle of the picture is pointed at.
         if self.panel.debug {
-            events.push(egui::Event::PointerMoved(egui::pos2(size.0 as f32 / 2.0, size.1 as f32 / 2.0)));
+            events.push(egui::Event::PointerMoved(egui::pos2(
+                size.0 as f32 / 2.0,
+                size.1 as f32 / 2.0,
+            )));
         }
         // egui lays a panel out over two frames: the first measures it.
         for frame in 0..3 {

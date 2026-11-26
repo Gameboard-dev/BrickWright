@@ -243,7 +243,11 @@ fn without_dents(ring: &[Point], mut corners: Vec<Corner>) -> Vec<Corner> {
             // Twice the area between the run and the edge that replaces it.
             let around = (0..long + 2).map(|k| at(i + m - 1 + k));
             let next = (0..long + 2).map(|k| at(i + m - 1 + (k + 1) % (long + 2)));
-            around.zip(next).map(|(p, q)| cross(p.map(i64::from), q.map(i64::from))).sum::<i64>().abs()
+            around
+                .zip(next)
+                .map(|(p, q)| cross(p.map(i64::from), q.map(i64::from)))
+                .sum::<i64>()
+                .abs()
         };
         let dents: Vec<(usize, usize)> = runs.filter(removable).collect();
         let least = dents.iter().map(area).min();
@@ -343,9 +347,8 @@ fn in_ramps(corners: &[Corner], inside: Inside) -> Vec<Corner> {
         let (start, along) = (a.at.map(f64::from), d.map(|c| c as f64));
         // The way to the edge's left is `d` turned a quarter turn.
         let left = [-along[1] / length, along[0] / length];
-        let beside = |share: f64, by: f64| {
-            [0, 1].map(|k| start[k] + along[k] * share + left[k] * by)
-        };
+        let beside =
+            |share: f64, by: f64| [0, 1].map(|k| start[k] + along[k] * share + left[k] * by);
         // Where the region's edge is, to the left of a point of the
         // straight edge: found by halving between a point that is in the
         // region and one that is out. `None` where the points [`REACH`]
@@ -482,7 +485,14 @@ impl Edge {
     /// Whether `steps` steps from step `k` can be one wedge of edge `id`:
     /// no longer than the game's longest brick, in no cell another edge
     /// has, and all region (see [`Rows::agrees`]).
-    fn fits(&self, id: usize, rows: &Rows, owner: &HashMap<Point, usize>, k: i64, steps: i64) -> bool {
+    fn fits(
+        &self,
+        id: usize,
+        rows: &Rows,
+        owner: &HashMap<Point, usize>,
+        k: i64,
+        steps: i64,
+    ) -> bool {
         let (from, to) = (self.at(k), self.at(k + steps));
         let most = crate::merge::LONGEST as i64;
         sub(to, from).iter().all(|side| side.abs() <= most)
@@ -510,7 +520,8 @@ impl Edge {
         let [p, q] = self.unit.map(i64::abs);
         // The one `a` under `p` with `a q - b p = 1`.
         let a = (1..p).find(|a| a * q % p == 1).expect("the unit has no common factor");
-        let signed = |along: i64, up: i64| [along * self.unit[0].signum(), up * self.unit[1].signum()];
+        let signed =
+            |along: i64, up: i64| [along * self.unit[0].signum(), up * self.unit[1].signum()];
         let (one, other) = (signed(a, a * q / p), signed(p - a, q - a * q / p));
         let first = if cross(one, other).signum() == self.turn { one } else { other };
         let together = if self.count * self.count < p * p + q * q { self.count } else { 1 };
@@ -582,7 +593,8 @@ fn joined(loops: &[Vec<Point>]) -> Option<Vec<Vec<Point>>> {
         let too_thick = |(id, (edge, ..)): &(usize, &(Edge, usize, usize))| {
             !edge.thin() && !(0..edge.count).all(|k| edge.fits(*id, &rows, &owner, k, 1))
         };
-        let thick: Vec<usize> = edges.iter().enumerate().filter(too_thick).map(|(id, _)| id).collect();
+        let thick: Vec<usize> =
+            edges.iter().enumerate().filter(too_thick).map(|(id, _)| id).collect();
         if thick.is_empty() {
             break (rows, edges, owner);
         }
@@ -615,7 +627,9 @@ fn joined(loops: &[Vec<Point>]) -> Option<Vec<Vec<Point>>> {
     };
     let mut cuts: Vec<Vec<Point>> = Vec::with_capacity(edges.len());
     for (id, (edge, ..)) in edges.iter().enumerate() {
-        let fits = |owner: &HashMap<Point, usize>, k: i64, steps: i64| edge.fits(id, &rows, owner, k, steps);
+        let fits = |owner: &HashMap<Point, usize>, k: i64, steps: i64| {
+            edge.fits(id, &rows, owner, k, steps)
+        };
         // From both ends at once, so that an edge is cut the same way
         // whichever way it is walked, and a shape that is its own mirror
         // image is cut as one. The steps from `low` to `high` are still

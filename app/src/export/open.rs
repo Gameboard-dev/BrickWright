@@ -17,7 +17,7 @@
 
 use super::{alpha, asset, slider, MATERIALS, RECORD};
 use crate::task::Progress;
-use brdb::{BrFsReader, BrReader, BrickType, Brdb, Brz, IntoReader};
+use brdb::{BrFsReader, BrReader, Brdb, BrickType, Brz, IntoReader};
 use brickwright_core::document::Document;
 use brickwright_core::shape::{shape, Mask, ORIENTATIONS};
 use brickwright_core::Brick;
@@ -60,12 +60,18 @@ pub fn file(path: &Path, progress: &Progress) -> Result<Opened, String> {
     let failed = |why: String| format!("{name} could not be opened: {why}.");
     let size = std::fs::metadata(path).map_err(|e| failed(e.to_string()))?.len();
     if size > MOST_BYTES {
-        return Err(failed(format!("it is {size} bytes, more than the {MOST_BYTES} that are read")));
+        return Err(failed(format!(
+            "it is {size} bytes, more than the {MOST_BYTES} that are read"
+        )));
     }
     let world = path.extension().is_some_and(|end| end.eq_ignore_ascii_case("brdb"));
     let opened = match world {
-        true => Brdb::open_readonly(path).map_err(|e| e.to_string()).and_then(|file| read(&file.into_reader(), progress)),
-        false => std::fs::read(path).map_err(|e| e.to_string()).and_then(|bytes| prefab(&bytes, progress)),
+        true => Brdb::open_readonly(path)
+            .map_err(|e| e.to_string())
+            .and_then(|file| read(&file.into_reader(), progress)),
+        false => std::fs::read(path)
+            .map_err(|e| e.to_string())
+            .and_then(|bytes| prefab(&bytes, progress)),
     };
     opened.map_err(failed)
 }
@@ -83,7 +89,8 @@ fn read<T: BrFsReader>(file: &BrReader<T>, progress: &Progress) -> Result<Opened
             return Err("its record of forms is larger than a record may be".into());
         }
         let text = String::from_utf8(record).map_err(|_| "its record of forms is not text")?;
-        let document = crate::saves::from_text(&text).map_err(|why| format!("its record of forms cannot be read: {why}"))?;
+        let document = crate::saves::from_text(&text)
+            .map_err(|why| format!("its record of forms cannot be read: {why}"))?;
         return Ok(Opened { document: Some(document), ..Opened::default() });
     }
     let unread = |e: brdb::BrError| format!("its bricks cannot be read ({e})");
@@ -199,7 +206,10 @@ mod tests {
     /// A world the editor saves opens by its record too, from its file.
     #[test]
     fn a_world_saved_here_opens_as_its_forms() {
-        let editor = Editor::new(Document::of(brickwright_core::form::Form::new("circle").unwrap()), Vec::new());
+        let editor = Editor::new(
+            Document::of(brickwright_core::form::Form::new("circle").unwrap()),
+            Vec::new(),
+        );
         let folder = std::env::temp_dir().join(format!("brickwright-open-{}", std::process::id()));
         let progress = Progress::default();
         super::super::save::save(&editor.build(), &folder, "ring", true, &progress).unwrap();
@@ -227,6 +237,8 @@ mod tests {
         };
         assert_eq!(sorted(opened.bricks), sorted(ours));
         // What is not a prefab is refused in words.
-        assert!(prefab(b"not a prefab; rm -rf & \"quotes\"", &Progress::default()).unwrap_err().contains("not a prefab"));
+        assert!(prefab(b"not a prefab; rm -rf & \"quotes\"", &Progress::default())
+            .unwrap_err()
+            .contains("not a prefab"));
     }
 }

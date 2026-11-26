@@ -199,7 +199,8 @@ impl Arch {
             aside: Some((0, high, self.thickness)),
             ..Handle::new(3, 2, false)
         };
-        let (rise, depths, legs) = (grows(2, 2, true), [false, true].map(depth), [false, true].map(leg));
+        let (rise, depths, legs) =
+            (grows(2, 2, true), [false, true].map(depth), [false, true].map(leg));
         [vec![span(false), span(true), rise], depths.to_vec(), legs.to_vec()].concat()
     }
 

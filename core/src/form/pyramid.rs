@@ -211,8 +211,14 @@ impl Pyramid {
                     let [[x, y], [u, v]] =
                         [-1.0, 1.0].map(|way| [0, 1].map(|a| (centre[a] + way * radii[a]) as i32));
                     let mut corners = vec![
-                        [x + 1, y], [u - 1, y], [u, y + 1], [u, v - 1],
-                        [u - 1, v], [x + 1, v], [x, v - 1], [x, y + 1],
+                        [x + 1, y],
+                        [u - 1, y],
+                        [u, y + 1],
+                        [u, v - 1],
+                        [u - 1, v],
+                        [x + 1, v],
+                        [x, v - 1],
+                        [x, y + 1],
                     ];
                     corners.dedup();
                     Region::Polygon(corners)
@@ -277,8 +283,13 @@ impl Pyramid {
         // corners of its triangle on the outside, and the corner under
         // the foot of the middle line.
         let ext = [half as u16, slant as u16, 1];
-        let halves = [(-half, 0xb2), (0, 0x71)]
-            .map(|(x, shape)| Brick { min: [x, 0, -1], ext, shape, material: 0, colour });
+        let halves = [(-half, 0xb2), (0, 0x71)].map(|(x, shape)| Brick {
+            min: [x, 0, -1],
+            ext,
+            shape,
+            material: 0,
+            colour,
+        });
         let face = Solid { bricks: halves.to_vec(), ..Solid::default() };
         // A side's triangle of the floor, in a frame as level as the
         // pyramid's: x along the side, y inward, under the face's foot.
@@ -371,7 +382,9 @@ mod tests {
         let apex = faces[0][2];
         assert!((apex[2] - 31.0).abs() < 1.0, "{apex:?}");
         let (low, high) = solid.bounds();
-        let within = |p: [f32; 3]| (0..3).all(|a| p[a] >= low[a] as f32 - 1e-3 && p[a] <= high[a] as f32 + 1e-3);
+        let within = |p: [f32; 3]| {
+            (0..3).all(|a| p[a] >= low[a] as f32 - 1e-3 && p[a] <= high[a] as f32 + 1e-3)
+        };
         assert!(faces.iter().flatten().all(|p| within(*p)), "{low:?} {high:?}");
         // Each face is two corners that between them have the whole
         // triangle on the outside: a sixth of their box each.
@@ -519,7 +532,10 @@ mod tests {
         for (size, high) in [(150, 75), (402, 201), (4000, 2000)] {
             let made = Pyramid { hollow: 1, ..square(size, size, high) };
             let steps = made.steps();
-            assert!((2..=MOST_STEPS).contains(&steps) && (size / 2) % steps == 0, "{size}: {steps}");
+            assert!(
+                (2..=MOST_STEPS).contains(&steps) && (size / 2) % steps == 0,
+                "{size}: {steps}"
+            );
             assert!(bricks(made).len() < 4000, "{size}: {} bricks", bricks(made).len());
         }
     }
@@ -564,7 +580,8 @@ mod tests {
             hollow.settle();
             let built = bricks(hollow);
             let covered = |x: i32| {
-                let over = |b: &&Brick| b.min[0] <= x && x < b.max()[0] && b.min[1] <= 0 && 0 < b.max()[1];
+                let over =
+                    |b: &&Brick| b.min[0] <= x && x < b.max()[0] && b.min[1] <= 0 && 0 < b.max()[1];
                 built.iter().any(|b| over(&b))
             };
             let reach = hollow.width as i32 / 2;

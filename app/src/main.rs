@@ -60,7 +60,16 @@ fn run() -> Result<(), String> {
     }
     if let Some(name) = &options.save_world {
         let folder = export::save::folder()?;
-        log("info", &export::save::save(&editor.build(), &folder, name, options.replace, &Default::default())?);
+        log(
+            "info",
+            &export::save::save(
+                &editor.build(),
+                &folder,
+                name,
+                options.replace,
+                &Default::default(),
+            )?,
+        );
     }
     if options.hidden {
         hidden::run(&options, editor)

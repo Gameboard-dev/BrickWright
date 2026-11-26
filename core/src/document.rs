@@ -191,9 +191,8 @@ impl Placed {
         let turn = ORIENTATIONS[self.quarter as usize % 24];
         // Where one of the form's own axes goes, and which end of it.
         let side = |own: usize, high: bool| {
-            let axis = (0..3)
-                .find(|&i| turn.axis[i] as usize == own)
-                .expect("every axis goes somewhere");
+            let axis =
+                (0..3).find(|&i| turn.axis[i] as usize == own).expect("every axis goes somewhere");
             // A side that is flipped is the other side of the box.
             let flipped = self.flip >> own & 1 == 1;
             (axis, high ^ flipped ^ (turn.flip >> axis & 1 == 1))
@@ -253,13 +252,7 @@ impl Document {
 
     /// Adds a form to a grid, settled to what it can build. Returns its
     /// id, or `None` if the document is full or there is no such grid.
-    pub fn add(
-        &mut self,
-        mut form: Form,
-        grid: u32,
-        at: [i32; 3],
-        colour: [u8; 4],
-    ) -> Option<u32> {
+    pub fn add(&mut self, mut form: Form, grid: u32, at: [i32; 3], colour: [u8; 4]) -> Option<u32> {
         if self.forms.len() >= MOST_FORMS || self.grid(grid).is_none() {
             return None;
         }
