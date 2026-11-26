@@ -59,7 +59,6 @@ A cube, a circle, an arch or a pyramid is a form to edit. A form is written as i
 | Variable | What it sets |
 |---|---|
 | `BRICKWRIGHT_WORLDS` | The folder worlds are saved in. Without it, worlds go in `%LOCALAPPDATA%\Brickadia\Saved\Worlds`. |
-| `BRICKWRIGHT_SAVES` | The folder the panel's saves are kept in. Without it, `%LOCALAPPDATA%\brickwright\saves`. |
 
 ## In the view
 

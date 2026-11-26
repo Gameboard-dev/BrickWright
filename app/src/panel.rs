@@ -106,16 +106,9 @@ impl Panel {
         editor: &mut Editor,
         controls: &Controls,
     ) {
-        // What could not be built as asked, at the foot of the view: it is
-        // about the form, so it is shown by the form and not among the
-        // buttons.
-        let notes = editor.selected().and_then(|placed| editor.notes.get(&placed.id));
-        let notes = notes.into_iter().flatten().map(|note| (text::note(note), ui::NOTE));
-        // And while grids are looked into, how to.
-        let debug = self.debug.then(|| (text::console("debug_hint"), egui::Color32::WHITE));
-        let words: Vec<egui::RichText> =
-            debug.into_iter().chain(notes).map(|(words, colour)| egui::RichText::new(words).color(colour)).collect();
-        if !words.is_empty() {
+        // While grids are looked into, how to, at the foot of the view.
+        if self.debug {
+            let words = egui::RichText::new(text::console("debug_hint")).color(egui::Color32::WHITE);
             let corner = view.left_bottom() + egui::vec2(14.0, -14.0);
             ui::hint(ctx, egui::Align2::LEFT_BOTTOM, corner, words);
         }

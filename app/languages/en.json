@@ -124,13 +124,6 @@
       }
     }
   },
-  "notes": {
-    "arch.pointed_low": "A pointed arch cannot be lower than half its span, so Rise {asked} was built as {least} and Rise was set to {least}. Set Rise to {least} or more, make Span smaller, or choose another Kind.",
-    "arch.triangle_step": "This triangular arch's sides step {step} microbricks along the ground at a time, so a band {asked} thick cannot be made of whole steps. It was built {built} thick and Thickness was set to {built}. Set Thickness to a multiple of {step}, or change Span or Rise.",
-    "arch.triangle_ramps": "With Rise {rise}, this arch's sides do not step evenly on the brick grid, so they are built from many small ramps. Set Rise to {better} for sides made of one ramp repeated.",
-    "pyramid.cone_small": "A hollow pyramid on a circle needs room for its wall and a space inside: at least 12 microbricks across each way and 6 high. This one was {asked_width} by {asked_depth} and {asked_height} high, so it was built {width} by {depth} and {height} high, and the sizes were set to those.",
-    "pyramid.triangle_even": "A pyramid on a triangle needs an even size along x, so that its apex is over a whole microbrick of each face. Size along X {asked} was built as {width}, and Size along X was set to {width}. Set Size along X to an even number."
-  },
   "panel": {
     "place": "Where the form stands on its grid, in whole microbricks along the grid's own x, y and z. You can also drag the form in the view: along the ground, or up and down with Shift held.",
     "colour": "The colour of the form's bricks: red, green and blue. How far a form is seen through is set with its material.",

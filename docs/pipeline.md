@@ -72,7 +72,7 @@ The rule above is for curves, where an edge has to be moved onto the grid. A reg
 
 Such a region is described by its corners (`Region::Polygon` in [core/src/region.rs](../core/src/region.rs)) and cut into pieces as it stands: each sloped side becomes wedges of that side's own slope, end to end, and the rest rectangles. The triangular arch is described this way. With a span of 40 and a rise of 30 its sides step 2 along and 3 up, and each side is that one wedge repeated.
 
-A side can be one wedge repeated only if the band is a whole number of steps thick, so the triangular arch's thickness is measured along the ground at its feet and kept to a multiple of the step. A thickness between is built as the nearest multiple, and a note says so. Where the span and the rise share no simple step (a rise of 29 over a half-span of 20), no repeated wedge fits a thin band, and the sides are built from small ramps; the note then names the nearest rise that steps evenly.
+A side can be one wedge repeated only if the band is a whole number of steps thick, so the triangular arch's thickness is measured along the ground at its feet and kept to a multiple of the step. A thickness between is built as the nearest multiple, and Thickness is set to that. Where the span and the rise share no simple step (a rise of 29 over a half-span of 20), no repeated wedge fits a thin band, and the sides are built from small ramps.
 
 ## Forms the game has the bricks for
 

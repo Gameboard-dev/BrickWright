@@ -260,15 +260,8 @@ fn id(arguments: &Value) -> Result<u32, String> {
 /// does not hold.
 fn workspace(editor: &Editor) -> Value {
     let mut workspace = saves::to_json(&editor.document);
-    let notes: serde_json::Map<String, Value> = editor
-        .notes
-        .iter()
-        .filter(|(_, notes)| !notes.is_empty())
-        .map(|(id, notes)| (id.to_string(), notes.iter().map(text::note).collect()))
-        .collect();
     workspace["selected"] = json!(editor.selected);
     workspace["bricks"] = json!(editor.build().len() - editor.backdrop.len());
-    workspace["notes"] = Value::Object(notes);
     workspace
 }
 
@@ -294,7 +287,7 @@ fn add(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
         }
         Ok(id)
     })?;
-    Ok(format!("Added form {id}.{}", noted(editor, id)))
+    Ok(format!("Added form {id}."))
 }
 
 fn update(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
@@ -311,7 +304,7 @@ fn update(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
         Some(None) => return Err("own_grid should be true or false.".into()),
     }
     one_step(editor, commands)?;
-    Ok(format!("Changed form {id}.{}", noted(editor, id)))
+    Ok(format!("Changed form {id}."))
 }
 
 fn update_grid(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
@@ -422,17 +415,6 @@ fn changes(editor: &Editor, id: u32, arguments: &Value) -> Result<Vec<Command>, 
         commands.push(Command::Fold { id, flip, mirror });
     }
     Ok(commands)
-}
-
-/// A form's notes as a sentence to add to an answer.
-fn noted(editor: &Editor, id: u32) -> String {
-    editor
-        .notes
-        .get(&id)
-        .into_iter()
-        .flatten()
-        .map(|note| format!(" Note: {}", text::note(note)))
-        .collect()
 }
 
 #[cfg(test)]
@@ -546,13 +528,12 @@ mod tests {
             json!({"form": "arch", "settings": {"kind": "pointed", "span": 40, "rise": 12}}),
         )
         .unwrap();
-        assert!(said.contains("Note:") && said.contains("to 20 or more"), "{said}");
+        assert!(said.contains("Added"), "{said}");
         let workspace: Value =
             serde_json::from_str(&tool(&mut editor, "get_workspace", json!({})).unwrap()).unwrap();
         let settings = &workspace["forms"][0]["settings"];
         assert_eq!(settings["rise"], json!(20), "the setting is what was built");
         assert_eq!(settings["kind"], json!("pointed"), "a choice is given as its word");
-        assert!(workspace["notes"]["0"][0].as_str().unwrap().contains("Rise"));
     }
 
     #[test]

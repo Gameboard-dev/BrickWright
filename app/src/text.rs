@@ -6,7 +6,6 @@
 //! it is called. A test holds the two together: every form and setting of
 //! the tables has its words here.
 
-use brickwright_core::form::Note;
 use serde_json::Value;
 use std::sync::OnceLock;
 
@@ -62,14 +61,6 @@ pub fn console(key: &str) -> String {
     at(&["console", key])
 }
 
-/// A note in words, its numbers filled in.
-pub fn note(note: &Note) -> String {
-    let filled = |text: String, (name, value): &(&str, i64)| {
-        text.replace(&format!("{{{name}}}"), &value.to_string())
-    };
-    note.values.iter().fold(at(&["notes", note.key]), filled)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -93,15 +84,5 @@ mod tests {
                 assert!(!super::setting(key, setting.key, "help").to_lowercase().contains("stud"));
             }
         }
-    }
-
-    #[test]
-    fn a_note_says_the_issue_and_which_setting_to_change() {
-        let said =
-            note(&Note { key: "arch.pointed_low", values: vec![("asked", 9), ("least", 20)] });
-        assert!(said.contains("Rise 9") && said.contains("to 20 or more"), "{said}");
-        assert!(!said.contains('{'), "every number is filled in: {said}");
-        // A note with no words shows its key, not nothing.
-        assert_eq!(note(&Note { key: "no.such", values: vec![] }), "notes.no.such");
     }
 }

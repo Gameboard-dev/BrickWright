@@ -1,7 +1,7 @@
 //! The circle: a flat band round a circle, lying on the ground. It is stood
 //! upright by turning it, as any form is.
 
-use super::{form, Handle, Kind, Note};
+use super::{form, Handle, Kind};
 use crate::merge::LONGEST;
 use crate::region::Region;
 use crate::solid::{Slab, Solid};
@@ -37,9 +37,8 @@ impl Circle {
         Solid::of(self.slabs(colour))
     }
 
-    pub fn settle(&mut self) -> Vec<Note> {
+    pub fn settle(&mut self) {
         (self.wide, self.long) = (self.wide.max(1 - self.radius), self.long.max(1 - self.radius));
-        Vec::new()
     }
 
     /// The circle made round again, if it is stretched: as wide both ways
@@ -192,7 +191,7 @@ mod tests {
     #[test]
     fn a_circle_stretched_is_an_oval_laid_out_with_two_mirrors() {
         let mut oval = Circle { radius: 20, thickness: 4, depth: 2, wide: 12, long: 0 };
-        assert!(oval.settle().is_empty());
+        oval.settle();
         let made = bricks(oval);
         let ends = |axis: usize| {
             let low = made.iter().map(|b| b.min[axis]).min().unwrap();

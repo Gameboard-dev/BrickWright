@@ -482,7 +482,7 @@ impl Viewport {
                 let corner = rect.right_bottom() - egui::vec2(14.0, 14.0);
                 let words =
                     egui::RichText::new(crate::text::panel(key)).color(egui::Color32::WHITE);
-                crate::ui::hint(ctx, egui::Align2::RIGHT_BOTTOM, corner, vec![words]);
+                crate::ui::hint(ctx, egui::Align2::RIGHT_BOTTOM, corner, words);
             }
         }
         flying

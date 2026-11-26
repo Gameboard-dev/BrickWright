@@ -10,7 +10,7 @@
 //! The arch can stand on straight legs: the opening and the band then begin
 //! that far above the ground, and go straight down to it.
 
-use super::{form, Handle, Kind, Note};
+use super::{form, Handle, Kind};
 use crate::merge::LONGEST;
 use crate::region::Region;
 use crate::solid::{Slab, Solid};
@@ -131,42 +131,26 @@ fn chain(a: f64, b: f64) -> f64 {
 }
 
 impl Arch {
+    /// Holds the settings to what can be built.
+    ///
     /// A pointed arch is at least as high as half its span: lower, its two
-    /// arcs would not reach each other. One asked for lower is built at
-    /// that height, and the note says so.
+    /// arcs would not reach each other, so it is built at that height.
+    ///
     /// A triangular arch's sides rise in steps (see [`Arch::step`]), and
     /// its band is the same wedge repeated only if it is a whole number of
     /// steps thick. A thickness between is built as the nearest whole
-    /// number of steps, and the note says so. A band thinner than one step
-    /// cannot be made of steps at all: it is built as asked, with sides as
-    /// near the opening's angle as the lattice allows, and the note says
-    /// which rise would give it sides of one wedge.
-    fn settle_triangle(&mut self) -> Vec<Note> {
+    /// number of steps. A band thinner than one step cannot be made of
+    /// steps at all: it is built as asked, with sides as near the
+    /// opening's angle as the lattice allows.
+    pub fn settle(&mut self) {
         let step = self.step()[0] as i64;
-        if self.thickness % step == 0 {
-            return Vec::new();
+        match self.kind {
+            POINTED => self.rise = self.rise.max((self.span + 1) / 2),
+            TRIANGULAR if step <= self.thickness => {
+                self.thickness = (self.thickness + step / 2) / step * step;
+            }
+            _ => {}
         }
-        if step > self.thickness {
-            // Built as asked, in small ramps. The nearest rise whose
-            // steps this thickness is a whole number of would give sides
-            // of one wedge repeated, and the note names it.
-            let fits = |rise: &i64| {
-                let step = Self::step_of(self.span, *rise)[0] as i64;
-                *rise >= 1 && self.thickness % step == 0
-            };
-            let near = (1..self.rise).flat_map(|by| [self.rise + by, self.rise - by]).find(fits);
-            let values = |better| vec![("rise", self.rise), ("better", better)];
-            return near
-                .map(|better| Note { key: "arch.triangle_ramps", values: values(better) })
-                .into_iter()
-                .collect();
-        }
-        let built = ((self.thickness + step / 2) / step).max(1) * step;
-        let asked = std::mem::replace(&mut self.thickness, built);
-        vec![Note {
-            key: "arch.triangle_step",
-            values: vec![("asked", asked), ("built", built), ("step", step)],
-        }]
     }
 
     /// It has no stretch to take away.
@@ -177,18 +161,6 @@ impl Arch {
     /// Its solid: its slabs.
     pub fn solid(&self, colour: [u8; 4]) -> Solid {
         Solid::of(self.slabs(colour))
-    }
-
-    pub fn settle(&mut self) -> Vec<Note> {
-        if self.kind == TRIANGULAR {
-            return self.settle_triangle();
-        }
-        let least = (self.span + 1) / 2;
-        if self.kind != POINTED || self.rise >= least {
-            return Vec::new();
-        }
-        let asked = std::mem::replace(&mut self.rise, least);
-        vec![Note { key: "arch.pointed_low", values: vec![("asked", asked), ("least", least)] }]
     }
 
     /// A dot on each side for the span, on the top for the rise, on each
@@ -497,11 +469,11 @@ mod tests {
         ];
         for (span, rise, thickness, step) in cases {
             let mut made = Arch { kind: TRIANGULAR, span, rise, thickness, ..Arch::default() };
-            let notes = made.settle();
+            made.settle();
             // A thickness that is no whole number of steps is built as the
-            // nearest that is, and said.
+            // nearest that is.
             assert_eq!(made.thickness % step[0] as i64, 0, "span {span}, rise {rise}");
-            assert_eq!(notes.is_empty(), thickness % step[0] as i64 == 0);
+            assert_eq!(made.thickness == thickness, thickness % step[0] as i64 == 0);
             let bricks = build(&made.solid([0; 4]));
             let sloped: Vec<&Brick> = bricks.iter().filter(|b| b.shape != 0xff).collect();
             assert!(!sloped.is_empty());
@@ -516,26 +488,23 @@ mod tests {
             assert_eq!(low as i64, -(span / 2) - made.thickness, "span {span}, rise {rise}");
             assert!(bricks.iter().all(|b| b.min[2] >= 0));
         }
-        // A band thinner than one step is built as asked, and the note
-        // names the nearest rise that would step evenly.
+        // A band thinner than one step is built as asked.
         let mut thin =
             Arch { kind: TRIANGULAR, span: 40, rise: 29, thickness: 4, ..Arch::default() };
-        let notes = thin.settle();
+        thin.settle();
         assert_eq!((thin.thickness, thin.rise), (4, 29), "nothing is changed");
-        assert_eq!(notes[0].values, vec![("rise", 29), ("better", 30)]);
         let low = build(&thin.solid([0; 4])).iter().map(|b| b.min[0]).min().unwrap();
         assert_eq!(low, -24);
     }
 
     #[test]
-    fn a_pointed_arch_too_low_is_raised_and_says_what_to_set() {
+    fn a_pointed_arch_too_low_is_raised() {
         let mut low = Arch { span: 41, rise: 10, ..arch(POINTED) };
-        let notes = low.settle();
+        low.settle();
         assert_eq!(low.rise, 21, "the control shows what was built");
-        assert_eq!(notes[0].values, vec![("asked", 10), ("least", 21)]);
-        assert!(low.settle().is_empty());
         let mut round = Arch { span: 41, rise: 10, ..arch(ROUND) };
-        assert!(round.settle().is_empty() && round.rise == 10);
+        round.settle();
+        assert_eq!(round.rise, 10, "any other kind is as low as asked");
     }
 
     #[test]

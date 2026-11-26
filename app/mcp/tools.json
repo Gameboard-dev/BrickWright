@@ -1,7 +1,7 @@
 [
   {
     "name": "get_workspace",
-    "description": "The grids and forms in the editor, as a save holds them: each grid's id, place and turn, and each form's id, grid, kind, place on its grid, orientation, colour and settings. Also which form is selected, how many bricks the forms make, and any notes about settings that could not be built as asked. All sizes and places are in microbricks.",
+    "description": "The grids and forms in the editor, as a save holds them: each grid's id, place and turn, and each form's id, grid, kind, place on its grid, orientation, colour and settings. Also which form is selected, and how many bricks the forms make. All sizes and places are in microbricks.",
     "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false }
   },
   {
@@ -26,7 +26,7 @@
   },
   {
     "name": "update_form",
-    "description": "Changes a form: any of its settings, its place on its grid, its orientation and its colour. What is left out stays as it is. To move or turn a form freely, change its grid with update_grid. If a setting cannot be built as asked, it is set to what was built, and the answer says so.",
+    "description": "Changes a form: any of its settings, its place on its grid, its orientation and its colour. What is left out stays as it is. To move or turn a form freely, change its grid with update_grid. If a setting cannot be built as asked, it is set to the nearest that can be: read the workspace back to see what was built.",
     "inputSchema": {
       "type": "object",
       "properties": {

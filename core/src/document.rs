@@ -16,7 +16,7 @@
 //! a save is this and nothing more: bricks are never saved, since they are a
 //! pure function of it.
 
-use crate::form::{Form, Handle, Note, UNPAINTED};
+use crate::form::{Form, Handle, UNPAINTED};
 use crate::shape::{ORIENTATIONS, UPRIGHT as UNTURNED};
 use crate::solid::{Frame, Part, Solid};
 use crate::Brick;
@@ -251,20 +251,19 @@ impl Document {
         id
     }
 
-    /// Adds a form to a grid, settled to what it can build. Returns its id
-    /// and what settling changed, or `None` if the document is full or
-    /// there is no such grid.
+    /// Adds a form to a grid, settled to what it can build. Returns its
+    /// id, or `None` if the document is full or there is no such grid.
     pub fn add(
         &mut self,
         mut form: Form,
         grid: u32,
         at: [i32; 3],
         colour: [u8; 4],
-    ) -> Option<(u32, Vec<Note>)> {
+    ) -> Option<u32> {
         if self.forms.len() >= MOST_FORMS || self.grid(grid).is_none() {
             return None;
         }
-        let notes = form.settle();
+        form.settle();
         let id = self.next;
         self.next += 1;
         let at = at.map(|v| v.clamp(-REACH, REACH));
@@ -279,7 +278,7 @@ impl Document {
             colour,
             material: 0,
         });
-        Some((id, notes))
+        Some(id)
     }
 
     /// Removes a form, and its grid with it if that leaves the grid empty.
@@ -296,9 +295,8 @@ impl Document {
     }
 
     /// Changes the form `id` with `change`, then holds it to what a form
-    /// may be and settles it. Returns what settling changed, or `None` if
-    /// there is no such form.
-    pub fn change(&mut self, id: u32, change: impl FnOnce(&mut Placed)) -> Option<Vec<Note>> {
+    /// may be and settles it. `None` if there is no such form.
+    pub fn change(&mut self, id: u32, change: impl FnOnce(&mut Placed)) -> Option<()> {
         let grids = &self.grids;
         let placed = self.forms.iter_mut().find(|placed| placed.id == id)?;
         let grid = placed.grid;
@@ -311,12 +309,12 @@ impl Document {
         if !grids.iter().any(|g| g.id == placed.grid) {
             placed.grid = grid;
         }
-        let notes = placed.form.settle();
+        placed.form.settle();
         // Only a form that left its grid can have left it empty.
         if placed.grid != grid {
             self.drop_empty_grids();
         }
-        Some(notes)
+        Some(())
     }
 
     /// Changes the grid `id` with `change`, then holds it to what a grid
@@ -406,12 +404,12 @@ mod tests {
         let mut document = Document::default();
         let (a, b) =
             (document.add_grid([0.0; 3], UPRIGHT), document.add_grid([50.0, 0.0, 0.0], UPRIGHT));
-        let first = document.add(cube(2, 2, 2), a, [0; 3], UNPAINTED).unwrap().0;
-        let second = document.add(cube(2, 2, 2), a, [9, 0, 0], UNPAINTED).unwrap().0;
-        let third = document.add(cube(2, 2, 2), b, [0; 3], UNPAINTED).unwrap().0;
+        let first = document.add(cube(2, 2, 2), a, [0; 3], UNPAINTED).unwrap();
+        let second = document.add(cube(2, 2, 2), a, [9, 0, 0], UNPAINTED).unwrap();
+        let third = document.add(cube(2, 2, 2), b, [0; 3], UNPAINTED).unwrap();
         assert!(document.add(cube(2, 2, 2), 99, [0; 3], UNPAINTED).is_none(), "no such grid");
         assert!(document.remove(second) && !document.remove(second));
-        let new = document.add(cube(2, 2, 2), a, [0; 3], UNPAINTED).unwrap().0;
+        let new = document.add(cube(2, 2, 2), a, [0; 3], UNPAINTED).unwrap();
         assert!(![first, second, third].contains(&new), "an id is never given twice");
         assert!(document.remove(third));
         assert!(document.grid(b).is_none(), "a grid with nothing on it is gone");
@@ -423,7 +421,7 @@ mod tests {
         // A pointed arch, which cannot be lower than half its span.
         let mut document = Document::of(Form::new("arch").unwrap());
         let id = document.forms()[0].id;
-        let notes = document
+        document
             .change(id, |placed| {
                 placed.at = [i32::MAX, 5, i32::MIN];
                 placed.id = 77;
@@ -438,7 +436,8 @@ mod tests {
         assert_eq!(placed.at, [REACH, 5, -REACH]);
         assert_eq!(placed.grid, 0, "nor put it on a grid that is not there");
         assert!(placed.quarter < 24);
-        assert_eq!(notes.len(), 1, "too low to be pointed: raised, and said");
+        let Form::Arch(arch) = placed.form else { panic!("an arch") };
+        assert_eq!(arch.rise, 20, "too low to be pointed: raised");
         assert!(document.change(999, |_| ()).is_none());
     }
 

@@ -36,7 +36,7 @@ Every launch argument, environment variable, mouse action and key is in [docs/us
 ## Read more
 
 - [docs/usage.md](docs/usage.md): arguments, environment variables, mouse and keys.
-- [docs/editor.md](docs/editor.md): the panel, moving and resizing, notes and saves.
+- [docs/editor.md](docs/editor.md): the panel, moving and resizing, and saves.
 - [docs/mcp.md](docs/mcp.md): letting Claude drive the editor.
 - [docs/building.md](docs/building.md): building, testing, hidden mode and the web page.
 - [docs/pipeline.md](docs/pipeline.md): how a form becomes bricks.

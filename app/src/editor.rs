@@ -2,16 +2,16 @@
 //!
 //! Everything that changes the document is a [`Command`]. The panel, the
 //! mouse in the view and the MCP tools all make commands and hand them to
-//! [`Editor::apply`], so each behaviour (settling a form, notes, undo) is
+//! [`Editor::apply`], so each behaviour (settling a form, undo) is
 //! written once and is the same from every direction.
 
 use crate::stage::stands;
 use brickwright_core::document::{Document, Grid, Placed, Turn, UPRIGHT};
-use brickwright_core::form::{Form, Note, UNPAINTED};
+use brickwright_core::form::{Form, UNPAINTED};
 use brickwright_core::shape::compose;
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat4, Quat, Vec3};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap};
 
 /// The most documents kept for undo. A document is small, but an undo
 /// history must not grow for ever.
@@ -237,8 +237,6 @@ pub struct Editor {
     /// What was copied: each grid as it stood, with the forms copied from
     /// it, and whether whole grids were copied.
     copied: (Vec<(Grid, Vec<Placed>)>, bool),
-    /// What each form could not build as asked, since its last change.
-    pub notes: BTreeMap<u32, Vec<Note>>,
     /// Bricks shown with the document but not part of it: a raw brick file
     /// or a test scene from the launch arguments.
     pub backdrop: Vec<Brick>,
@@ -333,7 +331,7 @@ impl Editor {
     }
 
     /// Does `work`, and if it fails puts everything back as it was: the
-    /// forms, the selection, the notes and the history. For a request made
+    /// forms, the selection and the history. For a request made
     /// of several commands, which must do all it was asked or nothing.
     pub fn all_or_nothing<T>(
         &mut self,
@@ -342,13 +340,12 @@ impl Editor {
         let kept = (
             self.document.clone(),
             self.selected,
-            self.notes.clone(),
             self.undo.clone(),
             self.redo.clone(),
         );
         let done = work(self);
         if done.is_err() {
-            (self.document, self.selected, self.notes, self.undo, self.redo) = kept;
+            (self.document, self.selected, self.undo, self.redo) = kept;
         }
         done
     }
@@ -431,8 +428,7 @@ impl Editor {
                     );
                     for placed in forms {
                         let at = [placed.at[0] + aside, placed.at[1], placed.at[2]];
-                        let Some((id, notes)) = self.document.add(placed.form, on, at, placed.colour)
-                        else {
+                        let Some(id) = self.document.add(placed.form, on, at, placed.colour) else {
                             self.document = before;
                             return Err(FULL.into());
                         };
@@ -440,7 +436,6 @@ impl Editor {
                             (new.quarter, new.flip, new.mirror, new.material) =
                                 (placed.quarter, placed.flip, placed.mirror, placed.material)
                         });
-                        self.notes.insert(id, notes);
                         pasted.insert(id);
                     }
                 }
@@ -456,14 +451,12 @@ impl Editor {
                 };
                 let Some(document) = from.pop() else { return Ok(None) };
                 to.push(std::mem::replace(&mut self.document, document));
-                self.notes.clear();
                 self.selected = self.selected.filter(|id| self.document.get(*id).is_some());
                 return Ok(None);
             }
             Command::Open(document) => {
                 self.document = document;
                 self.selected = None;
-                self.notes.clear();
             }
             Command::Add { form, grid, at } => {
                 let made = Form::new(&form).ok_or_else(|| {
@@ -486,8 +479,7 @@ impl Editor {
                         (self.document.add_grid(at, UPRIGHT), [0, 0, lift])
                     }
                 };
-                let (id, notes) = self.document.add(made, grid, at, UNPAINTED).ok_or(FULL)?;
-                self.notes.insert(id, notes);
+                let id = self.document.add(made, grid, at, UNPAINTED).ok_or(FULL)?;
                 (self.selected, self.also) = (Some(id), BTreeSet::new());
                 added = Some(id);
             }
@@ -495,12 +487,11 @@ impl Editor {
                 if !self.document.remove(id) {
                     return Err(missing(id));
                 }
-                self.notes.remove(&id);
                 self.selected = self.selected.filter(|selected| *selected != id);
             }
             Command::Shape { id, form } => {
-                let notes = self.document.change(id, |placed| placed.form = form);
-                self.notes.insert(id, notes.ok_or_else(|| missing(id))?);
+                let shaped = self.document.change(id, |placed| placed.form = form);
+                shaped.ok_or_else(|| missing(id))?;
             }
             Command::Set { id, key, value } => {
                 let form = self.document.get(id).ok_or_else(|| missing(id))?.form;
@@ -512,8 +503,7 @@ impl Editor {
                         keys.join(", ")
                     )
                 })?;
-                let notes = self.document.change(id, |placed| placed.form.set(index, value));
-                self.notes.insert(id, notes.unwrap_or_default());
+                self.document.change(id, |placed| placed.form.set(index, value));
             }
             Command::Move { id, at } => {
                 self.document.change(id, |placed| placed.at = at).ok_or_else(|| missing(id))?;
@@ -753,9 +743,8 @@ mod tests {
         }
         let rise = |editor: &Editor| editor.document.get(arch).unwrap().form.get(2);
         assert_eq!(rise(&editor), 20, "the setting shows what was built");
-        assert_eq!(editor.notes[&arch].len(), 1);
         editor.apply(set(arch, "rise", 25)).unwrap();
-        assert!(editor.notes[&arch].is_empty(), "the note goes when the setting can be built");
+        assert_eq!(rise(&editor), 25, "and what can be built is built as asked");
     }
 
     #[test]

@@ -15,7 +15,6 @@ The panel on the left has, from the top:
 - **The grids**, each with its forms beneath it, one row each, in the order of the alphabet. Click a row to select the form; Remove takes it away. The arrow by a grid's name folds its list away, and the small arrow by the word Grids folds every list, or opens them all. A list of more than about eight forms scrolls.
 - **The selected form's settings**, then its place on its grid and its colour.
 - **The selected form's grid**: whether it is level or turned, where it stands, and the buttons Own grid and Level the grid.
-- **Save**: a name, Save and Open, and the saves already there.
 - **To Brickadia**: Save as World (see [export.md](export.md)). Copying is done with Ctrl+C in the view.
 
 Hold the pointer over any control to read what it does.
@@ -36,11 +35,7 @@ Each row gives a setting's key, its kind and range, and its usual value. The pan
 
 ### When a setting cannot be built
 
-Some combinations of settings cannot be built. A pointed arch is two arcs that meet at a point, and they cannot meet lower than half the arch's span. The editor then builds the nearest thing it can, sets the control to what it built, and shows a note. The note says what the issue was, what was built, and what to set to get what was asked for:
-
-> A pointed arch cannot be lower than half its span, so Rise 12 was built as 20 and Rise was set to 20. Set Rise to 20 or more, make Span smaller, or choose another Kind.
-
-A note is shown in yellow at the bottom left of the view while its form is selected, and not among the panel's buttons. The note goes when the setting is changed to something that can be built.
+Some combinations of settings cannot be built. A pointed arch is two arcs that meet at a point, and they cannot meet lower than half the arch's span. The editor then builds the nearest thing it can and sets the control to what it built: a pointed arch 40 wide asked to rise 12 is built with a rise of 20, and Rise shows 20. Nothing is said about it. As a side is dragged, sizes that cannot be built are passed over, and the controls always show what stands in the view.
 
 ## Grids
 
@@ -149,15 +144,19 @@ A save holds the grids and their forms and nothing else, as readable JSON:
 
 A grid's `at` is where it stands in the world, in microbricks, and its `turn` is a quaternion (x, y, z, w), where 0, 0, 0, 1 is level. A form's `at` is its place on its grid. Its `quarter` is one of the game's 24 orientations, which are all the ways of turning by quarter turns; 16 is not turned.
 
-Saves are kept in `%LOCALAPPDATA%\brickwright\saves`, or in the folder the environment variable `BRICKWRIGHT_SAVES` names. Saving under a name that exists replaces that save.
+A save has no file of its own. It is kept inside the game's own files that the editor writes: the prefab that Ctrl+C puts on the clipboard, and the world that Save as World writes. Each holds the bricks for the game and, as one more entry that the game passes by, the save shown above. So one file is the build for the game and the save for the editor.
 
-A save is checked as it is opened. Only the keys shown above are accepted, each value must be of its setting's kind and within its range, and the file may be at most 8 MB. A save that fails any check is refused with the reason, and the document is left as it was.
+To open one, drop the `.brz` or `.brdb` file on the window, or copy the file in Explorer and press Ctrl+V in the view. Its forms are added to what is there, where they stood, and are selected. The save is what is opened, and the file's bricks are not looked at.
+
+A prefab or a world made in the game has no save in it, so its bricks are read. Each brick the editor has a shape for comes in as it is. They stand with the forms and go out with them, but they are bricks and not forms, and cannot be edited. Bricks of kinds the editor has no shape for are left out, and a window lists them by the game's own name for each kind, with how many of each. Bricks on grids of their own, such as a vehicle's, are not read yet, and the window says how many.
+
+A file is checked as it is opened. It may be at most 1 GB, at most 2,000,000 bricks are read from it, and the save in it may be at most 8 MB. Only the keys shown above are accepted in the save, and each value must be of its setting's kind and within its range. A file that fails any check is refused with the reason, and nothing is changed.
 
 ## How it is put together
 
 The pieces every part of the interface is drawn with are in one file, [app/src/ui.rs](../app/src/ui.rs): a window's frame with its title and its X, the console's frame, and bold and small text. The controls menu and the console are both made of them.
 
-Everything that changes the document is a command, defined in [app/src/editor.rs](../app/src/editor.rs). The panel, the mouse in the view and the MCP tools all make commands and hand them to the same function. Settling a form, notes and undo are therefore written once.
+Everything that changes the document is a command, defined in [app/src/editor.rs](../app/src/editor.rs). The panel, the mouse in the view and the MCP tools all make commands and hand them to the same function. Settling a form and undo are therefore written once.
 
 The window and hidden mode draw the same frame, in [app/src/shell.rs](../app/src/shell.rs). A screenshot taken with no window shows exactly what the window would.
 

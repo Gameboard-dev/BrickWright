@@ -230,7 +230,7 @@ pub fn from_text(text: &str) -> Result<Document, String> {
             })?,
         };
         used.insert(grid);
-        let (id, _) = document
+        let id = document
             .add(form, grid, at, colour)
             .ok_or("it has more forms than a document may hold")?;
         let mut folds = [0u8; 2];
@@ -328,7 +328,7 @@ mod tests {
         let circle = Form::Circle(Circle { radius: 30, thickness: 5, depth: 6, wide: 9, long: -4 });
         let arch = Form::Arch(brickwright_core::form::Arch { kind: 1, ..Default::default() });
         document.add(cube, level, [5, -6, 7], [1, 2, 3, 128]);
-        let (turned, _) = document.add(circle, leaning, [0, 0, 0], [9, 9, 9, 255]).unwrap();
+        let turned = document.add(circle, leaning, [0, 0, 0], [9, 9, 9, 255]).unwrap();
         document.add(cube, leaning, [80, 0, 0], [9, 9, 9, 255]);
         document.add(arch, level, [0, 90, 0], [9, 9, 9, 255]);
         document.change(turned, |placed| {

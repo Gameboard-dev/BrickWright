@@ -1,6 +1,6 @@
 //! The cube: a box of whole microbricks.
 
-use super::{form, Handle, Kind, Note};
+use super::{form, Handle, Kind};
 use crate::merge::LONGEST;
 use crate::region::Region;
 use crate::solid::{Slab, Solid};
@@ -31,9 +31,7 @@ impl Cube {
         Solid::of(self.slabs(colour))
     }
 
-    pub fn settle(&mut self) -> Vec<Note> {
-        Vec::new()
-    }
+    pub fn settle(&mut self) {}
 
     /// A dot on each of its six sides. Each moves its own side and leaves
     /// the opposite side where it is. With Shift, all three sizes change

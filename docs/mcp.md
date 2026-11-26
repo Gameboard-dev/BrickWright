@@ -28,7 +28,7 @@ Give that address to the model's MCP client as an HTTP server. Automated runs us
 
 | Tool | What it does |
 |---|---|
-| `get_workspace` | The grids and forms as a save holds them, which form is selected, how many bricks they make, and any notes. |
+| `get_workspace` | The grids and forms as a save holds them, which form is selected, and how many bricks they make. |
 | `add_form` | Adds a form with settings, a place, quarter turns and a colour, and returns its id. With `grid` it joins that grid; without, it gets a level grid of its own. |
 | `update_form` | Changes a form's settings, its place on its grid, its quarter turns or its colour. `own_grid` moves it onto a grid of its own. `flip` and `mirror` take true or false for each of the form's own x, y and z. |
 | `update_grid` | Moves a grid to any place or turns it to any angle, with every form on it. |
@@ -41,12 +41,6 @@ The tools are declared in [app/mcp/tools.json](../app/mcp/tools.json). The list 
 
 A call does everything it was asked or nothing. If one setting of several is wrong, none is changed, and the answer says which was wrong and what it should be. One call is one step of undo.
 
-Where a setting cannot be built as asked, the answer carries the same note the panel shows. For example, adding a pointed arch 40 wide and 12 high answers:
-
-```
-Added form 2. Note: A pointed arch cannot be lower than half its span, so Rise 12
-was built as 20 and Rise was set to 20. Set Rise to 20 or more, make Span smaller,
-or choose another Kind.
-```
+Where a setting cannot be built as asked, the nearest that can be is built and the setting is set to that. Read the workspace back to see what was built.
 
 The tools take no file paths and run no commands. Every argument is checked against a list of allowed keys before anything is changed.

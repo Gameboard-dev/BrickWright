@@ -24,7 +24,7 @@
 //! brick has. Each face is on a grid of its own that lies in it (see
 //! `faced`).
 
-use super::{form, Handle, Kind, Note};
+use super::{form, Handle, Kind};
 use crate::merge::LONGEST;
 use crate::numbered::{self, mirrored, Cut};
 use crate::region::Region;
@@ -94,42 +94,29 @@ impl Pyramid {
         }
     }
 
-    /// Holds the sizes to what can be built, and says what was changed.
+    /// Holds the sizes to what can be built.
     ///
     /// A hollow pyramid's wall is whole steps of its slope, and sizes with
     /// no step in common have only the one step, which leaves no room
     /// inside. The outside cannot be kept and the inside made smaller: a
     /// slope with one step is one brick from edge to apex, solid under all
-    /// of it. So the nearest sizes that share a step are built, and such
-    /// sizes are passed over without a note. A hollow cone too small for
-    /// a wall and a space inside is made large enough, and says so.
-    pub fn settle(&mut self) -> Vec<Note> {
-        let asked = *self;
-        if self.kind == TRIANGLE {
-            // Its apex is over a lattice point of each face's grid only
-            // if the width is even.
-            self.width += self.width % 2;
-            // Three equal sides: as far along y as that makes it.
-            self.depth = ((self.width as f64 * 3f64.sqrt() / 2.0).round() as i64).max(2);
-            let values = vec![("asked", asked.width), ("width", self.width)];
-            let even = Note { key: "pyramid.triangle_even", values };
-            return Some(even).filter(|_| asked.width != self.width).into_iter().collect();
-        }
-        if self.hollow == 0 {
-            return Vec::new();
-        }
-        let roomy = |cone: &Pyramid| {
-            cone.width.min(cone.depth) >= HOLLOW_ACROSS && cone.height >= HOLLOW_HIGH
-        };
-        let key = match (self.kind, self.steps()) {
-            (CIRCLE, _) if roomy(self) => return Vec::new(),
-            (CIRCLE, _) => {
+    /// of it. So the nearest sizes that share a step are built. A hollow
+    /// cone too small for a wall and a space inside is made large enough.
+    pub fn settle(&mut self) {
+        match (self.kind, self.hollow != 0) {
+            (TRIANGLE, _) => {
+                // Its apex is over a lattice point of each face's grid
+                // only if the width is even.
+                self.width += self.width % 2;
+                // Three equal sides: as far along y as that makes it.
+                self.depth = ((self.width as f64 * 3f64.sqrt() / 2.0).round() as i64).max(2);
+            }
+            (CIRCLE, true) => {
                 self.width = self.width.max(HOLLOW_ACROSS);
                 self.depth = self.depth.max(HOLLOW_ACROSS);
                 self.height = self.height.max(HOLLOW_HIGH);
-                "pyramid.cone_small"
             }
-            (_, 1) => {
+            (_, true) if self.steps() == 1 => {
                 // The nearest lengths that share a divisor, within what
                 // the settings allow. An odd size is a microbrick more
                 // than twice its half, and keeps it.
@@ -146,21 +133,9 @@ impl Pyramid {
                 self.width = 2 * to[0] + self.width % 2;
                 self.depth = 2 * to[1] + self.depth % 2;
                 self.height = to[2];
-                // Said nowhere: sizes are passed over as a side is
-                // dragged, and the controls show what was built.
-                return Vec::new();
             }
-            _ => return Vec::new(),
-        };
-        let values = vec![
-            ("asked_width", asked.width),
-            ("asked_depth", asked.depth),
-            ("asked_height", asked.height),
-            ("width", self.width),
-            ("depth", self.depth),
-            ("height", self.height),
-        ];
-        vec![Note { key, values }]
+            _ => {}
+        }
     }
 
     /// It has no stretch to take away.
@@ -281,9 +256,11 @@ impl Pyramid {
         // enough to lean in at all, and no longer than a brick can be.
         let slant = inward.hypot(high).round().clamp(inward.floor() + 1.0, LONGEST as f32);
         let (cos, sin) = (inward / slant, (1.0 - (inward / slant).powi(2)).sqrt());
-        // The faces stand this far up: on the floor, where there is one.
-        let floor = (self.hollow == 0) as i32;
-        let middle = [0.0, inward - deep / 2.0, floor as f32];
+        // The faces stand a microbrick up, on the floor. Hollow, there is
+        // no floor and they stand as high all the same, so that ticking
+        // Hollow takes the floor away and moves nothing else.
+        let floor = (self.hollow == 0) as usize;
+        let middle = [0.0, inward - deep / 2.0, 1.0];
         // The two halves of a face, in its own frame: x along the base,
         // y up the slope, the outside at z = 0. Each keeps the three
         // corners of its triangle on the outside, and the corner under
@@ -308,9 +285,9 @@ impl Pyramid {
             Part { frame, solid: solid.clone() }
         };
         let faces = (0..3).map(|k| side(k, [cos, sin], &face));
-        let floors = (0..3 * floor as usize).map(|k| side(k, [1.0, 0.0], &under));
+        let floors = (0..3 * floor).map(|k| side(k, [1.0, 0.0], &under));
         let back = (deep / 2.0).ceil() as i32;
-        let top = (slant * sin).ceil() as i32 + floor;
+        let top = (slant * sin).ceil() as i32 + 1;
         let reach = Some(([-half, -back, 0], [half, back, top]));
         Solid { parts: faces.chain(floors).collect(), reach, ..Solid::default() }
     }
@@ -353,7 +330,7 @@ mod tests {
     #[test]
     fn a_triangle_pyramid_is_faces_whose_edges_meet() {
         let mut three = Pyramid { kind: TRIANGLE, width: 47, depth: 2, height: 30, hollow: 0 };
-        assert_eq!(three.settle()[0].key, "pyramid.triangle_even");
+        three.settle();
         assert_eq!((three.width, three.depth), (48, 42));
         let solid = three.solid([9; 4]);
         assert!(solid.slabs.is_empty() && solid.bricks.is_empty() && solid.parts.len() == 6);
@@ -408,8 +385,10 @@ mod tests {
             let middle = 24.0 / 3f32.sqrt();
             assert!(reach >= middle && reach < middle + 1.0, "{reach}");
         }
-        // Hollow, it has no floor.
-        assert_eq!(Pyramid { hollow: 1, ..three }.solid([9; 4]).parts.len(), 3);
+        // Hollow, it has its faces alone, where they were.
+        let hollow = Pyramid { hollow: 1, ..three }.solid([9; 4]);
+        assert_eq!(hollow.parts[..], solid.parts[..3]);
+        assert_eq!(hollow.bounds(), solid.bounds());
     }
 
     use super::*;
@@ -485,7 +464,8 @@ mod tests {
         // Halves of 12 and 8 and a height of 12 share 4 steps, so the wall
         // is a quarter of each: the hollow is a pyramid 18 by 12 and 9 high.
         let mut hollow = Pyramid { hollow: 1, ..square(24, 16, 12) };
-        assert!(hollow.settle().is_empty());
+        hollow.settle();
+        assert_eq!((hollow.width, hollow.depth, hollow.height), (24, 16, 12), "as asked");
         let made = bricks(hollow);
         assert!((volume(&made) - (24.0 * 16.0 * 12.0 - 18.0 * 12.0 * 9.0) / 3.0).abs() < 1e-9);
         assert!(mirrors(&made, 0) && mirrors(&made, 1));
@@ -507,9 +487,11 @@ mod tests {
     #[test]
     fn a_hollow_pyramid_with_no_common_step_is_built_at_the_nearest_sizes() {
         let mut made = Pyramid { hollow: 1, ..square(24, 18, 7) };
-        assert!(made.settle().is_empty(), "the sizes are passed over, with nothing said");
+        made.settle();
         assert_eq!((made.hollow, made.width, made.depth, made.height), (1, 24, 18, 6));
-        assert!(made.settle().is_empty(), "what was built can be built");
+        let built = made;
+        made.settle();
+        assert_eq!(made, built, "what was built can be built");
         let hollow = bricks(made);
         assert!(volume(&hollow) < volume(&bricks(Pyramid { hollow: 0, ..made })));
         // Whatever is asked, what is built is hollow and within the limits.
@@ -566,14 +548,14 @@ mod tests {
         }
         // Hollow, it is open underneath: nothing stands on its middle.
         let mut hollow = Pyramid { hollow: 1, ..cone(48, 48, 32) };
-        assert!(hollow.settle().is_empty());
+        hollow.settle();
         let built = bricks(hollow);
         assert!(volume(&built) < 0.5 * volume(&bricks(cone(48, 48, 32))));
         assert!(mirrors(&built, 0) && mirrors(&built, 1));
         assert!(!built.iter().any(|b| b.min[2] == 0 && b.min[0] == 0 && b.min[1] == 0));
-        // Too small to be hollow, it is made large enough, and said.
+        // Too small to be hollow, it is made large enough.
         let mut small = Pyramid { hollow: 1, ..cone(8, 8, 3) };
-        assert_eq!(small.settle()[0].key, "pyramid.cone_small");
+        small.settle();
         assert_eq!((small.width, small.depth, small.height), (12, 12, 6));
     }
 }

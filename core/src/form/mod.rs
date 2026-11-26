@@ -66,15 +66,6 @@ pub struct Setting {
     pub usual: i64,
 }
 
-/// Something a form could not build as asked. The form has already been set
-/// to what it did build; this says why, for the panel to show. The words
-/// are in `languages/en.json` under `key`, with `values` filled in.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Note {
-    pub key: &'static str,
-    pub values: Vec<(&'static str, i64)>,
-}
-
 /// A dot on a form that is dragged to change one setting: the middle of one
 /// side of the form's box, moved along the axis through that side.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -205,8 +196,11 @@ macro_rules! forms {
                 match self { $( Form::$name(form) => form.set(i, value) ),* }
             }
 
-            /// Sets the form to what it can build, and says what it changed.
-            pub fn settle(&mut self) -> Vec<Note> {
+            /// Sets the form to what it can build: settings it cannot
+            /// build as asked are moved to the nearest it can, and the
+            /// controls show those. Nothing is said: as a side is
+            /// dragged, such settings are passed over.
+            pub fn settle(&mut self) {
                 match self { $( Form::$name(form) => form.settle() ),* }
             }
 
