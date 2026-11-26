@@ -56,6 +56,8 @@ form! {
 /// A level of a cone with a radius less than this is given its corners,
 /// and not laid by the rule for circles.
 const SMALL: f64 = 3.0;
+/// The most steps a hollow pyramid on a rectangle is cut into.
+const MOST_STEPS: i64 = 16;
 /// The wall of a hollow pyramid on a circle or a triangle, in microbricks.
 const WALL: f64 = 2.0;
 /// The least a hollow pyramid on a circle or a triangle can be across,
@@ -77,13 +79,18 @@ impl Pyramid {
     }
 
     /// How many steps the pyramid is cut into from its edge to its apex.
-    /// A solid one is one step. A hollow one is as many as fit whole
-    /// microbricks along every axis, and its wall is one step thick: the
-    /// thinnest wall whose faces are the outside's faces moved in.
+    /// A solid one is one step. A hollow one's wall is one step thick, and
+    /// its faces are the outside's faces moved in, so its steps must fit
+    /// whole microbricks along every axis: their number divides half of
+    /// each base size and the height. It is the largest such number up to
+    /// [`MOST_STEPS`]. More steps make a thinner wall of smaller bricks,
+    /// and many more of them: sizes of 402, 402 and 201 could be cut
+    /// into 201 steps, a staircase of ramps a microbrick long.
     fn steps(&self) -> i64 {
+        let shared = self.stepped().into_iter().fold(0, crate::gcd);
         match self.hollow {
             0 => 1,
-            _ => self.stepped().into_iter().fold(0, crate::gcd),
+            _ => (1..=MOST_STEPS).rev().find(|steps| shared % steps == 0).unwrap_or(1),
         }
     }
 
@@ -93,8 +100,9 @@ impl Pyramid {
     /// no step in common have only the one step, which leaves no room
     /// inside. The outside cannot be kept and the inside made smaller: a
     /// slope with one step is one brick from edge to apex, solid under all
-    /// of it. So the nearest sizes that share a step are built. A hollow
-    /// cone too small for a wall and a space inside is made large enough.
+    /// of it. So the nearest sizes that share a step are built, and such
+    /// sizes are passed over without a note. A hollow cone too small for
+    /// a wall and a space inside is made large enough, and says so.
     pub fn settle(&mut self) -> Vec<Note> {
         let asked = *self;
         if self.kind == TRIANGLE {
@@ -138,7 +146,9 @@ impl Pyramid {
                 self.width = 2 * to[0] + self.width % 2;
                 self.depth = 2 * to[1] + self.depth % 2;
                 self.height = to[2];
-                "pyramid.hollow_steps"
+                // Said nowhere: sizes are passed over as a side is
+                // dragged, and the controls show what was built.
+                return Vec::new();
             }
             _ => return Vec::new(),
         };
@@ -518,8 +528,7 @@ mod tests {
     #[test]
     fn a_hollow_pyramid_with_no_common_step_is_built_at_the_nearest_sizes() {
         let mut made = Pyramid { hollow: 1, ..square(24, 18, 7) };
-        let notes = made.settle();
-        assert_eq!(notes[0].key, "pyramid.hollow_steps");
+        assert!(made.settle().is_empty(), "the sizes are passed over, with nothing said");
         assert_eq!((made.hollow, made.width, made.depth, made.height), (1, 24, 18, 6));
         assert!(made.settle().is_empty(), "what was built can be built");
         let hollow = bricks(made);
@@ -532,6 +541,14 @@ mod tests {
             made.settle();
             assert!(made.hollow == 1 && made.steps() > 1, "{width} by {depth} by {height}");
             assert!(made.width <= 4000 && made.depth <= 4000 && made.height <= 4000);
+        }
+        // Large sizes that share a large number are not cut into a step
+        // for each microbrick: the wall is of few, large bricks.
+        for (size, high) in [(150, 75), (402, 201), (4000, 2000)] {
+            let made = Pyramid { hollow: 1, ..square(size, size, high) };
+            let steps = made.steps();
+            assert!((2..=MOST_STEPS).contains(&steps) && (size / 2) % steps == 0, "{size}: {steps}");
+            assert!(bricks(made).len() < 4000, "{size}: {} bricks", bricks(made).len());
         }
     }
 
