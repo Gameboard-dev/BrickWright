@@ -94,6 +94,8 @@ Some things are done now and then and would otherwise each need a button. They a
 |---|---|
 | `/mirror x` | Makes the selected form its own mirror image along that axis of its grid (`x`, `y` or `z`). The low side is kept and the high side becomes its image. Typed again, it is taken back. |
 | `/grid`, `/grid 2` | Hides the grid on the ground, or shows it. The editor starts with it shown, one microbrick to a cell. With a number, its cells are that many microbricks across. Every tenth line is heavier. |
+| `/brickcount` | Says how many bricks the build is. |
+| `/gridcount` | Says how many grids the build is, as it goes to the game: the world's own grid, if anything is on it, and each turned grid. |
 | `/help` | Lists the commands. |
 
 A small example: select an upright arch and type `/mirror z`. Its lower half is kept and copied upward, which gives the two sides of an hourglass. Turning, undo, redo, removing and fitting the view have keys and buttons of their own, so they are not commands.

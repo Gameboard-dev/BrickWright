@@ -15,9 +15,13 @@
 //! both sizes are odd. A hollow one is the pyramid less the same pyramid
 //! moved down, from the same cuts.
 //!
-//! **On a circle or a triangle** it cannot be exact: no brick is round,
-//! and a triangle's rear ridges run at an angle no brick has. It is
-//! fitted, in upright slices (see `sliced`).
+//! **On a circle** (a cone) it is circles of lessening radius, one on
+//! another, a microbrick high each: the way a cone is built in the game.
+//! No brick is round, and a slope that turns all the way round has no
+//! brick either, so its side is steps (see `stacked`).
+//!
+//! **On a triangle** it cannot be exact: its rear ridges run at an angle
+//! no brick has. It is fitted, in upright slices (see `sliced`).
 
 use super::{form, Handle, Kind, Note};
 use crate::merge::LONGEST;
@@ -53,10 +57,10 @@ const POINTS: f64 = 4.0;
 /// More makes the sides smoother and of fewer, deeper bricks, and moves
 /// them further from the true surface.
 const ALIKE: f64 = 0.5;
-/// A hollow sliced pyramid's wall at its foot, in microbricks.
+/// The wall of a hollow pyramid on a circle or a triangle, in microbricks.
 const WALL: f64 = 2.0;
-/// The least a hollow sliced pyramid can be across, and high: room for
-/// its wall and a space inside.
+/// The least a hollow pyramid on a circle or a triangle can be across,
+/// and high: room for its wall and a space inside.
 const HOLLOW_ACROSS: i64 = 12;
 const HOLLOW_HIGH: i64 = 6;
 
@@ -168,28 +172,47 @@ impl Pyramid {
         sides.into_iter().filter(|side| self.kind != TRIANGLE || side.axis != 1).collect()
     }
 
-    /// How high a sliced pyramid's surface is over a place of the ground,
-    /// and below the ground outside its base.
+    /// A pyramid on a circle: a circle a microbrick high for each
+    /// microbrick of its height, each as wide as the cone is at its foot.
+    /// Circles of the same radius, one on another, are joined into bricks
+    /// as high as all of them.
+    fn stacked(&self, colour: [u8; 4]) -> Vec<Slab> {
+        let size = [self.width, self.depth];
+        let centre = size.map(|size| (size % 2) as f64 / 2.0);
+        let level = |level: i64| {
+            let share = 1.0 - level as f64 / self.height as f64;
+            // Whole microbricks from the middle, so that every circle is
+            // laid alike in all its quarters. The top is never nothing.
+            let radii: [f64; 2] = std::array::from_fn(|a| {
+                ((size[a] / 2) as f64 * share).round().max(1.0) + centre[a]
+            });
+            let disc = |less: f64| Region::Oval { centre, radii: radii.map(|r| r - less) };
+            // Hollow, a circle is a ring while there is room inside it.
+            let ring = self.hollow != 0 && radii[0].min(radii[1]) - WALL >= 1.0;
+            let region = match ring {
+                true => Region::Less(Box::new(disc(0.0)), Box::new(disc(WALL))),
+                false => disc(0.0),
+            };
+            Slab { region, axis: 2, from: level as i32, to: level as i32 + 1, colour }
+        };
+        (0..self.height).map(level).collect()
+    }
+
+    /// How high a pyramid on a triangle is over a place of the ground, and
+    /// below the ground outside its base. The triangle has one side along
+    /// x at the low edge, and its apex over the point a third of the way
+    /// to the far corner: the pyramid is under the slope over that side,
+    /// and under the two others.
     fn height(&self, at: [f64; 2]) -> f64 {
-        let high = self.height as f64;
         let (wide, deep) = (self.width as f64, self.depth as f64);
         // From the middle along x, and from the low edge along y.
         let x = at[0] - (self.width % 2) as f64 / 2.0;
         let y = at[1] + (self.depth / 2) as f64;
-        match self.kind {
-            // A triangle with one side along x at the low edge, and its
-            // apex over the point a third of the way to the far corner:
-            // under the slope over that side, and under the two others.
-            TRIANGLE => {
-                let (back, sides) = (3.0 * y / deep, 1.5 * (1.0 - 2.0 * x.abs() / wide - y / deep));
-                high * back.min(sides)
-            }
-            // A cone: down from the apex by its share of the radius.
-            _ => high * (1.0 - (2.0 * x / wide).hypot(2.0 * y / deep - 1.0)),
-        }
+        let (back, sides) = (3.0 * y / deep, 1.5 * (1.0 - 2.0 * x.abs() / wide - y / deep));
+        self.height as f64 * back.min(sides)
     }
 
-    /// A pyramid on a circle or a triangle, as slices that stand upright.
+    /// A pyramid on a triangle, as slices that stand upright.
     ///
     /// A slice is the room under a curve, which is what an arch is, and is
     /// laid on the lattice by the same rule: whole ramps of the pyramid's
@@ -207,8 +230,8 @@ impl Pyramid {
     fn sliced(&self, colour: [u8; 4]) -> Vec<Slab> {
         let size = [self.width, self.depth];
         let low = size.map(|size| -(size / 2) as i32);
-        // A pyramid's two halves along x are alike, and a cone's along y.
-        let alike = [true, self.kind == CIRCLE];
+        // Its two halves along x are alike. Along y they are not.
+        let alike = [true, false];
         // How far down the hollow's surface is from the outside's: a wall
         // [`WALL`] thick at the foot.
         let wall = WALL * 2.0 * self.height as f64 / size[0].min(size[1]) as f64;
@@ -323,8 +346,10 @@ impl Pyramid {
     /// The pyramid's bricks: centred on the origin in x and y (an odd size
     /// is centred on the middle of a cell), its base on the ground.
     pub fn solid(&self, colour: [u8; 4]) -> Solid {
-        if self.kind != 0 {
-            return Solid::of(self.sliced(colour));
+        match self.kind {
+            CIRCLE => return Solid::of(self.stacked(colour)),
+            TRIANGLE => return Solid::of(self.sliced(colour)),
+            _ => {}
         }
         let steps = self.steps();
         let (wide, deep, high) = (self.width / 2, self.depth / 2, self.height);
@@ -462,9 +487,9 @@ mod tests {
         }
     }
 
-    /// A cone has a third of its cylinder's volume, to within what laying
-    /// its slices on the lattice adds, and is its own mirror image both
-    /// ways.
+    /// A cone is circles one on another: each as wide as the cone is at
+    /// its foot, so it holds a little more than a true cone, and it is its
+    /// own mirror image both ways.
     #[test]
     fn a_cone_is_round_and_symmetric() {
         for (width, depth, height) in [(48, 48, 32), (49, 49, 20), (60, 40, 80), (200, 200, 6)] {
@@ -473,8 +498,13 @@ mod tests {
             assert!(mirrors(&made, 0) && mirrors(&made, 1), "{name}");
             let exact = std::f64::consts::PI * (width * depth * height) as f64 / 12.0;
             let share = volume(&made) / exact;
-            assert!((0.9..1.15).contains(&share), "{name}: {share} of its volume");
-            assert!(made.len() < 2000, "{name}: {} bricks", made.len());
+            assert!((1.0..1.3).contains(&share), "{name}: {share} of its volume");
+            // As wide at the ground as asked, and as high.
+            let ends = |axis: usize| {
+                let low = made.iter().map(|b| b.min[axis]).min().unwrap();
+                made.iter().map(|b| b.max()[axis]).max().unwrap() - low
+            };
+            assert_eq!([0, 1, 2].map(ends), [width as i32, depth as i32, height as i32], "{name}");
         }
         // Hollow, it is open underneath: nothing stands on its middle.
         let mut hollow = Pyramid { hollow: 1, ..cone(48, 48, 32) };

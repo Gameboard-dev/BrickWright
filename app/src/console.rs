@@ -25,8 +25,13 @@ enum Takes {
 }
 
 /// The commands: each word, and what follows it.
-const COMMANDS: [(&str, Takes); 3] =
-    [("mirror", Takes::Axis), ("grid", Takes::Size), ("help", Takes::Nothing)];
+const COMMANDS: [(&str, Takes); 5] = [
+    ("mirror", Takes::Axis),
+    ("grid", Takes::Size),
+    ("brickcount", Takes::Nothing),
+    ("gridcount", Takes::Nothing),
+    ("help", Takes::Nothing),
+];
 
 /// The largest cell the ground's grid may have, in microbricks.
 const LARGEST_CELL: u32 = 1000;
@@ -39,6 +44,8 @@ pub enum Asked {
     /// The ground's grid: shown with cells of this size, or with no size,
     /// shown if it was hidden and hidden if it was shown.
     Grid(Option<u32>),
+    /// How many bricks the build is, or with `true` how many grids.
+    Count(bool),
     /// The list of commands.
     Help,
 }
@@ -72,8 +79,10 @@ pub fn parse(line: &str, selected: Option<&Placed>) -> Result<Asked, String> {
             }
         }
     };
-    if name == "help" {
-        return Ok(Asked::Help);
+    match name {
+        "help" => return Ok(Asked::Help),
+        "brickcount" | "gridcount" => return Ok(Asked::Count(name == "gridcount")),
+        _ => {}
     }
     // The axis typed is the grid's. The form keeps which of its own axes
     // it is mirrored along, so that turning it afterwards turns the whole
@@ -188,6 +197,17 @@ impl Console {
             }
             Ok(Asked::Grid(size)) => Ok(Done::Grid(size)),
             Ok(Asked::Help) => Err(help()),
+            // The build as it goes to the game: the world's own grid, if
+            // anything is on it, and each turned grid.
+            Ok(Asked::Count(grids)) => {
+                let build = editor.build();
+                let turned = build.turned.iter().map(|grid| grid.bricks.len()).sum::<usize>();
+                let (count, key) = match grids {
+                    true => (build.turned.len() + !build.bricks.is_empty() as usize, "grids"),
+                    false => (build.bricks.len() + turned, "bricks"),
+                };
+                Err(text::console(key).replace("{count}", &count.to_string()))
+            }
             Err(why) => Err(why),
         };
         // What was typed, and why it was not done or the list asked for.
@@ -275,6 +295,8 @@ mod tests {
         let said = parse("/mirror x", None).unwrap_err();
         assert!(said.contains("Select"), "{said}");
         // The grid: shown or hidden, or shown with cells of a size.
+        assert_eq!(parse("/brickcount", None), Ok(Asked::Count(false)));
+        assert_eq!(parse("/gridcount", None), Ok(Asked::Count(true)));
         assert_eq!(parse("/grid", None), Ok(Asked::Grid(None)));
         assert_eq!(parse("/grid 2", None), Ok(Asked::Grid(Some(2))));
         for line in ["/grid 0", "/grid -3", "/grid two", "/grid 2 2", "/grid 99999"] {

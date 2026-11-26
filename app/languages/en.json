@@ -95,7 +95,7 @@
         "kind": {
           "label": "Base",
           "unit": "",
-          "help": "The shape of the base. Square is a rectangle, built exactly of the game's corner bricks. Circle and triangle cannot be built exactly with the game's bricks: they are fitted in upright slices, each laid with ramps up its slope, so their sides read as bands and they hold a little more than the true shape. A triangle has three equal sides, one of them along x."
+          "help": "The shape of the base. Square is a rectangle, built exactly of the game's corner bricks. Circle is a cone, built as circles of lessening radius, one on another, a microbrick high each, so its side is steps. Triangle has three equal sides, one of them along x; it cannot be built exactly with the game's bricks, and is fitted in upright slices."
         },
         "width": {
           "label": "Size along X",
@@ -280,7 +280,11 @@
     "help": "Lists the commands.",
     "grid": "Shows a grid on the ground, or hides it. With a size, such as /grid 2, the grid's cells are that many microbricks across; every tenth line is heavier.",
     "size": "/{word} takes nothing after it, or one whole number from 1 to 1000: the size of the grid's cells in microbricks. For example, /{word} 2.",
-    "no_mirror": "A {form} cannot be mirrored along that axis: it is made of bricks that the mirror would have to cut in two. Hold the turning key to stand it another way instead, or mirror it along another axis."
+    "no_mirror": "A {form} cannot be mirrored along that axis: it is made of bricks that the mirror would have to cut in two. Hold the turning key to stand it another way instead, or mirror it along another axis.",
+    "brickcount": "Says how many bricks the build is.",
+    "gridcount": "Says how many grids the build is, as it goes to the game: the world's own grid and each turned grid.",
+    "bricks": "{count} bricks.",
+    "grids": "{count} grids."
   },
   "turning": {
     "already": "Top faces {face} already",
