@@ -250,8 +250,15 @@ impl Pyramid {
     /// ridge would stand out past the next face wherever the two meet at
     /// less than a right angle.
     ///
-    /// Without `hollow`, a floor closes it underneath: under the base, so
-    /// on the ground it is in the ground.
+    /// Without `hollow`, a floor a microbrick thick closes it underneath,
+    /// and the faces stand on the floor, so that the floor's underside is
+    /// the pyramid's foot. No triangle with equal sides has all three
+    /// corners on one lattice, so the floor is three triangles, one for
+    /// each side, each on a level grid turned to lie along its side. Each
+    /// has its own side exactly and stops short of the corner opposite by
+    /// less than a microbrick. What one leaves along the other two sides,
+    /// the triangles of those sides cover, so together they are the base
+    /// exactly, under every face's edge.
     fn faced(&self, colour: [u8; 4]) -> Solid {
         let (half, high) = (self.width as i32 / 2, self.height as f32);
         // The base: how far it reaches along y, and how far its middle is
@@ -262,7 +269,9 @@ impl Pyramid {
         // enough to lean in at all, and no longer than a brick can be.
         let slant = inward.hypot(high).round().clamp(inward.floor() + 1.0, LONGEST as f32);
         let (cos, sin) = (inward / slant, (1.0 - (inward / slant).powi(2)).sqrt());
-        let middle = [0.0, inward - deep / 2.0, 0.0];
+        // The faces stand this far up: on the floor, where there is one.
+        let floor = (self.hollow == 0) as i32;
+        let middle = [0.0, inward - deep / 2.0, floor as f32];
         // The two halves of a face, in its own frame: x along the base,
         // y up the slope, the outside at z = 0. Each keeps the three
         // corners of its triangle on the outside, and the corner under
@@ -270,32 +279,28 @@ impl Pyramid {
         let ext = [half as u16, slant as u16, 1];
         let halves = [(-half, 0xb2), (0, 0x71)]
             .map(|(x, shape)| Brick { min: [x, 0, -1], ext, shape, material: 0, colour });
-        let face = |k: usize| {
-            // A third of a turn for each face, about the base's middle.
+        let face = Solid { bricks: halves.to_vec(), ..Solid::default() };
+        // A side's triangle of the floor, in a frame as level as the
+        // pyramid's: x along the side, y inward, under the face's foot.
+        let under = Region::Polygon(vec![[-half, 0], [half, 0], [0, deep as i32]]);
+        let under = Solid::of(vec![Slab { region: under, axis: 2, from: -1, to: 0, colour }]);
+        // A part at side `k`: a third of a turn for each side, about the
+        // base's middle, and leaning in by `lean`.
+        let side = |k: usize, [cos, sin]: [f32; 2], solid: &Solid| {
             let (s, c) = (k as f32 * std::f32::consts::TAU / 3.0).sin_cos();
             let about = |v: [f32; 3]| [c * v[0] - s * v[1], s * v[0] + c * v[1], v[2]];
-            // Along the side, up the face, and out of it.
+            // Along the side, up the part, and out of it.
             let axes = [[1.0, 0.0, 0.0], [0.0, cos, sin], [0.0, -sin, cos]].map(about);
             let foot = about([0.0, -inward, 0.0]);
             let frame = Frame { at: [0, 1, 2].map(|a| middle[a] + foot[a]), axes };
-            Part { frame, solid: Solid { bricks: halves.to_vec(), ..Solid::default() } }
+            Part { frame, solid: solid.clone() }
         };
-        let mut parts: Vec<Part> = (0..3).map(face).collect();
-        if self.hollow == 0 {
-            // On the lattice the floor's third corner is a whole number of
-            // microbricks back, so it stops short of the true corner by
-            // less than one.
-            let frame = Frame {
-                at: [0.0, -deep / 2.0, 0.0],
-                axes: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-            };
-            let region = Region::Polygon(vec![[-half, 0], [half, 0], [0, deep as i32]]);
-            let floor = Slab { region, axis: 2, from: -1, to: 0, colour };
-            parts.push(Part { frame, solid: Solid::of(vec![floor]) });
-        }
+        let faces = (0..3).map(|k| side(k, [cos, sin], &face));
+        let floors = (0..3 * floor as usize).map(|k| side(k, [1.0, 0.0], &under));
         let back = (deep / 2.0).ceil() as i32;
-        let reach = Some(([-half, -back, 0], [half, back, (slant * sin).ceil() as i32]));
-        Solid { parts, reach, ..Solid::default() }
+        let top = (slant * sin).ceil() as i32 + floor;
+        let reach = Some(([-half, -back, 0], [half, back, top]));
+        Solid { parts: faces.chain(floors).collect(), reach, ..Solid::default() }
     }
 
     /// The pyramid's bricks: centred on the origin in x and y (an odd size
@@ -339,7 +344,7 @@ mod tests {
         assert_eq!(three.settle()[0].key, "pyramid.triangle_even");
         assert_eq!((three.width, three.depth), (48, 42));
         let solid = three.solid([9; 4]);
-        assert!(solid.slabs.is_empty() && solid.bricks.is_empty() && solid.parts.len() == 4);
+        assert!(solid.slabs.is_empty() && solid.bricks.is_empty() && solid.parts.len() == 6);
         let point = |part: &Part, p: [i32; 2]| -> [f32; 3] {
             let Frame { at, axes } = part.frame;
             std::array::from_fn(|a| at[a] + axes[0][a] * p[0] as f32 + axes[1][a] * p[1] as f32)
@@ -358,12 +363,13 @@ mod tests {
             let next = faces[(k + 1) % 3];
             assert!(near(faces[k][1], next[0]), "{:?} and {:?}", faces[k][1], next[0]);
             assert!(near(faces[k][2], next[2]), "one apex");
-            assert!(faces[k][0][2].abs() < 1e-3 && faces[k][1][2].abs() < 1e-3, "on the ground");
+            let on = |z: f32| (z - 1.0).abs() < 1e-3;
+            assert!(on(faces[k][0][2]) && on(faces[k][1][2]), "on the floor, a microbrick up");
         }
         // As high as asked, to within what a whole slope allows, and in
         // the box it says it fills.
         let apex = faces[0][2];
-        assert!((apex[2] - 30.0).abs() < 1.0, "{apex:?}");
+        assert!((apex[2] - 31.0).abs() < 1.0, "{apex:?}");
         let (low, high) = solid.bounds();
         let within = |p: [f32; 3]| (0..3).all(|a| p[a] >= low[a] as f32 - 1e-3 && p[a] <= high[a] as f32 + 1e-3);
         assert!(faces.iter().flatten().all(|p| within(*p)), "{low:?} {high:?}");
@@ -375,7 +381,16 @@ mod tests {
             assert!(built.len() == 2 && built.iter().all(|b| b.volume6() == sixth(b)));
             assert_eq!(built[0].across(0, 0), built[1], "each the other's image");
         }
-        assert!(!crate::solid::build(&solid.parts[3].solid).is_empty(), "a floor");
+        // The floor: a triangle under each face, with that face's base
+        // for its own side, from the ground up to the faces' feet.
+        for (k, part) in solid.parts[3..].iter().enumerate() {
+            let at = |p: [i32; 2]| point(part, p);
+            let (left, right) = (at([-24, 0]), at([24, 0]));
+            assert!(near([left[0], left[1], 1.0], faces[k][0]), "{left:?} under {:?}", faces[k][0]);
+            assert!(near([right[0], right[1], 1.0], faces[k][1]));
+            let built = crate::solid::build(&part.solid);
+            assert!(built.iter().all(|b| (b.min[2], b.max()[2]) == (-1, 0)) && left[2] == 1.0);
+        }
         // Hollow, it has no floor.
         assert_eq!(Pyramid { hollow: 1, ..three }.solid([9; 4]).parts.len(), 3);
     }

@@ -464,22 +464,23 @@ mod tests {
     }
 
     /// Two pyramids on triangles, a whole number of microbricks apart
-    /// along x, are eight grids: a face each, and a floor each. The
-    /// floors are turned alike and their microbricks line up, and so are
-    /// the two faces whose bases lie along x, so each pair goes to the
-    /// game as one grid. The other faces lean across x, where a whole
-    /// microbrick along x is no whole number on their own grids.
+    /// along x, are twelve grids: for each side of each, a face and a
+    /// triangle of the floor. The parts of the two sides that lie along x
+    /// are turned alike and their microbricks line up, so the two faces
+    /// go to the game as one grid and the two floors as another. The
+    /// other sides lie across x, where a whole microbrick along x is no
+    /// whole number on their own grids.
     #[test]
     fn grids_that_are_alike_are_made_one() {
         let mut editor = Editor::default();
         let first = add(&mut editor, "pyramid", None);
         editor.apply(set(first, "kind", 2)).unwrap();
         let one = editor.build();
-        assert_eq!((one.bricks.len(), one.turned.len(), one.len()), (0, 4, 8));
+        assert_eq!((one.bricks.len(), one.turned.len(), one.len()), (0, 6, 12));
         let second = add(&mut editor, "pyramid", Some(0));
         editor.apply(set(second, "kind", 2)).unwrap();
         let two = editor.build();
-        assert_eq!((two.turned.len(), two.len()), (6, 16), "no brick lost");
+        assert_eq!((two.turned.len(), two.len()), (10, 24), "no brick lost");
         let sizes: Vec<usize> = two.turned.iter().map(|grid| grid.bricks.len()).collect();
         assert_eq!(sizes.iter().filter(|size| **size == 4).count(), 2, "{sizes:?}");
         // A merged grid's bricks are where they were: the second form's
@@ -495,7 +496,7 @@ mod tests {
         let own = editor.document.get(second).unwrap().grid;
         assert_ne!(grid, own);
         editor.apply(Command::TurnGrid { grid: own, turn: [0.0, 0.0, 0.1, 0.995] }).unwrap();
-        assert_eq!(editor.build().turned.len(), 8);
+        assert_eq!(editor.build().turned.len(), 12);
     }
 
     #[test]
