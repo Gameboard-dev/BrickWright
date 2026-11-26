@@ -1,25 +1,23 @@
 //! The pyramid: slopes from a base on the ground up to an apex. Its base
-//! is a rectangle or a circle.
+//! is a rectangle, a circle or a triangle.
 //!
 //! **On a rectangle** it is built by the numbered cuts of
 //! [`crate::numbered`]: each axis is cut and each cut numbered, a rule
 //! says from a corner's three numbers whether it is in the pyramid, and
 //! each box of the cuts gets the brick whose corners are its corners in
-//! the pyramid. It is exact, because the game has the brick for each
-//! part of it. A slope is a ramp. A ridge, where two slopes meet, is a hip:
-//! a brick with a whole foot and one corner of its top, which is a quarter
+//! the pyramid. It is exact, because the game has the brick for each part
+//! of it. A slope is a ramp. A ridge, where two slopes meet, is a hip: a
+//! brick with a whole foot and one corner of its top, which is a quarter
 //! of a pyramid. A pyramid whose base has an even size both ways is four
 //! hips and nothing else. One with an odd size has its apex over the
 //! middle of a cell, so its top is one microbrick wide that way: a ramp
 //! then stands between each pair of hips, and a column under the top where
-//! both sizes are odd.
+//! both sizes are odd. A hollow one is the pyramid less the same pyramid
+//! moved down, from the same cuts.
 //!
-//! **On a circle** (a cone) it is fitted, because no brick is round. It is
-//! cut into upright slices a microbrick deep, and each slice is the room
-//! under a curve, laid on the lattice as an arch is (see `sliced`).
-//!
-//! A hollow pyramid is the pyramid less the same pyramid moved down, from
-//! the same cuts. Its wall is then the same thickness everywhere.
+//! **On a circle or a triangle** it cannot be exact: no brick is round,
+//! and a triangle's rear ridges run at an angle no brick has. It is
+//! fitted, in upright slices (see `sliced`).
 
 use super::{form, Handle, Kind, Note};
 use crate::merge::LONGEST;
@@ -27,19 +25,20 @@ use crate::numbered::{self, mirrored, Cut};
 use crate::region::Region;
 use crate::solid::{Slab, Solid};
 
-const KINDS: &[&str] = &["square", "cone"];
-const CONE: i64 = 1;
+const KINDS: &[&str] = &["square", "circle", "triangle"];
+const CIRCLE: i64 = 1;
+const TRIANGLE: i64 = 2;
 
 const SIZE: Kind = Kind::Whole { min: 2, max: LONGEST as i64 };
 
 form! {
-    /// A pyramid on a rectangle or a circle.
+    /// A pyramid on a rectangle, a circle or a triangle.
     Pyramid, "pyramid" {
         /// The shape of its base.
         kind: Kind::Choice(KINDS) => 0,
         /// Its base's size along x, in microbricks.
         width: SIZE => 24,
-        /// Its base's size along y.
+        /// Its base's size along y. A triangle's follows from its width.
         depth: SIZE => 24,
         /// Its height.
         height: Kind::Whole { min: 1, max: LONGEST as i64 } => 16,
@@ -50,10 +49,14 @@ form! {
 
 /// How many points a slice's curve is given for each microbrick along it.
 const POINTS: f64 = 4.0;
-/// A hollow cone's wall at its foot, in microbricks.
+/// How far apart in height two slices may be and still be laid as one.
+/// More makes the sides smoother and of fewer, deeper bricks, and moves
+/// them further from the true surface.
+const ALIKE: f64 = 0.5;
+/// A hollow sliced pyramid's wall at its foot, in microbricks.
 const WALL: f64 = 2.0;
-/// The least a hollow cone can be across, and high: room for its wall
-/// and a space inside.
+/// The least a hollow sliced pyramid can be across, and high: room for
+/// its wall and a space inside.
 const HOLLOW_ACROSS: i64 = 12;
 const HOLLOW_HIGH: i64 = 6;
 
@@ -90,16 +93,20 @@ impl Pyramid {
     /// of it. So the nearest sizes that share a step are built. A hollow
     /// cone too small for a wall and a space inside is made large enough.
     pub fn settle(&mut self) -> Vec<Note> {
+        if self.kind == TRIANGLE {
+            // Three equal sides: as far along y as that makes it.
+            self.depth = ((self.width as f64 * 3f64.sqrt() / 2.0).round() as i64).max(2);
+        }
         if self.hollow == 0 {
             return Vec::new();
         }
         let asked = *self;
-        let roomy = |cone: &Pyramid| {
-            cone.width.min(cone.depth) >= HOLLOW_ACROSS && cone.height >= HOLLOW_HIGH
+        let roomy = |sliced: &Pyramid| {
+            sliced.width.min(sliced.depth) >= HOLLOW_ACROSS && sliced.height >= HOLLOW_HIGH
         };
         let key = match (self.kind, self.steps()) {
-            (CONE, _) if roomy(self) => return Vec::new(),
-            (CONE, _) => {
+            (CIRCLE | TRIANGLE, _) if roomy(self) => return Vec::new(),
+            (CIRCLE | TRIANGLE, _) => {
                 self.width = self.width.max(HOLLOW_ACROSS);
                 self.depth = self.depth.max(HOLLOW_ACROSS);
                 self.height = self.height.max(HOLLOW_HIGH);
@@ -156,85 +163,158 @@ impl Pyramid {
             anchored: true,
             even: EVEN,
         };
-        vec![side(0, false), side(0, true), side(1, false), side(1, true), side(2, true)]
+        let sides = [side(0, false), side(0, true), side(1, false), side(1, true), side(2, true)];
+        // A triangle has no dots along y: its reach there follows its width.
+        sides.into_iter().filter(|side| self.kind != TRIANGLE || side.axis != 1).collect()
     }
 
-    /// The cone, as slices a microbrick deep that stand upright.
+    /// How high a sliced pyramid's surface is over a place of the ground,
+    /// and below the ground outside its base.
+    fn height(&self, at: [f64; 2]) -> f64 {
+        let high = self.height as f64;
+        let (wide, deep) = (self.width as f64, self.depth as f64);
+        // From the middle along x, and from the low edge along y.
+        let x = at[0] - (self.width % 2) as f64 / 2.0;
+        let y = at[1] + (self.depth / 2) as f64;
+        match self.kind {
+            // A triangle with one side along x at the low edge, and its
+            // apex over the point a third of the way to the far corner:
+            // under the slope over that side, and under the two others.
+            TRIANGLE => {
+                let (back, sides) = (3.0 * y / deep, 1.5 * (1.0 - 2.0 * x.abs() / wide - y / deep));
+                high * back.min(sides)
+            }
+            // A cone: down from the apex by its share of the radius.
+            _ => high * (1.0 - (2.0 * x / wide).hypot(2.0 * y / deep - 1.0)),
+        }
+    }
+
+    /// A pyramid on a circle or a triangle, as slices that stand upright.
     ///
-    /// A slice of a cone is the room under a curve, which is what an arch
-    /// is, and is laid on the lattice by the same rule: whole ramps of the
-    /// cone's own slope, joined where they are alike. Slices next to each
-    /// other that come out the same are then joined into one brick as deep
-    /// as they all are.
+    /// A slice is the room under a curve, which is what an arch is, and is
+    /// laid on the lattice by the same rule: whole ramps of the pyramid's
+    /// own slope, joined where they are alike.
     ///
-    /// A slice shows the cone's slope truly only where the slope runs along
-    /// it. So the cone is four quarters, divided along its diagonals: the
-    /// two towards x are slices deep along y, and the two towards y are
-    /// slices deep along x.
+    /// A slice shows the slope truly only where the slope runs along it.
+    /// So each cell of the ground goes to the slices that run the way the
+    /// surface slopes more over it: the parts that slope towards x are
+    /// slices deep along y, and the parts that slope towards y are slices
+    /// deep along x.
+    ///
+    /// Slices next to each other whose surfaces are within [`ALIKE`] of
+    /// each other are laid as one, as deep as all of them, which is what
+    /// makes the sides broad ramps and not a rib to each microbrick.
     fn sliced(&self, colour: [u8; 4]) -> Vec<Slab> {
         let size = [self.width, self.depth];
-        let radii = size.map(|size| size as f64 / 2.0);
-        let middle = size.map(|size| (size % 2) as f64 / 2.0);
-        let high = self.height as f64;
-        // How far down the hollow's surface is from the cone's: a wall
-        // two microbricks thick at the foot.
-        let wall = WALL * high / radii[0].min(radii[1]);
+        let low = size.map(|size| -(size / 2) as i32);
+        // A pyramid's two halves along x are alike, and a cone's along y.
+        let alike = [true, self.kind == CIRCLE];
+        // How far down the hollow's surface is from the outside's: a wall
+        // [`WALL`] thick at the foot.
+        let wall = WALL * 2.0 * self.height as f64 / size[0].min(size[1]) as f64;
         let mut slabs = Vec::new();
         // `deep` is the axis the slices are deep along, `across` the one
         // they show the slope along.
         for (deep, across) in [(1, 0), (0, 1)] {
-            let low = -(size[deep] / 2) as i32;
-            for row in low..low + size[deep] as i32 {
-                // How far the slice's middle is from the cone's, as a share
-                // of the radius that way.
-                let off = ((row as f64 + 0.5 - middle[deep]) / radii[deep]).abs();
-                if off >= 1.0 {
-                    continue;
+            // A place of the ground from where it is across and along.
+            let place = |at: f64, row: f64| if deep == 1 { [at, row] } else { [row, at] };
+            let surface = |at: f64, row: f64, sunk: f64| self.height(place(at, row)) - sunk;
+            // Whether the slope over a cell runs more along `across`.
+            // Where it runs as much both ways, the slices deep along y
+            // take the cell.
+            let ours = |cell: i32, row: f64| {
+                let (at, by) = (cell as f64 + 0.5, 0.25);
+                let run = (surface(at + by, row, 0.0) - surface(at - by, row, 0.0)).abs();
+                let rise = (surface(at, row + by, 0.0) - surface(at, row - by, 0.0)).abs();
+                let touched =
+                    [0.0, 0.5, 1.0].iter().any(|d| surface(cell as f64 + d, row, 0.0) > 0.0);
+                touched && if deep == 1 { run >= rise } else { run > rise }
+            };
+            // Where the halves across are alike, the low half is laid and
+            // the high half is its image, so that both are laid the same.
+            let twice = (size[across] % 2) as i32;
+            let end = if alike[across] { twice } else { low[across] + size[across] as i32 };
+            // The stretches of a row's cells that are these slices'.
+            let runs = |row: f64| -> Vec<(i32, i32)> {
+                let mut runs: Vec<(i32, i32)> = Vec::new();
+                for cell in (low[across]..end).filter(|cell| ours(*cell, row)) {
+                    match runs.last_mut().filter(|run| run.1 == cell) {
+                        Some(run) => run.1 += 1,
+                        None => runs.push((cell, cell + 1)),
+                    }
                 }
-                let (centre, radius) = (middle[across], radii[across]);
-                // The cone's height in this slice at a place, less `sunk`.
-                let height =
-                    |at: f64, sunk: f64| high * (1.0 - ((at - centre) / radius).hypot(off)) - sunk;
-                // Where a surface that much lower meets the ground, as a
-                // distance from the middle.
-                let reach = |sunk: f64| {
-                    let share = 1.0 - sunk / high;
-                    radius * (share * share - off * off).max(0.0).sqrt()
-                };
-                // The quarter begins at the cells whose own middles are as
-                // far along as the slice is off, measured in radii. The
-                // quarters towards x take the cells on the diagonal.
-                let begin = off * radius;
-                // Where the low quarter ends: the high one is its image.
-                let last = match deep {
-                    1 => (centre + 0.5 - begin).floor(),
-                    _ => (centre + 0.5 - begin).ceil() - 1.0,
-                };
-                // The room under a surface between two places, the lower
-                // end on the ground.
-                let under = |from: f64, to: f64, sunk: f64| {
-                    let points = ((to - from) * POINTS).ceil().max(1.0);
-                    let at = |k: f64| from + (to - from) * k / points;
-                    let curve = (0..=points as usize)
-                        .map(|k| [at(k as f64), height(at(k as f64), sunk).max(0.0)])
-                        .collect();
-                    Region::Under { curve }
-                };
-                // The low quarter, and with it its image across the
-                // cone's middle, so that the two are laid alike.
-                let from = |sunk: f64| centre - reach(sunk);
-                if last - from(0.0) < 1e-9 {
-                    continue;
+                runs
+            };
+            // Whether two rows' surfaces are near enough to be one slice.
+            let near = |runs: &[(i32, i32)], a: f64, b: f64| {
+                let cells = runs.iter().flat_map(|run| run.0..=run.1);
+                cells
+                    .map(|at| (surface(at as f64, a, 0.0) - surface(at as f64, b, 0.0)).abs())
+                    .all(|apart| apart <= ALIKE)
+            };
+            // The room under a surface over a stretch, where it is above
+            // the ground: its ends are upright, or where it meets the
+            // ground.
+            let under = |run: (i32, i32), row: f64, sunk: f64| -> Option<Region> {
+                let count = (run.1 - run.0) as usize * POINTS as usize;
+                let at = |k: usize| run.0 as f64 + k as f64 / POINTS;
+                let mut curve: Vec<[f64; 2]> = Vec::new();
+                for k in 0..=count {
+                    let (here, high) = (at(k), surface(at(k), row, sunk));
+                    let before = k.checked_sub(1).map(|k| (at(k), surface(at(k), row, sunk)));
+                    // Where the surface crosses the ground between two points.
+                    if let Some((was, low)) = before.filter(|(_, low)| (*low > 0.0) != (high > 0.0))
+                    {
+                        curve.push([was + (here - was) * low / (low - high), 0.0]);
+                    }
+                    if high > 0.0 {
+                        curve.push([here, high]);
+                    }
                 }
-                let mut region = under(from(0.0), last, 0.0);
-                if self.hollow != 0 && last - from(wall) > 1e-9 {
-                    region =
-                        Region::Less(Box::new(region), Box::new(under(from(wall), last, wall)));
+                (curve.len() > 1).then_some(Region::Under { curve })
+            };
+            // The rows, as how far each is from the low edge, or where the
+            // halves along the depth are alike, from the middle outward.
+            let (rows, first) = match alike[deep] {
+                true => (size[deep] as i32 - size[deep] as i32 / 2, 0),
+                false => (size[deep] as i32, low[deep]),
+            };
+            let mut from = 0;
+            while from < rows {
+                let middle = |row: i32| (first + row) as f64 + 0.5;
+                let stretches = runs(middle(from));
+                // As many rows as are alike, as one slice.
+                let mut to = from + 1;
+                while to < rows
+                    && runs(middle(to)) == stretches
+                    && near(&stretches, middle(from), middle(to))
+                {
+                    to += 1;
                 }
-                let twice = size[across] as i32 % 2;
-                let region =
-                    Region::Across { region: Box::new(region), axis: 0, twice, both: true };
-                slabs.push(Slab { region, axis: deep, from: row, to: row + 1, colour });
+                // The slice's surface is that of its middle.
+                let row = (first + from) as f64 + (to - from) as f64 / 2.0;
+                // The rows it is deep along, and where the halves are
+                // alike, the rows of its image: one slab if they touch.
+                let image = (size[deep] % 2) as i32;
+                let depths = match (alike[deep], from) {
+                    (false, _) => vec![(first + from, first + to)],
+                    (true, 0) => vec![(image - to, to)],
+                    (true, _) => vec![(from, to), (image - to, image - from)],
+                };
+                for run in stretches {
+                    let Some(mut region) = under(run, row, 0.0) else { continue };
+                    if let Some(hollow) = under(run, row, wall).filter(|_| self.hollow != 0) {
+                        region = Region::Less(Box::new(region), Box::new(hollow));
+                    }
+                    if alike[across] {
+                        region =
+                            Region::Across { region: Box::new(region), axis: 0, twice, both: true };
+                    }
+                    for &(from, to) in &depths {
+                        slabs.push(Slab { region: region.clone(), axis: deep, from, to, colour });
+                    }
+                }
+                from = to;
             }
         }
         slabs
@@ -243,7 +323,7 @@ impl Pyramid {
     /// The pyramid's bricks: centred on the origin in x and y (an odd size
     /// is centred on the middle of a cell), its base on the ground.
     pub fn solid(&self, colour: [u8; 4]) -> Solid {
-        if self.kind == CONE {
+        if self.kind != 0 {
             return Solid::of(self.sliced(colour));
         }
         let steps = self.steps();
@@ -283,7 +363,7 @@ mod tests {
     }
 
     fn cone(width: i64, depth: i64, height: i64) -> Pyramid {
-        Pyramid { kind: CONE, ..square(width, depth, height) }
+        Pyramid { kind: CIRCLE, ..square(width, depth, height) }
     }
 
     fn kinds(bricks: &[Brick]) -> Vec<Shape> {
@@ -403,6 +483,14 @@ mod tests {
         assert!(volume(&built) < 0.5 * volume(&bricks(cone(48, 48, 32))));
         assert!(mirrors(&built, 0) && mirrors(&built, 1));
         assert!(!built.iter().any(|b| b.min[2] == 0 && b.min[0] == 0 && b.min[1] == 0));
+        // A pyramid on a triangle has equal sides, is its own mirror image
+        // along x, and holds about a third of its prism.
+        let mut three = Pyramid { kind: TRIANGLE, ..square(48, 2, 30) };
+        assert!(three.settle().is_empty());
+        assert_eq!(three.depth, 42);
+        let built = bricks(three);
+        let share = volume(&built) / (48.0 * 42.0 * 30.0 / 6.0);
+        assert!(mirrors(&built, 0) && (0.9..1.15).contains(&share), "{share}");
         // Too small to be hollow, it is made large enough, and said.
         let mut small = Pyramid { hollow: 1, ..cone(8, 8, 3) };
         assert_eq!(small.settle()[0].key, "pyramid.cone_small");

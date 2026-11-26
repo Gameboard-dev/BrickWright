@@ -79,6 +79,13 @@ A whole drag is one step of undo.
 
 Which dots a form has is also declared by the form, beside its table.
 
+## Two ways of working: within a grid, or on whole grids
+
+There are two levels to build at, and the panel's **Work on** dropdown chooses which the view's keys and mouse act on.
+
+- **Within a grid** is for the forms on a grid. A form keeps to its grid's lattice: whole microbricks and quarter turns. Clicking a form selects it. Dragging it moves it by whole microbricks. Holding the arrows key shows arrows along the grid's own axes, which move it the same way. A tap of the turning key is a quarter turn, and holding it shows the box whose faces stand the form another way. The blue dots resize it.
+- **Whole grids** is for a grid with everything on it. A grid can stand anywhere in the world at any angle. Clicking a form selects its whole grid, and the panel shows the grid's settings only. Dragging moves the grid over the ground. Holding the arrows key shows arrows along the world's axes, which move it along one. Holding the turning key shows the rings, which turn it by any angle.
+
 ## The console: mirror and the ground's grid
 
 Some things are done now and then and would otherwise each need a button. They are typed instead. Press the key under Escape (`` ` ``) in the view and the console opens at the top left of the view: a line to type on, with what was typed and answered above it. Every command begins with `/`, which is typed for you. Enter carries the line out, and the console stays open for the next. The same key closes it, and so does Escape. A command that cannot be carried out is answered with what to type instead.

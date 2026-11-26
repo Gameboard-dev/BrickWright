@@ -90,12 +90,12 @@
     },
     "pyramid": {
       "name": "Pyramid",
-      "help": "Slopes from a base on the ground up to an apex: on a rectangle, or on a circle, which is a cone. It can be hollow.",
+      "help": "Slopes from a base on the ground up to an apex: on a rectangle, a circle or a triangle. It can be hollow.",
       "settings": {
         "kind": {
           "label": "Base",
           "unit": "",
-          "help": "The shape of the base. Square is a rectangle, built exactly of the game's corner bricks. Cone is round, and is fitted: it is cut into upright slices, each laid with long ramps up its slope, so its sides read as ribs and it holds a little more than a true cone."
+          "help": "The shape of the base. Square is a rectangle, built exactly of the game's corner bricks. Circle and triangle cannot be built exactly with the game's bricks: they are fitted in upright slices, each laid with ramps up its slope, so their sides read as bands and they hold a little more than the true shape. A triangle has three equal sides, one of them along x."
         },
         "width": {
           "label": "Size along X",
@@ -105,7 +105,7 @@
         "depth": {
           "label": "Size along Y",
           "unit": "microbricks",
-          "help": "How long the base is along y. An odd size gives the pyramid a ridge one microbrick wide."
+          "help": "How long the base is along y. An odd size gives the pyramid a ridge one microbrick wide. A triangle's is set from its size along x, so that its three sides are equal."
         },
         "height": {
           "label": "Height",
@@ -124,7 +124,7 @@
     "arch.triangle_step": "This triangular arch's sides step {step} microbricks along the ground at a time, so a band {asked} thick cannot be made of whole steps. It was built {built} thick and Thickness was set to {built}. Set Thickness to a multiple of {step}, or change Span or Rise.",
     "arch.triangle_ramps": "With Rise {rise}, this arch's sides do not step evenly on the brick grid, so they are built from many small ramps. Set Rise to {better} for sides made of one ramp repeated.",
     "pyramid.hollow_steps": "A hollow pyramid's wall is made of whole steps of its slope, so half of each base size and the height must share a divisor. {asked_width} by {asked_depth} and {asked_height} high share none, which would leave no room inside. The nearest sizes that do were built: Size along X was set to {width}, Size along Y to {depth} and Height to {height}.",
-    "pyramid.cone_small": "A hollow cone needs room for its wall and a space inside: at least 12 microbricks across each way and 6 high. This one was {asked_width} by {asked_depth} and {asked_height} high, so it was built {width} by {depth} and {height} high, and the sizes were set to those."
+    "pyramid.cone_small": "A hollow pyramid on a circle or a triangle needs room for its wall and a space inside: at least 12 microbricks across each way and 6 high. This one was {asked_width} by {asked_depth} and {asked_height} high, so it was built {width} by {depth} and {height} high, and the sizes were set to those."
   },
   "panel": {
     "place": "Where the form stands on its grid, in whole microbricks along the grid's own x, y and z. You can also drag the form in the view: along the ground, or up and down with Shift held.",
