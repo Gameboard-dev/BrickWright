@@ -26,7 +26,7 @@
   },
   {
     "name": "update_form",
-    "description": "Changes a form: any of its settings, its place on its grid, its orientation and its colour. What is left out stays as it is. To move or turn a form freely, change its grid with update_grid. If a setting cannot be built as asked, it is set to the nearest that can be, and the answer says which setting, what was asked and what was built.",
+    "description": "Changes a form: any of its settings, its place on its grid, its orientation and its colour. What is left out stays as it is. To move or turn a form freely, change its grid with update_grid. If a setting cannot be built as asked, it is set to the nearest that can be, and the answer says which setting, what was asked, what was built, and why that setting is held and how to get what was asked.",
     "inputSchema": {
       "type": "object",
       "properties": {

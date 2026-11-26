@@ -418,9 +418,10 @@ fn changes(editor: &Editor, id: u32, arguments: &Value) -> Result<Vec<Command>, 
 }
 
 /// What to add to an answer for each setting that was built as something
-/// other than was asked: one sentence each, all from the one template.
-/// Whoever drives the editor through these tools sees no picture, so it
-/// is told what a person sees.
+/// other than was asked: what was asked and what was built, from the one
+/// template, and then why that setting of that form is held and how, which
+/// is the setting's own `limit` among its words. Whoever drives the editor
+/// through these tools sees no picture, so it is told what a person sees.
 fn settled(editor: &Editor, id: u32, arguments: &Value) -> String {
     let (Some(placed), Some(asked)) = (editor.document.get(id), arguments["settings"].as_object())
     else {
@@ -431,6 +432,7 @@ fn settled(editor: &Editor, id: u32, arguments: &Value) -> String {
         let index = form.index(key)?;
         let built = saves::value_out(form.settings()[index].kind, form.get(index));
         let words = text::mcp("settled")
+            .replace("{why}", &text::setting(form.key(), key, "limit"))
             .replace("{setting}", key)
             .replace("{asked}", &asked.to_string())
             .replace("{built}", &built.to_string());
@@ -551,7 +553,8 @@ mod tests {
         )
         .unwrap();
         assert!(said.contains("Added") && said.contains("rise was asked as 12"), "{said}");
-        assert!(said.contains("built as 20") && !said.contains("span"), "{said}");
+        assert!(said.contains("built as 20") && said.contains("two arcs"), "why, too: {said}");
+        assert!(!said.contains("span was asked"), "and nothing of what was built as asked");
         let workspace: Value =
             serde_json::from_str(&tool(&mut editor, "get_workspace", json!({})).unwrap()).unwrap();
         let settings = &workspace["forms"][0]["settings"];

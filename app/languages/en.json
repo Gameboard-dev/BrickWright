@@ -43,12 +43,14 @@
         "wide": {
           "label": "Stretch along X",
           "unit": "microbricks",
-          "help": "How much further than its radius the circle reaches along x: less than nothing where it is squeezed. In the editor it is set by dragging the dots on the circle's x sides."
+          "help": "How much further than its radius the circle reaches along x: less than nothing where it is squeezed. In the editor it is set by dragging the dots on the circle's x sides.",
+          "limit": "A circle reaches at least one microbrick each way, so it cannot be squeezed along x by as much as its radius or more: the stretch is held to 1 less than the radius, below nothing."
         },
         "long": {
           "label": "Stretch along Y",
           "unit": "microbricks",
-          "help": "How much further than its radius the circle reaches along y. In the editor it is set by dragging the dots on the circle's y sides."
+          "help": "How much further than its radius the circle reaches along y. In the editor it is set by dragging the dots on the circle's y sides.",
+          "limit": "A circle reaches at least one microbrick each way, so it cannot be squeezed along y by as much as its radius or more: the stretch is held to 1 less than the radius, below nothing."
         }
       }
     },
@@ -69,7 +71,8 @@
         "rise": {
           "label": "Rise",
           "unit": "microbricks",
-          "help": "The opening's height at its crown, above the top of the legs: above the ground where there are no legs."
+          "help": "The opening's height at its crown, above the top of the legs: above the ground where there are no legs.",
+          "limit": "A pointed arch is two arcs that meet at a point, and they cannot meet lower than half the span. A rise lower than that is raised to half the span, rounded up. To have the rise asked for, make the span at most twice the rise, or choose another kind."
         },
         "legs": {
           "label": "Legs",
@@ -79,7 +82,8 @@
         "thickness": {
           "label": "Thickness",
           "unit": "microbricks",
-          "help": "The width of the band, outward from the opening. It is this wide at the feet and at the crown, and does not change when the opening is resized."
+          "help": "The width of the band, outward from the opening. It is this wide at the feet and at the crown, and does not change when the opening is resized.",
+          "limit": "A triangular arch's sides rise in whole steps: the fewest whole microbricks along and up that keep the slope of the span and the rise. Its band is one wedge repeated only if it is a whole number of those steps thick, so a thickness between is moved to the nearest whole number of steps. To have the thickness asked for, choose a span and a rise whose step along the ground divides it."
         },
         "depth": {
           "label": "Depth",
@@ -105,17 +109,20 @@
         "width": {
           "label": "Size along X",
           "unit": "microbricks",
-          "help": "How long the base is along x. An odd size puts the apex over the middle of a microbrick, which gives the pyramid a ridge one microbrick wide."
+          "help": "How long the base is along x. An odd size puts the apex over the middle of a microbrick, which gives the pyramid a ridge one microbrick wide.",
+          "limit": "On a triangle, the size along x must be even, so that the apex is over a whole microbrick of each face: an odd size is raised by one. Hollow on a square, the wall is whole steps of the slope, so half of each base size and the height must share a divisor from 2 to 16: sizes that share none are moved to the nearest that do. Hollow on a circle, the cone must be at least 12 across each way and 6 high, to have room for its wall and a space inside."
         },
         "depth": {
           "label": "Size along Y",
           "unit": "microbricks",
-          "help": "How long the base is along y. An odd size gives the pyramid a ridge one microbrick wide. A triangle's is set from its size along x, so that its three sides are equal."
+          "help": "How long the base is along y. An odd size gives the pyramid a ridge one microbrick wide. A triangle's is set from its size along x, so that its three sides are equal.",
+          "limit": "On a triangle, the size along y is not free: it is set from the size along x so that the three sides are equal, which is the size along x times 0.866, rounded. Hollow on a square, the wall is whole steps of the slope, so half of each base size and the height must share a divisor from 2 to 16: sizes that share none are moved to the nearest that do. Hollow on a circle, the cone must be at least 12 across each way and 6 high."
         },
         "height": {
           "label": "Height",
           "unit": "microbricks",
-          "help": "How high the apex is above the base."
+          "help": "How high the apex is above the base.",
+          "limit": "Hollow on a square, the wall is whole steps of the slope, so half of each base size and the height must share a divisor from 2 to 16: sizes that share none are moved to the nearest that do. Hollow on a circle, the cone must be at least 6 high and 12 across each way, to have room for its wall and a space inside."
         },
         "hollow": {
           "label": "Hollow",
@@ -322,6 +329,6 @@
     }
   },
   "mcp": {
-    "settled": "The setting {setting} was asked as {asked} and was built as {built}. Not every size can be built from the game's bricks with the form's other settings, so the nearest that can be was built, and the setting now says {built}."
+    "settled": "The setting {setting} was asked as {asked} and was built as {built}, and now says {built}. {why}"
   }
 }

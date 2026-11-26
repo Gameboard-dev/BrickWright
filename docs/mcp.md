@@ -41,12 +41,13 @@ The tools are declared in [app/mcp/tools.json](../app/mcp/tools.json). The list 
 
 A call does everything it was asked or nothing. If one setting of several is wrong, none is changed, and the answer says which was wrong and what it should be. One call is one step of undo.
 
-Where a setting cannot be built as asked, the nearest that can be is built and the setting is set to that. A person sees this in the view. Whoever drives the editor through the tools does not, so the answer says it, with one sentence for each such setting, all from one template. For example, adding a pointed arch 40 wide and 12 high answers:
+Where a setting cannot be built as asked, the nearest that can be is built and the setting is set to that. A person sees this in the view. Whoever drives the editor through the tools does not, so the answer says it: what was asked and what was built, from one template, and then why that setting of that form is held and how it is corrected. The reason is written once for each setting that can be held, beside its label and help in [app/languages/en.json](../app/languages/en.json), as its `limit`. For example, adding a pointed arch 40 wide and 12 high answers:
 
 ```
-Added form 2. The setting rise was asked as 12 and was built as 20. Not every size
-can be built from the game's bricks with the form's other settings, so the nearest
-that can be was built, and the setting now says 20.
+Added form 2. The setting rise was asked as 12 and was built as 20, and now says 20.
+A pointed arch is two arcs that meet at a point, and they cannot meet lower than half
+the span. A rise lower than that is raised to half the span, rounded up. To have the
+rise asked for, make the span at most twice the rise, or choose another kind.
 ```
 
 The tools take no file paths and run no commands. Every argument is checked against a list of allowed keys before anything is changed.
