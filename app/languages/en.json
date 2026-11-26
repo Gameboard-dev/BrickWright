@@ -100,7 +100,7 @@
         "kind": {
           "label": "Base",
           "unit": "",
-          "help": "The shape of the base. Square is a rectangle, built exactly of the game's corner bricks. Circle is a cone, built as circles of lessening radius, one on another, a microbrick high each, so its side is steps. Triangle has three equal sides, one of them along x; it cannot be built exactly with the game's bricks, and is fitted in upright slices."
+          "help": "The shape of the base. Square is a rectangle, built exactly of the game's corner bricks. Circle is a cone, built as circles of lessening radius, one on another and all as high as each other, so its side is even steps. Triangle has three equal sides, one of them along x; it cannot be built exactly with the game's bricks, and is fitted in upright slices."
         },
         "width": {
           "label": "Size along X",

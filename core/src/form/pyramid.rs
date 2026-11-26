@@ -176,15 +176,25 @@ impl Pyramid {
         sides.into_iter().filter(|side| self.kind != TRIANGLE || side.axis != 1).collect()
     }
 
-    /// A pyramid on a circle: a circle a microbrick high for each
-    /// microbrick of its height, each as wide as the cone is at its foot.
-    /// Circles of the same radius, one on another, are joined into bricks
-    /// as high as all of them.
+    /// A pyramid on a circle: circles one on another, each as wide as the
+    /// cone is at its foot.
+    ///
+    /// Every circle is as high as the next, which the eye checks before
+    /// anything else: as few microbricks high as let each circle be
+    /// narrower than the one under it. A height that is no whole number
+    /// of those has what is left over in its lowest circle, where it
+    /// reads as a base.
     fn stacked(&self, colour: [u8; 4]) -> Vec<Slab> {
         let size = [self.width, self.depth];
         let centre = size.map(|size| (size % 2) as f64 / 2.0);
+        let half = (self.width.min(self.depth) / 2).max(1);
+        let each = (self.height + half - 1) / half;
+        let (count, over) = (self.height / each, self.height % each);
         let level = |level: i64| {
-            let share = 1.0 - level as f64 / self.height as f64;
+            // Where the circle begins and ends: the lowest from the ground.
+            let from = if level == 0 { 0 } else { over + level * each };
+            let to = over + (level + 1) * each;
+            let share = 1.0 - from as f64 / self.height as f64;
             // Whole microbricks from the middle, so that every circle is
             // laid alike in all its quarters. The top is never nothing.
             let radii: [f64; 2] = std::array::from_fn(|a| {
@@ -211,9 +221,9 @@ impl Pyramid {
                 }
                 false => disc(0.0),
             };
-            Slab { region, axis: 2, from: level as i32, to: level as i32 + 1, colour }
+            Slab { region, axis: 2, from: from as i32, to: to as i32, colour }
         };
-        (0..self.height).map(level).collect()
+        (0..count).map(level).collect()
     }
 
     /// How high a pyramid on a triangle is over a place of the ground, and
@@ -523,6 +533,14 @@ mod tests {
                 made.iter().map(|b| b.max()[axis]).max().unwrap() - low
             };
             assert_eq!([0, 1, 2].map(ends), [width as i32, depth as i32, height as i32], "{name}");
+            // Its circles are all as high as each other, but the lowest,
+            // which may be higher.
+            let mut tops: Vec<i32> = made.iter().map(|b| b.max()[2]).collect();
+            tops.sort();
+            tops.dedup();
+            let highs: Vec<i32> = tops.windows(2).map(|pair| pair[1] - pair[0]).collect();
+            assert!(highs.windows(2).all(|pair| pair[0] == pair[1]), "{name}: {highs:?}");
+            assert!(tops[0] >= highs.first().copied().unwrap_or(0), "{name}: {tops:?}");
             // No level is a bare rectangle: each has its corners cut.
             for level in 0..height as i32 {
                 let at = |b: &&Brick| b.min[2] <= level && b.max()[2] > level;
