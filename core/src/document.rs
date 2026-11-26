@@ -18,6 +18,7 @@
 
 use crate::form::{Form, Handle, Note, UNPAINTED};
 use crate::shape::{ORIENTATIONS, UPRIGHT as UNTURNED};
+use crate::solid::{Frame, Part, Solid};
 use crate::Brick;
 
 /// The most forms a document may hold. A document can come from a file or
@@ -131,20 +132,32 @@ impl Placed {
     /// but not yet moved to `at`. The renderer moves a form by a matrix, so
     /// moving one builds nothing.
     pub fn bricks(&self) -> Vec<Brick> {
+        let bricks = crate::solid::build(&self.solid());
+        if self.quarter == UNTURNED {
+            return bricks;
+        }
+        bricks.iter().map(|brick| brick.turned(self.quarter)).collect()
+    }
+
+    /// The form's parts that stand on grids of their own: each one's frame
+    /// in the form's, as the form is turned, and its bricks in that frame.
+    pub fn parts(&self) -> Vec<(Frame, Vec<Brick>)> {
+        let built = |part: Part| (part.frame.turned(self.quarter), crate::solid::build(&part.solid));
+        self.solid().parts.into_iter().map(built).collect()
+    }
+
+    /// The form's solid, mirrored and flipped as the form is.
+    fn solid(&self) -> Solid {
         let mut solid = self.form.solid(self.colour);
         // Mirrored and flipped about the middle of the form's box, which
         // neither moves: so the box, and the form's place, stay as they are.
-        let (low, high) = self.form.bounds();
+        let (low, high) = solid.bounds();
         for (bits, both) in [(self.mirror, true), (self.flip, false)] {
             for axis in (0..3).filter(|axis| bits >> axis & 1 == 1) {
                 solid = crate::solid::across(solid, axis, low[axis] + high[axis], both);
             }
         }
-        let bricks = crate::solid::build(&solid);
-        if self.quarter == UNTURNED {
-            return bricks;
-        }
-        bricks.iter().map(|brick| brick.turned(self.quarter)).collect()
+        solid
     }
 
     /// Whether the form can be made its own mirror image along one of its

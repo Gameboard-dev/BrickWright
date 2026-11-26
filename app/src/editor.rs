@@ -5,11 +5,13 @@
 //! [`Editor::apply`], so each behaviour (settling a form, notes, undo) is
 //! written once and is the same from every direction.
 
+use crate::stage::stands;
 use brickwright_core::document::{Document, Placed, Turn, UPRIGHT};
 use brickwright_core::form::{Form, Note, UNPAINTED};
 use brickwright_core::shape::compose;
 use brickwright_core::Brick;
-use std::collections::BTreeMap;
+use brickwright_render::glam::{Mat4, Quat, Vec3};
+use std::collections::{BTreeMap, HashMap};
 
 /// The most documents kept for undo. A document is small, but an undo
 /// history must not grow for ever.
@@ -119,6 +121,38 @@ pub struct Turned {
     pub bricks: Vec<Brick>,
 }
 
+impl Turned {
+    /// The grid that a matrix stands in the world, with bricks on it.
+    fn standing(stands: Mat4, bricks: Vec<Brick>) -> Turned {
+        let (_, turn, at) = stands.to_scale_rotation_translation();
+        // The lowest corner of its bricks' box, as it stands.
+        let ends = |pick: fn(&Brick) -> [i32; 3], best: fn(i32, i32) -> i32| {
+            let all = bricks.iter().map(pick);
+            all.reduce(|a, b| [0, 1, 2].map(|i| best(a[i], b[i]))).unwrap_or([0; 3])
+        };
+        let (low, high) = (ends(|b| b.min, i32::min), ends(Brick::max, i32::max));
+        let corner = |c: usize| {
+            let on_grid = [0, 1, 2].map(|a| if c >> a & 1 == 1 { high[a] } else { low[a] } as f32);
+            stands.transform_point3(Vec3::from(on_grid)).z
+        };
+        let foot = (0..8).map(corner).fold(f32::INFINITY, f32::min);
+        Turned { at: at.to_array(), turn: turn.to_array(), foot, bricks }
+    }
+
+    /// What grids that can be one grid have in common: the turn, and
+    /// where the lattice lies, which is the origin's place in the grid's
+    /// own frame less its whole microbricks. Both are held to a
+    /// thousandth, so that grids a hair apart are still alike.
+    fn lattice(&self) -> ([i32; 4], [i32; 3]) {
+        let turn = Quat::from_array(self.turn);
+        // A turn and its negative are the one turn.
+        let turn = if turn.w < 0.0 { -turn } else { turn };
+        let own = turn.inverse() * Vec3::from(self.at);
+        let held = |v: f32| (v * 1000.0).round() as i32;
+        (turn.to_array().map(held), (own - own.round()).to_array().map(|v| held(v).rem_euclid(1000)))
+    }
+}
+
 impl Build {
     /// A build of bricks on the world's grid alone.
     pub fn of(bricks: Vec<Brick>) -> Build {
@@ -132,6 +166,36 @@ impl Build {
 
     pub fn is_empty(&self) -> bool {
         self.len() == 0
+    }
+
+    /// The build with its grids that are alike made one. Grids are alike
+    /// if they are turned the same and their lattices lie on each other:
+    /// a brick of one is then a brick of the other, some whole number of
+    /// microbricks along. The game is given fewer grids, each of more
+    /// bricks. Each grid is looked up by what it has in common with its
+    /// like, so the work grows with the number of grids and no faster.
+    fn merged(mut self) -> Build {
+        let mut kept: Vec<Turned> = Vec::new();
+        let mut known: HashMap<([i32; 4], [i32; 3]), usize> = HashMap::new();
+        for turned in self.turned {
+            let Some(&first) = known.get(&turned.lattice()) else {
+                known.insert(turned.lattice(), kept.len());
+                kept.push(turned);
+                continue;
+            };
+            let into = &mut kept[first];
+            // How far along the first grid's lattice this one's origin is.
+            let back = Quat::from_array(into.turn).inverse();
+            let along = (back * (Vec3::from(turned.at) - Vec3::from(into.at))).round();
+            let along = along.to_array().map(|v| v as i32);
+            into.bricks.extend(turned.bricks.into_iter().map(|brick| Brick {
+                min: [0, 1, 2].map(|a| brick.min[a] + along[a]),
+                ..brick
+            }));
+            into.foot = into.foot.min(turned.foot);
+        }
+        self.turned = kept;
+        self
     }
 }
 
@@ -170,20 +234,26 @@ impl Editor {
     }
 
     /// What is exported: the backdrop's bricks and the level grids' on the
-    /// world's grid, and each turned grid with its own.
+    /// world's grid, and each turned grid with its own. A form's parts
+    /// are each a turned grid too. Grids that are alike are made one.
     pub fn build(&self) -> Build {
         let mut bricks = self.backdrop.clone();
         bricks.extend(self.document.bricks());
-        let turned = self.document.grids().iter().filter(|grid| !grid.is_level());
-        let turned = turned
-            .map(|grid| Turned {
-                at: grid.at,
-                turn: grid.turn,
-                foot: self.document.grid_foot(grid).unwrap_or(grid.at[2]),
-                bricks: self.document.grid_bricks(grid.id),
-            })
-            .collect();
-        Build { bricks, turned }
+        let document = &self.document;
+        let grids = document.grids().iter().filter(|grid| !grid.is_level()).map(|grid| {
+            Turned::standing(stands(grid, [0; 3], None), document.grid_bricks(grid.id))
+        });
+        let parts = document.forms().iter().flat_map(|placed| {
+            let grid = *document.grid(placed.grid).expect("a form's grid is there");
+            let standing = move |(frame, bricks)| {
+                Turned::standing(stands(&grid, placed.at, Some(&frame)), bricks)
+            };
+            placed.parts().into_iter().map(standing)
+        });
+        // A grid with no bricks, as a form of parts alone leaves its own,
+        // is not a grid of the game's.
+        let turned = grids.chain(parts).filter(|turned| !turned.bricks.is_empty()).collect();
+        Build { bricks, turned }.merged()
     }
 
     /// Carries out a command as one step of undo. Returns the id of a form

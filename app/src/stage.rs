@@ -1,7 +1,9 @@
 //! The editor's forms as the renderer has them.
 //!
 //! Each form is one set of the renderer's, placed by a matrix: its grid's
-//! place and turn, then its own place on the grid. After a change, only
+//! place and turn, then its own place on the grid. A form with parts on
+//! grids of their own is a set more for each, placed by the part's frame
+//! as well. After a change, only
 //! what changed is done again. A form whose settings, colour or quarter
 //! turns changed is built again. A form that only moved, or whose grid
 //! moved or turned, has its matrix changed and builds nothing. A form
@@ -15,41 +17,64 @@
 use crate::editor::Editor;
 use brickwright_core::document::{Grid, Placed};
 use brickwright_core::faces::seen;
+use brickwright_core::solid::Frame;
 use brickwright_core::Brick;
-use brickwright_render::glam::{Mat4, Quat, Vec3};
+use brickwright_render::glam::{Mat3, Mat4, Quat, Vec3};
 use brickwright_render::{Gpu, Renderer};
 use std::collections::BTreeMap;
 
-/// The renderer's set for the backdrop. A form's set is its id plus one.
+/// The renderer's set for the backdrop.
 const BACKDROP: u32 = 0;
 
+/// The renderer's set for a form's own bricks (`body` 0) or for one of
+/// its parts (1 and up): the form's id plus one, with the body above it.
+/// Ids are far under the bit the bodies begin at.
+fn set(id: u32, body: usize) -> u32 {
+    (id + 1) | (body as u32) << 26
+}
+
+/// The matrix from a form's own frame to the world: its place on its
+/// grid, then the grid's turn and place. With a part's frame, from that
+/// part's frame to the world.
+pub fn stands(grid: &Grid, at: [i32; 3], part: Option<&Frame>) -> Mat4 {
+    let grid = Mat4::from_rotation_translation(Quat::from_array(grid.turn), Vec3::from(grid.at));
+    let form = grid * Mat4::from_translation(Vec3::from(at.map(|v| v as f32)));
+    match part {
+        Some(frame) => {
+            let axes = Mat3::from_cols_array_2d(&frame.axes);
+            form * Mat4::from_translation(Vec3::from(frame.at)) * Mat4::from_mat3(axes)
+        }
+        None => form,
+    }
+}
+
 /// One form as shown: what it was built from, the grid it stands on, and
-/// its bricks.
+/// its bricks: its own, and each part's in the part's frame.
 struct Shown {
     placed: Placed,
     grid: Grid,
     bricks: Vec<Brick>,
+    parts: Vec<(Frame, Vec<Brick>)>,
     faces: usize,
 }
 
 impl Shown {
-    /// The matrix from the form's own frame to the world: its place on its
-    /// grid, then the grid's turn and place.
-    fn model(&self) -> Mat4 {
-        let grid = Mat4::from_rotation_translation(
-            Quat::from_array(self.grid.turn),
-            Vec3::from(self.grid.at),
-        );
-        grid * Mat4::from_translation(Vec3::from(self.placed.at.map(|v| v as f32)))
+    /// Each body of the form: its own bricks, then each part's, with the
+    /// matrix that stands them in the world.
+    fn bodies(&self) -> impl Iterator<Item = (Mat4, &[Brick])> {
+        let stands = |part| stands(&self.grid, self.placed.at, part);
+        let parts = self.parts.iter().map(move |(frame, bricks)| (stands(Some(frame)), &bricks[..]));
+        std::iter::once((stands(None), &self.bricks[..])).chain(parts)
     }
 }
 
-/// What `refresh` found to do for the card.
+/// What `refresh` found to do for the card. A form built again or gone
+/// carries how many bodies it had, which are the sets to take away.
 enum Change {
     Backdrop,
-    Built(u32),
+    Built(u32, usize),
     Placed(u32),
-    Gone(u32),
+    Gone(u32, usize),
 }
 
 #[derive(Default)]
@@ -71,8 +96,8 @@ impl Stage {
         let gone: Vec<u32> =
             self.shown.keys().copied().filter(|id| editor.document.get(*id).is_none()).collect();
         for id in gone {
-            self.shown.remove(&id);
-            changes.push(Change::Gone(id));
+            let bodies = self.shown.remove(&id).map_or(0, |shown| 1 + shown.parts.len());
+            changes.push(Change::Gone(id, bodies));
         }
         for placed in editor.document.forms() {
             let grid = *editor.document.grid(placed.grid).expect("a form's grid is there");
@@ -88,9 +113,10 @@ impl Stage {
                     changes.push(Change::Placed(placed.id));
                 }
                 _ => {
-                    let shown = Shown { placed: *placed, grid, bricks: placed.bricks(), faces: 0 };
-                    self.shown.insert(placed.id, shown);
-                    changes.push(Change::Built(placed.id));
+                    let (bricks, parts) = (placed.bricks(), placed.parts());
+                    let shown = Shown { placed: *placed, grid, bricks, parts, faces: 0 };
+                    let was = self.shown.insert(placed.id, shown);
+                    changes.push(Change::Built(placed.id, was.map_or(0, |was| 1 + was.parts.len())));
                 }
             }
         }
@@ -110,18 +136,21 @@ impl Stage {
                     self.backdrop = Some((bricks.len(), faces));
                 }
                 Change::Backdrop => {}
-                Change::Gone(id) => renderer.remove(id + 1),
-                Change::Placed(id) => renderer.set_model(id + 1, self.shown[&id].model()),
-                Change::Built(id) => {
-                    let shown = self.shown.get_mut(&id).expect("refresh built it");
-                    let model = shown.model();
-                    shown.faces = renderer.set_bricks(
-                        gpu,
-                        id + 1,
-                        &shown.bricks,
-                        &seen(&shown.bricks),
-                        model,
-                    );
+                Change::Gone(id, bodies) => (0..bodies).for_each(|body| renderer.remove(set(id, body))),
+                Change::Placed(id) => {
+                    for (body, (model, _)) in self.shown[&id].bodies().enumerate() {
+                        renderer.set_model(set(id, body), model);
+                    }
+                }
+                Change::Built(id, was) => {
+                    let shown = &self.shown[&id];
+                    let mut faces = 0;
+                    for (body, (model, bricks)) in shown.bodies().enumerate() {
+                        faces += renderer.set_bricks(gpu, set(id, body), bricks, &seen(bricks), model);
+                    }
+                    // The bodies it had and has no more.
+                    (1 + shown.parts.len()..was).for_each(|body| renderer.remove(set(id, body)));
+                    self.shown.get_mut(&id).expect("refresh built it").faces = faces;
                 }
             }
         }
@@ -133,7 +162,9 @@ impl Stage {
         let (bricks, faces) = self.backdrop.unwrap_or((0, 0));
         self.shown
             .values()
-            .fold((bricks, faces), |(b, f), shown| (b + shown.bricks.len(), f + shown.faces))
+            .fold((bricks, faces), |(b, f), shown| {
+                (b + shown.bodies().map(|(_, bricks)| bricks.len()).sum::<usize>(), f + shown.faces)
+            })
     }
 
     /// The form a ray from `eye` along `direction` meets first, and how far
@@ -141,13 +172,14 @@ impl Stage {
     /// is near enough.
     pub fn pick(&self, eye: Vec3, direction: Vec3) -> Option<(u32, f32)> {
         let mut nearest: Option<(u32, f32)> = None;
-        for (id, shown) in &self.shown {
-            // The ray in the form's own frame. The matrix only turns and
+        let bodies = self.shown.iter().flat_map(|(id, shown)| shown.bodies().map(move |body| (id, body)));
+        for (id, (model, bricks)) in bodies {
+            // The ray in the body's own frame. The matrix only turns and
             // moves, so a distance along the ray is the same in both.
-            let back = shown.model().inverse();
+            let back = model.inverse();
             let (origin, direction) =
                 (back.transform_point3(eye), back.transform_vector3(direction));
-            for brick in &shown.bricks {
+            for brick in bricks {
                 let low = Vec3::from(brick.min.map(|v| v as f32));
                 let high = Vec3::from(brick.max().map(|v| v as f32));
                 if let Some(t) = ray_box(origin, direction, low, high) {
@@ -208,9 +240,9 @@ mod tests {
         let kinds = |changes: Vec<Change>| -> Vec<&'static str> {
             let name = |c: &Change| match c {
                 Change::Backdrop => "backdrop",
-                Change::Built(_) => "built",
+                Change::Built(..) => "built",
                 Change::Placed(_) => "placed",
-                Change::Gone(_) => "gone",
+                Change::Gone(..) => "gone",
             };
             changes.iter().map(name).collect()
         };

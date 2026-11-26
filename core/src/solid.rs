@@ -30,23 +30,83 @@ pub struct Slab {
     pub colour: [u8; 4],
 }
 
+/// A frame set in another: where its origin is, and where its three axes
+/// point, each a length of one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Frame {
+    pub at: [f32; 3],
+    pub axes: [[f32; 3]; 3],
+}
+
+impl Frame {
+    /// The frame turned by one of the game's orientations, about the
+    /// origin of the frame it is set in.
+    pub fn turned(self, quarter: u8) -> Frame {
+        let turn = crate::shape::ORIENTATIONS[quarter as usize % 24];
+        let turned = |v: [f32; 3]| -> [f32; 3] {
+            std::array::from_fn(|i| {
+                let along = v[turn.axis[i] as usize];
+                if turn.flip >> i & 1 == 1 {
+                    -along
+                } else {
+                    along
+                }
+            })
+        };
+        Frame { at: turned(self.at), axes: self.axes.map(turned) }
+    }
+
+    /// The frame seen across the plane where coordinate `axis` is half of
+    /// `twice`. A mirror image of a frame is no turn of it, so its own x
+    /// axis is pointed the other way as well, which makes it one: what
+    /// stands in the frame must then be mirrored along its own x.
+    pub fn across(self, axis: usize, twice: i32) -> Frame {
+        let image = |mut v: [f32; 3]| {
+            v[axis] = -v[axis];
+            v
+        };
+        let mut at = self.at;
+        at[axis] = twice as f32 - at[axis];
+        let [x, y, z] = self.axes.map(image);
+        Frame { at, axes: [x.map(|c| -c), y, z] }
+    }
+}
+
+/// A part of a form that stands on a grid of its own, set in the form's
+/// frame at any angle: a face that no brick of the form's grid lies in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Part {
+    pub frame: Frame,
+    /// What stands in the frame. Parts of its own are not looked at.
+    pub solid: Solid,
+}
+
 /// What a form is made of. Most forms are slabs: an outline with a depth,
 /// laid on the lattice here. A form the game has the very bricks for, as a
-/// pyramid is hips and ramps, gives those bricks as they are.
+/// pyramid is hips and ramps, gives those bricks as they are. A form with
+/// faces at angles the lattice has not, as a pyramid on a triangle has,
+/// gives each as a part on a grid of its own.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Solid {
     pub slabs: Vec<Slab>,
     pub bricks: Vec<Brick>,
+    pub parts: Vec<Part>,
+    /// The solid's box, where it has parts: they are at angles, so the
+    /// form says what box it fills.
+    pub reach: Option<([i32; 3], [i32; 3])>,
 }
 
 impl Solid {
     /// A solid of slabs alone.
     pub fn of(slabs: Vec<Slab>) -> Solid {
-        Solid { slabs, bricks: Vec::new() }
+        Solid { slabs, ..Solid::default() }
     }
 
     /// The box round the solid: its low corner and its high one.
     pub fn bounds(&self) -> ([i32; 3], [i32; 3]) {
+        if let Some(reach) = self.reach {
+            return reach;
+        }
         let (mut low, mut high) = ([i32::MAX; 3], [i32::MIN; 3]);
         let mut reach = |axis: usize, from: i32, to: i32| {
             (low[axis], high[axis]) = (low[axis].min(from), high[axis].max(to));
@@ -68,9 +128,11 @@ impl Solid {
     /// where coordinate `axis` is half of `twice`. Slabs always can: their
     /// outlines are mirrored before they are laid. A brick that lies
     /// across the plane cannot be cut in two, so it must be its own image.
+    /// A part at an angle cannot be cut along the plane at all.
     pub fn mirrors(&self, axis: usize, twice: i32) -> bool {
         let crosses = |b: &&Brick| 2 * b.min[axis] < twice && 2 * b.max()[axis] > twice;
-        self.bricks.iter().filter(crosses).all(|b| b.across(axis, twice) == *b)
+        self.parts.is_empty()
+            && self.bricks.iter().filter(crosses).all(|b| b.across(axis, twice) == *b)
     }
 }
 
@@ -144,6 +206,16 @@ pub fn pieces(region: &Region) -> Vec<Piece> {
 /// its image, which makes the solid its own mirror image (see
 /// [`Solid::mirrors`] for the bricks that allows).
 pub fn across(solid: Solid, axis: usize, twice: i32, both: bool) -> Solid {
+    // A part is flipped with its frame, and stays as it is where the solid
+    // is to be its own image, which a solid with parts is never asked.
+    let flipped = |part: Part| Part {
+        frame: part.frame.across(axis, twice),
+        solid: across(part.solid, 0, 0, false),
+    };
+    let parts = match both {
+        true => solid.parts,
+        false => solid.parts.into_iter().map(flipped).collect(),
+    };
     let slabs = solid.slabs;
     let bricks = solid.bricks.iter().flat_map(|brick| {
         let image = brick.across(axis, twice);
@@ -186,7 +258,7 @@ pub fn across(solid: Solid, axis: usize, twice: i32, both: bool) -> Solid {
             }
         }
     }
-    Solid { slabs: out, bricks }
+    Solid { slabs: out, bricks, parts, reach: solid.reach }
 }
 
 /// A piece of a slab's plane given depth.
