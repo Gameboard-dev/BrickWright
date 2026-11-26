@@ -33,6 +33,9 @@ pub struct Panel {
     /// Whether a new form goes on a new grid of its own. Otherwise it
     /// goes on the selected form's grid.
     new_grid: bool,
+    /// Whether whole grids are worked on in the view, and not the forms
+    /// within one.
+    pub whole: bool,
     /// The line commands are typed on.
     pub console: Console,
     /// The size of the cells of the grid drawn on the ground, in
@@ -57,6 +60,7 @@ impl Default for Panel {
             status: String::new(),
             controls: false,
             new_grid: false,
+            whole: false,
             console: Console::default(),
             // The ground's grid: a cell to a microbrick, shown from the start.
             grid: (1, true),
@@ -161,6 +165,20 @@ impl Panel {
                 .on_hover_text(text::panel("add_where"));
         });
         ui.horizontal(|ui| {
+            ui.label("Work on").on_hover_text(text::panel("work_on"));
+            let words = |whole: bool| if whole { "Whole grids" } else { "Within a grid" };
+            egui::ComboBox::from_id_salt("work on")
+                .selected_text(words(self.whole))
+                .show_ui(ui, |ui| {
+                    for (whole, tip) in [(false, "work_within"), (true, "work_whole")] {
+                        ui.selectable_value(&mut self.whole, whole, words(whole))
+                            .on_hover_text(text::panel(tip));
+                    }
+                })
+                .response
+                .on_hover_text(text::panel("work_on"));
+        });
+        ui.horizontal(|ui| {
             // Each button's help names its key, as the controls have it now.
             let tip = |key: &str| {
                 let action = if key == "undo" { Action::Undo } else { Action::Redo };
@@ -174,8 +192,8 @@ impl Panel {
             if redo.on_hover_text(tip("redo")).on_disabled_hover_text(tip("redo")).clicked() {
                 self.apply(editor, Command::Redo, true);
             }
-            ui.checkbox(&mut self.rulers, "Rulers").on_hover_text(text::panel("rulers"));
-            self.fit |= ui.button("Fit view").on_hover_text(text::panel("fit")).clicked();
+            ui.checkbox(&mut self.rulers, "Ruler").on_hover_text(text::panel("rulers"));
+            self.fit |= ui.button("Reset Camera").on_hover_text(text::panel("fit")).clicked();
         });
         ui.separator();
 
@@ -195,14 +213,18 @@ impl Panel {
         ui.separator();
 
         if let Some(placed) = editor.selected().copied() {
-            self.settings(ui, editor, placed.id, placed.form);
-            self.place_and_colour(ui, editor, placed.id, placed.at, placed.colour);
-            if let Some(form) = placed.form.unstretched() {
-                if ui.button("Make round").on_hover_text(text::panel("unstretch")).clicked() {
-                    self.apply(editor, Command::Shape { id: placed.id, form }, true);
+            // A form's own settings are shown while forms are worked on.
+            // For whole grids, only the grid's.
+            if !self.whole {
+                self.settings(ui, editor, placed.id, placed.form);
+                self.place_and_colour(ui, editor, placed.id, placed.at, placed.colour);
+                if let Some(form) = placed.form.unstretched() {
+                    if ui.button("Make round").on_hover_text(text::panel("unstretch")).clicked() {
+                        self.apply(editor, Command::Shape { id: placed.id, form }, true);
+                    }
                 }
+                ui.separator();
             }
-            ui.separator();
             self.grid(ui, editor, placed);
             ui.separator();
         }

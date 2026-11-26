@@ -201,15 +201,26 @@ enum Drag {
         from: f32,
         was: [i32; 3],
         back: Quat,
-        /// Its grid as it was, if the grid is turned and holds this form
-        /// alone: the drag then moves the grid.
+        /// Its grid as it was, where whole grids are worked on: the drag
+        /// then moves the grid.
         alone: Option<Grid>,
         moved: f32,
         begun: bool,
     },
     /// A grid by an arrow, along one axis of the world. `was` is the grid
     /// at the press and `centre` where the arrows stood.
-    Arrow { was: Grid, centre: Vec3, axis: usize, from: f32, begun: bool },
+    /// `along` is the way the arrow points in the world. With `form`, the
+    /// arrow moves that form along its grid's axis by whole microbricks;
+    /// with none, it moves the grid.
+    Arrow {
+        was: Grid,
+        form: Option<Placed>,
+        centre: Vec3,
+        axis: usize,
+        along: Vec3,
+        from: f32,
+        begun: bool,
+    },
     /// A grid by a ring, about one axis of the world through `centre`.
     /// `middle` is that centre on the grid, and `from` the angle of the press.
     Ring { was: Grid, middle: Vec3, centre: Vec3, axis: usize, from: f32, begun: bool },
@@ -224,10 +235,8 @@ pub struct Viewport {
     /// in the frame being made.
     pub marks: Vec<Mark>,
     drag: Drag,
-    /// When the turning key went down, while it is down, and whether a
-    /// ring has been dragged since: a hold that turned the grid by a ring
-    /// does not also turn the form when the key is let go.
-    turning: Option<(f64, bool)>,
+    /// When the turning key went down, while it is down.
+    turning: Option<f64>,
     /// How far off the scene was under the pointer when the middle button
     /// went down: a slide keeps that point under the pointer.
     depth: f32,
@@ -305,20 +314,22 @@ impl Viewport {
         let keys = keys && !ctx.egui_wants_keyboard_input();
         let held = |action: Action| keys && ctx.input(|input| controls.held(input, action));
         let arrows = held(Action::Arrows);
+        // Whether whole grids are worked on, or the forms within one.
+        let whole = panel.whole;
         // The turning key: a tap is a quarter turn, and a hold shows the
         // gyroscope and the cube of faces (see `crate::turning`).
         let (now, shift) = ctx.input(|input| (input.time, input.modifiers.shift));
         let ray = at.map(|at| view.ray(at));
-        let (since, ring_dragged) = match (held(Action::Rings), self.turning) {
-            (true, None) => *self.turning.insert((now, false)),
-            (true, Some(turning)) => turning,
-            (false, Some((since, ring_dragged))) => {
+        let since = match (held(Action::Rings), self.turning) {
+            (true, None) => *self.turning.insert(now),
+            (true, Some(since)) => since,
+            (false, Some(since)) => {
                 self.turning = None;
-                let turn = match (selected(editor), now - since < HOLD, ray) {
+                let turn = match (selected(editor).filter(|_| !whole), now - since < HOLD, ray) {
                     // A tap: clockwise seen from above, or the other way
                     // with Shift.
                     (Some((placed, ..)), true, _) => Some((placed.id, about_upright(!shift))),
-                    (Some((placed, _, stand)), false, Some(ray)) if !ring_dragged => {
+                    (Some((placed, _, stand)), false, Some(ray)) => {
                         let face = stand.face(&placed, &view, ray);
                         Some((placed.id, standing(up_of(placed.quarter), face)))
                     }
@@ -328,11 +339,14 @@ impl Viewport {
                     // Not refused: the form is there, and any turn is one.
                     let _ = editor.apply(Command::Turn { id, by });
                 }
-                (now, false)
+                now
             }
-            (false, None) => (now, false),
+            (false, None) => now,
         };
-        let rings = self.turning.is_some() && now - since >= HOLD;
+        // Held, the key shows the rings that turn a whole grid, or the box
+        // whose faces stand a form another way on its grid.
+        let holding = self.turning.is_some() && now - since >= HOLD;
+        let rings = holding && whole;
         let flying = keys && self.keys(ctx, editor, fly, panel, controls, seconds);
         // How far off the scene is under the pointer, and the way to it.
         let under = |at: Vec2| {
@@ -358,10 +372,7 @@ impl Viewport {
         }
 
         if let (true, Some(at)) = (pointer.primary_pressed() && over_view, at) {
-            self.drag = press(editor, stage, &view, at, shift, arrows, rings);
-            if let (Drag::Ring { .. }, Some(turning)) = (self.drag, &mut self.turning) {
-                turning.1 = true;
-            }
+            self.drag = press(editor, stage, &view, at, shift, whole, arrows, rings);
         }
         if let (true, Some(at)) = (pointer.primary_down(), at) {
             let delta = pointer.delta();
@@ -390,7 +401,7 @@ impl Viewport {
         // and a dot is lit.
         let held = match (self.drag, at) {
             (Drag::Nothing, Some(at)) if over_view => {
-                grip(editor, stage, &view, at, arrows, rings).map(|grip| (grip, false))
+                grip(editor, stage, &view, at, whole, arrows, rings).map(|grip| (grip, false))
             }
             (Drag::Side { .. } | Drag::Arrow { .. } | Drag::Ring { .. }, _) => {
                 Some((self.drag, true))
@@ -405,8 +416,9 @@ impl Viewport {
             _ => None,
         };
         let rulers = panel.rulers;
-        draw(&painter, &mut self.marks, scale, lit, &view, editor, stage, rulers, arrows, rings);
-        if rings && !ring_dragged {
+        let shown = Shown { whole, rulers, arrows, rings };
+        draw(&painter, &mut self.marks, scale, lit, &view, editor, stage, shown);
+        if holding && !whole {
             faces(&painter, &view, editor, ray);
         }
         // While a form is dragged, what Shift does to the drag.
@@ -506,9 +518,8 @@ impl Viewport {
                     view.on_level(at, grab.z).map_or(Vec3::ZERO, |now| now - *grab)
                 };
                 match alone {
-                    // Alone on a turned grid, the form takes its grid with
-                    // it: it goes where the pointer does in the world, and
-                    // not by whole microbricks along the grid's tilted axes.
+                    // A whole grid goes where the pointer does in the
+                    // world, with everything on it.
                     Some(grid) => {
                         let to = (Vec3::from(grid.at) + by).to_array();
                         change(editor, begun, Command::MoveGrid { grid: grid.id, at: to });
@@ -520,12 +531,22 @@ impl Viewport {
                     }
                 }
             }
-            Drag::Arrow { was, centre, axis, from, begun } => {
-                let by = AXES[*axis] * (view.along(at, *centre, AXES[*axis]) - *from);
-                // Any place at all; a level grid then keeps to whole
-                // microbricks, which the document sees to.
-                let to = (Vec3::from(was.at) + by).to_array();
-                change(editor, begun, Command::MoveGrid { grid: was.id, at: to });
+            Drag::Arrow { was, form, centre, axis, along, from, begun } => {
+                let far = view.along(at, *centre, *along) - *from;
+                match form {
+                    // Within its grid, by whole microbricks.
+                    Some(placed) => {
+                        let mut to = placed.at;
+                        to[*axis] += far.round() as i32;
+                        change(editor, begun, Command::Move { id: placed.id, at: to });
+                    }
+                    // Any place at all; a level grid then keeps to whole
+                    // microbricks, which the document sees to.
+                    None => {
+                        let to = (Vec3::from(was.at) + *along * far).to_array();
+                        change(editor, begun, Command::MoveGrid { grid: was.id, at: to });
+                    }
+                }
             }
             Drag::Ring { was, middle, centre, axis, from, begun } => {
                 let Some(now) = angle(view, at, *centre, *axis) else { return };
@@ -585,13 +606,41 @@ impl Viewport {
     }
 }
 
+/// What is drawn over the selected form.
+#[derive(Clone, Copy)]
+struct Shown {
+    /// Whether whole grids are worked on, and not the forms within one.
+    whole: bool,
+    rulers: bool,
+    arrows: bool,
+    rings: bool,
+}
+
+/// Where the arrows stand and the three ways they point. For a whole grid
+/// they stand at the middle of what is on it and point along the world's
+/// axes. For a form within a grid they stand at the form's middle and
+/// point along the grid's axes, which the form keeps to.
+fn pointers(
+    editor: &Editor,
+    whole: bool,
+    placed: &Placed,
+    grid: &Grid,
+    stand: &Stand,
+) -> Option<(Vec3, [Vec3; 3])> {
+    if whole {
+        return hub(&editor.document, grid).map(|(_, centre)| (centre, AXES));
+    }
+    let (low, high) = placed.bounds();
+    Some((stand.point((vec3(low) + vec3(high)) / 2.0), AXES.map(|axis| stand.turn * axis)))
+}
+
 /// The pointer to show over a ring, an arrow or a dot: the resize arrows
 /// that lie nearest the way it moves on the screen. A dot and an arrow
 /// move along a line; a ring moves along itself, round its middle.
 fn pointer_for(view: &View, grip: &Drag, at: Option<Vec2>) -> Option<egui::CursorIcon> {
     let (from, along) = match *grip {
         Drag::Side { handle, was, stand, .. } => stand.side(&was, handle),
-        Drag::Arrow { centre, axis, .. } => (centre, AXES[axis]),
+        Drag::Arrow { centre, along, .. } => (centre, along),
         Drag::Ring { centre, axis, .. } => {
             let out = view.on_plane(at?, centre, AXES[axis])? - centre;
             (centre + out, AXES[axis].cross(out).normalize_or_zero())
@@ -619,6 +668,7 @@ fn grip(
     stage: &Stage,
     view: &View,
     at: Vec2,
+    whole: bool,
     arrows: bool,
     rings: bool,
 ) -> Option<Drag> {
@@ -657,19 +707,31 @@ fn grip(
                     }
                 }
             }
-            if arrows {
-                let distance = |axis: usize| {
-                    let (a, b) =
-                        (on_screen(centre)?, on_screen(centre + AXES[axis] * ARROW * size)?);
-                    Some(from_segment(at, a, b))
-                };
-                if let Some(axis) = nearest([0, 1, 2].map(distance)) {
-                    let from = view.along(at, centre, AXES[axis]);
-                    return Some(Drag::Arrow { was: grid, centre, axis, from, begun: false });
-                }
+        }
+        if let Some((centre, ways)) =
+            pointers(editor, whole, &placed, &grid, &stand).filter(|_| arrows)
+        {
+            let size = (centre - view.eye).length();
+            let distance = |axis: usize| {
+                let (a, b) = (on_screen(centre)?, on_screen(centre + ways[axis] * ARROW * size)?);
+                Some(from_segment(at, a, b))
+            };
+            if let Some(axis) = nearest([0, 1, 2].map(distance)) {
+                let (along, form) = (ways[axis], (!whole).then_some(placed));
+                let from = view.along(at, centre, along);
+                return Some(Drag::Arrow {
+                    was: grid,
+                    form,
+                    centre,
+                    axis,
+                    along,
+                    from,
+                    begun: false,
+                });
             }
         }
-        if let Some(handle) = stand.dot_under(view, stage, &placed, at) {
+        // A whole grid has no dots: they are a form's.
+        if let Some(handle) = stand.dot_under(view, stage, &placed, at).filter(|_| !whole) {
             let (dot, outward) = stand.side(&placed, handle);
             let from = view.along(at, dot, outward);
             return Some(Drag::Side { handle, from, was: placed, stand, begun: false });
@@ -685,10 +747,11 @@ fn press(
     view: &View,
     at: Vec2,
     shift: bool,
+    whole: bool,
     arrows: bool,
     rings: bool,
 ) -> Drag {
-    if let Some(grip) = grip(editor, stage, view, at, arrows, rings) {
+    if let Some(grip) = grip(editor, stage, view, at, whole, arrows, rings) {
         return grip;
     }
     let ray = view.ray(at);
@@ -706,8 +769,7 @@ fn press(
                 from: view.along(at, grab, Vec3::Z),
                 was: placed.at,
                 back: Quat::from_array(grid.turn).inverse(),
-                alone: (!grid.is_level() && editor.document.on_grid(grid.id).count() == 1)
-                    .then_some(*grid),
+                alone: whole.then_some(*grid),
                 moved: 0.0,
                 begun: false,
             }
@@ -742,10 +804,9 @@ fn draw(
     view: &View,
     editor: &Editor,
     stage: &Stage,
-    rulers: bool,
-    arrows: bool,
-    rings: bool,
+    shown: Shown,
 ) {
+    let Shown { whole, rulers, arrows, rings } = shown;
     let Some((placed, grid, stand)) = selected(editor) else { return };
     let point = |world: Vec3| view.on_screen(world).map(|p| egui::pos2(p.x, p.y));
     if rulers {
@@ -761,15 +822,15 @@ fn draw(
     }
     // The dots: balls the card draws, and hides where the form is in
     // front. The one under the pointer is lit.
-    for handle in placed.handles() {
+    for handle in placed.handles().into_iter().filter(|_| !whole) {
         let (colour, opaque) = DOT_LOOKS[(Some(handle) == lit) as usize];
         marks.push(ball(stand.dot(view, &placed, handle), 2.0 * DOT * scale, colour, opaque));
     }
-    let Some((_, centre)) = hub(&editor.document, &grid) else { return };
-    let size = (centre - view.eye).length();
-    if arrows {
+    if let Some((centre, ways)) = pointers(editor, whole, &placed, &grid, &stand).filter(|_| arrows)
+    {
+        let size = (centre - view.eye).length();
         for axis in 0..3 {
-            let (Some(a), Some(b)) = (point(centre), point(centre + AXES[axis] * ARROW * size))
+            let (Some(a), Some(b)) = (point(centre), point(centre + ways[axis] * ARROW * size))
             else {
                 continue;
             };
@@ -782,6 +843,8 @@ fn draw(
             painter.add(egui::Shape::convex_polygon(head, AXIS[axis], egui::Stroke::new(1.0, INK)));
         }
     }
+    let Some((_, centre)) = hub(&editor.document, &grid) else { return };
+    let size = (centre - view.eye).length();
     if rings {
         for axis in 0..3 {
             let points: Vec<egui::Pos2> =
@@ -1007,26 +1070,34 @@ mod tests {
     }
 
     #[test]
-    fn a_form_alone_on_a_turned_grid_takes_the_grid_and_others_keep_to_its_lattice() {
+    fn a_drag_moves_a_form_on_its_grids_lattice_or_the_whole_grid_anywhere() {
         let mut rig = Rig::new();
         // The grid turned 30 degrees about z: its x now points up and aside.
         let turn = Quat::from_rotation_z(30f32.to_radians());
         rig.editor.apply(Command::TurnGrid { grid: 0, turn: turn.to_array() }).unwrap();
-        let (grab, was) = (rig.top(), rig.grid().at);
-        let (from, to) = (rig.at(grab), rig.at(grab + Vec3::new(10.0, 0.0, 0.0)));
-        rig.drag(from, to, false);
-        // Alone, it goes where the pointer does in the world: its grid is
-        // moved, level with the ground, and it stays where it is on it.
-        assert_eq!(rig.cube().at, [0, 0, 0]);
-        let moved = Vec3::from(rig.grid().at) - Vec3::from(was);
-        assert!((moved - Vec3::new(10.0, 0.0, 0.0)).length() < 0.2, "{moved:?}");
-        // With another form on the grid, it moves on the grid's lattice.
-        let other = Command::Add { form: "cube".into(), grid: Some(0), at: Some([60, 0, 0]) };
-        rig.editor.apply(other).unwrap();
+        // Within a grid, a form moves by whole microbricks along its axes.
         let grab = rig.top();
         let (from, to) = (rig.at(grab), rig.at(grab + turn * Vec3::new(10.0, 0.0, 0.0)));
         rig.drag(from, to, false);
         assert_eq!(rig.cube().at, [10, 0, 0], "whole microbricks along the grid's own x");
+        // So do the arrows, which point along the grid's axes.
+        let (low, high) = rig.cube().bounds();
+        let middle = rig.stand().point((vec3(low) + vec3(high)) / 2.0);
+        let tip = middle + turn * Vec3::Y * ARROW * (middle - rig.view().eye).length() * 0.8;
+        let (from, to) = (rig.at(tip), rig.at(tip + turn * Vec3::Y * 4.0));
+        rig.key(egui::Key::M, true);
+        rig.drag(from, to, false);
+        rig.key(egui::Key::M, false);
+        assert_eq!(rig.cube().at, [10, 4, 0], "the arrow along the grid's y");
+        // Whole grids: the grid goes where the pointer does, and the form
+        // stays where it is on it.
+        rig.panel.whole = true;
+        let (grab, was) = (rig.top(), rig.grid().at);
+        let (from, to) = (rig.at(grab), rig.at(grab + Vec3::new(10.0, 0.0, 0.0)));
+        rig.drag(from, to, false);
+        assert_eq!(rig.cube().at, [10, 4, 0]);
+        let moved = Vec3::from(rig.grid().at) - Vec3::from(was);
+        assert!((moved - Vec3::new(10.0, 0.0, 0.0)).length() < 0.2, "{moved:?}");
     }
 
     #[test]
@@ -1053,6 +1124,8 @@ mod tests {
     #[test]
     fn the_arrows_work_only_while_their_key_is_held_and_move_the_grid_along_one_axis() {
         let mut rig = Rig::new();
+        // Whole grids are worked on.
+        rig.panel.whole = true;
         let centre = rig.centre();
         let size = (centre - rig.view().eye).length();
         // A point on the y arrow, dragged along y and a little aside.
@@ -1079,6 +1152,8 @@ mod tests {
     #[test]
     fn the_rings_work_only_while_their_key_is_held_and_turn_the_grid_by_any_angle() {
         let mut rig = Rig::new();
+        // Whole grids are worked on.
+        rig.panel.whole = true;
         let centre = rig.centre();
         let radius = RING * (centre - rig.view().eye).length();
         // Two points of the blue ring, 37 degrees apart, clear of where the
@@ -1113,6 +1188,8 @@ mod tests {
     #[test]
     fn a_ring_turns_every_form_on_the_grid_as_one() {
         let mut rig = Rig::new();
+        // Whole grids are worked on.
+        rig.panel.whole = true;
         rig.editor.apply(Command::Add { form: "cube".into(), grid: Some(0), at: None }).unwrap();
         rig.editor.apply(Command::Select(Some(0))).unwrap();
         let centre = rig.centre();

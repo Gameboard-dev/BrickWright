@@ -166,7 +166,10 @@
     "close": "Closes this and changes nothing.",
     "unstretch": "Takes away the stretch, so that the circle is round again: as wide both ways as it is now along its longer side.",
     "drag_upright": "Hold Shift to move it up and down instead.",
-    "drag_level": "Let go of Shift to move it along the ground."
+    "drag_level": "Let go of Shift to move it along the ground.",
+    "work_on": "What the view's keys and the mouse act on. Within a grid: the selected form, which keeps to its grid's whole microbricks and quarter turns. Whole grids: the selected form's grid with everything on it, which can stand anywhere at any angle.",
+    "work_within": "Clicking a form selects it. Dragging moves it on its grid by whole microbricks. Holding the arrows key shows arrows along the grid's axes that move it the same way. A tap of the turning key is a quarter turn, and holding it shows the box whose faces stand the form another way. The blue dots resize it.",
+    "work_whole": "Clicking a form selects its whole grid. Dragging moves the grid, with everything on it, anywhere over the ground. Holding the arrows key shows arrows that move it along one axis of the world. Holding the turning key shows the rings, which turn it by any angle."
   },
   "controls": {
     "forward": {
