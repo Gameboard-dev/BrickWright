@@ -18,7 +18,7 @@
 
 use crate::editor::{Command, Editor};
 use crate::{saves, text};
-use brickwright_core::form::{Form, Kind};
+use brickwright_core::form::{Form, Kind, Setting};
 use serde_json::{json, Value};
 use std::io::Read;
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -278,22 +278,24 @@ fn add(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
     };
     // Adding the form and setting it up are one step of undo, and a call
     // does all it was asked or nothing.
-    let id = editor.all_or_nothing(|editor| {
+    let (id, before) = editor.all_or_nothing(|editor| {
         let id = editor
             .apply(Command::Add { form: form.into(), grid, at })?
             .expect("an added form has an id");
+        let before = editor.document.get(id).expect("just added").form;
         for command in changes(editor, id, arguments)? {
             editor.apply_more(command)?;
         }
-        Ok(id)
+        Ok((id, before))
     })?;
-    Ok(format!("Added form {id}.{}", settled(editor, id, arguments)))
+    Ok(format!("Added form {id}.{}", settled(editor, id, before, arguments)))
 }
 
 fn update(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
     keys(arguments, &["id", "at", "quarter", "flip", "mirror", "own_grid", "colour", "material", "settings"])?;
     let id = id(arguments)?;
     let mut commands = changes(editor, id, arguments)?;
+    let before = editor.document.get(id).expect("found by changes").form;
     if let Some(at) = arguments.get("at") {
         let at = saves::place(at).ok_or("at should be three whole numbers: x, y, z.")?;
         commands.push(Command::Move { id, at });
@@ -304,7 +306,7 @@ fn update(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
         Some(None) => return Err("own_grid should be true or false.".into()),
     }
     one_step(editor, commands)?;
-    Ok(format!("Changed form {id}.{}", settled(editor, id, arguments)))
+    Ok(format!("Changed form {id}.{}", settled(editor, id, before, arguments)))
 }
 
 fn update_grid(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
@@ -422,23 +424,26 @@ fn changes(editor: &Editor, id: u32, arguments: &Value) -> Result<Vec<Command>, 
 /// template, and then why that setting of that form is held and how, which
 /// is the setting's own `limit` among its words. Whoever drives the editor
 /// through these tools sees no picture, so it is told what a person sees.
-fn settled(editor: &Editor, id: u32, arguments: &Value) -> String {
-    let (Some(placed), Some(asked)) = (editor.document.get(id), arguments["settings"].as_object())
-    else {
+///
+/// A setting that was not named is one asked to stay as it was in
+/// `before`: changing a triangular arch's span can move its rise.
+fn settled(editor: &Editor, id: u32, before: Form, arguments: &Value) -> String {
+    let Some(placed) = editor.document.get(id) else {
         return String::new();
     };
     let form = placed.form;
-    let said = |(key, asked): (&String, &Value)| {
-        let index = form.index(key)?;
-        let built = saves::value_out(form.settings()[index].kind, form.get(index));
+    let said = |(index, setting): (usize, &Setting)| {
+        let value = |form: &Form| saves::value_out(setting.kind, form.get(index));
+        let asked = arguments["settings"].get(setting.key).cloned().unwrap_or_else(|| value(&before));
+        let built = value(&form);
         let words = text::mcp("settled")
-            .replace("{why}", &text::setting(form.key(), key, "limit"))
-            .replace("{setting}", key)
+            .replace("{why}", &text::setting(form.key(), setting.key, "limit"))
+            .replace("{setting}", setting.key)
             .replace("{asked}", &asked.to_string())
             .replace("{built}", &built.to_string());
-        (built != *asked).then(|| format!(" {words}"))
+        (built != asked).then(|| format!(" {words}"))
     };
-    asked.iter().filter_map(said).collect()
+    form.settings().iter().enumerate().filter_map(said).collect()
 }
 
 #[cfg(test)]
@@ -552,7 +557,7 @@ mod tests {
             json!({"form": "arch", "settings": {"kind": "pointed", "span": 40, "rise": 12}}),
         )
         .unwrap();
-        assert!(said.contains("Added") && said.contains("rise was asked as 12"), "{said}");
+        assert!(said.contains("Added") && said.contains("rise was asked or left as 12"), "{said}");
         assert!(said.contains("built as 20") && said.contains("two arcs"), "why, too: {said}");
         assert!(!said.contains("span was asked"), "and nothing of what was built as asked");
         let workspace: Value =
@@ -560,6 +565,16 @@ mod tests {
         let settings = &workspace["forms"][0]["settings"];
         assert_eq!(settings["rise"], json!(20), "the setting is what was built");
         assert_eq!(settings["kind"], json!("pointed"), "a choice is given as its word");
+
+        // A triangular arch's rise is passed over where no wedge of its
+        // slope fits the band, and a setting that was not named is said
+        // too: here the span is changed, and the rise moves.
+        let made = json!({"form": "arch", "settings": {"kind": "triangular", "span": 44, "rise": 36}});
+        let said = tool(&mut editor, "add_form", made).unwrap();
+        assert!(said.contains("rise was asked or left as 36 and was built as 33"), "{said}");
+        assert!(said.contains("cannot be further along than the Thickness"), "why, too: {said}");
+        let said = tool(&mut editor, "update_form", json!({"id": 1, "settings": {"span": 46}})).unwrap();
+        assert!(said.contains("rise was asked or left as 33 and was built as 23"), "{said}");
     }
 
     #[test]
