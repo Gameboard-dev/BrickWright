@@ -25,7 +25,9 @@ This description has a useful consequence. Every flat face of every shape is a t
 
 A side of a brick is hidden when solid neighbours cover the whole of that side. [core/src/faces.rs](../core/src/faces.rs) finds this for every brick when a build changes, and gives each brick seven bits: one for each side of its box, and one for its sloped faces, which always count as seen.
 
-The method marks cells. For each of the six directions, it marks every microbrick cell whose face in that direction is covered by a neighbour's whole side. A brick's side is hidden if every cell along that side is marked. For example, a cube standing on a floor has its underside hidden, because the floor's top marks all the cells under the cube.
+The method works on rectangles. For each of the six directions, a brick's side is a rectangle in the plane it lies in, and so is the whole side of any neighbour that faces it in that plane. A brick's side is hidden if the neighbours' rectangles cover all of its rectangle between them. For example, a cube standing on a floor has its underside hidden, because the floor's top is a rectangle in the same plane that covers the cube's underside. Nothing is counted cell by cell, so a brick thousands of microbricks across costs no more than a small one. An earlier version marked every covered cell, and a sphere 4,000 across, whose inner bricks are over a thousand microbricks wide, took 16 seconds; it now takes 0.3.
+
+To find the neighbours quickly, the rectangles of each plane are kept in square buckets as wide as that plane's rectangles are on average. A side looks only in the buckets it touches, and a side with nothing against it is known at its first empty bucket. Whether a few rectangles cover another is decided by cutting: if one of them covers it, they do, and if not, it is cut in two along an edge of one that crosses it and both halves must be covered.
 
 The six directions share no data, so they run on six threads. On the measured landscape of 1.58 million bricks this takes about 0.1 seconds.
 
