@@ -34,7 +34,7 @@ The game places a brick by its centre, in units of half a microbrick, and sizes 
 
 Each kind of shape is one of the game's micro wedge bricks, turned one of the game's 24 ways. The table of shapes in [core/src/shape.rs](../core/src/shape.rs) holds both: the same table draws a shape in the editor and says how to write it to the game. For example, a ramp lying along x is the game's micro wedge, which is made along its own z, turned so that its z points along x.
 
-Each brick is written in its form's material, by the game's own name for it. Glass has an intensity from 0 (not seen through) to 10 (wholly clear), which is the form's Transparency. Every other material is written with the game's usual intensity of 5.
+Each brick is written in its form's material, by the game's own name for it. Every material but plastic has an intensity from 0 to 10, which is the form's slider for that material: Transparency, Glow, Reflectivity or Opaqueness. Plastic is written with the game's usual intensity of 5.
 
 ## Turned grids
 

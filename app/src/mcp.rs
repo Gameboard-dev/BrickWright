@@ -287,7 +287,7 @@ fn add(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
         }
         Ok(id)
     })?;
-    Ok(format!("Added form {id}."))
+    Ok(format!("Added form {id}.{}", settled(editor, id, arguments)))
 }
 
 fn update(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
@@ -304,7 +304,7 @@ fn update(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
         Some(None) => return Err("own_grid should be true or false.".into()),
     }
     one_step(editor, commands)?;
-    Ok(format!("Changed form {id}."))
+    Ok(format!("Changed form {id}.{}", settled(editor, id, arguments)))
 }
 
 fn update_grid(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
@@ -393,7 +393,7 @@ fn changes(editor: &Editor, id: u32, arguments: &Value) -> Result<Vec<Command>, 
         let known = |material: &u64| (*material as usize) < MATERIALS.len();
         let material = material.as_u64().filter(known).ok_or_else(|| {
             let list: Vec<String> =
-                MATERIALS.iter().enumerate().map(|(i, m)| format!("{i} {}", material_name(m))).collect();
+                MATERIALS.iter().enumerate().map(|(i, m)| format!("{i} {}", material_name(m.0))).collect();
             format!("material should be one of these numbers: {}.", list.join(", "))
         })?;
         commands.push(Command::Material { id, material: material as u8 });
@@ -415,6 +415,28 @@ fn changes(editor: &Editor, id: u32, arguments: &Value) -> Result<Vec<Command>, 
         commands.push(Command::Fold { id, flip, mirror });
     }
     Ok(commands)
+}
+
+/// What to add to an answer for each setting that was built as something
+/// other than was asked: one sentence each, all from the one template.
+/// Whoever drives the editor through these tools sees no picture, so it
+/// is told what a person sees.
+fn settled(editor: &Editor, id: u32, arguments: &Value) -> String {
+    let (Some(placed), Some(asked)) = (editor.document.get(id), arguments["settings"].as_object())
+    else {
+        return String::new();
+    };
+    let form = placed.form;
+    let said = |(key, asked): (&String, &Value)| {
+        let index = form.index(key)?;
+        let built = saves::value_out(form.settings()[index].kind, form.get(index));
+        let words = text::mcp("settled")
+            .replace("{setting}", key)
+            .replace("{asked}", &asked.to_string())
+            .replace("{built}", &built.to_string());
+        (built != *asked).then(|| format!(" {words}"))
+    };
+    asked.iter().filter_map(said).collect()
 }
 
 #[cfg(test)]
@@ -528,7 +550,8 @@ mod tests {
             json!({"form": "arch", "settings": {"kind": "pointed", "span": 40, "rise": 12}}),
         )
         .unwrap();
-        assert!(said.contains("Added"), "{said}");
+        assert!(said.contains("Added") && said.contains("rise was asked as 12"), "{said}");
+        assert!(said.contains("built as 20") && !said.contains("span"), "{said}");
         let workspace: Value =
             serde_json::from_str(&tool(&mut editor, "get_workspace", json!({})).unwrap()).unwrap();
         let settings = &workspace["forms"][0]["settings"];

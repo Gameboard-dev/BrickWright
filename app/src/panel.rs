@@ -477,9 +477,11 @@ impl Panel {
     /// seen through where the material is one that is.
     #[cfg(not(target_arch = "wasm32"))]
     fn material(&mut self, ui: &mut egui::Ui, editor: &mut Editor, id: u32, colour: [u8; 4]) {
-        use crate::export::{alpha, material_name, seen_through, transparency, CLEAREST, MATERIALS};
+        use crate::export::{alpha, intensity, material_name, slider, MATERIALS, MOST_INTENSE, USUAL};
         let Some(was) = editor.document.get(id).map(|placed| placed.material) else { return };
-        let name = |material: u8| MATERIALS.get(material as usize).map_or(String::new(), |m| material_name(m));
+        let name = |material: u8| {
+            MATERIALS.get(material as usize).map_or(String::new(), |m| material_name(m.0))
+        };
         ui.horizontal(|ui| {
             ui.label("Material").on_hover_text(text::panel("material"));
             let mut material = was;
@@ -494,16 +496,24 @@ impl Panel {
                 .on_hover_text(text::panel("material"));
             if material != was {
                 self.apply(editor, Command::Material { id, material }, true);
+                // A form first given a material with an intensity has the
+                // game's usual one, as part of the same step.
+                if slider(was).is_none() && slider(material).is_some() {
+                    let colour = [colour[0], colour[1], colour[2], alpha(USUAL)];
+                    self.apply(editor, Command::Paint { id, colour }, false);
+                }
             }
         });
-        if seen_through(was) {
+        // The material's intensity, by the name it has for that material.
+        if let Some(key) = slider(was) {
             ui.horizontal(|ui| {
-                ui.label("Transparency").on_hover_text(text::panel("transparency"));
-                let mut clear = transparency(colour[3]);
-                let slider = egui::Slider::new(&mut clear, 0..=CLEAREST);
-                let response = ui.add(slider).on_hover_text(text::panel("transparency"));
+                let help = text::material(key, "help");
+                ui.label(text::material(key, "label")).on_hover_text(&help);
+                let mut level = intensity(colour[3]);
+                let slider = egui::Slider::new(&mut level, 0..=MOST_INTENSE);
+                let response = ui.add(slider).on_hover_text(&help);
                 if response.changed() {
-                    let colour = [colour[0], colour[1], colour[2], alpha(clear)];
+                    let colour = [colour[0], colour[1], colour[2], alpha(level)];
                     let dragging = response.dragged() && !response.drag_started();
                     self.apply(editor, Command::Paint { id, colour }, !dragging);
                 }

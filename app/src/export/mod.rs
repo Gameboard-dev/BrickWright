@@ -71,10 +71,19 @@ fn asset(kind: Kind) -> &'static str {
     }
 }
 
-/// The game's materials, as `brdb` names them. A brick's material is its
-/// place here, so plastic is first: what a brick is unless told otherwise.
-pub const MATERIALS: [&BString; 6] =
-    [&PLASTIC, &GLASS, &TRANSLUCENT_PLASTIC, &GLOW, &METALLIC, &HOLOGRAM];
+/// The game's materials, as `brdb` names them, each with what its
+/// intensity is called: the key of its slider's words in
+/// `languages/en.json` under `materials`. Plastic has no intensity. A
+/// brick's material is its place here, so plastic is first: what a brick
+/// is unless told otherwise.
+pub const MATERIALS: [(&BString, Option<&str>); 6] = [
+    (&PLASTIC, None),
+    (&GLASS, Some("transparency")),
+    (&TRANSLUCENT_PLASTIC, Some("transparency")),
+    (&GLOW, Some("glow")),
+    (&METALLIC, Some("reflectivity")),
+    (&HOLOGRAM, Some("opaqueness")),
+];
 
 /// A material's name as the panel shows it, from the game's own name for
 /// it: `BMC_TranslucentPlastic` is "Translucent Plastic".
@@ -90,24 +99,26 @@ pub fn material_name(material: &BString) -> String {
     words
 }
 
-/// Whether a material is seen through by as much as its transparency
-/// says. The others take no transparency.
-pub fn seen_through(material: u8) -> bool {
-    MATERIALS.get(material as usize).is_some_and(|material| **material == GLASS)
+/// What a material's intensity is called, if it has one.
+pub fn slider(material: u8) -> Option<&'static str> {
+    MATERIALS.get(material as usize).and_then(|material| material.1)
 }
 
-/// The most transparent a material can be: the game's intensity runs from
-/// 0, not seen through, to this, wholly clear.
-pub const CLEAREST: u8 = 10;
+/// The game's intensity runs from 0 to this.
+pub const MOST_INTENSE: u8 = 10;
+/// The intensity the game gives a material that is told none, and a
+/// form whose material is first given one.
+pub const USUAL: u8 = 5;
 
-/// A colour's alpha is 255 for not seen through, so the game's intensity
-/// is the alpha's distance from 255 in tenths, rounded, and back.
-pub fn transparency(alpha: u8) -> u8 {
-    (((255 - alpha as u32) * CLEAREST as u32 + 127) / 255) as u8
+/// A form's intensity is kept in its colour's alpha: 255 is none, which is
+/// glass not seen through at all, and 0 is the most. So the intensity is
+/// the alpha's distance from 255 in tenths, rounded, and back.
+pub fn intensity(alpha: u8) -> u8 {
+    (((255 - alpha as u32) * MOST_INTENSE as u32 + 127) / 255) as u8
 }
 
-pub fn alpha(transparency: u8) -> u8 {
-    255 - ((transparency.min(CLEAREST) as u32 * 255 + 5) / CLEAREST as u32) as u8
+pub fn alpha(intensity: u8) -> u8 {
+    255 - ((intensity.min(MOST_INTENSE) as u32 * 255 + 5) / MOST_INTENSE as u32) as u8
 }
 
 /// One brick as the game's, `raise` units higher.
@@ -120,7 +131,7 @@ fn game_brick(brick: &Brick, raise: i32) -> Result<brdb::Brick, String> {
     let size = ORIENTATIONS[shape.orientation as usize].local_size(brick.ext);
     let centre: [i32; 3] = std::array::from_fn(|a| 2 * brick.min[a] + brick.ext[a] as i32);
     let [r, g, b, alpha] = brick.colour;
-    let material = MATERIALS.get(brick.material as usize).ok_or_else(|| {
+    let (material, _) = MATERIALS.get(brick.material as usize).ok_or_else(|| {
         format!("the brick at {:?} has a material the game has not", brick.min)
     })?;
     Ok(brdb::Brick {
@@ -143,8 +154,7 @@ fn game_brick(brick: &Brick, raise: i32) -> Result<brdb::Brick, String> {
             [shape.orientation as usize % 4],
         color: (r, g, b).into(),
         material: (*material).clone(),
-        // The game's own intensity for a material that takes none.
-        material_intensity: if seen_through(brick.material) { transparency(alpha) } else { 5 },
+        material_intensity: slider(brick.material).map_or(USUAL, |_| intensity(alpha)),
         ..Default::default()
     })
 }
@@ -318,8 +328,8 @@ mod tests {
         assert_eq!(size.z, 10, "its length is along the wedge's own z");
     }
 
-    /// A brick is of its material, and only glass is seen through: by as
-    /// much as its alpha says, in the game's tenths.
+    /// A brick is of its material, at the intensity its alpha says, in the
+    /// game's tenths. Plastic has none.
     #[test]
     fn a_brick_is_written_in_its_material() {
         let made = |material, alpha| {
@@ -327,16 +337,20 @@ mod tests {
                 Brick { min: [0; 3], ext: [1; 3], shape: 0xff, material, colour: [1, 2, 3, alpha] };
             game_brick(&brick, 0).map(|made| (made.material, made.material_intensity))
         };
-        let glass = MATERIALS.iter().position(|material| **material == GLASS).unwrap() as u8;
+        let glass = MATERIALS.iter().position(|material| *material.0 == GLASS).unwrap() as u8;
         assert_eq!(made(0, 255).unwrap(), (PLASTIC, 5));
-        assert_eq!(made(0, 10).unwrap(), (PLASTIC, 5), "plastic is not seen through");
+        assert_eq!(made(0, 10).unwrap(), (PLASTIC, USUAL), "plastic has no intensity");
         assert_eq!(made(glass, 128).unwrap(), (GLASS, 5));
-        assert_eq!(made(glass, 0).unwrap(), (GLASS, CLEAREST));
+        assert_eq!(made(glass, 0).unwrap(), (GLASS, MOST_INTENSE));
+        // Every material but plastic has an intensity of its own.
+        for material in 1..MATERIALS.len() as u8 {
+            assert_eq!(made(material, alpha(7)).unwrap().1, 7);
+        }
         assert!(made(MATERIALS.len() as u8, 255).is_err(), "no such material");
         // Every transparency comes back as it was set.
-        assert!((0..=CLEAREST).all(|clear| transparency(alpha(clear)) == clear));
-        assert!(seen_through(glass) && !seen_through(0));
-        let names: Vec<String> = MATERIALS.iter().map(|material| material_name(material)).collect();
+        assert!((0..=MOST_INTENSE).all(|level| intensity(alpha(level)) == level));
+        assert!(slider(glass).is_some() && slider(0).is_none());
+        let names: Vec<String> = MATERIALS.iter().map(|material| material_name(material.0)).collect();
         assert_eq!(names[..3], ["Plastic", "Glass", "Translucent Plastic"]);
     }
 

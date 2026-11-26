@@ -40,7 +40,7 @@ const FORMAT: i64 = 1;
 pub const MOST_BYTES: u64 = 8 << 20;
 
 /// A setting's value as JSON: a number, a choice's word, or true and false.
-fn value_out(kind: Kind, value: i64) -> Value {
+pub fn value_out(kind: Kind, value: i64) -> Value {
     match kind {
         Kind::Whole { .. } | Kind::Unseen { .. } => json!(value),
         Kind::Choice(words) => json!(words[value as usize]),

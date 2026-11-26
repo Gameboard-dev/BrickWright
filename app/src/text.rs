@@ -50,6 +50,17 @@ pub fn control(key: &str, what: &str) -> String {
     at(&["controls", key, what])
 }
 
+/// One of the words of a material's slider, by what the game's intensity
+/// is called for it: its `label` or its `help`.
+pub fn material(key: &str, what: &str) -> String {
+    at(&["materials", key, what])
+}
+
+/// What the MCP tools answer with, by key.
+pub fn mcp(key: &str) -> String {
+    at(&["mcp", key])
+}
+
 /// What the cube of faces says, by key.
 pub fn turning(key: &str) -> String {
     at(&["turning", key])

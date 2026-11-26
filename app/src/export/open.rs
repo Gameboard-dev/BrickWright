@@ -15,7 +15,7 @@
 //! bricks read from it are bounded, and the record in it is read as any
 //! save is, by an allowlist of keys.
 
-use super::{alpha, asset, seen_through, MATERIALS, RECORD};
+use super::{alpha, asset, slider, MATERIALS, RECORD};
 use crate::task::Progress;
 use brdb::{BrFsReader, BrReader, BrickType, Brdb, Brz, IntoReader};
 use brickwright_core::document::Document;
@@ -157,8 +157,8 @@ fn ours(brick: &brdb::Brick) -> Option<Brick> {
     if twice.iter().any(|v| v % 2 != 0) {
         return None;
     }
-    let material = MATERIALS.iter().position(|material| **material == brick.material)? as u8;
-    let clear = if seen_through(material) { alpha(brick.material_intensity) } else { 255 };
+    let material = MATERIALS.iter().position(|material| *material.0 == brick.material)? as u8;
+    let clear = slider(material).map_or(255, |_| alpha(brick.material_intensity));
     Some(Brick {
         min: twice.map(|v| v / 2),
         ext,

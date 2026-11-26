@@ -41,6 +41,12 @@ The tools are declared in [app/mcp/tools.json](../app/mcp/tools.json). The list 
 
 A call does everything it was asked or nothing. If one setting of several is wrong, none is changed, and the answer says which was wrong and what it should be. One call is one step of undo.
 
-Where a setting cannot be built as asked, the nearest that can be is built and the setting is set to that. Read the workspace back to see what was built.
+Where a setting cannot be built as asked, the nearest that can be is built and the setting is set to that. A person sees this in the view. Whoever drives the editor through the tools does not, so the answer says it, with one sentence for each such setting, all from one template. For example, adding a pointed arch 40 wide and 12 high answers:
+
+```
+Added form 2. The setting rise was asked as 12 and was built as 20. Not every size
+can be built from the game's bricks with the form's other settings, so the nearest
+that can be was built, and the setting now says 20.
+```
 
 The tools take no file paths and run no commands. Every argument is checked against a list of allowed keys before anything is changed.

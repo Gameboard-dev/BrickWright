@@ -161,8 +161,7 @@
     "work_within": "Clicking a form selects it. Dragging moves it on its grid by whole microbricks. Holding the arrows key shows arrows along the grid's axes that move it the same way. A tap of the turning key is a quarter turn, and holding it shows the box whose faces stand the form another way. The blue dots resize it.",
     "work_whole": "Clicking a form selects its whole grid. Dragging moves the grid, with everything on it, anywhere over the ground. Holding the arrows key shows arrows that move it along one axis of the world. Holding the turning key shows the rings, which turn it by any angle.",
     "fold": "Folds every grid's list of forms away, or opens them all. Each grid's own arrow folds its list alone.",
-    "material": "What the form's bricks are made of in the game, from the game's own list. Plastic is the usual one and is not seen through. Glass is seen through by as much as its Transparency. The editor's view draws every material alike for now.",
-    "transparency": "How far glass is seen through in the game: 0 is not at all and 10 is wholly clear. The editor's view does not show it yet.",
+    "material": "What the form's bricks are made of in the game, from the game's own list. Plastic is the usual one. Every other material has a slider of its own beneath, from 0 to 10, as in the game. The editor's view draws every material alike for now.",
     "left_out": "{count} bricks of this file are kinds the editor has no shape for, and were left out. They are listed by the game's own name for them, with how many of each.",
     "left_apart": "{count} bricks stand on grids of their own in this file, such as a vehicle's or a part of a build at an angle. Those are not read yet, and were left out.",
     "multi_select": "A tool for selecting several forms. Press it, then drag in the view to draw a rectangle: every form whose middle is in it is selected with those already selected, and the tool goes off. While it is on, a click on a form adds it to the selection or lets it go. Within a grid these are single forms, from any grids. For whole grids, a form stands for every form on its grid. Press it again to put it away.",
@@ -303,5 +302,26 @@
   "turning": {
     "already": "Top faces {face} already",
     "let_go": "Top to {face}: let go to turn"
+  },
+  "materials": {
+    "transparency": {
+      "label": "Transparency",
+      "help": "How far the material is seen through in the game: 0 is not at all and 10 is wholly clear. The editor's view does not show it yet."
+    },
+    "glow": {
+      "label": "Glow",
+      "help": "How brightly the material glows in the game: 0 is not at all and 10 is the brightest. The editor's view does not show it yet."
+    },
+    "reflectivity": {
+      "label": "Reflectivity",
+      "help": "How the metal reflects in the game. The scale runs the other way from what the name suggests, as the game's does: 0 is like a mirror and 10 does not reflect at all. The editor's view does not show it yet."
+    },
+    "opaqueness": {
+      "label": "Opaqueness",
+      "help": "How opaque the hologram effect is in the game: 0 is the faintest and 10 the most opaque. The editor's view does not show it yet."
+    }
+  },
+  "mcp": {
+    "settled": "The setting {setting} was asked as {asked} and was built as {built}. Not every size can be built from the game's bricks with the form's other settings, so the nearest that can be was built, and the setting now says {built}."
   }
 }
