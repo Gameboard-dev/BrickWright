@@ -30,14 +30,60 @@ pub struct Slab {
     pub colour: [u8; 4],
 }
 
+/// What a form is made of. Most forms are slabs: an outline with a depth,
+/// laid on the lattice here. A form the game has the very bricks for, as a
+/// pyramid is hips and ramps, gives those bricks as they are.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Solid {
+    pub slabs: Vec<Slab>,
+    pub bricks: Vec<Brick>,
+}
+
+impl Solid {
+    /// A solid of slabs alone.
+    pub fn of(slabs: Vec<Slab>) -> Solid {
+        Solid { slabs, bricks: Vec::new() }
+    }
+
+    /// The box round the solid: its low corner and its high one.
+    pub fn bounds(&self) -> ([i32; 3], [i32; 3]) {
+        let (mut low, mut high) = ([i32::MAX; 3], [i32::MIN; 3]);
+        let mut reach = |axis: usize, from: i32, to: i32| {
+            (low[axis], high[axis]) = (low[axis].min(from), high[axis].max(to));
+        };
+        for slab in &self.slabs {
+            let (u, v) = plane_axes(slab.axis);
+            let (from, to) = slab.region.bounds();
+            reach(u, from[0], to[0]);
+            reach(v, from[1], to[1]);
+            reach(slab.axis, slab.from, slab.to);
+        }
+        for brick in &self.bricks {
+            (0..3).for_each(|axis| reach(axis, brick.min[axis], brick.max()[axis]));
+        }
+        (low, high)
+    }
+
+    /// Whether the solid can be made its own mirror image across the plane
+    /// where coordinate `axis` is half of `twice`. Slabs always can: their
+    /// outlines are mirrored before they are laid. A brick that lies
+    /// across the plane cannot be cut in two, so it must be its own image.
+    pub fn mirrors(&self, axis: usize, twice: i32) -> bool {
+        let crosses = |b: &&Brick| 2 * b.min[axis] < twice && 2 * b.max()[axis] > twice;
+        self.bricks.iter().filter(crosses).all(|b| b.across(axis, twice) == *b)
+    }
+}
+
 /// The two axes of the plane across `axis`, in order: y and z across x, x
 /// and z across y, x and y across z.
 pub const fn plane_axes(axis: usize) -> (usize, usize) {
     [(1, 2), (0, 2), (0, 1)][axis]
 }
 
-/// The bricks of a form's slabs. The slabs must not overlap.
-pub fn build(slabs: &[Slab]) -> Vec<Brick> {
+/// The bricks of a form's solid. Its slabs must not overlap, nor its own
+/// bricks.
+pub fn build(solid: &Solid) -> Vec<Brick> {
+    let slabs = &solid.slabs;
     // The bricks of the slabs that are deep along x, along y and along z.
     let mut bricks: [Vec<Brick>; 3] = Default::default();
     for slab in slabs {
@@ -52,7 +98,7 @@ pub fn build(slabs: &[Slab]) -> Vec<Brick> {
         }
     }
     let joined = bricks.into_iter().enumerate().map(|(axis, bricks)| along(bricks, axis));
-    joined.flatten().collect()
+    joined.flatten().chain(solid.bricks.iter().copied()).collect()
 }
 
 /// A region as pieces on the lattice. A region of straight edges between
@@ -68,11 +114,27 @@ pub fn pieces(region: &Region) -> Vec<Piece> {
     quantise(low, high, |p| region.holds(p))
 }
 
-/// Slabs seen across a plane: the plane across which coordinate `axis` is
-/// half of `twice`. Flipped, each slab is where its image was. With `both`,
-/// what is on the low side of the plane is kept and the high side is its
-/// image, which makes the solid its own mirror image.
-pub fn across(slabs: Vec<Slab>, axis: usize, twice: i32, both: bool) -> Vec<Slab> {
+/// A solid seen across a plane: the plane across which coordinate `axis`
+/// is half of `twice`. Flipped, everything is where its image was. With
+/// `both`, what is on the low side of the plane is kept and the high side is
+/// its image, which makes the solid its own mirror image (see
+/// [`Solid::mirrors`] for the bricks that allows).
+pub fn across(solid: Solid, axis: usize, twice: i32, both: bool) -> Solid {
+    let slabs = solid.slabs;
+    let bricks = solid.bricks.iter().flat_map(|brick| {
+        let image = brick.across(axis, twice);
+        // Kept and mirrored: a brick below the plane, and its image. A
+        // brick across the plane is its own image, and is kept once.
+        let below = 2 * brick.max()[axis] <= twice;
+        let across = 2 * brick.min[axis] < twice && !below;
+        match (both, below, across) {
+            (false, ..) => vec![image],
+            (true, true, _) => vec![*brick, image],
+            (true, false, true) => vec![*brick],
+            (true, false, false) => Vec::new(),
+        }
+    });
+    let bricks = bricks.collect();
     let mut out = Vec::with_capacity(slabs.len());
     for slab in slabs {
         if slab.axis != axis {
@@ -100,7 +162,7 @@ pub fn across(slabs: Vec<Slab>, axis: usize, twice: i32, both: bool) -> Vec<Slab
             }
         }
     }
-    out
+    Solid { slabs: out, bricks }
 }
 
 /// A piece of a slab's plane given depth.
@@ -133,7 +195,7 @@ mod tests {
                 to: 3,
                 colour: [9, 8, 7, 255],
             };
-            let bricks = build(&[slab]);
+            let bricks = build(&Solid::of(vec![slab]));
             assert!(!bricks.is_empty());
             for brick in &bricks {
                 let kind = shape(brick.shape).expect("a real shape").kind;
@@ -153,7 +215,7 @@ mod tests {
             to: 9000,
             colour: [0, 0, 0, 255],
         };
-        let mut depths: Vec<u16> = build(&[slab]).iter().map(|b| b.ext[2]).collect();
+        let mut depths: Vec<u16> = build(&Solid::of(vec![slab])).iter().map(|b| b.ext[2]).collect();
         depths.sort();
         assert_eq!(depths, [1000, 4000, 4000]);
     }

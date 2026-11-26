@@ -10,7 +10,7 @@
 use super::{form, Handle, Kind, Note};
 use crate::merge::LONGEST;
 use crate::region::Region;
-use crate::solid::Slab;
+use crate::solid::{Slab, Solid};
 
 const KINDS: &[&str] = &["round", "pointed", "triangular", "elliptical", "catenary", "parabolic"];
 const ROUND: i64 = 0;
@@ -166,6 +166,11 @@ impl Arch {
     /// It has no stretch to take away.
     pub fn unstretched(&self) -> Option<Arch> {
         None
+    }
+
+    /// Its solid: its slabs.
+    pub fn solid(&self, colour: [u8; 4]) -> Solid {
+        Solid::of(self.slabs(colour))
     }
 
     pub fn settle(&mut self) -> Vec<Note> {
@@ -369,7 +374,7 @@ mod tests {
                 let peaked = kind == POINTED || kind == TRIANGULAR;
                 assert!(top >= wanted - 1 && (peaked || top <= wanted + 1), "{name}: top at {top}");
                 assert!(cells.keys().all(|cell| cell[1] >= 0), "{name}: nothing under the ground");
-                let bricks = build(&made.slabs([9, 9, 9, 255]));
+                let bricks = build(&made.solid([9, 9, 9, 255]));
                 assert!(
                     bricks.iter().all(|b| (b.min[1], b.ext[1]) == (-3, 6)),
                     "{name}: the depth"
@@ -382,11 +387,11 @@ mod tests {
     fn a_round_arch_has_the_area_of_its_half_ring_and_filled_of_its_half_disc() {
         let made = Arch { span: 60, rise: 30, thickness: 6, ..arch(ROUND) };
         let ring = std::f64::consts::PI * (36.0f64.powi(2) - 30.0f64.powi(2)) / 2.0;
-        let band = face(&build(&made.slabs([0; 4])), made.depth);
+        let band = face(&build(&made.solid([0; 4])), made.depth);
         assert!((band / ring - 1.0).abs() < 0.03, "{band} against {ring}");
         let filled = Arch { filled: 1, ..made };
         let disc = std::f64::consts::PI * 36.0f64.powi(2) / 2.0;
-        let solid = face(&build(&filled.slabs([0; 4])), made.depth);
+        let solid = face(&build(&filled.solid([0; 4])), made.depth);
         assert!((solid / disc - 1.0).abs() < 0.02, "{solid} against {disc}");
     }
 
@@ -413,7 +418,7 @@ mod tests {
     fn an_arch_is_laid_out_as_its_own_mirror_image() {
         for kind in 0..KINDS.len() as i64 {
             for span in [40, 41] {
-                let made = build(&Arch { span, ..arch(kind) }.slabs([0; 4]));
+                let made = build(&Arch { span, ..arch(kind) }.solid([0; 4]));
                 let set: std::collections::HashSet<Brick> = made.iter().copied().collect();
                 let sum = span as i32 % 2;
                 for brick in &made {
@@ -449,7 +454,7 @@ mod tests {
             // nearest that is, and said.
             assert_eq!(made.thickness % step[0] as i64, 0, "span {span}, rise {rise}");
             assert_eq!(notes.is_empty(), thickness % step[0] as i64 == 0);
-            let bricks = build(&made.slabs([0; 4]));
+            let bricks = build(&made.solid([0; 4]));
             let sloped: Vec<&Brick> = bricks.iter().filter(|b| b.shape != 0xff).collect();
             assert!(!sloped.is_empty());
             for brick in sloped {
@@ -470,7 +475,7 @@ mod tests {
         let notes = thin.settle();
         assert_eq!((thin.thickness, thin.rise), (4, 29), "nothing is changed");
         assert_eq!(notes[0].values, vec![("rise", 29), ("better", 30)]);
-        let low = build(&thin.slabs([0; 4])).iter().map(|b| b.min[0]).min().unwrap();
+        let low = build(&thin.solid([0; 4])).iter().map(|b| b.min[0]).min().unwrap();
         assert_eq!(low, -24);
     }
 

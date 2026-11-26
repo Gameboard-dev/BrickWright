@@ -98,7 +98,11 @@ pub fn parse(line: &str, selected: Option<&Placed>) -> Result<Asked, String> {
             // own axes it is flipped and mirrored along, so that turning
             // it afterwards turns the whole of it.
             let placed = form()?;
-            let own = 1 << ORIENTATIONS[placed.quarter as usize % 24].axis[axis];
+            let along = ORIENTATIONS[placed.quarter as usize % 24].axis[axis] as usize;
+            let own = 1 << along;
+            if name == "mirror" && !placed.mirrors(along) {
+                return Err(text::console("no_mirror").replace("{form}", placed.form.key()));
+            }
             let (flip, mirror) = match name {
                 "flip" => (placed.flip ^ own, placed.mirror),
                 _ => (placed.flip, placed.mirror ^ own),

@@ -32,6 +32,18 @@ impl Brick {
         std::array::from_fn(|a| self.min[a] + self.ext[a] as i32)
     }
 
+    /// The brick's mirror image across the plane where coordinate `axis`
+    /// is half of `twice`.
+    pub fn across(&self, axis: usize, twice: i32) -> Brick {
+        let mut min = self.min;
+        min[axis] = twice - self.min[axis] - self.ext[axis] as i32;
+        // Each corner changes places with the one across the brick from it.
+        let shape = (0..8u8)
+            .filter(|c| self.shape >> c & 1 == 1)
+            .fold(0, |mask, c| mask | 1 << (c ^ 1 << axis));
+        Brick { min, shape, ..*self }
+    }
+
     /// The brick turned about the origin by one of the game's orientations.
     /// Its box stays on the lattice, and its shape turns with it.
     pub fn turned(&self, orientation: u8) -> Brick {

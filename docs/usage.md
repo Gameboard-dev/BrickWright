@@ -33,7 +33,7 @@ All sizes and places are in microbricks.
 
 ## Scenes
 
-A cube, a circle or an arch is a form to edit. A form is written as its name, then its settings in the order the panel lists them: numbers joined by `x`, and a word such as `round` or `y` set off by colons. The other three are bricks shown beside the forms, for measuring and testing.
+A cube, a circle, an arch or a pyramid is a form to edit. A form is written as its name, then its settings in the order the panel lists them: numbers joined by `x`, and a word such as `round` or `y` set off by colons. The other three are bricks shown beside the forms, for measuring and testing.
 
 | `--scene` | What it is |
 |---|---|
@@ -45,6 +45,8 @@ A cube, a circle or an arch is a form to edit. A form is written as its name, th
 | `arch` | A round arch 40 wide and 30 high. |
 | `arch:pointed:40x40x4x6` | An arch of that kind, span, rise, thickness and depth. The kinds are `round`, `pointed`, `triangular`, `elliptical`, `catenary` and `parabolic`. |
 | `arch:round:40x30x4x6:1` | The same filled (`1`) or open (`0`). |
+| `pyramid` | A pyramid 24 by 24 at its base and 16 high. |
+| `pyramid:25x17x12` | A pyramid of that base and height. |
 | `synthetic` | A generated landscape. |
 | `shapes` | Every brick shape in every pose, to compare with the game. |
 | `<path>` | A raw brick file (`.bwraw`). |

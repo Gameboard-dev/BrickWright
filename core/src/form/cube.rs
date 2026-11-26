@@ -3,7 +3,7 @@
 use super::{form, Handle, Kind, Note};
 use crate::merge::LONGEST;
 use crate::region::Region;
-use crate::solid::Slab;
+use crate::solid::{Slab, Solid};
 
 const SIZE: Kind = Kind::Whole { min: 1, max: LONGEST as i64 };
 
@@ -24,6 +24,11 @@ impl Cube {
     /// It has no stretch to take away.
     pub fn unstretched(&self) -> Option<Cube> {
         None
+    }
+
+    /// Its solid: its slabs.
+    pub fn solid(&self, colour: [u8; 4]) -> Solid {
+        Solid::of(self.slabs(colour))
     }
 
     pub fn settle(&mut self) -> Vec<Note> {
@@ -62,7 +67,7 @@ mod tests {
 
     #[test]
     fn a_cube_is_one_brick_of_its_size_on_the_ground() {
-        let made = build(&Cube { width: 17, depth: 4, height: 9 }.slabs([1, 2, 3, 255]));
+        let made = build(&Cube { width: 17, depth: 4, height: 9 }.solid([1, 2, 3, 255]));
         assert_eq!(made.len(), 1);
         assert_eq!((made[0].min, made[0].ext, made[0].shape), ([-8, -2, 0], [17, 4, 9], 0xff));
     }

@@ -4,7 +4,7 @@
 use super::{form, Handle, Kind, Note};
 use crate::merge::LONGEST;
 use crate::region::Region;
-use crate::solid::Slab;
+use crate::solid::{Slab, Solid};
 
 /// How far a circle may be stretched or squeezed along an axis.
 const STRETCH: i64 = LONGEST as i64 / 2;
@@ -32,6 +32,11 @@ form! {
 impl Circle {
     /// A circle reaches at least one microbrick each way, however far its
     /// sides are dragged in.
+    /// Its solid: its slabs.
+    pub fn solid(&self, colour: [u8; 4]) -> Solid {
+        Solid::of(self.slabs(colour))
+    }
+
     pub fn settle(&mut self) -> Vec<Note> {
         (self.wide, self.long) = (self.wide.max(1 - self.radius), self.long.max(1 - self.radius));
         Vec::new()
@@ -104,7 +109,7 @@ mod tests {
     use crate::Brick;
 
     fn bricks(circle: Circle) -> Vec<Brick> {
-        build(&circle.slabs([1, 2, 3, 255]))
+        build(&circle.solid([1, 2, 3, 255]))
     }
 
     /// The solid's volume: a ramp is half its box.

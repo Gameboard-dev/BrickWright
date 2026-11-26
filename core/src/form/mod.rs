@@ -1,8 +1,9 @@
 //! The forms: each a table of settings and the slabs they describe.
 //!
-//! A form is a pure function of its settings. It reads nothing else, and it
-//! makes no bricks itself: it describes its solid exactly, as slabs, and
-//! [`crate::solid::build`] does the rest. One file per form.
+//! A form is a pure function of its settings. It reads nothing else. It
+//! describes its solid exactly, as slabs, and [`crate::solid::build`] makes
+//! the bricks; a form the game has the very bricks for gives those. One
+//! file per form.
 //!
 //! **A setting is written once**, as a row of its form's table (see
 //! [`form!`]). The row gives its key, its kind and range, and its usual
@@ -10,18 +11,20 @@
 //! table, so a new setting appears in all four by adding one row. Its words
 //! (label and help) are in the app's `languages/en.json`, under the same key.
 //!
-//! **To add a form:** write its file with a `form!` table and a `slabs`
+//! **To add a form:** write its file with a `form!` table and a `solid`
 //! function, and add its name to the `forms!` list below.
 
 pub mod arch;
 pub mod circle;
 pub mod cube;
+pub mod pyramid;
 
 pub use arch::Arch;
 pub use circle::Circle;
 pub use cube::Cube;
+pub use pyramid::Pyramid;
 
-use crate::solid::{build, Slab};
+use crate::solid::{build, Solid};
 use crate::Brick;
 
 /// The colour of a brick nobody has painted: a warm white.
@@ -194,35 +197,24 @@ macro_rules! forms {
 
             /// The form's solid, standing on the ground (z = 0) round the
             /// origin.
-            pub fn slabs(&self, colour: [u8; 4]) -> Vec<Slab> {
-                match self { $( Form::$name(form) => form.slabs(colour) ),* }
+            pub fn solid(&self, colour: [u8; 4]) -> Solid {
+                match self { $( Form::$name(form) => form.solid(colour) ),* }
             }
         }
     };
 }
 
-forms!(Cube, Circle, Arch);
+forms!(Cube, Circle, Arch, Pyramid);
 
 impl Form {
     pub fn bricks(&self, colour: [u8; 4]) -> Vec<Brick> {
-        build(&self.slabs(colour))
+        build(&self.solid(colour))
     }
 
     /// The box round the form's solid, about its own origin: its low
     /// corner and its high one, in microbricks.
     pub fn bounds(&self) -> ([i32; 3], [i32; 3]) {
-        let (mut low, mut high) = ([i32::MAX; 3], [i32::MIN; 3]);
-        for slab in self.slabs(UNPAINTED) {
-            let (u, v) = crate::solid::plane_axes(slab.axis);
-            let (from, to) = slab.region.bounds();
-            for (axis, a, b) in
-                [(u, from[0], to[0]), (v, from[1], to[1]), (slab.axis, slab.from, slab.to)]
-            {
-                low[axis] = low[axis].min(a);
-                high[axis] = high[axis].max(b);
-            }
-        }
-        (low, high)
+        self.solid(UNPAINTED).bounds()
     }
 
     /// The place of a setting in the table, by key.
@@ -308,7 +300,7 @@ mod tests {
             // Whatever the settings were set to, the form settles to
             // something it can build.
             form.settle();
-            let _ = form.slabs(UNPAINTED);
+            let _ = form.solid(UNPAINTED);
         }
     }
 }

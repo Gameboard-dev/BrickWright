@@ -87,6 +87,27 @@
           "help": "Walls up the opening, which makes the arch a solid with the same outline: a gable, a tympanum or a blind arch."
         }
       }
+    },
+    "pyramid": {
+      "name": "Pyramid",
+      "help": "Four flat slopes on a rectangular base, meeting at an apex over its middle. It is built of the game's own corner bricks: four of them, where the base's sizes are even.",
+      "settings": {
+        "width": {
+          "label": "Size along X",
+          "unit": "microbricks",
+          "help": "How long the base is along x. An odd size puts the apex over the middle of a microbrick, which gives the pyramid a ridge one microbrick wide."
+        },
+        "depth": {
+          "label": "Size along Y",
+          "unit": "microbricks",
+          "help": "How long the base is along y. An odd size gives the pyramid a ridge one microbrick wide."
+        },
+        "height": {
+          "label": "Height",
+          "unit": "microbricks",
+          "help": "How high the apex is above the base."
+        }
+      }
     }
   },
   "notes": {
@@ -250,7 +271,8 @@
     "fit": "Puts the camera back where it takes in every form.",
     "help": "Lists the commands.",
     "grid": "Shows a grid on the ground, or hides it. With a size, such as /grid 2, the grid's cells are that many microbricks across; every tenth line is heavier.",
-    "size": "/{word} takes nothing after it, or one whole number from 1 to 1000: the size of the grid's cells in microbricks. For example, /{word} 2."
+    "size": "/{word} takes nothing after it, or one whole number from 1 to 1000: the size of the grid's cells in microbricks. For example, /{word} 2.",
+    "no_mirror": "A {form} cannot be mirrored along that axis: it is made of bricks that the mirror would have to cut in two. Use /flip to turn it over instead, or mirror it along another axis."
   },
   "turning": {
     "already": "Top faces {face} already",

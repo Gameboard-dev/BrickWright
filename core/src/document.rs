@@ -131,20 +131,27 @@ impl Placed {
     /// but not yet moved to `at`. The renderer moves a form by a matrix, so
     /// moving one builds nothing.
     pub fn bricks(&self) -> Vec<Brick> {
-        let mut slabs = self.form.slabs(self.colour);
+        let mut solid = self.form.solid(self.colour);
         // Mirrored and flipped about the middle of the form's box, which
         // neither moves: so the box, and the form's place, stay as they are.
         let (low, high) = self.form.bounds();
         for (bits, both) in [(self.mirror, true), (self.flip, false)] {
             for axis in (0..3).filter(|axis| bits >> axis & 1 == 1) {
-                slabs = crate::solid::across(slabs, axis, low[axis] + high[axis], both);
+                solid = crate::solid::across(solid, axis, low[axis] + high[axis], both);
             }
         }
-        let bricks = crate::solid::build(&slabs);
+        let bricks = crate::solid::build(&solid);
         if self.quarter == UNTURNED {
             return bricks;
         }
         bricks.iter().map(|brick| brick.turned(self.quarter)).collect()
+    }
+
+    /// Whether the form can be made its own mirror image along one of its
+    /// own axes (see [`crate::solid::Solid::mirrors`]).
+    pub fn mirrors(&self, axis: usize) -> bool {
+        let (low, high) = self.form.bounds();
+        self.form.solid(self.colour).mirrors(axis, low[axis] + high[axis])
     }
 
     /// The box round the form about its own origin, as it is turned: its

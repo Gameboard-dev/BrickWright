@@ -74,6 +74,12 @@ Such a region is described by its corners (`Region::Polygon` in [core/src/region
 
 A side can be one wedge repeated only if the band is a whole number of steps thick, so the triangular arch's thickness is measured along the ground at its feet and kept to a multiple of the step. A thickness between is built as the nearest multiple, and a note says so. Where the span and the rise share no simple step (a rise of 29 over a half-span of 20), no repeated wedge fits a thin band, and the sides are built from small ramps; the note then names the nearest rise that steps evenly.
 
+## Forms the game has the bricks for
+
+A few forms need no laying at all, because the game has a brick for each of their parts. A pyramid is four flat slopes that meet along four ridges. A slope is a ramp. A ridge is a hip: a brick with a whole foot and one corner of its top, which is exactly a quarter of a pyramid. So a pyramid whose base has even sizes is four hips and nothing else, and one with an odd size has a ramp between each pair of hips and a column under its top ([core/src/form/pyramid.rs](../core/src/form/pyramid.rs)).
+
+Such a form gives its bricks as they are, beside or in place of slabs (`Solid` in [core/src/solid.rs](../core/src/solid.rs)). It can be flipped like any other form. It can be mirrored only along an axis where no brick would have to be cut in two, and the console says so otherwise.
+
 ## Depth makes bricks, and bricks are joined
 
 Each piece of a slab is given the slab's depth, which makes it a brick ([core/src/solid.rs](../core/src/solid.rs)). Then [core/src/merge.rs](../core/src/merge.rs) joins bricks that stand one above another through the depth. Across a slab's plane nothing more is joined: the plane is already laid in large pieces with the region's own symmetry, and joining again from one side would undo that symmetry.
