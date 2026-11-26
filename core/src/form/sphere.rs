@@ -1,5 +1,6 @@
-//! The sphere and the dome: a ball, or its upper half standing on the
-//! ground. With sizes that differ it is an ellipsoid.
+//! The sphere, the dome and the segment: a ball, its upper half standing
+//! on the ground, or the slice of it between two level cuts. With sizes
+//! that differ it is an ellipsoid.
 //!
 //! It is built by the numbered cuts of [`crate::numbered`], whole, with no
 //! steps. A sphere is `x² + y² + z² <= r²`: a sum of one term for each
@@ -12,33 +13,41 @@
 //! and the bricks between are flat facets: a corner of a box, or a box
 //! less a corner.
 //!
-//! The lower half of a sphere is its upper half's mirror image.
+//! The lower half of a sphere is its upper half's mirror image. A dome and
+//! a segment are cut off flat at cuts across z, which are put where the
+//! flat faces are to be.
 
 use super::{form, Handle, Kind};
 use crate::merge::{merge, LONGEST};
 use crate::numbered::{self, mirrored, Cut};
 use crate::solid::Solid;
 
-const KINDS: &[&str] = &["sphere", "dome"];
+const KINDS: &[&str] = &["sphere", "dome", "segment"];
 const DOME: i64 = 1;
+const SEGMENT: i64 = 2;
 
 const SIZE: Kind = Kind::Whole { min: 2, max: LONGEST as i64 };
 
 form! {
-    /// A sphere, or a dome: its upper half.
+    /// A sphere, a dome (its upper half) or a segment (a slice of it).
     Sphere, "sphere" {
-        /// Whether it is whole or its upper half.
+        /// Whether it is whole, its upper half, or a slice.
         kind: Kind::Choice(KINDS) => 0,
         /// Its size along x, in microbricks.
         width: SIZE => 32,
         /// Its size along y.
         depth: SIZE => 32,
-        /// Its height: a dome's from the ground to its top.
+        /// Its height: a dome's from the ground to its top, and a segment's
+        /// before anything is cut off it.
         height: SIZE => 32,
         /// Whether it is only its surface. A dome is open underneath.
         hollow: Kind::Flag => 0,
         /// How thick a hollow one's wall is where it is narrowest.
         thickness: Kind::Whole { min: 1, max: LONGEST as i64 } => 4,
+        /// How much of a segment's height is cut off at the bottom.
+        below: Kind::Whole { min: 0, max: LONGEST as i64 } => 20,
+        /// How much of a segment's height is cut off at the top.
+        above: Kind::Whole { min: 0, max: LONGEST as i64 } => 0,
     }
 }
 
@@ -61,7 +70,11 @@ const SLACKS: [f64; 4] = [1.0, 2.0, 4.0, 8.0];
 /// middle is on a lattice plane, half a microbrick where it is in the
 /// middle of a cell. Cut `i` belongs where its distance over `radius`,
 /// squared, is `first_u + i * step_u`. The last cut is the solid's own
-/// `side`, where its size puts it.
+/// `side`, where its size puts it. `fixed` are distances between the
+/// first cut and the last that some cut must be at, for a flat face
+/// there: each takes the place of the cut that belongs nearest it, and is
+/// where it must be whatever that does to the gaps. `None` too if two of
+/// them want one cut.
 ///
 /// The cuts are the lattice places nearest those, by least total squared
 /// distance and none more than `slack` away, among those whose gaps never
@@ -80,12 +93,23 @@ fn cuts(
     first_u: f64,
     step_u: f64,
     slack: f64,
+    fixed: &[f64],
 ) -> Option<Vec<f64>> {
     let ideal = |i: usize| radius * (first_u + i as f64 * step_u).max(0.0).sqrt();
+    let mut pinned: Vec<Option<f64>> = vec![None; count + 1];
+    for &at in fixed.iter().filter(|at| first < **at && **at < side) {
+        let off = |i: &usize| (ideal(*i) - at).abs();
+        let nearest = (1..count).min_by(|a, b| off(a).total_cmp(&off(b)))?;
+        if pinned[nearest].is_some_and(|other| other != at) {
+            return None;
+        }
+        pinned[nearest] = Some(at);
+    }
     let choices = |i: usize| -> Vec<f64> {
         let near = first + (ideal(i) - first).round();
-        match i {
-            0 => vec![first],
+        match (i, pinned[i]) {
+            (0, _) => vec![first],
+            (_, Some(at)) => vec![at],
             _ if i == count => vec![side],
             _ => (-slack as i64..=slack as i64)
                 .map(|by| near + by as f64)
@@ -102,7 +126,8 @@ fn cuts(
         let mut found: Vec<(f64, f64, f64, usize)> = Vec::new();
         for t in choices(i) {
             for (from, &(outer, gap, cost, _)) in states[i + 1].iter().enumerate() {
-                if outer - t < gap {
+                let free = pinned[i].is_none() && pinned[i + 1].is_none();
+                if outer - t < if free { gap } else { 1.0 } {
                     continue;
                 }
                 let state = (t, outer - t, cost + (t - ideal(i)).powi(2), from);
@@ -181,22 +206,35 @@ fn mismatch(cuts: &[Vec<f64>; 3], count: usize, radii: [f64; 3]) -> f64 {
 impl Sphere {
     /// Holds the settings to what can be built. A hollow one too small
     /// for a wall and a space inside is made large enough. Its wall is a
-    /// whole number of the solid's numbers thick (see [`Sphere::wall`]),
-    /// so a thickness between two of those is built as the nearer.
+    /// whole number of the solid's numbers thick (see
+    /// [`Sphere::numbers`]), so a thickness between two of those is built
+    /// as the nearer.
+    ///
+    /// A segment's flat faces are at cuts across z (see
+    /// [`Sphere::levels`]): what is cut off below and above is what the
+    /// nearest cuts leave, and something is always left.
     pub fn settle(&mut self) {
-        if self.hollow == 0 {
-            return;
+        if self.hollow != 0 {
+            let across = 2 * HOLLOW_RADIUS;
+            let high = if self.kind == DOME { HOLLOW_RADIUS } else { across };
+            self.width = self.width.max(across);
+            self.depth = self.depth.max(across);
+            self.height = self.height.max(high);
         }
-        let across = 2 * HOLLOW_RADIUS;
-        let high = if self.kind == DOME { HOLLOW_RADIUS } else { across };
-        self.width = self.width.max(across);
-        self.depth = self.depth.max(across);
-        self.height = self.height.max(high);
-        // What is built is shown only if asking for that builds the same:
-        // the numbers a solid is cut into depend on the thickness too.
-        let built = Sphere { thickness: self.built_thickness(), ..*self };
-        if built.numbers() == self.numbers() {
-            *self = built;
+        if self.kind == SEGMENT {
+            self.below = self.below.min(self.height - 1);
+            self.above = self.above.min(self.height - 1 - self.below);
+            let (half, [low, high]) = (self.height as f64 / 2.0, self.faces());
+            (self.below, self.above) = ((half + low) as i64, (half - high) as i64);
+        }
+        if self.hollow != 0 {
+            // What is built is shown only if asking for that builds the
+            // same: the numbers a solid is cut into depend on the
+            // thickness too.
+            let built = Sphere { thickness: self.built_thickness(), ..*self };
+            if built.numbers() == self.numbers() {
+                *self = built;
+            }
         }
     }
 
@@ -219,13 +257,59 @@ impl Sphere {
         vec![side(0, false), side(0, true), side(1, false), side(1, true), side(2, true)]
     }
 
+    /// How high the whole solid is that it is the whole or a slice of,
+    /// and how much of that is cut off flat below and above. A dome is
+    /// the upper half of a solid twice its height.
+    fn slice(&self) -> (i64, i64, i64) {
+        match self.kind {
+            DOME => (2 * self.height, self.height, 0),
+            SEGMENT => (self.height, self.below, self.above),
+            _ => (self.height, 0, 0),
+        }
+    }
+
+    /// Where it is cut off flat below and above, as asked: heights from
+    /// the whole solid's middle, so the lower is under nothing where that
+    /// is below the middle.
+    fn asked(&self) -> [f64; 2] {
+        let (whole, below, above) = self.slice();
+        [below as f64 - whole as f64 / 2.0, whole as f64 / 2.0 - above as f64]
+    }
+
     /// Its radii, and how far its middle is from a lattice plane along
-    /// each axis: half a microbrick where its size is odd. A dome's foot
-    /// is its middle, on the ground.
+    /// each axis: half a microbrick where its size is odd.
     fn radii(&self) -> ([f64; 3], [f64; 3]) {
-        let dome = self.kind == DOME;
-        let sizes = [self.width, self.depth, if dome { 2 * self.height } else { self.height }];
+        let sizes = [self.width, self.depth, self.slice().0];
         (sizes.map(|size| size as f64 / 2.0), sizes.map(|size| (size % 2) as f64 / 2.0))
+    }
+
+    /// Every height a flat face can be at, from the whole solid's middle
+    /// and from the lowest up: the cuts across z, below the middle and
+    /// above it.
+    fn levels(&self) -> Vec<f64> {
+        let first = self.radii().1[2];
+        let above: Vec<f64> = self.outward().1[2].iter().map(|cut| first + cut.0 as f64).collect();
+        let mut levels: Vec<f64> =
+            above.iter().rev().map(|far| -far).chain(above.iter().copied()).collect();
+        levels.dedup();
+        levels
+    }
+
+    /// Where its flat faces are built, as heights from the whole solid's
+    /// middle: the levels nearest those asked for, and never the same
+    /// one, so that something is between them.
+    fn faces(&self) -> [f64; 2] {
+        let levels = self.levels();
+        let nearest = |asked: f64| {
+            let off = |i: &usize| (levels[*i] - asked).abs();
+            (0..levels.len()).min_by(|a, b| off(a).total_cmp(&off(b))).expect("it has cuts")
+        };
+        let [low, high] = self.asked().map(nearest);
+        match low < high {
+            true => [levels[low], levels[high]],
+            false if high + 1 < levels.len() => [levels[high], levels[high + 1]],
+            false => [levels[high - 1], levels[high]],
+        }
     }
 
     /// Its least radius: where a hollow one's wall is narrowest.
@@ -313,38 +397,54 @@ impl Sphere {
     /// The search [`Sphere::outward`] keeps the answer of.
     fn search(&self) -> (usize, [Vec<Cut>; 3]) {
         let (radii, first) = self.radii();
-        let made = |count: usize, swell: f64| -> Option<[Vec<f64>; 3]> {
+        // A flat face wants a cut across z at its distance from the
+        // middle. Where the lattice has no room for cuts so placed, the
+        // solid is cut as if it were whole, and its faces are at the cuts
+        // nearest (see [`Sphere::faces`]).
+        let faces = self.asked().map(f64::abs);
+        let made = |count: usize, swell: f64, fixed: &[f64]| -> Option<[Vec<f64>; 3]> {
             let aimed = radii.map(|radius| radius + swell);
             let first_u: [f64; 3] = std::array::from_fn(|k| (first[k] / aimed[k]).powi(2));
             let step_u = (1.0 - first_u.iter().sum::<f64>()) / count as f64;
             let axis = |k: usize| {
-                let cuts =
-                    |slack| cuts(aimed[k], radii[k], first[k], count, first_u[k], step_u, slack);
-                SLACKS.into_iter().find_map(cuts)
+                let fixed = if k == 2 { fixed } else { &[] };
+                SLACKS.into_iter().find_map(|slack| {
+                    cuts(aimed[k], radii[k], first[k], count, first_u[k], step_u, slack, fixed)
+                })
             };
             Some([axis(0)?, axis(1)?, axis(2)?])
         };
         let scored = |count: usize, cuts: [Vec<f64>; 3]| (mismatch(&cuts, count, radii), cuts);
-        let closest = |count: usize| {
-            let aimed =
-                SWELLS.into_iter().filter_map(|swell| Some(scored(count, made(count, swell)?)));
+        let closest = |count: usize, fixed: &[f64]| {
+            let aimed = SWELLS
+                .into_iter()
+                .filter_map(|swell| Some(scored(count, made(count, swell, fixed)?)));
             Some((count, aimed.min_by(|a, b| a.0.total_cmp(&b.0))?))
         };
         let wanted = self.wanted();
         let fewest = if self.hollow != 0 { 2 * WALL } else { 1 };
-        let (count, (mut score, mut cuts)) = (wanted.saturating_sub(1)..=wanted + 1)
-            .filter(|count| *count >= fewest)
-            .filter_map(closest)
-            .min_by(|a, b| a.1 .0.total_cmp(&b.1 .0))
-            .or_else(|| closest(1))
+        let best = |fixed: &[f64]| {
+            (wanted.saturating_sub(1)..=wanted + 1)
+                .filter(|count| *count >= fewest)
+                .filter_map(|count| closest(count, fixed))
+                .min_by(|a, b| a.1 .0.total_cmp(&b.1 .0))
+        };
+        let (count, (mut score, mut cuts)) = best(&faces)
+            .or_else(|| best(&[]))
+            .or_else(|| closest(1, &[]))
             .expect("one number always has room");
         // Axes that are alike keep the same cuts, so that a sphere stays
-        // the same seen along each of them.
-        let alike = |a: usize, b: usize| radii[a] == radii[b];
+        // the same seen along each of them. A cut at a flat face stays
+        // where it is, and the axis it is on is like no other.
+        let held = |axis: usize, at: f64| axis == 2 && at > first[2] && faces.contains(&at);
+        let flat = cuts[2].iter().any(|at| held(2, *at));
+        let alike =
+            |a: usize, b: usize| a == b || (radii[a] == radii[b] && !(flat && (a == 2 || b == 2)));
         loop {
             let mut better: Option<(f64, [Vec<f64>; 3])> = None;
             for axis in (0..3).filter(|a| (0..*a).all(|b| !alike(*a, b))) {
-                for (i, step) in (1..count).flat_map(|i| [(i, -1.0), (i, 1.0)]) {
+                let free = (1..count).filter(|i| !held(axis, cuts[axis][*i]));
+                for (i, step) in free.flat_map(|i| [(i, -1.0), (i, 1.0)]) {
                     let mut moved = cuts.clone();
                     (0..3).filter(|k| alike(axis, *k)).for_each(|k| moved[k][i] += step);
                     let gaps: Vec<f64> = moved[axis].windows(2).map(|w| w[1] - w[0]).collect();
@@ -375,20 +475,37 @@ impl Sphere {
         let wall = self.numbers().1.map(|wall| wall as i32);
         let over = |n: [i32; 3]| n[0] + n[1] + n[2] - count as i32;
         let half = |zs: &[Cut]| numbered::bricks([&xs, &ys, zs], over, wall, colour);
-        if self.kind == DOME {
-            return Solid { bricks: half(&z), ..Solid::default() };
+        // The upper half stands on the whole solid's middle, or a
+        // microbrick above it where its height is odd, with a strip a
+        // microbrick high between the halves.
+        let whole = self.slice().0;
+        let (middle, odd) = ((whole / 2) as i32, (whole % 2) as i32);
+        let first = odd as f64 / 2.0;
+        // The part of the upper half between two distances from the
+        // middle, which are at cuts.
+        let between = |from: f64, to: f64| {
+            let at = |far: f64| z.iter().position(|cut| first + cut.0 as f64 >= far);
+            let (Some(from), Some(to)) = (at(from), at(to)) else { return Vec::new() };
+            let raised: Vec<Cut> =
+                z[from..=to].iter().map(|&(far, n)| (middle + odd + far, n)).collect();
+            half(&raised)
+        };
+        let [low, high] = self.faces();
+        let mut bricks = Vec::new();
+        if high > first {
+            bricks.extend(between(low.max(first), high));
         }
-        // The upper half stands on the middle, or a microbrick above it
-        // where the height is odd, with a strip a microbrick high between
-        // the halves.
-        let (middle, odd) = ((self.height / 2) as i32, (self.height % 2) as i32);
-        let raised: Vec<Cut> = z.iter().map(|&(far, n)| (middle + odd + far, n)).collect();
-        let mut bricks = half(&raised);
-        let lower: Vec<_> = bricks.iter().map(|b| b.across(2, self.height as i32)).collect();
-        bricks.extend(lower);
-        if odd == 1 {
+        if low < -first {
+            // The lower half is the upper half's mirror image.
+            let lower = between((-high).max(first), -low);
+            bricks.extend(lower.iter().map(|brick| brick.across(2, whole as i32)));
+        }
+        if odd == 1 && low < 0.0 && high > 0.0 {
             bricks.extend(half(&[(middle, 0), (middle + 1, 0)]));
         }
+        // It stands on the ground, whatever was cut off below.
+        let foot = (whole as f64 / 2.0 + low) as i32;
+        bricks.iter_mut().for_each(|brick| brick.min[2] -= foot);
         Solid { bricks: merge(bricks), ..Solid::default() }
     }
 }
@@ -498,5 +615,48 @@ mod tests {
         }
         let (shell, solid) = (small.solid([0; 4]).bricks, sphere(24, 24, 24).solid([0; 4]).bricks);
         assert!(volume(&shell) < 0.85 * volume(&solid));
+    }
+
+    /// A segment is the slice between two level cuts, standing on the
+    /// ground: as high as what is left, with the volume of that slice of
+    /// the true sphere. Cut through the middle and not above, it is the
+    /// dome.
+    #[test]
+    fn a_segment_is_the_slice_between_two_level_cuts() {
+        let segment = |below: i64, above: i64, hollow: i64| {
+            let mut made = Sphere { kind: SEGMENT, below, above, hollow, ..sphere(80, 80, 80) };
+            made.settle();
+            let mut again = made;
+            again.settle();
+            assert_eq!(again, made, "cut {below} below and {above} above");
+            made
+        };
+        // The volume of a sphere of radius 40 between two heights from
+        // its middle: the integral of pi (r^2 - z^2).
+        let truly = |low: f64, high: f64| {
+            let part = |z: f64| std::f64::consts::PI * (1600.0 * z - z * z * z / 3.0);
+            part(high) - part(low)
+        };
+        for (below, above) in [(50, 0), (10, 10), (0, 55), (40, 0), (33, 21), (70, 1)] {
+            let made = segment(below, above, 0);
+            let off = (made.below - below).abs().max((made.above - above).abs());
+            assert!(off <= 2, "cut {below} and {above}: built {} and {}", made.below, made.above);
+            let bricks = made.solid([0; 4]).bricks;
+            let (low, high) = Form::Sphere(made).bounds();
+            let left = (80 - made.below - made.above) as i32;
+            assert_eq!((low[2], high[2]), (0, left), "cut {below} and {above}");
+            let share = volume(&bricks) / truly(made.below as f64 - 40.0, 40.0 - made.above as f64);
+            assert!((0.9..=1.1).contains(&share), "cut {below} and {above}: {share}");
+        }
+        let dome = Sphere { kind: DOME, ..sphere(80, 80, 40) };
+        assert_eq!(segment(40, 0, 0).solid([0; 4]).bricks, dome.solid([0; 4]).bricks);
+        // Everything cut off still leaves something.
+        let least = segment(500, 500, 0);
+        assert!(least.below + least.above < 80 && !least.solid([0; 4]).bricks.is_empty());
+        // Hollow, it is open at both cuts: nothing on its axis.
+        let ring = segment(20, 20, 1).solid([0; 4]).bricks;
+        let on_axis =
+            |b: &Brick| b.min[0] <= 0 && 0 < b.max()[0] && b.min[1] <= 0 && 0 < b.max()[1];
+        assert!(!ring.is_empty() && !ring.iter().any(on_axis));
     }
 }

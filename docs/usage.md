@@ -53,6 +53,7 @@ A cube, a circle, an arch, a pyramid or a sphere is a form to edit. A form is wr
 | `sphere` | A sphere 32 across. |
 | `sphere:sphere:48x32x24` | A sphere of those sizes along x and y and that height: an ellipsoid. |
 | `sphere:dome:48x48x24` | A dome: the upper half, 48 across and 24 high. |
+| `sphere:segment:80x80x80x0x4x50x0` | A segment: a sphere 80 across with 50 cut off below and 0 above, which leaves a cap 30 high. The 0 and 4 before them are hollow and the wall's thickness. |
 | `sphere:sphere:120x120x120x1x6` | A hollow sphere with a wall 6 thick: the last two numbers are 1 for hollow and the wall's thickness. |
 | `synthetic` | A generated landscape. |
 | `shapes` | Every brick shape in every pose, to compare with the game. |

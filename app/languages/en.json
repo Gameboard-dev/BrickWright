@@ -98,12 +98,12 @@
     },
     "sphere": {
       "name": "Sphere",
-      "help": "A ball, or a dome: its upper half standing on the ground. Sizes that differ make it longer one way than another. It is built of flat facets with no steps, and can be hollow.",
+      "help": "A ball, a dome (its upper half standing on the ground) or a segment (the slice of it between two level cuts). Sizes that differ make it longer one way than another. It is built of flat facets with no steps, and can be hollow.",
       "settings": {
         "kind": {
           "label": "Kind",
           "unit": "",
-          "help": "Sphere is the whole ball. Dome is its upper half, with a flat foot on the ground."
+          "help": "Sphere is the whole ball. Dome is its upper half, with a flat foot on the ground. Segment is the slice left when a part is cut off flat below, above, or both: a cap, a bowl or a band."
         },
         "width": {
           "label": "Size along X",
@@ -120,7 +120,7 @@
         "height": {
           "label": "Height",
           "unit": "microbricks",
-          "help": "How high it is: a sphere from its lowest point to its highest, a dome from the ground to its top.",
+          "help": "How high it is: a sphere from its lowest point to its highest, a dome from the ground to its top. For a segment it is the height of the whole ball, before anything is cut off.",
           "limit": "A hollow one needs room for its wall and a space inside, so a sphere is at least 24 high and a dome at least 12: a lower one is raised to that."
         },
         "hollow": {
@@ -133,6 +133,18 @@
           "unit": "microbricks",
           "help": "How thick a hollow one's wall is, where it is narrowest. Where its sizes differ, the wall is thicker the same way the solid is longer. A thin wall on a large solid is built of many more, smaller bricks.",
           "limit": "The wall is a whole number of the layers the solid is cut into, at least 3 of them, with at least 3 left for the space inside. A thickness between two such is built as the nearer, and one thinner or thicker than those allow as the thinnest or thickest that can be."
+        },
+        "below": {
+          "label": "Cut off below",
+          "unit": "microbricks",
+          "help": "For a segment: how much of the height is cut off flat at the bottom. What is left stands on the ground.",
+          "limit": "A flat face can only be where the solid is cut into layers, which are far apart near the middle of its height and close together near its top and bottom. What is cut off is moved to the nearest such place, and to less where it would leave nothing."
+        },
+        "above": {
+          "label": "Cut off above",
+          "unit": "microbricks",
+          "help": "For a segment: how much of the height is cut off flat at the top.",
+          "limit": "A flat face can only be where the solid is cut into layers, which are far apart near the middle of its height and close together near its top and bottom. What is cut off is moved to the nearest such place, and to less where it would leave nothing."
         }
       }
     },
