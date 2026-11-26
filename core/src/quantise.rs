@@ -662,10 +662,23 @@ mod tests {
     }
 
     /// A ring's hole is convex too: its loop, walked the other way, has no
-    /// right turn.
+    /// right turn. So are a large ring's two loops, where the curve between
+    /// two corners is nearly straight.
     #[test]
     fn a_ring_is_two_convex_loops() {
-        for (inner, outer) in [(10.0, 13.0), (22.0, 26.0), (40.5, 43.5), (7.0, 8.0), (57.0, 64.0)] {
+        let rings = [
+            (10.0, 13.0),
+            (22.0, 26.0),
+            (40.5, 43.5),
+            (7.0, 8.0),
+            (57.0, 64.0),
+            (80.0, 100.0),
+            (150.0, 250.0),
+            (300.0, 500.0),
+            (700.0, 1000.0),
+            (1500.0, 2000.0),
+        ];
+        for (inner, outer) in rings {
             let ring =
                 Region::Less(Box::new(disc([0.0, 0.0], outer)), Box::new(disc([0.0, 0.0], inner)));
             let mut loops = outlines(&laid(&ring));

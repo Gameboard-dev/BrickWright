@@ -11,19 +11,19 @@
 //!
 //! 1. The outline of the pieces is traced as loops of lattice points, with
 //!    the region on the left.
-//! 2. A corner that bends the other way from both of its neighbours is
-//!    removed, and its neighbours joined by a straight edge, provided every
-//!    corner the new edge passes over stays less than one cell from it. A
-//!    right angle between two edges along the axes is a square corner of
-//!    the region and is never removed. This repeats until no corner
-//!    qualifies.
+//! 2. A corner that bends the other way from the corners either side of
+//!    it, or a short run of such corners, is removed, and the corners
+//!    either side joined by a straight edge, provided every corner the new
+//!    edge passes over stays less than one cell from it. A right angle
+//!    between two edges along the axes is a square corner of the region
+//!    and is never removed. This repeats until no corner qualifies.
 //! 3. A new edge that rises more than one cell over more than one cell is
-//!    cut into ramps that each rise one cell. The longer ramps go at the
-//!    end that keeps the outline bending one way, which follows a curve
-//!    more nearly than the straight edge does. Where that would bow the
-//!    edge by a cell or more, the true region is asked whether its edge
-//!    bows there. If it does not, the edge is a straight edge of the
-//!    region, and is left whole.
+//!    cut into ramps that each rise one cell, where the region's own edge
+//!    bows as the ramps would. The longer ramps go at the end that keeps
+//!    the outline bending one way, which follows a curve more nearly than
+//!    the straight edge does. The true edge is measured for it. Where it
+//!    bows less than half as far as the ramps would, as along a straight
+//!    side and all round a large circle, the edge is left whole.
 //! 4. Wedges are joined. Equal ramps that lie end to end on one line are
 //!    one larger wedge with the same sloped side: three ramps 2 by 1 are
 //!    one wedge 6 by 3. They are joined wherever the region is all of the
@@ -150,6 +150,12 @@ struct Corner {
     to: usize,
 }
 
+/// How far to either side of an edge the region's own edge is looked for,
+/// in cells: further than laying moves anything, and how many times that
+/// stretch is halved to find it, which is to a thousandth of a cell.
+const REACH: f64 = 2.0;
+const HALVINGS: usize = 12;
+
 /// How many times steps 2 and 3 are repeated at most. Cutting an edge into
 /// ramps can leave a dent where it meets the next edge, which another pass
 /// removes; discs up to 60 microbricks in radius settle in four.
@@ -177,8 +183,12 @@ fn bends(corners: &[Corner]) -> Vec<i64> {
     bends_of(&corners.iter().map(|c| c.at).collect::<Vec<_>>())
 }
 
-/// Step 2: corners that bend against both neighbours are removed, until
-/// none qualifies.
+/// Step 2: dents are removed, until none qualifies. A dent is a run of
+/// corners that bend one way between corners that bend the other, which
+/// can all go: the edge that joins the corners either side of the run
+/// keeps every corner it passes over less than one cell from it. Most
+/// dents are one corner. Near the diagonal of a large circle they are two
+/// or three, where laying moved one crossing out and the next in.
 fn without_dents(ring: &[Point], mut corners: Vec<Corner>) -> Vec<Corner> {
     // Points along straight stretches, which cutting edges into ramps
     // leaves, are not corners: a dent's neighbours are the corners beyond.
@@ -190,15 +200,34 @@ fn without_dents(ring: &[Point], mut corners: Vec<Corner>) -> Vec<Corner> {
             return corners;
         }
         let bend = bends(&corners);
-        let removable = |i: usize| {
-            let (before, after) = ((i + m - 1) % m, (i + 1) % m);
-            let into = sub(corners[i].at, corners[before].at);
-            let out = sub(corners[after].at, corners[i].at);
+        let at = |i: usize| corners[i % m].at;
+        // Each run of corners that bend one way: where it begins, and how
+        // many corners long it is. A loop that bends one way all round
+        // has none.
+        let begins = |i: &usize| bend[*i] != bend[(*i + m - 1) % m];
+        let long = |i: usize| (1..m).find(|n| bend[(i + n) % m] != bend[i]).unwrap_or(m);
+        let runs = (0..m).filter(begins).map(|i| (i, long(i)));
+        let removable = |&(i, long): &(usize, usize)| {
+            let (before, after) = ((i + m - 1) % m, (i + long) % m);
+            // A right angle between two edges along the axes is a square
+            // corner of the region, and stays.
             let along_axis = |d: [i64; 2]| d[0] == 0 || d[1] == 0;
-            bend[i] != 0
-                && bend[before] == -bend[i]
-                && bend[after] == -bend[i]
-                && !(along_axis(into) && along_axis(out))
+            let square = long == 1
+                && along_axis(sub(at(i), at(before)))
+                && along_axis(sub(at(after), at(i)));
+            // Every corner of a longer run must lie beside the edge that
+            // replaces it, and less than a cell from it: a run that goes
+            // round a corner of the region is no dent.
+            let d = sub(at(after), at(before));
+            let length2 = d[0] * d[0] + d[1] * d[1];
+            let beside = |k: usize| {
+                let to = sub(at(i + k), at(before));
+                let (along, off) = (d[0] * to[0] + d[1] * to[1], cross(d, to));
+                (0..=length2).contains(&along) && off * off < length2
+            };
+            m - long >= 3
+                && !square
+                && (long == 1 || (0..long).all(beside))
                 && within_a_cell(ring, corners[before], corners[after])
         };
         // The smallest dents go first: those whose removal changes the
@@ -208,19 +237,24 @@ fn without_dents(ring: &[Point], mut corners: Vec<Corner>) -> Vec<Corner> {
         // beside it are the same size, the notch goes. Two dents of one
         // kind are never neighbours, so removing several at once is well
         // defined.
-        let area = |i: usize| {
-            let (a, b, c) = (corners[(i + m - 1) % m].at, corners[i].at, corners[(i + 1) % m].at);
-            cross(sub(b, a), sub(c, b)).abs()
+        let area = |&(i, long): &(usize, usize)| {
+            // Twice the area between the run and the edge that replaces it.
+            let around = (0..long + 2).map(|k| at(i + m - 1 + k));
+            let next = (0..long + 2).map(|k| at(i + m - 1 + (k + 1) % (long + 2)));
+            around.zip(next).map(|(p, q)| cross(p.map(i64::from), q.map(i64::from))).sum::<i64>().abs()
         };
-        let dents: Vec<usize> = (0..m).filter(|&i| removable(i)).collect();
-        let least = dents.iter().map(|&i| area(i)).min();
-        let smallest: Vec<usize> = dents.into_iter().filter(|&i| Some(area(i)) == least).collect();
-        let notches: Vec<usize> = smallest.iter().copied().filter(|&i| bend[i] < 0).collect();
+        let dents: Vec<(usize, usize)> = runs.filter(removable).collect();
+        let least = dents.iter().map(area).min();
+        let smallest: Vec<(usize, usize)> =
+            dents.into_iter().filter(|dent| Some(area(dent)) == least).collect();
+        let notches: Vec<(usize, usize)> =
+            smallest.iter().copied().filter(|dent| bend[dent.0] < 0).collect();
         let drop = if notches.is_empty() { smallest } else { notches };
         if drop.is_empty() {
             return corners;
         }
-        corners = (0..m).filter(|i| !drop.contains(i)).map(|i| corners[i]).collect();
+        let dropped = |k: usize| drop.iter().any(|&(i, long)| (k + m - i) % m < long);
+        corners = (0..m).filter(|&k| !dropped(k)).map(|k| corners[k]).collect();
         // Removing a corner can leave its neighbours on one straight line.
         let bend = bends(&corners);
         corners = (0..corners.len()).filter(|&i| bend[i] != 0).map(|i| corners[i]).collect();
@@ -288,29 +322,62 @@ fn in_ramps(corners: &[Corner], inside: Inside) -> Vec<Corner> {
         let first = chain(true);
         let left = cross(d, sub(first[0].at, a.at)) > 0;
         let ramps = if longer == 0 || left == inward { first } else { chain(false) };
-        // Placed so, the ramps bow the edge, as a curve bows. Where they
-        // bow it by a cell or more, the true region is asked whether its
-        // edge bows there too: halfway out to the ramps is half a cell or
-        // more from the straight edge, further than laying moved anything,
-        // so the answer is the region's and not the lattice's. If the true
-        // edge does not bow, this is a straight edge of the region. It is
-        // left whole here, and laid straight in step 4.
+        // Placed so, the ramps bow the edge, as a curve bows. They are
+        // right only where the region's own edge bows as far: on a large
+        // circle the curve between two corners is nearly straight, and
+        // ramps that each rise one cell would run steep and shallow by
+        // turns about it. So the true edge is measured, at the edge's two
+        // ends and beside the ramps' furthest point, as its distance to
+        // the left of the straight edge. What it bows by is how far the
+        // middle is from where the two ends say a straight edge would be,
+        // which leaves out however far laying moved the ends themselves.
+        // If it bows less than half as far as the ramps would, or the
+        // other way, this is a straight edge, or near enough: it is left
+        // whole here, and laid as wedges of its own slope in step 4.
         let length2 = d[0] * d[0] + d[1] * d[1];
+        let length = (length2 as f64).sqrt();
         let off = |c: &Corner| cross(d, sub(c.at, a.at));
         let furthest = ramps.iter().max_by_key(|c| off(c).abs()).expect("more than one ramp");
-        let bows = || {
-            // From the furthest point, half of the way back to the edge.
-            // The way to the edge's left is `d` turned a quarter turn.
-            let back = off(furthest) as f64 / (2 * length2) as f64;
-            let probe = [
-                furthest.at[0] as f64 + d[1] as f64 * back,
-                furthest.at[1] as f64 - d[0] as f64 * back,
-            ];
-            // Ramps to the left of the edge cut into the region, which is
-            // on the left; ramps to the right add to it.
-            inside(probe) == (off(furthest) < 0)
+        let (start, along) = (a.at.map(f64::from), d.map(|c| c as f64));
+        // The way to the edge's left is `d` turned a quarter turn.
+        let left = [-along[1] / length, along[0] / length];
+        let beside = |share: f64, by: f64| {
+            [0, 1].map(|k| start[k] + along[k] * share + left[k] * by)
         };
-        if off(furthest).pow(2) < length2 || bows() {
+        // Where the region's edge is, to the left of a point of the
+        // straight edge: found by halving between a point that is in the
+        // region and one that is out. `None` where the points [`REACH`]
+        // to either side are not so, at a corner or in a thin band.
+        let edge = |share: f64| {
+            let (mut out, mut within) = (-REACH, REACH);
+            if inside(beside(share, out)) || !inside(beside(share, within)) {
+                return None;
+            }
+            for _ in 0..HALVINGS {
+                let middle = (out + within) / 2.0;
+                match inside(beside(share, middle)) {
+                    true => within = middle,
+                    false => out = middle,
+                }
+            }
+            Some((out + within) / 2.0)
+        };
+        let share = (along[0] * (furthest.at[0] as f64 - start[0])
+            + along[1] * (furthest.at[1] as f64 - start[1]))
+            / length2 as f64;
+        let ramped = off(furthest) as f64 / length;
+        let bows = match (edge(0.0), edge(share), edge(1.0)) {
+            (Some(from), Some(middle), Some(to)) => {
+                let bowed = middle - (from + (to - from) * share);
+                bowed * ramped > 0.0 && bowed.abs() >= ramped.abs() / 2.0
+            }
+            // Where the edge cannot be measured, the region is asked at one
+            // point: halfway from the ramps' furthest point back to the
+            // straight edge. Ramps to the left of the edge cut into the
+            // region, which is on the left; ramps to the right add to it.
+            _ => inside(beside(share, ramped / 2.0)) == (ramped < 0.0),
+        };
+        if bows {
             out.extend(ramps);
         }
     }
@@ -950,7 +1017,9 @@ mod tests {
                     shape(&apart) == shape(&together),
                     "ring {inner} to {outer}: an edge moved"
                 );
-                assert!(sloped(&together) < sloped(&apart), "ring {inner} to {outer}");
+                // Never more pieces: an outline whose edges were all left
+                // whole has no equal ramps end to end to join.
+                assert!(sloped(&together) <= sloped(&apart), "ring {inner} to {outer}");
             }
         }
     }
