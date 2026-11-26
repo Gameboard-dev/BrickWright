@@ -53,27 +53,32 @@ impl<T: Send + 'static> Task<T> {
         self.done.try_recv().ok()
     }
 
-    /// Draws the task's bar at the top right of the view, under the
-    /// tools, with the time left beneath it, and asks for another frame.
+    /// Draws the task's bar (see [`bar`]).
     pub fn show(&self, ctx: &egui::Context, view: egui::Rect) {
-        let share = self.progress.share();
-        let taken = self.began.elapsed().as_secs_f32();
-        // Nothing can be said of the time left until some of it is done.
-        let left = (share > 0.01).then(|| span((taken * (1.0 - share) / share).ceil() as u64));
-        egui::Area::new(egui::Id::unique("task"))
-            .order(egui::Order::Foreground)
-            .pivot(egui::Align2::RIGHT_TOP)
-            .fixed_pos(view.right_top() + egui::vec2(-12.0, BELOW_TOOLS))
-            .show(ctx, |ui| {
-                crate::ui::console_frame().show(ui, |ui| {
-                    ui.set_width(WIDTH);
-                    ui.label(&self.what);
-                    ui.add(egui::ProgressBar::new(share).desired_width(WIDTH));
-                    ui.label(crate::ui::small(left.unwrap_or_default()));
-                });
-            });
-        ctx.request_repaint();
+        bar(ctx, view, &self.what, self.progress.share(), self.began);
     }
+}
+
+/// A bar at the top right of the view, under the tools, for work called
+/// `what` that began at `began` and is a `share` done, with the time left
+/// beneath it. Asks for another frame, so that the bar moves.
+pub fn bar(ctx: &egui::Context, view: egui::Rect, what: &str, share: f32, began: Instant) {
+    let taken = began.elapsed().as_secs_f32();
+    // Nothing can be said of the time left until some of it is done.
+    let left = (share > 0.01).then(|| span((taken * (1.0 - share) / share).ceil() as u64));
+    egui::Area::new(egui::Id::unique(("task", what)))
+        .order(egui::Order::Foreground)
+        .pivot(egui::Align2::RIGHT_TOP)
+        .fixed_pos(view.right_top() + egui::vec2(-12.0, BELOW_TOOLS))
+        .show(ctx, |ui| {
+            crate::ui::console_frame().show(ui, |ui| {
+                ui.set_width(WIDTH);
+                ui.label(what);
+                ui.add(egui::ProgressBar::new(share).desired_width(WIDTH));
+                ui.label(crate::ui::small(left.unwrap_or_default()));
+            });
+        });
+    ctx.request_repaint();
 }
 
 /// How wide the bar is, and how far below the top of the view it stands,

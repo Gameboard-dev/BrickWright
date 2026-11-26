@@ -172,7 +172,8 @@
     "left_out": "{count} bricks of this file are kinds the editor has no shape for, and were left out. They are listed by the game's own name for them, with how many of each.",
     "left_apart": "{count} bricks stand on grids of their own in this file, such as a vehicle's or a part of a build at an angle. Those are not read yet, and were left out.",
     "multi_select": "A tool for selecting several forms. Press it, then drag in the view to draw a rectangle: every form whose middle is in it is selected with those already selected, and the tool goes off. While it is on, a click on a form adds it to the selection or lets it go. Within a grid these are single forms, from any grids. For whole grids, a form stands for every form on its grid. Press it again to put it away.",
-    "working": "Not done: a file is still being opened or saved. Wait for its bar at the top right to finish, then try again."
+    "working": "Not done: a file is still being opened or saved. Wait for its bar at the top right to finish, then try again.",
+    "building": "Building the form"
   },
   "controls": {
     "forward": {

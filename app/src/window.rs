@@ -107,6 +107,9 @@ impl Live {
         let renderer = Renderer::new(&gpu, format);
         #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
         let mut shell = Shell::new(&gpu, format, editor, options.view);
+        // A large form being resized must not hold the window still.
+        #[cfg(not(target_arch = "wasm32"))]
+        shell.stage.in_background();
         // The user's own keys, from their controls file. The self-test
         // reads no file of the user's.
         #[cfg(not(target_arch = "wasm32"))]

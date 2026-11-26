@@ -9,6 +9,12 @@
 //! moved or turned, has its matrix changed and builds nothing. A form
 //! removed is taken away. A still document costs nothing.
 //!
+//! In the window, forms are built on a thread of their own (see
+//! [`Builder`]), so that a large form being resized does not hold the
+//! window still. The form is shown as it last was until it is built anew.
+//! Pictures, the MCP tools and the tests build in place, and so always
+//! show what the document holds.
+//!
 //! It works in two steps. [`Stage::refresh`] compares the document with
 //! what was built and builds what differs; it needs no graphics card, so
 //! picking can be tested without one. [`Stage::sync`] then gives the card
@@ -68,6 +74,54 @@ impl Shown {
     }
 }
 
+/// A form as built: what it was built from, its own bricks, and each
+/// part's.
+type Built = (Placed, Vec<Brick>, Vec<(Frame, Vec<Brick>)>);
+
+/// Builds forms on a thread of its own, one at a time.
+///
+/// One thread does every build, and lives as long as the stage: the
+/// outlines it has laid are kept by thread (see `brickwright_core::solid`),
+/// so a form whose depth or colour changes is not laid again.
+///
+/// While a form is being built, further changes to the document wait.
+/// When the build comes back it is shown, and the form is then built as
+/// the document has it by that time: sizes a drag passed through
+/// meanwhile are never built, yet the view keeps moving through a long
+/// drag, one finished build after another.
+#[cfg(not(target_arch = "wasm32"))]
+struct Builder {
+    jobs: std::sync::mpsc::Sender<Placed>,
+    done: std::sync::mpsc::Receiver<Built>,
+    /// The form being built, and when its build began.
+    busy: Option<(u32, std::time::Instant)>,
+    /// How long the last build took, in seconds: what the next is taken
+    /// to need, for its bar.
+    took: f32,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Builder {
+    fn start() -> Builder {
+        let (jobs, asked) = std::sync::mpsc::channel::<Placed>();
+        let (built, done) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            // Until the stage is gone, and its end of either line with it.
+            for placed in asked {
+                if built.send((placed, placed.bricks(), placed.parts())).is_err() {
+                    break;
+                }
+            }
+        });
+        Builder { jobs, done, busy: None, took: 0.0 }
+    }
+}
+
+/// How long a build goes on before its bar is shown, in seconds: shorter,
+/// and the bar would flash at every change.
+#[cfg(not(target_arch = "wasm32"))]
+const PATIENCE: f32 = 0.3;
+
 /// What `refresh` found to do for the card. A form built again or gone
 /// carries how many bodies it had, which are the sets to take away.
 enum Change {
@@ -85,13 +139,71 @@ pub struct Stage {
     shown: BTreeMap<u32, Shown>,
     /// The backdrop's bricks and faces, once it has been looked at.
     backdrop: Option<(usize, usize)>,
+    /// Where forms are built, if not in place.
+    #[cfg(not(target_arch = "wasm32"))]
+    builder: Option<Builder>,
 }
 
 impl Stage {
+    /// From here on, forms are built on a thread of their own. For the
+    /// window: whatever takes a picture wants the document as it is.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn in_background(&mut self) {
+        self.builder = Some(Builder::start());
+    }
+
+    /// A build that has gone on long enough to be shown a bar for: how
+    /// much of it is taken to be done, going by how long the last build
+    /// took, and when it began.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn building(&self) -> Option<(f32, std::time::Instant)> {
+        let builder = self.builder.as_ref()?;
+        let (_, began) = builder.busy?;
+        let taken = began.elapsed().as_secs_f32();
+        // Never quite done until it is: the last build is only a guide.
+        let share = (taken / builder.took.max(2.0 * PATIENCE)).min(0.95);
+        (taken > PATIENCE).then_some((share, began))
+    }
+
+    /// A form's bricks: built here, or asked of the builder, which gives
+    /// them at a later `refresh`.
+    fn build(&mut self, placed: &Placed) -> Option<Built> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(builder) = &mut self.builder {
+            if builder.busy.is_none() && builder.jobs.send(*placed).is_ok() {
+                builder.busy = Some((placed.id, std::time::Instant::now()));
+            }
+            return None;
+        }
+        Some((*placed, placed.bricks(), placed.parts()))
+    }
+
+    /// The build the builder has finished, if it has one.
+    fn finished(&mut self) -> Option<Built> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(builder) = &mut self.builder {
+            let built = builder.done.try_recv().ok()?;
+            let (_, began) = builder.busy.take()?;
+            builder.took = began.elapsed().as_secs_f32();
+            return Some(built);
+        }
+        None
+    }
+
     /// Builds again what the document changed, and says what the card must
     /// be given.
     fn refresh(&mut self, editor: &Editor) -> Vec<Change> {
         let mut changes = Vec::new();
+        // A build that has come back is shown, if its form is still there:
+        // as it was built, which the document may have moved on from.
+        let show = |shown: &mut BTreeMap<u32, Shown>, (placed, bricks, parts): Built, grid: Grid| {
+            let was = shown.insert(placed.id, Shown { placed, grid, bricks, parts, faces: 0 });
+            Change::Built(placed.id, was.map_or(0, |was| 1 + was.parts.len()))
+        };
+        if let Some(built) = self.finished() {
+            let grid = editor.document.get(built.0.id).and_then(|now| editor.document.grid(now.grid));
+            changes.extend(grid.map(|grid| show(&mut self.shown, built, *grid)));
+        }
         // The backdrop is given once, and again if a file opened added to it.
         if self.backdrop.is_none_or(|(bricks, _)| bricks != editor.backdrop.len()) {
             self.backdrop = Some((editor.backdrop.len(), 0));
@@ -116,11 +228,10 @@ impl Stage {
                     (shown.placed, shown.grid) = (*placed, grid);
                     changes.push(Change::Placed(placed.id));
                 }
+                // Until it is built, it is shown as it was, where it was.
                 _ => {
-                    let (bricks, parts) = (placed.bricks(), placed.parts());
-                    let shown = Shown { placed: *placed, grid, bricks, parts, faces: 0 };
-                    let was = self.shown.insert(placed.id, shown);
-                    changes.push(Change::Built(placed.id, was.map_or(0, |was| 1 + was.parts.len())));
+                    let built = self.build(placed);
+                    changes.extend(built.map(|built| show(&mut self.shown, built, grid)));
                 }
             }
         }
@@ -244,6 +355,40 @@ mod tests {
         let slanted = Vec3::new(1.0, 0.2, 0.1).normalize();
         assert!(ray_box(Vec3::ZERO, slanted, low, high).is_some());
         assert_eq!(ray_box(Vec3::new(2.0, 0.0, 0.0), Vec3::Z, low, high), Some(0.0), "from inside");
+    }
+
+    /// In the background, a form is shown as it was until its build comes
+    /// back, and what is built last is what the document holds last: a
+    /// size passed through while another was being built is never built.
+    #[test]
+    fn in_the_background_the_last_size_asked_is_the_one_shown() {
+        let mut editor = Editor::new(Document::of(Form::new("cube").unwrap()), Vec::new());
+        let mut stage = Stage::default();
+        stage.in_background();
+        let settle = |stage: &mut Stage, editor: &Editor| {
+            let mut builds = 0;
+            // Until a refresh finds nothing to build and nothing building.
+            loop {
+                let changes = stage.refresh(editor);
+                builds += changes.iter().filter(|c| matches!(c, Change::Built(..))).count();
+                if stage.builder.as_ref().unwrap().busy.is_none() {
+                    return builds;
+                }
+                std::thread::yield_now();
+            }
+        };
+        assert!(stage.shown.is_empty(), "nothing is built in place");
+        assert_eq!(settle(&mut stage, &editor), 1);
+        assert_eq!(stage.shown[&0].bricks, editor.document.forms()[0].bricks());
+        // Three sizes one after another, with a refresh after each.
+        for width in [30, 31, 32] {
+            let set = crate::editor::Command::Set { id: 0, key: "width".into(), value: width };
+            editor.apply(set).unwrap();
+            stage.refresh(&editor);
+        }
+        assert!(settle(&mut stage, &editor) <= 2, "not one build a size");
+        assert_eq!(stage.shown[&0].placed, editor.document.forms()[0]);
+        assert_eq!(stage.shown[&0].bricks, editor.document.forms()[0].bricks());
     }
 
     #[test]

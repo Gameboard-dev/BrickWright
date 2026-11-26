@@ -222,6 +222,11 @@ impl Shell {
                 controls.show(ui.ctx(), &mut shown.controls);
             }
             shown.commands(ui.ctx(), rest, editor, controls);
+            // A form that is taking long to build has its bar.
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Some((share, began)) = stage.building() {
+                crate::task::bar(ui.ctx(), rest, &crate::text::panel("building"), share, began);
+            }
         });
         // What the panel changed is shown in this same frame.
         self.stage.glowing = std::mem::take(&mut self.viewport.glowing);
