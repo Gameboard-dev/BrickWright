@@ -37,7 +37,7 @@ use crate::controls::{Action, Controls};
 use crate::editor::{Command, Editor};
 use crate::fly::Fly;
 use crate::panel::Panel;
-use crate::stage::Stage;
+use crate::stage::{Hit, Stage};
 use crate::turning::{about_upright, along, face_at, standing, up_of, FACES, HOLD};
 use crate::view::View;
 use brickwright_core::document::{Document, Grid, Placed};
@@ -172,7 +172,7 @@ impl Stand {
         let (ray, far) = ((at - view.eye).normalize(), (at - view.eye).length());
         // A dot sits on the form's own face, so a brick must be clearly
         // nearer than it to hide it.
-        stage.pick(view.eye, ray).is_some_and(|(_, hit)| hit < far - 0.5)
+        stage.pick(view.eye, ray).is_some_and(|hit| hit.far < far - 0.5)
     }
 }
 
@@ -249,6 +249,10 @@ pub struct Viewport {
     /// and those of the grid pointed at while grids are looked into.
     pub glowing: Vec<u32>,
     drag: Drag,
+    /// The brick the rulers are along, in place of the whole form: the
+    /// one double-clicked while they were on, with the form as it was
+    /// then. It is measured until the form is clicked or changed.
+    measured: Option<(Placed, Hit)>,
     /// When the turning key went down, while it is down.
     turning: Option<f64>,
     /// How far off the scene was under the pointer when the middle button
@@ -339,7 +343,7 @@ impl Viewport {
         // pointer: its forms glow, and its box is drawn.
         let pointed =
             ray.filter(|_| panel.debug && over_view).and_then(|ray| stage.pick(view.eye, ray));
-        let pointed = pointed.and_then(|(id, _)| editor.document.get(id));
+        let pointed = pointed.and_then(|hit| editor.document.get(hit.id));
         // Forms selected together glow, so that it is seen which they are.
         self.glowing =
             Some(editor.chosen()).filter(|chosen| chosen.len() > 1).into_iter().flatten().collect();
@@ -388,7 +392,7 @@ impl Viewport {
         // How far off the scene is under the pointer, and the way to it.
         let under = |at: Vec2| {
             let ray = view.ray(at);
-            (ray, stage.pick(view.eye, ray).map_or(FAR, |(_, far)| far))
+            (ray, stage.pick(view.eye, ray).map_or(FAR, |hit| hit.far))
         };
         if let (true, Some(at)) = (over_view, at) {
             let scroll = ctx.input(|input| input.smooth_scroll_delta.y);
@@ -409,6 +413,8 @@ impl Viewport {
         }
 
         if let (true, Some(at)) = (pointer.primary_pressed() && over_view, at) {
+            // A click puts the rulers back along the whole form.
+            self.measured = None;
             // With the panel's tool on, a rectangle to select with, before
             // any dot, arrow or form under the pointer.
             self.drag = match panel.selecting {
@@ -485,7 +491,19 @@ impl Viewport {
             _ => None,
         };
         let rulers = panel.rulers;
-        let shown = Shown { whole, rulers, arrows, rings };
+        // A double click on a brick, with the rulers on, puts them along
+        // that brick alone. Its first click selected the brick's form.
+        let twice = pointer.button_double_clicked(egui::PointerButton::Primary) && over_view;
+        if let (true, true, Some(ray)) = (twice, rulers, ray) {
+            let hit = stage.pick(view.eye, ray);
+            self.measured = hit.and_then(|hit| Some((*editor.document.get(hit.id)?, hit)));
+        }
+        // The brick is the one measured only while its form is selected
+        // and as it was.
+        let now = editor.selected().copied();
+        self.measured = self.measured.filter(|(placed, _)| rulers && now == Some(*placed));
+        let brick = self.measured.map(|(_, hit)| hit);
+        let shown = Shown { whole, rulers, brick, arrows, rings };
         draw(&painter, &mut self.marks, scale, lit, &view, editor, stage, shown);
         if holding && !whole {
             faces(&painter, &view, editor, ray);
@@ -719,6 +737,8 @@ struct Shown {
     /// Whether whole grids are worked on, and not the forms within one.
     whole: bool,
     rulers: bool,
+    /// The one brick the rulers are along, if not the whole form.
+    brick: Option<Hit>,
     arrows: bool,
     rings: bool,
 }
@@ -862,9 +882,9 @@ fn press(
         return grip;
     }
     let ray = view.ray(at);
-    let hit = stage.pick(view.eye, ray).and_then(|(id, far)| {
-        let placed = editor.document.get(id)?;
-        Some((placed, editor.document.grid(placed.grid)?, far))
+    let hit = stage.pick(view.eye, ray).and_then(|hit| {
+        let placed = editor.document.get(hit.id)?;
+        Some((placed, editor.document.grid(placed.grid)?, hit.far))
     });
     match hit {
         Some((placed, grid, far)) => {
@@ -900,7 +920,7 @@ fn own(file: &std::path::Path) -> bool {
 /// form on its grid.
 fn click(editor: &mut Editor, stage: &Stage, view: &View, panel: &mut Panel, at: Vec2) {
     let more = panel.selecting;
-    let hit = stage.pick(view.eye, view.ray(at)).map(|(id, _)| id);
+    let hit = stage.pick(view.eye, view.ray(at)).map(|hit| hit.id);
     let colour = hit.and_then(|id| editor.document.get(id)).map(|placed| placed.colour);
     let group = hit.map(|id| editor.group(id, panel.whole));
     let command = match (std::mem::take(&mut panel.picking), editor.selected, colour, group) {
@@ -930,16 +950,20 @@ fn draw(
     stage: &Stage,
     shown: Shown,
 ) {
-    let Shown { whole, rulers, arrows, rings } = shown;
+    let Shown { whole, rulers, brick, arrows, rings } = shown;
     let Some((placed, grid, stand)) = selected(editor) else { return };
     let point = |world: Vec3| view.on_screen(world).map(|p| egui::pos2(p.x, p.y));
     if rulers {
-        let (low, high) = placed.bounds();
-        let world = |local: Vec3| stand.point(local);
-        let place = |local: Vec3| point(stand.point(local));
+        // Along the whole form, or along the one brick being measured.
+        let (low, high) = brick.map_or(placed.bounds(), |hit| (hit.brick.min, hit.brick.max()));
+        let world = |local: Vec3| match brick {
+            Some(hit) => hit.model.transform_point3(local),
+            None => stand.point(local),
+        };
+        let place = |local: Vec3| point(world(local));
         // Only the numbers are asked about one at a time: a ray each.
         let seen = |local: Vec3| {
-            let at = stand.point(local);
+            let at = world(local);
             point(at).filter(|_| !Stand::hidden(view, stage, at))
         };
         crate::ruler::draw(painter, marks, scale, world, place, seen, low, high);

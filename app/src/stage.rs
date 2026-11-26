@@ -314,11 +314,10 @@ impl Stage {
         })
     }
 
-    /// The form a ray from `eye` along `direction` meets first, and how far
-    /// along the ray. A brick is taken as its box, which for picking a form
-    /// is near enough.
-    pub fn pick(&self, eye: Vec3, direction: Vec3) -> Option<(u32, f32)> {
-        let mut nearest: Option<(u32, f32)> = None;
+    /// What a ray from `eye` along `direction` meets first. A brick is
+    /// taken as its box, which for picking a form is near enough.
+    pub fn pick(&self, eye: Vec3, direction: Vec3) -> Option<Hit> {
+        let mut nearest: Option<Hit> = None;
         let bodies =
             self.shown.iter().flat_map(|(id, shown)| shown.bodies().map(move |body| (id, body)));
         for (id, (model, bricks)) in bodies {
@@ -330,9 +329,9 @@ impl Stage {
             for brick in bricks {
                 let low = Vec3::from(brick.min.map(|v| v as f32));
                 let high = Vec3::from(brick.max().map(|v| v as f32));
-                if let Some(t) = ray_box(origin, direction, low, high) {
-                    if nearest.is_none_or(|(_, best)| t < best) {
-                        nearest = Some((*id, t));
+                if let Some(far) = ray_box(origin, direction, low, high) {
+                    if nearest.is_none_or(|best| far < best.far) {
+                        nearest = Some(Hit { id: *id, far, brick: *brick, model });
                     }
                 }
             }
@@ -348,6 +347,19 @@ impl Stage {
         stage.refresh(editor);
         stage
     }
+}
+
+/// What a ray met: a brick of a form.
+#[derive(Clone, Copy)]
+pub struct Hit {
+    /// The form's id.
+    pub id: u32,
+    /// How far along the ray.
+    pub far: f32,
+    /// The brick, in the frame of the form's body it is of, and where
+    /// that frame stands in the world.
+    pub brick: Brick,
+    pub model: Mat4,
 }
 
 /// How far along a ray it enters a box, if it does: the slab method, which
@@ -458,7 +470,7 @@ mod tests {
             editor.apply(Command::Set { id: 0, key: key.into(), value }).unwrap();
         }
         let down = |x: f32, y: f32, stage: &Stage| {
-            stage.pick(Vec3::new(x, y, 500.0), -Vec3::Z).map(|hit| hit.0)
+            stage.pick(Vec3::new(x, y, 500.0), -Vec3::Z).map(|hit| hit.id)
         };
         let stage = Stage::built(&editor);
         assert_eq!((down(15.0, 0.0, &stage), down(0.0, 15.0, &stage)), (Some(0), None));
@@ -467,7 +479,11 @@ mod tests {
         let stage = Stage::built(&editor);
         assert_eq!((down(15.0, 0.0, &stage), down(0.0, 15.0, &stage)), (None, Some(0)));
         let hit = stage.pick(Vec3::new(0.0, 15.0, 500.0), -Vec3::Z).unwrap();
-        assert!((hit.1 - 398.0).abs() < 0.01, "its top is at 102: {}", hit.1);
+        assert!((hit.far - 398.0).abs() < 0.01, "its top is at 102: {}", hit.far);
+        // The brick it met is given too, in its form's own frame, with
+        // where that frame stands: its top there is the hit in the world.
+        let top = hit.model.transform_point3(Vec3::from(hit.brick.max().map(|v| v as f32)));
+        assert!((top.z - 102.0).abs() < 0.01, "{top}");
         // Moved along its grid's x, which now points along the world's y.
         editor.apply(Command::Move { id: 0, at: [30, 0, 0] }).unwrap();
         let stage = Stage::built(&editor);
