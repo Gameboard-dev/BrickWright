@@ -31,8 +31,11 @@ pub fn bold_button(ui: &mut egui::Ui, word: &str) -> egui::Response {
 /// The frame of the console: black that the view shows through, so that
 /// what a command does is seen behind the line it was typed on.
 pub fn console_frame() -> egui::Frame {
-    // 30% black.
-    egui::Frame::new().fill(Color32::from_black_alpha(77)).corner_radius(8).inner_margin(10)
+    // Black that lets a tenth of the view's brightness through as the eye
+    // sees it, so white text reads on it over sky, ground and pale bricks.
+    // Colours are mixed by light, not by how bright they look, and a
+    // tenth as bright to the eye is far less than a tenth of the light.
+    egui::Frame::new().fill(Color32::from_black_alpha(250)).corner_radius(8).inner_margin(10)
 }
 
 /// A line of help at a corner of the view, while something is being done

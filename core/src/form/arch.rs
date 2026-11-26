@@ -236,7 +236,7 @@ impl Arch {
 
     fn step_of(span: i64, rise: i64) -> [i32; 2] {
         let (run, rise) = (span as i32 / 2, rise as i32);
-        let steps = gcd(run, rise);
+        let steps = crate::gcd(run as i64, rise as i64) as i32;
         [run / steps, rise / steps]
     }
 
@@ -276,14 +276,6 @@ impl Arch {
         // A crown of one point is one corner, not two.
         corners.dedup();
         Region::Polygon(corners)
-    }
-}
-
-fn gcd(a: i32, b: i32) -> i32 {
-    if b == 0 {
-        a.abs()
-    } else {
-        gcd(b, a % b)
     }
 }
 

@@ -211,6 +211,15 @@ impl Shape {
         &self.faces[..self.len as usize]
     }
 
+    /// Six times the share of its box that the shape fills, from its faces
+    /// alone (the divergence theorem). It is right only if every face
+    /// looks outward.
+    /// https://en.wikipedia.org/wiki/Divergence_theorem
+    pub fn volume6(&self) -> i32 {
+        let triangles = self.faces().iter().flat_map(Face::triangles);
+        triangles.map(|[a, b, c]| dot(point(a), cross(point(b), point(c)))).sum()
+    }
+
     /// Whether a point of the box, each coordinate from 0 to `ext`, is in
     /// the solid or on its surface. Exact: all the arithmetic is whole
     /// numbers, so the answer for a point on a face does not depend on
@@ -249,6 +258,23 @@ pub fn shape(mask: Mask) -> Option<&'static Shape> {
     // is safe. 256 entries cost less than working a shape out per brick.
     static TABLE: OnceLock<Box<[Option<Shape>; 256]>> = OnceLock::new();
     TABLE.get_or_init(table)[mask as usize].as_ref()
+}
+
+/// The shape that is its box less the shape of `mask`, where that is a
+/// brick's shape too: a ramp for a ramp, a box less a corner for a corner,
+/// an inner corner for a hip, and each the other way.
+pub fn rest(mask: Mask) -> Option<Mask> {
+    let whole = shape(mask)?;
+    // What is left keeps the corners the shape has not, and shares the
+    // corners of its sloped faces. A hip and an inner corner are each
+    // written as the corners the other does not touch.
+    let slopes = whole.faces().iter().filter(|face| face.side == SLOPE);
+    let shared = slopes.flat_map(|face| face.strip).fold(0, |shared, c| shared | 1 << c);
+    match whole.kind {
+        Kind::Ramp | Kind::Tet | Kind::Cut => Some(!mask | shared),
+        Kind::Hip | Kind::Inner => Some(!mask),
+        _ => None,
+    }
 }
 
 fn table() -> Box<[Option<Shape>; 256]> {
@@ -431,15 +457,8 @@ mod tests {
         assert_eq!(shape(0x77).unwrap().orientation, UPRIGHT, "the game's own pose is upright");
     }
 
-    /// Six times the volume of a shape, from its faces alone (the divergence
-    /// theorem). It is right only if every face looks outward.
     fn volume6(shape: &Shape) -> i32 {
-        shape
-            .faces()
-            .iter()
-            .flat_map(Face::triangles)
-            .map(|[a, b, c]| dot(point(a), cross(point(b), point(c))))
-            .sum()
+        shape.volume6()
     }
 
     #[test]
@@ -510,6 +529,26 @@ mod tests {
         let z = ORIENTATIONS[quarter(2) as usize];
         assert_eq!(z.stretch(1, [2, 0, 0], [5, 1, 1]), (2, 5));
         assert_eq!(z.stretch(0, [2, 0, 0], [5, 1, 1]), (-1, 0));
+    }
+
+    /// A shape and the rest of its box fill the box between them, and the
+    /// rest of the rest is the shape.
+    #[test]
+    fn a_shape_and_the_rest_of_its_box_make_the_box() {
+        let mut found = 0;
+        for (mask, whole) in all() {
+            let Some(left) = rest(mask) else { continue };
+            let left_shape = shape(left).unwrap_or_else(|| panic!("mask {mask:#04x}"));
+            assert_eq!(volume6(whole) + volume6(left_shape), 6, "mask {mask:#04x}");
+            assert_eq!(rest(left), Some(mask), "mask {mask:#04x}");
+            // No point is in neither.
+            let odd = || (0..6i64).map(|k| 2 * k + 1);
+            for p in odd().flat_map(|x| odd().flat_map(move |y| odd().map(move |z| [x, y, z]))) {
+                assert!(whole.holds([12; 3], p) || left_shape.holds([12; 3], p));
+            }
+            found += 1;
+        }
+        assert_eq!(found, 12 + 8 + 8 + 24 + 24);
     }
 
     #[test]

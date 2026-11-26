@@ -32,6 +32,13 @@ impl Brick {
         std::array::from_fn(|a| self.min[a] + self.ext[a] as i32)
     }
 
+    /// Six times the brick's volume, in cubic microbricks: a whole number
+    /// for every shape.
+    pub fn volume6(&self) -> i64 {
+        let share = crate::shape::shape(self.shape).map_or(0, |shape| shape.volume6());
+        share as i64 * self.ext.iter().map(|&e| e as i64).product::<i64>()
+    }
+
     /// The brick's mirror image across the plane where coordinate `axis`
     /// is half of `twice`.
     pub fn across(&self, axis: usize, twice: i32) -> Brick {

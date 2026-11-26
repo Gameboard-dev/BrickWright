@@ -184,6 +184,9 @@ impl Console {
                         .auto_shrink(false)
                         .stick_to_bottom(true)
                         .show(ui, |ui| {
+                            // Room between one message and the next, so
+                            // that a message of several lines reads as one.
+                            ui.spacing_mut().item_spacing.y = 9.0;
                             for said in &self.log {
                                 // Brighter than small text elsewhere: the
                                 // view shows through behind it.

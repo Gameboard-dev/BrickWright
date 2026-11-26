@@ -368,14 +368,6 @@ impl Rows {
     }
 }
 
-fn gcd(a: i64, b: i64) -> i64 {
-    if b == 0 {
-        a.abs()
-    } else {
-        gcd(b, a % b)
-    }
-}
-
 /// A straight sloped stretch of a loop: where it starts, one step of its
 /// slope, and how many steps it is.
 struct Edge {
@@ -387,7 +379,7 @@ struct Edge {
 impl Edge {
     fn of(a: Point, b: Point) -> Edge {
         let d = sub(b, a);
-        let count = gcd(d[0], d[1]);
+        let count = crate::gcd(d[0], d[1]);
         Edge { a, unit: [d[0] / count, d[1] / count], count }
     }
 

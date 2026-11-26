@@ -7,6 +7,7 @@ pub mod document;
 pub mod faces;
 pub mod form;
 pub mod merge;
+pub mod numbered;
 pub mod quantise;
 pub mod raw;
 pub mod region;
@@ -15,3 +16,13 @@ pub mod solid;
 mod taut;
 
 pub use brick::Brick;
+
+/// The greatest whole number that divides both.
+/// https://en.wikipedia.org/wiki/Euclidean_algorithm
+pub(crate) fn gcd(a: i64, b: i64) -> i64 {
+    if b == 0 {
+        a.abs()
+    } else {
+        gcd(b, a % b)
+    }
+}

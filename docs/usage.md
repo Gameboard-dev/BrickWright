@@ -47,6 +47,7 @@ A cube, a circle, an arch or a pyramid is a form to edit. A form is written as i
 | `arch:round:40x30x4x6:1` | The same filled (`1`) or open (`0`). |
 | `pyramid` | A pyramid 24 by 24 at its base and 16 high. |
 | `pyramid:25x17x12` | A pyramid of that base and height. |
+| `pyramid:24x24x16x1` | The same as `pyramid`, hollow: the last number is 1 for hollow and 0 for solid. |
 | `synthetic` | A generated landscape. |
 | `shapes` | Every brick shape in every pose, to compare with the game. |
 | `<path>` | A raw brick file (`.bwraw`). |
