@@ -223,7 +223,7 @@
     },
     "drag_dot": {
       "name": "Resize a form",
-      "how": "Drag a white dot",
+      "how": "Drag a blue dot",
       "help": "Moves that side of the selected form: a cube's side, a circle's stretch, an arch's span or rise."
     },
     "fly_fast": {
