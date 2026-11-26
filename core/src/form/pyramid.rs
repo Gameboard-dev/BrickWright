@@ -255,10 +255,14 @@ impl Pyramid {
     /// the pyramid's foot. No triangle with equal sides has all three
     /// corners on one lattice, so the floor is three triangles, one for
     /// each side, each on a level grid turned to lie along its side. Each
-    /// has its own side exactly and stops short of the corner opposite by
-    /// less than a microbrick. What one leaves along the other two sides,
-    /// the triangles of those sides cover, so together they are the base
-    /// exactly, under every face's edge.
+    /// has its own side exactly, and reaches in towards the base's middle
+    /// as far as whole microbricks go without passing it. So no two lie
+    /// over each other, which would show as their surfaces flickering,
+    /// and together they are the base exactly along every face's edge.
+    /// They stop short of the middle by less than a microbrick, which
+    /// leaves hairline slits from the middle towards the corners. A lid
+    /// on the pyramid's own grid lies on the floor over the middle,
+    /// inside the faces, so nothing is seen through the slits.
     fn faced(&self, colour: [u8; 4]) -> Solid {
         let (half, high) = (self.width as i32 / 2, self.height as f32);
         // The base: how far it reaches along y, and how far its middle is
@@ -282,8 +286,21 @@ impl Pyramid {
         let face = Solid { bricks: halves.to_vec(), ..Solid::default() };
         // A side's triangle of the floor, in a frame as level as the
         // pyramid's: x along the side, y inward, under the face's foot.
-        let under = Region::Polygon(vec![[-half, 0], [half, 0], [0, deep as i32]]);
+        let under = Region::Polygon(vec![[-half, 0], [half, 0], [0, inward as i32]]);
         let under = Solid::of(vec![Slab { region: under, axis: 2, from: -1, to: 0, colour }]);
+        // The lid: the base drawn in towards its middle, by as far as the
+        // faces lean in over a microbrick's height and their own
+        // thickness, with its corners on the pyramid's lattice. A base too
+        // small to hold one has slits too fine to need it.
+        let kept = 1.0 - (cos / sin + 2.0) / inward;
+        let (wide, near, far) = (
+            (half as f32 * kept).floor() as i32,
+            (middle[1] - inward * kept).ceil() as i32,
+            (middle[1] + 2.0 * inward * kept).floor() as i32,
+        );
+        let lid = Region::Polygon(vec![[-wide, near], [wide, near], [0, far]]);
+        let lid = Slab { region: lid, axis: 2, from: 1, to: 2, colour };
+        let lidded = floor == 1 && wide >= 1 && far > near;
         // A part at side `k`: a third of a turn for each side, about the
         // base's middle, and leaning in by `lean`.
         let side = |k: usize, [cos, sin]: [f32; 2], solid: &Solid| {
@@ -300,7 +317,8 @@ impl Pyramid {
         let back = (deep / 2.0).ceil() as i32;
         let top = (slant * sin).ceil() as i32 + floor;
         let reach = Some(([-half, -back, 0], [half, back, top]));
-        Solid { parts: faces.chain(floors).collect(), reach, ..Solid::default() }
+        let slabs = Some(lid).filter(|_| lidded).into_iter().collect();
+        Solid { slabs, parts: faces.chain(floors).collect(), reach, ..Solid::default() }
     }
 
     /// The pyramid's bricks: centred on the origin in x and y (an odd size
@@ -344,7 +362,7 @@ mod tests {
         assert_eq!(three.settle()[0].key, "pyramid.triangle_even");
         assert_eq!((three.width, three.depth), (48, 42));
         let solid = three.solid([9; 4]);
-        assert!(solid.slabs.is_empty() && solid.bricks.is_empty() && solid.parts.len() == 6);
+        assert!(solid.slabs.len() == 1 && solid.bricks.is_empty() && solid.parts.len() == 6);
         let point = |part: &Part, p: [i32; 2]| -> [f32; 3] {
             let Frame { at, axes } = part.frame;
             std::array::from_fn(|a| at[a] + axes[0][a] * p[0] as f32 + axes[1][a] * p[1] as f32)
@@ -390,7 +408,17 @@ mod tests {
             assert!(near([right[0], right[1], 1.0], faces[k][1]));
             let built = crate::solid::build(&part.solid);
             assert!(built.iter().all(|b| (b.min[2], b.max()[2]) == (-1, 0)) && left[2] == 1.0);
+            // It reaches in no further than the base's middle, so no two
+            // of the three lie over each other.
+            let reach = built.iter().map(|b| b.max()[1]).max().unwrap() as f32;
+            assert!(reach <= 24.0 / 3f32.sqrt(), "{reach}");
         }
+        // The lid lies on the floor, inside the faces: within the base
+        // drawn in by more than the faces lean over its height.
+        let lid = crate::solid::build(&Solid::of(solid.slabs.clone()));
+        assert!(lid.iter().all(|b| (b.min[2], b.max()[2]) == (1, 2)));
+        let (low, high) = Solid::of(solid.slabs.clone()).bounds();
+        assert!(low[0] > -24 + 2 && high[0] < 24 - 2 && low[1] > -21 + 1, "{low:?} {high:?}");
         // Hollow, it has no floor.
         assert_eq!(Pyramid { hollow: 1, ..three }.solid([9; 4]).parts.len(), 3);
     }
