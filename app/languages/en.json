@@ -134,7 +134,7 @@
     "counts": "How many bricks the forms make, how many of their faces can be seen and are drawn, and how long a frame takes while the view is moving.",
     "undo": "Takes back the last change to the forms and grids.",
     "redo": "Makes again the change the last undo took back.",
-    "select": "Selects this form, to change its settings and to show its dots. In the view, Shift and a click selects a form with those already selected, or lets it go, and Shift and a drag draws a rectangle that selects every form in it.",
+    "select": "Selects this form, to change its settings and to show its dots. The Multi-select button selects several.",
     "remove": "Removes this form. A grid left with no form goes with it.",
     "to_brickadia": "The two ways to get the forms into the game: a prefab on the clipboard, or a world file.",
     "world_name": "The name of the world to save.",
@@ -166,7 +166,8 @@
     "material": "What the form's bricks are made of in the game, from the game's own list. Plastic is the usual one and is not seen through. Glass is seen through by as much as its Transparency. The editor's view draws every material alike for now.",
     "transparency": "How far glass is seen through in the game: 0 is not at all and 10 is wholly clear. The editor's view does not show it yet.",
     "left_out": "{count} bricks of this file are kinds the editor has no shape for, and were left out. They are listed by the game's own name for them, with how many of each.",
-    "left_apart": "{count} bricks stand on grids of their own in this file, such as a vehicle's or a part of a build at an angle. Those are not read yet, and were left out."
+    "left_apart": "{count} bricks stand on grids of their own in this file, such as a vehicle's or a part of a build at an angle. Those are not read yet, and were left out.",
+    "multi_select": "A tool for selecting several forms. Press it, then drag in the view to draw a rectangle: every form whose middle is in it is selected with those already selected, and the tool goes off. While it is on, a click on a form adds it to the selection or lets it go. Within a grid these are single forms, from any grids. For whole grids, a form stands for every form on its grid. Press it again to put it away."
   },
   "controls": {
     "forward": {
@@ -232,8 +233,8 @@
     },
     "drag_form_shift": {
       "name": "Raise or lower a form",
-      "how": "Drag the form, then hold Shift",
-      "help": "Moves the form up and down on its grid, by whole microbricks. Shift goes down once the form is being dragged: held before the press, it draws a rectangle to select with."
+      "how": "Shift + drag the form",
+      "help": "Moves the form up and down on its grid, by whole microbricks."
     },
     "drag_dot": {
       "name": "Resize a form",
@@ -267,8 +268,8 @@
     },
     "select_more": {
       "name": "Select more forms",
-      "how": "Shift + click, or Shift + drag",
-      "help": "Shift and a click selects a form with those already selected, or lets it go. Shift and a drag that does not begin on a dot draws a rectangle, and every form whose middle is in it is selected too. Within a grid these are single forms, from any grids. For whole grids, a form stands for every form on its grid. Forms selected together glow."
+      "how": "The Multi-select button, then drag or click",
+      "help": "A tool for selecting several forms. Press it, then drag in the view to draw a rectangle: every form whose middle is in it is selected with those already selected, and the tool goes off. While it is on, a click on a form adds it to the selection or lets it go. Within a grid these are single forms, from any grids. For whole grids, a form stands for every form on its grid. Press it again to put it away."
     },
     "console": {
       "name": "Open or close the console",

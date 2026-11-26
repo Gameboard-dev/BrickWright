@@ -43,6 +43,9 @@ pub struct Panel {
     pub whole: bool,
     /// Whether the grids' lists of forms were last all folded away.
     folded: bool,
+    /// Whether the tool that selects several forms is on: the next drag in
+    /// the view draws a rectangle, and a click adds a form or lets it go.
+    pub selecting: bool,
     /// Whether grids are looked into: the grid of the form pointed at is
     /// shown in the view.
     pub debug: bool,
@@ -72,6 +75,7 @@ impl Default for Panel {
             whole: false,
             folded: false,
             debug: false,
+            selecting: false,
             console: Console::default(),
             // The ground's grid: a cell to a microbrick, shown from the start.
             grid: (1, true),
@@ -222,6 +226,8 @@ impl Panel {
                 self.apply(editor, Command::Redo, true);
             }
             ui.checkbox(&mut self.rulers, "Ruler").on_hover_text(text::panel("rulers"));
+            ui.toggle_value(&mut self.selecting, "Multi-select")
+                .on_hover_text(text::panel("multi_select"));
             self.fit |= ui.button("Reset Camera").on_hover_text(text::panel("fit")).clicked();
         });
         ui.separator();

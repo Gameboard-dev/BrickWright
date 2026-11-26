@@ -84,6 +84,6 @@ Changed keys are kept in `controls.json` in the program's own folder (`%LOCALAPP
 | ` (the key under Escape) | Opens the console at the top left of the view, and closes it. Commands are typed in it: `/mirror x`, `/grid 2`, `/help` for the list. |
 | Ctrl+Z, Ctrl+Y | Undo and redo. |
 | Delete | Removes every selected form. |
-| Shift + click, Shift + drag | Selects a form with those already selected, or lets it go; a drag draws a rectangle and selects every form whose middle is in it. For whole grids, every form on each grid. |
+| The Multi-select button, then drag or click | A drag draws a rectangle and selects every form whose middle is in it, with those already selected; the tool then goes off. While it is on, a click on a form adds it or lets it go. For whole grids, every form on each grid. |
 | Ctrl+C | Copies the selected forms, to paste in the editor, and puts them on the clipboard as a prefab to paste in Brickadia. |
 | Ctrl+V | Adds what was copied beside where it was copied from, and selects it. |
