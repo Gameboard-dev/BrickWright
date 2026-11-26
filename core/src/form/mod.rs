@@ -17,14 +17,14 @@
 pub mod arch;
 pub mod circle;
 pub mod cube;
+pub mod ellipsoid;
 pub mod pyramid;
-pub mod sphere;
 
 pub use arch::Arch;
 pub use circle::Circle;
 pub use cube::Cube;
+pub use ellipsoid::Ellipsoid;
 pub use pyramid::Pyramid;
-pub use sphere::Sphere;
 
 use crate::solid::{build, Solid};
 use crate::Brick;
@@ -217,7 +217,7 @@ macro_rules! forms {
     };
 }
 
-forms!(Cube, Circle, Arch, Pyramid, Sphere);
+forms!(Cube, Circle, Arch, Pyramid, Ellipsoid);
 
 impl Form {
     pub fn bricks(&self, colour: [u8; 4]) -> Vec<Brick> {

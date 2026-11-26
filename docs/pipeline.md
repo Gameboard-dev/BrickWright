@@ -95,7 +95,7 @@ A form whose depth or colour changes keeps the outline it had. Its pieces are ke
 
 Both pyramids are built by one small rule ([core/src/numbered.rs](../core/src/numbered.rs)). Each axis is cut at each step, and each cut is numbered: along x and y by how many steps it is in from the edge, along z by how many steps it is up. The cuts divide space into boxes. A corner of a box is in the pyramid when its number along z is no more than the lesser of its numbers along x and y, which says that the pyramid is as high at a place as the nearer edge is far. Each box then gets the one brick whose corners are its corners in the pyramid: a ramp on a slope, a hip on a ridge. Neighbouring boxes share their corners, so the bricks meet face to face with no steps. For the hollow, the corners one step or more under the surface are taken out, and a box the hollow cuts through gets what is left of it: a ramp turned upside down under a ramp, and under a hip the inner corner that fits it.
 
-A sphere is built by the same rule with a different test ([core/src/form/sphere.rs](../core/src/form/sphere.rs)). A sphere of radius $`r`$ is every point where
+An ellipsoid, of which a sphere is the plainest, is built by the same rule with a different test ([core/src/form/ellipsoid.rs](../core/src/form/ellipsoid.rs)). A sphere of radius $`r`$ is every point where
 
 ```math
 x^2 + y^2 + z^2 \le r^2

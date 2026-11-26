@@ -33,7 +33,7 @@ All sizes and places are in microbricks.
 
 ## Scenes
 
-A cube, a circle, an arch, a pyramid or a sphere is a form to edit. A form is written as its name, then its settings in the order the panel lists them: numbers joined by `x`, and a word such as `round` or `y` set off by colons. The other three are bricks shown beside the forms, for measuring and testing.
+A cube, a circle, an arch, a pyramid or an ellipsoid is a form to edit. A form is written as its name, then its settings in the order the panel lists them: numbers joined by `x`, and a word such as `round` or `y` set off by colons. The other three are bricks shown beside the forms, for measuring and testing.
 
 | `--scene` | What it is |
 |---|---|
@@ -50,11 +50,11 @@ A cube, a circle, an arch, a pyramid or a sphere is a form to edit. A form is wr
 | `pyramid:24x24x16x1` | The same as `pyramid`, hollow: the last number is 1 for hollow and 0 for solid. |
 | `pyramid:circle:48x48x32` | A pyramid on a circle (a cone) 48 across and 32 high. |
 | `pyramid:triangle:48x42x30` | A pyramid on a triangle with sides of 48, 30 high. The middle number is set from the first. |
-| `sphere` | A sphere 32 across. |
-| `sphere:sphere:48x32x24` | A sphere of those sizes along x and y and that height: an ellipsoid. |
-| `sphere:dome:48x48x24` | A dome: the upper half, 48 across and 24 high. |
-| `sphere:segment:80x80x80x0x4x50x0` | A segment: a sphere 80 across with 50 cut off below and 0 above, which leaves a cap 30 high. The 0 and 4 before them are hollow and the wall's thickness. |
-| `sphere:sphere:120x120x120x1x6` | A hollow sphere with a wall 6 thick: the last two numbers are 1 for hollow and the wall's thickness. |
+| `ellipsoid` | A sphere 32 across. |
+| `ellipsoid:whole:48x32x24` | A sphere of those sizes along x and y and that height: an ellipsoid. |
+| `ellipsoid:dome:48x48x24` | A dome: the upper half, 48 across and 24 high. |
+| `ellipsoid:segment:80x80x80x0x4x50x0` | A segment: a sphere 80 across with 50 cut off below and 0 above, which leaves a cap 30 high. The 0 and 4 before them are hollow and the wall's thickness. |
+| `ellipsoid:whole:120x120x120x1x6` | A hollow sphere with a wall 6 thick: the last two numbers are 1 for hollow and the wall's thickness. |
 | `synthetic` | A generated landscape. |
 | `shapes` | Every brick shape in every pose, to compare with the game. |
 | `<path>` | A raw brick file (`.bwraw`). |

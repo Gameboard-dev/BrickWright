@@ -96,14 +96,14 @@
         }
       }
     },
-    "sphere": {
-      "name": "Sphere",
-      "help": "A ball, a dome (its upper half standing on the ground) or a segment (the slice of it between two level cuts). Sizes that differ make it longer one way than another. It is built of flat facets with no steps, and can be hollow.",
+    "ellipsoid": {
+      "name": "Ellipsoid",
+      "help": "A ball, a dome (its upper half standing on the ground) or a segment (the slice of it between two level cuts). With all three sizes alike it is a sphere, and sizes that differ make it longer one way than another. It is built of flat facets with no steps, and can be hollow.",
       "settings": {
         "kind": {
           "label": "Kind",
           "unit": "",
-          "help": "Sphere is the whole ball. Dome is its upper half, with a flat foot on the ground. Segment is the slice left when a part is cut off flat below, above, or both: a cap, a bowl or a band."
+          "help": "Whole is the whole ball. Dome is its upper half, with a flat foot on the ground. Segment is the slice left when a part is cut off flat below, above, or both: a cap, a bowl or a band."
         },
         "width": {
           "label": "Size along X",

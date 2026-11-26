@@ -1,6 +1,6 @@
-//! The sphere, the dome and the segment: a ball, its upper half standing
-//! on the ground, or the slice of it between two level cuts. With sizes
-//! that differ it is an ellipsoid.
+//! The ellipsoid, the dome and the segment: a ball that can be longer one
+//! way than another, its upper half standing on the ground, or the slice
+//! of it between two level cuts. With sizes all alike it is a sphere.
 //!
 //! It is built by the numbered cuts of [`crate::numbered`], whole, with no
 //! steps. A sphere is `x² + y² + z² <= r²`: a sum of one term for each
@@ -22,15 +22,15 @@ use crate::merge::{merge, LONGEST};
 use crate::numbered::{self, mirrored, Cut};
 use crate::solid::Solid;
 
-const KINDS: &[&str] = &["sphere", "dome", "segment"];
+const KINDS: &[&str] = &["whole", "dome", "segment"];
 const DOME: i64 = 1;
 const SEGMENT: i64 = 2;
 
 const SIZE: Kind = Kind::Whole { min: 2, max: LONGEST as i64 };
 
 form! {
-    /// A sphere, a dome (its upper half) or a segment (a slice of it).
-    Sphere, "sphere" {
+    /// An ellipsoid, a dome (its upper half) or a segment (a slice of it).
+    Ellipsoid, "ellipsoid" {
         /// Whether it is whole, its upper half, or a slice.
         kind: Kind::Choice(KINDS) => 0,
         /// Its size along x, in microbricks.
@@ -203,15 +203,15 @@ fn mismatch(cuts: &[Vec<f64>; 3], count: usize, radii: [f64; 3]) -> f64 {
     off / f64::max(columns, 1.0)
 }
 
-impl Sphere {
+impl Ellipsoid {
     /// Holds the settings to what can be built. A hollow one too small
     /// for a wall and a space inside is made large enough. Its wall is a
     /// whole number of the solid's numbers thick (see
-    /// [`Sphere::numbers`]), so a thickness between two of those is built
+    /// [`Ellipsoid::numbers`]), so a thickness between two of those is built
     /// as the nearer.
     ///
     /// A segment's flat faces are at cuts across z (see
-    /// [`Sphere::levels`]): what is cut off below and above is what the
+    /// [`Ellipsoid::levels`]): what is cut off below and above is what the
     /// nearest cuts leave, and something is always left.
     pub fn settle(&mut self) {
         if self.hollow != 0 {
@@ -231,7 +231,7 @@ impl Sphere {
             // What is built is shown only if asking for that builds the
             // same: the numbers a solid is cut into depend on the
             // thickness too.
-            let built = Sphere { thickness: self.built_thickness(), ..*self };
+            let built = Ellipsoid { thickness: self.built_thickness(), ..*self };
             if built.numbers() == self.numbers() {
                 *self = built;
             }
@@ -239,7 +239,7 @@ impl Sphere {
     }
 
     /// It has no stretch to take away.
-    pub fn unstretched(&self) -> Option<Sphere> {
+    pub fn unstretched(&self) -> Option<Ellipsoid> {
         None
     }
 
@@ -364,7 +364,7 @@ impl Sphere {
     /// numbers they have.
     ///
     /// The lattice suits some numbers better than others at each size, so
-    /// one fewer and one more than are wanted (see [`Sphere::wanted`]) are
+    /// one fewer and one more than are wanted (see [`Ellipsoid::wanted`]) are
     /// tried too. The cuts are the closest to the true solid (see
     /// [`mismatch`]) of those aimed at each of [`SWELLS`], improved a cut
     /// at a time: each cut is tried a microbrick in and a microbrick out,
@@ -378,13 +378,13 @@ impl Sphere {
     /// than once as it is settled and built.
     fn outward(&self) -> (usize, [Vec<Cut>; 3]) {
         thread_local! {
-            static LAST: std::cell::RefCell<Option<(Sphere, (usize, [Vec<Cut>; 3]))>> =
+            static LAST: std::cell::RefCell<Option<(Ellipsoid, (usize, [Vec<Cut>; 3]))>> =
                 const { std::cell::RefCell::new(None) };
         }
         // The thickness only matters through the numbers wanted, and the
         // colour of nothing: the key is what the cuts depend on.
-        let key = Sphere { thickness: self.wanted() as i64, ..*self };
-        let kept = |last: &Option<(Sphere, (usize, [Vec<Cut>; 3]))>| {
+        let key = Ellipsoid { thickness: self.wanted() as i64, ..*self };
+        let kept = |last: &Option<(Ellipsoid, (usize, [Vec<Cut>; 3]))>| {
             last.as_ref().filter(|(known, _)| *known == key).map(|(_, cuts)| cuts.clone())
         };
         LAST.with_borrow(kept).unwrap_or_else(|| {
@@ -394,13 +394,13 @@ impl Sphere {
         })
     }
 
-    /// The search [`Sphere::outward`] keeps the answer of.
+    /// The search [`Ellipsoid::outward`] keeps the answer of.
     fn search(&self) -> (usize, [Vec<Cut>; 3]) {
         let (radii, first) = self.radii();
         // A flat face wants a cut across z at its distance from the
         // middle. Where the lattice has no room for cuts so placed, the
         // solid is cut as if it were whole, and its faces are at the cuts
-        // nearest (see [`Sphere::faces`]).
+        // nearest (see [`Ellipsoid::faces`]).
         let faces = self.asked().map(f64::abs);
         let made = |count: usize, swell: f64, fixed: &[f64]| -> Option<[Vec<f64>; 3]> {
             let aimed = radii.map(|radius| radius + swell);
@@ -516,8 +516,8 @@ mod tests {
     use super::*;
     use crate::Brick;
 
-    fn sphere(width: i64, depth: i64, height: i64) -> Sphere {
-        Sphere { width, depth, height, ..Sphere::default() }
+    fn whole(width: i64, depth: i64, height: i64) -> Ellipsoid {
+        Ellipsoid { width, depth, height, ..Ellipsoid::default() }
     }
 
     fn volume(bricks: &[Brick]) -> f64 {
@@ -531,8 +531,8 @@ mod tests {
         for (width, depth, height) in
             [(32, 32, 32), (33, 33, 33), (64, 64, 64), (48, 32, 24), (21, 40, 17)]
         {
-            let made = sphere(width, depth, height);
-            let (low, high) = Form::Sphere(made).bounds();
+            let made = whole(width, depth, height);
+            let (low, high) = Form::Ellipsoid(made).bounds();
             let (half, deep) = ((width / 2) as i32, (depth / 2) as i32);
             assert_eq!(low, [-half, -deep, 0], "{width} by {depth} by {height}");
             assert_eq!(high, [width as i32 - half, depth as i32 - deep, height as i32]);
@@ -541,7 +541,7 @@ mod tests {
             assert!((0.92..=1.06).contains(&share), "{width} by {depth} by {height}: {share}");
         }
         // The largest the game's bricks allow is cut too.
-        let (count, _) = sphere(4000, 4000, 4000).outward();
+        let (count, _) = whole(4000, 4000, 4000).outward();
         assert!(count > 80, "{count}");
     }
 
@@ -551,7 +551,7 @@ mod tests {
     #[test]
     fn it_is_its_own_mirror_image_and_a_dome_is_its_upper_half() {
         for (width, depth, height) in [(32, 32, 32), (33, 31, 27), (48, 32, 24)] {
-            let made = sphere(width, depth, height);
+            let made = whole(width, depth, height);
             let bricks = made.solid([0; 4]).bricks;
             // Along x and y the middle is half a microbrick over where the
             // size is odd.
@@ -567,8 +567,8 @@ mod tests {
                 assert_eq!(a, b, "{width} by {depth} by {height}, axis {axis}");
             }
         }
-        let dome = Sphere { kind: DOME, height: 16, ..Sphere::default() };
-        let whole = volume(&sphere(32, 32, 32).solid([0; 4]).bricks);
+        let dome = Ellipsoid { kind: DOME, height: 16, ..Ellipsoid::default() };
+        let whole = volume(&whole(32, 32, 32).solid([0; 4]).bricks);
         assert_eq!(volume(&dome.solid([0; 4]).bricks) * 2.0, whole);
     }
 
@@ -580,23 +580,23 @@ mod tests {
         let holds = |bricks: &[Brick], p: [i32; 3]| {
             bricks.iter().any(|b| (0..3).all(|a| b.min[a] <= p[a] && p[a] < b.max()[a]))
         };
-        let mut hollow = Sphere { hollow: 1, ..sphere(40, 40, 40) };
+        let mut hollow = Ellipsoid { hollow: 1, ..whole(40, 40, 40) };
         hollow.settle();
         assert_eq!(hollow.width, 40, "large enough as it is");
-        let (shell, solid) = (hollow.solid([0; 4]).bricks, sphere(40, 40, 40).solid([0; 4]).bricks);
+        let (shell, solid) = (hollow.solid([0; 4]).bricks, whole(40, 40, 40).solid([0; 4]).bricks);
         assert!(volume(&shell) < 0.67 * volume(&solid));
         assert!(holds(&shell, [0, 0, 39]) && !holds(&shell, [0, 0, 20]));
-        let mut dome = Sphere { kind: DOME, hollow: 1, ..sphere(40, 40, 20) };
+        let mut dome = Ellipsoid { kind: DOME, hollow: 1, ..whole(40, 40, 20) };
         dome.settle();
         let shell = dome.solid([0; 4]).bricks;
         assert!(holds(&shell, [0, 0, 19]) && !holds(&shell, [0, 0, 0]), "open underneath");
-        let mut small = Sphere { hollow: 1, ..sphere(6, 6, 6) };
+        let mut small = Ellipsoid { hollow: 1, ..whole(6, 6, 6) };
         small.settle();
         assert_eq!((small.width, small.depth, small.height), (24, 24, 24));
         // A thicker wall is more of the solid, and the thickness shown is
         // one that builds what is shown.
         let shell = |thickness: i64| {
-            let mut made = Sphere { hollow: 1, thickness, ..sphere(120, 120, 120) };
+            let mut made = Ellipsoid { hollow: 1, thickness, ..whole(120, 120, 120) };
             made.settle();
             let mut again = made;
             again.settle();
@@ -613,7 +613,7 @@ mod tests {
             // within half a microbrick of it.
             assert!((0.85..=1.15).contains(&share), "thickness {thickness}: {share}");
         }
-        let (shell, solid) = (small.solid([0; 4]).bricks, sphere(24, 24, 24).solid([0; 4]).bricks);
+        let (shell, solid) = (small.solid([0; 4]).bricks, whole(24, 24, 24).solid([0; 4]).bricks);
         assert!(volume(&shell) < 0.85 * volume(&solid));
     }
 
@@ -624,7 +624,7 @@ mod tests {
     #[test]
     fn a_segment_is_the_slice_between_two_level_cuts() {
         let segment = |below: i64, above: i64, hollow: i64| {
-            let mut made = Sphere { kind: SEGMENT, below, above, hollow, ..sphere(80, 80, 80) };
+            let mut made = Ellipsoid { kind: SEGMENT, below, above, hollow, ..whole(80, 80, 80) };
             made.settle();
             let mut again = made;
             again.settle();
@@ -642,13 +642,13 @@ mod tests {
             let off = (made.below - below).abs().max((made.above - above).abs());
             assert!(off <= 2, "cut {below} and {above}: built {} and {}", made.below, made.above);
             let bricks = made.solid([0; 4]).bricks;
-            let (low, high) = Form::Sphere(made).bounds();
+            let (low, high) = Form::Ellipsoid(made).bounds();
             let left = (80 - made.below - made.above) as i32;
             assert_eq!((low[2], high[2]), (0, left), "cut {below} and {above}");
             let share = volume(&bricks) / truly(made.below as f64 - 40.0, 40.0 - made.above as f64);
             assert!((0.9..=1.1).contains(&share), "cut {below} and {above}: {share}");
         }
-        let dome = Sphere { kind: DOME, ..sphere(80, 80, 40) };
+        let dome = Ellipsoid { kind: DOME, ..whole(80, 80, 40) };
         assert_eq!(segment(40, 0, 0).solid([0; 4]).bricks, dome.solid([0; 4]).bricks);
         // Everything cut off still leaves something.
         let least = segment(500, 500, 0);
