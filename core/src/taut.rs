@@ -31,7 +31,8 @@
 //!    through a thin band. An edge left whole in step 3 is laid the same
 //!    way, as wedges of its own slope. Where the region is too thin to
 //!    hold those, the edge is made of the two nearest gentler slopes, one
-//!    after the other, bowed the way the outline bends there.
+//!    after the other, bowed the way the outline bends there, and edges
+//!    that leaves out of order of slope change places.
 //! 5. The loops are filled again: the wedges, and the whole cells between
 //!    them as rectangles, the largest first. Where the region is its own
 //!    mirror image, the rectangles are laid out as their own mirror image.
@@ -534,29 +535,27 @@ fn cells(a: Point, b: Point) -> impl Iterator<Item = Point> {
 /// wedge ends and the next begins, or `None` if the loops enclose no region
 /// that rows of cells can be read from.
 ///
-/// Every sloped edge can be laid plainly, as ramps one cell thick, and the
-/// cells those ramps are in are the edge's own. From there an edge is made
-/// of larger wedges wherever it can be: the whole edge as one if it can be,
-/// and if not, as many steps as can be one wedge at each of its ends, and
-/// then the same for what is left between them. Steps can be
-/// one wedge where the region is all of that wedge and no other edge has
-/// any of its cells. So nothing moves, and a wedge never reaches through a
-/// thin band into the wedges of its other side.
+/// An edge is first as many wedges as it has steps, and the cells of those
+/// wedges are the edge's own. From there it is made of larger wedges
+/// wherever it can be: the whole edge as one if it can be, and if not, as
+/// many steps as can be one wedge at each of its ends, and then the same
+/// for what is left between them. Steps can be one wedge where the region
+/// is all of that wedge and no other edge has any of its cells. So nothing
+/// moves, and a wedge never reaches through a thin band into the wedges of
+/// its other side.
 ///
-/// A step thicker than a cell is not a ramp, and may not fit: in a thin
-/// band, the wedges of the band's two sides can want the same cells. Such
-/// an edge is made of two gentler slopes instead (see [`Edge::parted`]),
-/// and those of gentler ones again if they do not fit either, down to
-/// ramps, which always do.
+/// A step one cell thick is a ramp, which fits wherever the region is. A
+/// thicker step may not fit: in a thin band, the wedges of the band's two
+/// sides can want the same cells. Such an edge is made of two gentler
+/// slopes instead (see [`Edge::parted`]), and those of gentler ones again
+/// if they do not fit either, down to ramps. This is the one place the
+/// step moves the outline, by less than a cell.
 fn joined(loops: &[Vec<Point>]) -> Option<Vec<Vec<Point>>> {
     let mut loops = loops.to_vec();
+    // The corners alone: the points between ramps on one line are what is
+    // being decided here.
+    loops.iter_mut().for_each(corners_alone);
     let (rows, edges, mut owner) = loop {
-        // The corners alone: the points between ramps on one line are
-        // what is being decided here.
-        for ring in &mut loops {
-            let bend = bends_of(ring);
-            *ring = (0..ring.len()).filter(|&i| bend[i] != 0).map(|i| ring[i]).collect();
-        }
         let rows = Rows::of(&loops)?;
         // The sloped edges, each with its loop and the place in it of its
         // end.
@@ -584,18 +583,35 @@ fn joined(loops: &[Vec<Point>]) -> Option<Vec<Vec<Point>>> {
             !edge.thin() && !(0..edge.count).all(|k| edge.fits(*id, &rows, &owner, k, 1))
         };
         let thick: Vec<usize> = edges.iter().enumerate().filter(too_thick).map(|(id, _)| id).collect();
-        // Only the thickest are parted at a time: with those out of the
-        // way, the thinner wedges they were in the way of may fit.
-        let size = |id: &usize| (edges[*id].0.unit[0] * edges[*id].0.unit[1]).abs();
-        let Some(most) = thick.iter().map(size).max() else {
+        if thick.is_empty() {
             break (rows, edges, owner);
+        }
+        // A wedge waits while a thicker one that does not fit either wants
+        // one of its cells or meets it at a corner: with that one parted
+        // and out of the way, it may fit, and which way it should bow may
+        // have changed. So the thickest such wedge at each cell and at
+        // each corner is kept. Parting only the thickest of all each time
+        // round comes to the same, in many more rounds.
+        let size = |id: &usize| (edges[*id].0.unit[0] * edges[*id].0.unit[1]).abs();
+        let (mut in_cell, mut at_corner) = (HashMap::new(), HashMap::new());
+        for id in &thick {
+            let edge = &edges[*id].0;
+            let keep = |most: &mut i64| *most = size(id).max(*most);
+            edge.cells(0, edge.count).for_each(|cell| keep(in_cell.entry(cell).or_default()));
+            [0, edge.count].iter().for_each(|k| keep(at_corner.entry(edge.at(*k)).or_default()));
+        }
+        let waits = |id: &usize| {
+            let edge = &edges[*id].0;
+            edge.cells(0, edge.count).any(|cell| in_cell[&cell] > size(id))
+                || [0, edge.count].iter().any(|k| at_corner[&edge.at(*k)] > size(id))
         };
         // The last edges first, so that the places of the earlier ones
         // stay good as points go in.
-        for id in thick.into_iter().rev().filter(|id| size(id) == most) {
+        for id in thick.into_iter().rev().filter(|id| !waits(id)) {
             let (edge, ring, at) = &edges[id];
             loops[*ring].splice(at..at, edge.parted());
         }
+        loops.iter_mut().for_each(in_order);
     };
     let mut cuts: Vec<Vec<Point>> = Vec::with_capacity(edges.len());
     for (id, (edge, ..)) in edges.iter().enumerate() {
@@ -630,6 +646,51 @@ fn joined(loops: &[Vec<Point>]) -> Option<Vec<Vec<Point>>> {
         loops[*ring].splice(at..at, between);
     }
     Some(loops)
+}
+
+/// Leaves out the points of a loop that are along straight stretches.
+fn corners_alone(ring: &mut Vec<Point>) {
+    let bend = bends_of(ring);
+    *ring = (0..ring.len()).filter(|&i| bend[i] != 0).map(|i| ring[i]).collect();
+}
+
+/// Puts the edges of a loop in order of slope where parting has left two
+/// out of order: a gentle edge of one parted edge before a steeper one of
+/// the next, on a side that grows gentler. That shows as one corner that
+/// bends against the corners either side of it. Its two edges change
+/// places, which moves the corner across the line between its neighbours
+/// and nothing else. Only edges that head the same way are changed, and
+/// only where the corner moves less than a cell.
+///
+/// Each pass moves an edge one place, so as many passes as the loop has
+/// corners put any loop in order.
+fn in_order(ring: &mut Vec<Point>) {
+    for _ in 0..ring.len() {
+        corners_alone(ring);
+        let (n, bend) = (ring.len(), bends_of(ring));
+        let out_of_order = |i: &usize| {
+            let (before, after) = ((i + n - 1) % n, (i + 1) % n);
+            let (u, v) = (sub(ring[*i], ring[before]), sub(ring[after], ring[*i]));
+            let whole = [u[0] + v[0], u[1] + v[1]];
+            let same_way = (0..2).all(|k| u[k].signum() == v[k].signum() && u[k] != 0);
+            let across = 2 * cross(u, v);
+            n > 3
+                && same_way
+                && bend[before] == -bend[*i]
+                && bend[after] == -bend[*i]
+                && across * across < whole[0] * whole[0] + whole[1] * whole[1]
+        };
+        let swaps: Vec<usize> = (0..n).filter(out_of_order).collect();
+        if swaps.is_empty() {
+            return;
+        }
+        // No two such corners are neighbours, so each has its neighbours
+        // as they were.
+        for i in swaps {
+            let (before, after) = (ring[(i + n - 1) % n], ring[(i + 1) % n]);
+            ring[i] = [0, 1].map(|k| before[k] + after[k] - ring[i][k]);
+        }
+    }
 }
 
 /// Which way a loop of points bends at each: 1 left, -1 right, 0 for a

@@ -539,6 +539,9 @@ mod tests {
             (60, 90, 5),
             (41, 33, 4),
             (100, 140, 6),
+            (108, 43, 4),
+            (69, 93, 4),
+            (102, 68, 4),
         ];
         for kind in (0..KINDS.len() as i64).filter(|kind| *kind != TRIANGULAR) {
             for (span, rise, thickness) in sizes {
