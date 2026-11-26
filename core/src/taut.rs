@@ -23,7 +23,9 @@
 //!    the outline bending one way, which follows a curve more nearly than
 //!    the straight edge does. The true edge is measured for it. Where it
 //!    bows less than half as far as the ramps would, as along a straight
-//!    side and all round a large circle, the edge is left whole.
+//!    side and all round a large circle, the edge is left whole. Two
+//!    edges left out of order of slope, as at the foot of a curve that
+//!    meets the ground at a slant, then change places.
 //! 4. Wedges are joined. Equal ramps that lie end to end on one line are
 //!    one larger wedge with the same sloped side: three ramps 2 by 1 are
 //!    one wedge 6 by 3. They are joined wherever the region is all of the
@@ -176,7 +178,9 @@ fn smooth(ring: &[Point], inside: Inside) -> Vec<Point> {
             break;
         }
     }
-    corners.iter().map(|c| c.at).collect()
+    let mut ring = corners.iter().map(|c| c.at).collect();
+    in_order(&mut ring);
+    ring
 }
 
 /// Which way a loop bends at each corner: 1 for a left turn, a corner that
@@ -203,11 +207,20 @@ fn without_dents(ring: &[Point], mut corners: Vec<Corner>) -> Vec<Corner> {
         }
         let bend = bends(&corners);
         let at = |i: usize| corners[i % m].at;
+        // A corner that turns more than an eighth of a turn is a corner of
+        // the region, as where a curve leaves the ground, and no part of
+        // a dent: it ends a run as a corner that bends the other way does.
+        let sharp = |i: usize| {
+            let (u, v) = (sub(at(i), at(i + m - 1)), sub(at(i + 1), at(i)));
+            cross(u, v).abs() > u[0] * v[0] + u[1] * v[1]
+        };
+        let breaks =
+            |i: usize, next: usize| bend[next % m] != bend[i % m] || sharp(i) || sharp(next);
         // Each run of corners that bend one way: where it begins, and how
         // many corners long it is. A loop that bends one way all round
         // has none.
-        let begins = |i: &usize| bend[*i] != bend[(*i + m - 1) % m];
-        let long = |i: usize| (1..m).find(|n| bend[(i + n) % m] != bend[i]).unwrap_or(m);
+        let begins = |i: &usize| breaks(*i + m - 1, *i);
+        let long = |i: usize| (1..m).find(|n| breaks(i + n - 1, i + n)).unwrap_or(m);
         let runs = (0..m).filter(begins).map(|i| (i, long(i)));
         let removable = |&(i, long): &(usize, usize)| {
             let (before, after) = ((i + m - 1) % m, (i + long) % m);
@@ -227,7 +240,12 @@ fn without_dents(ring: &[Point], mut corners: Vec<Corner>) -> Vec<Corner> {
                 let (along, off) = (d[0] * to[0] + d[1] * to[1], cross(d, to));
                 (0..=length2).contains(&along) && off * off < length2
             };
+            // A dent has a corner that bends the other way at one end at
+            // least: between two corners of the region is a chamfer.
+            let dented = bend[before] != bend[i] || bend[after] != bend[i];
             m - long >= 3
+                && dented
+                && !sharp(i)
                 && !square
                 && (long == 1 || (0..long).all(beside))
                 && within_a_cell(ring, corners[before], corners[after])
@@ -668,34 +686,59 @@ fn corners_alone(ring: &mut Vec<Point>) {
     *ring = (0..ring.len()).filter(|&i| bend[i] != 0).map(|i| ring[i]).collect();
 }
 
-/// Puts the edges of a loop in order of slope where parting has left two
-/// out of order: a gentle edge of one parted edge before a steeper one of
-/// the next, on a side that grows gentler. That shows as one corner that
-/// bends against the corners either side of it. Its two edges change
-/// places, which moves the corner across the line between its neighbours
-/// and nothing else. Only edges that head the same way are changed, and
-/// only where the corner moves less than a cell.
+/// Puts the edges of a loop in order of slope where two are out of order:
+/// a gentle edge before a steeper one, on a side that grows gentler.
+/// Parting leaves such pairs, one edge from each of two parted edges, and
+/// so does laying at the foot of a curve that meets the ground at a slant.
+/// It shows as one corner that bends against the corners either side of
+/// it. Its two edges change places, which moves the corner across the
+/// line between its neighbours and nothing else. Only edges that head the
+/// same way are changed, and only where the corner moves less than a cell.
 ///
-/// Each pass moves an edge one place, so as many passes as the loop has
-/// corners put any loop in order.
+/// At a foot there is no corner on one side to go by: the corner where
+/// the curve leaves the ground is a corner of the region, and bends as it
+/// must. So the corners just above a foot are looked at once each, before
+/// the rest, the second above it and then the first (see [`FEET`]): one
+/// is out of order if it bends against the two corners after it, which
+/// bend alike.
+///
+/// Each pass after those moves an edge one place, so as many passes as
+/// the loop has corners put any loop in order.
 fn in_order(ring: &mut Vec<Point>) {
-    for _ in 0..ring.len() {
+    for pass in 0..FEET.len() + ring.len() {
         corners_alone(ring);
         let (n, bend) = (ring.len(), bends_of(ring));
-        let out_of_order = |i: &usize| {
-            let (before, after) = ((i + n - 1) % n, (i + 1) % n);
-            let (u, v) = (sub(ring[*i], ring[before]), sub(ring[after], ring[*i]));
+        // Whether a corner's two edges can change places: they head the
+        // same way, and the corner would move less than a cell.
+        let near = |i: usize| {
+            let (u, v) = (sub(ring[i], ring[(i + n - 1) % n]), sub(ring[(i + 1) % n], ring[i]));
             let whole = [u[0] + v[0], u[1] + v[1]];
             let same_way = (0..2).all(|k| u[k].signum() == v[k].signum() && u[k] != 0);
             let across = 2 * cross(u, v);
-            n > 3
-                && same_way
-                && bend[before] == -bend[*i]
-                && bend[after] == -bend[*i]
-                && across * across < whole[0] * whole[0] + whole[1] * whole[1]
+            n > 3 && same_way && across * across < whole[0] * whole[0] + whole[1] * whole[1]
+        };
+        // Whether a corner bends against the two corners one way round the
+        // loop from it, and the other way is the `above`th corner from an
+        // edge along an axis, past only corners that bend as it does:
+        // `step` is 1 for onward and `n - 1` for back.
+        let at_a_foot = |i: usize, step: usize, above: usize| {
+            let at = |k: usize| (i + k * step) % n;
+            let d = sub(ring[at(n - above)], ring[at(n - above - 1)]);
+            (d[0] == 0 || d[1] == 0)
+                && (1..above).all(|k| bend[at(n - k)] == bend[i])
+                && [1, 2].iter().all(|k| bend[at(*k)] == -bend[i])
+        };
+        let between = |i: usize| bend[(i + n - 1) % n] == -bend[i] && bend[(i + 1) % n] == -bend[i];
+        let out_of_order = |i: &usize| match FEET.get(pass) {
+            Some(&above) => {
+                n > above + 3
+                    && near(*i)
+                    && [1, n - 1].iter().any(|step| at_a_foot(*i, *step, above))
+            }
+            None => near(*i) && between(*i),
         };
         let swaps: Vec<usize> = (0..n).filter(out_of_order).collect();
-        if swaps.is_empty() {
+        if swaps.is_empty() && pass >= FEET.len() {
             return;
         }
         // No two such corners are neighbours, so each has its neighbours
@@ -706,6 +749,9 @@ fn in_order(ring: &mut Vec<Point>) {
         }
     }
 }
+
+/// Which corner above a foot each of [`in_order`]'s first passes looks at.
+const FEET: [usize; 2] = [2, 1];
 
 /// Which way a loop of points bends at each: 1 left, -1 right, 0 for a
 /// point along a straight stretch.

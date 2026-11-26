@@ -381,27 +381,35 @@ mod tests {
         }
     }
 
-    /// How many times the arch's outline changes between bending left and
-    /// bending right, walked once round.
-    fn changes(made: &Arch) -> Option<usize> {
+    /// The two sides of an arch's outline, the outer and the inner, each
+    /// as its edges in the order they are walked from one foot over the
+    /// crown to the other: how far each goes along and up. They are what
+    /// is left of the outline when the edges along the ground are taken
+    /// away.
+    fn sides(made: &Arch) -> Option<Vec<Vec<[i64; 2]>>> {
         let loops = crate::taut::outlines(&crate::solid::pieces(&made.slabs([0; 4])[0].region))?;
         let [ring] = &loops[..] else { return None };
         let n = ring.len();
-        let bend: Vec<i64> = (0..n)
-            .map(|k| {
-                let (a, b, c) = (ring[k], ring[(k + 1) % n], ring[(k + 2) % n]);
-                ((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])).signum() as i64
-            })
-            .collect();
-        Some((0..n).filter(|&k| bend[k] != bend[(k + 1) % n]).count())
+        let grounded = |k: usize| ring[k % n][1] == 0 && ring[(k + 1) % n][1] == 0;
+        // Each side begins after an edge along the ground.
+        let starts = (0..n).filter(|k| grounded(*k) && !grounded(k + 1));
+        let side = |start: usize| -> Vec<[i64; 2]> {
+            (start + 1..)
+                .take_while(|k| !grounded(*k))
+                .map(|k| [0, 1].map(|a| (ring[(k + 1) % n][a] - ring[k % n][a]) as i64))
+                .collect()
+        };
+        Some(starts.map(side).collect())
     }
 
-    /// Both sides of a band bend one way from foot to foot: its outline
-    /// bends left round the outside and the feet, and right round the
-    /// opening, and changes between the two only twice. A side whose slope
-    /// goes shallow and then steep again changes it more often.
+    /// Both sides of a band, the outer and the inner, are steepest at the
+    /// feet and grow gentler all the way up to the crown: no edge is
+    /// steeper than the one below it. In the terms of a curve, its height
+    /// has a second derivative that is never above nothing. Walked from
+    /// foot to foot, the steepness falls to the crown and rises after it,
+    /// and never does the one after the other.
     #[test]
-    fn a_curved_arch_bends_one_way_along_each_side() {
+    fn a_curved_arch_grows_gentler_from_its_feet_to_its_crown() {
         let sizes = [
             (40, 30, 4),
             (44, 37, 4),
@@ -411,6 +419,7 @@ mod tests {
             (30, 60, 3),
             (120, 60, 8),
             (200, 100, 10),
+            (200, 100, 12),
             (60, 90, 5),
             (41, 33, 4),
             (100, 140, 6),
@@ -418,12 +427,23 @@ mod tests {
             (69, 93, 4),
             (102, 68, 4),
         ];
+        // Whether edge `a` is steeper than edge `b`: its rise over its
+        // run is more, compared in whole numbers, upright the steepest.
+        let steeper = |a: [i64; 2], b: [i64; 2]| (a[1] * b[0]).abs() > (b[1] * a[0]).abs();
         for kind in 0..KINDS.len() as i64 {
             for (span, rise, thickness) in sizes {
                 let mut made = Arch { span, rise, thickness, ..arch(kind) };
                 made.settle();
                 let name = format!("{} {span} by {rise}, {thickness} thick", KINDS[kind as usize]);
-                assert_eq!(changes(&made), Some(2), "{name}");
+                let sides = sides(&made).expect("one outline");
+                assert_eq!(sides.len(), 2, "{name}: an outer side and an inner");
+                for side in sides {
+                    let rises = |k: usize| steeper(side[k + 1], side[k]);
+                    let falls = |k: usize| steeper(side[k], side[k + 1]);
+                    let first_rise = (0..side.len() - 1).find(|k| rises(*k)).unwrap_or(side.len());
+                    let later_fall = (first_rise..side.len() - 1).find(|k| falls(*k));
+                    assert_eq!(later_fall, None, "{name}: steeper again at edge {later_fall:?}");
+                }
             }
         }
     }
