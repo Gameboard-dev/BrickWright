@@ -36,7 +36,7 @@ Each row gives a setting's key, its kind and range, and its usual value. The pan
 
 ### When a setting cannot be built
 
-Some combinations of settings cannot be built. A pointed arch is two arcs that meet at a point, and they cannot meet lower than half the arch's span. The editor then builds the nearest thing it can, sets the control to what it built, and shows a note under the settings. The note says what the issue was, what was built, and what to set to get what was asked for:
+Some combinations of settings cannot be built. A pointed arch is two arcs that meet at a point, and they cannot meet lower than half the arch's span. The editor then builds the nearest thing it can, sets the control to what it built, and shows a note. The note says what the issue was, what was built, and what to set to get what was asked for:
 
 > A pointed arch cannot be lower than half its span, so Rise 12 was built as 20 and Rise was set to 20. Set Rise to 20 or more, make Span smaller, or choose another Kind.
 
