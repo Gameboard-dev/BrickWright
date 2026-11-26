@@ -32,7 +32,8 @@
 //!    way, as wedges of its own slope, or as thin ramps along it where the
 //!    region is too thin to hold those.
 //! 5. The loops are filled again: the wedges, and the whole cells between
-//!    them as rectangles, the largest first.
+//!    them as rectangles, the largest first. Where the region is its own
+//!    mirror image, the rectangles are laid out as their own mirror image.
 //!
 //! Every choice is made from the outline's own geometry, never from the
 //! direction it is walked in, so a region that is its own mirror image
@@ -422,8 +423,9 @@ fn cells(a: Point, b: Point) -> impl Iterator<Item = Point> {
 ///
 /// Every sloped edge can be laid plainly, as ramps one cell thick, and the
 /// cells those ramps are in are the edge's own. From there an edge is made
-/// of larger wedges wherever it can be: from its start, as many steps as
-/// can be one wedge are taken, then as many again, to its end. Steps can be
+/// of larger wedges wherever it can be: the whole edge as one if it can be,
+/// and if not, as many steps as can be one wedge at each of its ends, and
+/// then the same for what is left between them. Steps can be
 /// one wedge where the region is all of that wedge and no other edge has
 /// any of its cells. So nothing moves, and a wedge never reaches through a
 /// thin band into the wedges of its other side.
@@ -460,7 +462,11 @@ fn joined(loops: &[Vec<Point>]) -> Option<Vec<Vec<Point>>> {
         // Whether `steps` steps from step `k` can be one wedge.
         let fits = |owner: &HashMap<Point, usize>, k: i64, steps: i64| {
             let (from, to) = (edge.at(k), edge.at(k + steps));
-            cells(from, to).all(|cell| owner.get(&cell).is_none_or(|other| *other == id))
+            // A wedge is a brick, and no brick is longer than the game's
+            // longest.
+            let most = crate::merge::LONGEST as i64;
+            sub(to, from).iter().all(|side| side.abs() <= most)
+                && cells(from, to).all(|cell| owner.get(&cell).is_none_or(|other| *other == id))
                 && rows.agrees(from, sub(to, from))
         };
         // Steps thicker than a cell are wedges only if every one fits.
@@ -468,16 +474,30 @@ fn joined(loops: &[Vec<Point>]) -> Option<Vec<Vec<Point>>> {
             cuts.push(edge.plain());
             continue;
         }
-        let mut between = Vec::new();
-        let mut k = 0;
-        while k < edge.count {
-            let steps = (2..=edge.count - k).rev().find(|&n| fits(&owner, k, n)).unwrap_or(1);
-            owner.extend(cells(edge.at(k), edge.at(k + steps)).map(|cell| (cell, id)));
-            k += steps;
-            if k < edge.count {
-                between.push(edge.at(k));
+        // From both ends at once, so that an edge is cut the same way
+        // whichever way it is walked, and a shape that is its own mirror
+        // image is cut as one. The steps from `low` to `high` are still
+        // to be laid.
+        let mut ends = Vec::new();
+        let (mut low, mut high) = (0, edge.count);
+        while low < high {
+            let left = high - low;
+            if left == 1 || fits(&owner, low, left) {
+                owner.extend(cells(edge.at(low), edge.at(high)).map(|cell| (cell, id)));
+                break;
             }
+            // As many steps as can be one wedge at each end.
+            let both = |n: &i64| fits(&owner, low, *n) && fits(&owner, high - n, *n);
+            let steps = (2..=left / 2).rev().find(both).unwrap_or(1);
+            for from in [low, high - steps] {
+                owner.extend(cells(edge.at(from), edge.at(from + steps)).map(|cell| (cell, id)));
+            }
+            (low, high) = (low + steps, high - steps);
+            ends.extend([low, high]);
         }
+        ends.sort_unstable();
+        ends.dedup();
+        let between = ends.into_iter().map(|k| edge.at(k)).collect();
         cuts.push(between);
     }
     // The last edges first, so that the places of the earlier ones stay
@@ -569,76 +589,82 @@ fn fill(loops: &[Vec<Point>]) -> Option<Vec<Piece>> {
 /// A box of cells: from its low corner to before its high one.
 type Cells = ([i32; 2], [i32; 2]);
 
-impl Rows {
-    /// The whole cells of the region that no wedge took, as rectangles:
-    /// the largest that fits first, then the largest that fits in what is
-    /// left, and so on. Fewer and larger bricks come of it than of joining
-    /// cells row by row.
+/// Cells that are whole cells of the region still to be covered, as a
+/// grid `size[0]` wide and `size[1]` high.
+struct Whole {
+    size: [i32; 2],
+    free: Vec<bool>,
+}
+
+impl Whole {
+    fn at(&self, x: i32, y: i32) -> bool {
+        self.free[(y * self.size[0] + x) as usize]
+    }
+
+    fn clear(&mut self, (low, high): Cells) {
+        for y in low[1]..high[1] {
+            self.free[(y * self.size[0] + low[0]) as usize..(y * self.size[0] + high[0]) as usize]
+                .fill(false);
+        }
+    }
+
+    /// Whether the grid is the same with every cell moved by `to`.
+    fn same(&self, to: impl Fn(i32, i32) -> (i32, i32)) -> bool {
+        (0..self.size[1]).all(|y| {
+            (0..self.size[0]).all(|x| {
+                let (u, v) = to(x, y);
+                self.at(x, y) == self.at(u, v)
+            })
+        })
+    }
+
+    /// The grid as rectangles: the largest that fits first, then the
+    /// largest that fits in what is left, and so on.
     ///
     /// After a rectangle is taken, what is left of the box it was found in
     /// is four boxes: above it, below it, and to its left and right. Each
     /// is searched on its own. Searching all that is left as one, each
     /// time, would find the same rectangles nearly always, and take as many
     /// times longer as there are rectangles.
-    fn rectangles(&self, taken: &HashSet<Point>, pieces: &mut Vec<Piece>) {
-        // Each row's whole cells, as runs from a cell to before another.
-        // The search walks these and never the empty cells between, so a
-        // thin ring costs its own cells and not its box's.
-        // The cells the wedges took, row by row and in order.
-        let mut gone: Vec<Vec<i32>> = vec![Vec::new(); self.crossings.len()];
-        for cell in taken {
-            if let Some(row) =
-                usize::try_from(cell[1] - self.bottom).ok().and_then(|y| gone.get_mut(y))
-            {
-                row.push(cell[0]);
-            }
-        }
-        let mut runs: Vec<Vec<(i32, i32)>> = Vec::with_capacity(self.crossings.len());
-        for (row, gone) in self.crossings.iter().zip(&mut gone) {
-            gone.sort_unstable();
-            let mut found = Vec::new();
-            for pair in row.chunks(2) {
-                let (from, to) =
-                    ((pair[0] - 0.5).ceil() as i32, (pair[1] - 0.5).floor() as i32 + 1);
-                // The stretch from `from` to `to`, less the cells that
-                // are gone from it.
-                let mut start = from;
-                let within = gone.partition_point(|x| *x < from);
-                for &x in gone[within..].iter().take_while(|x| **x < to) {
-                    if x > start {
-                        found.push((start, x));
+    fn rectangles(&self) -> Vec<Cells> {
+        // Each row's cells as runs, from a cell to before another. The
+        // search walks these and never the empty cells between, so a thin
+        // ring costs its own cells and not its box's.
+        let runs: Vec<Vec<(i32, i32)>> = (0..self.size[1])
+            .map(|y| {
+                let mut found = Vec::new();
+                let mut start = None;
+                for x in 0..=self.size[0] {
+                    match (start, x < self.size[0] && self.at(x, y)) {
+                        (None, true) => start = Some(x),
+                        (Some(from), false) => {
+                            found.push((from, x));
+                            start = None;
+                        }
+                        _ => {}
                     }
-                    start = x + 1;
                 }
-                if to > start {
-                    found.push((start, to));
-                }
-            }
-            runs.push(found);
-        }
-        let ends = runs.iter().flatten();
-        let left = ends.clone().map(|run| run.0).min().unwrap_or(0);
-        let right = ends.map(|run| run.1).max().unwrap_or(0);
-        let top = self.bottom + runs.len() as i32;
-        let mut search = Search {
-            runs: &runs,
-            bottom: self.bottom,
-            left,
-            heights: vec![0; (right - left) as usize],
-            fresh: vec![0; (right - left) as usize],
-            round: 0,
-        };
+                found
+            })
+            .collect();
+        let columns = self.size[0] as usize;
+        let mut search =
+            Search { runs: &runs, heights: vec![0; columns], fresh: vec![0; columns], round: 0 };
         // No brick is longer than the game's longest, so the search starts
         // in boxes no larger than that.
         let most = crate::merge::LONGEST as usize;
-        let mut boxes: Vec<Cells> = (left..right)
+        let size = self.size;
+        let mut boxes: Vec<Cells> = (0..size[0])
             .step_by(most)
-            .flat_map(|x| (self.bottom..top).step_by(most).map(move |y| (x, y)))
-            .map(|(x, y)| ([x, y], [(x + most as i32).min(right), (y + most as i32).min(top)]))
+            .flat_map(|x| (0..size[1]).step_by(most).map(move |y| (x, y)))
+            .map(|(x, y)| {
+                ([x, y], [(x + most as i32).min(size[0]), (y + most as i32).min(size[1])])
+            })
             .collect();
+        let mut found = Vec::new();
         while let Some((low, high)) = boxes.pop() {
             let Some((from, to)) = search.largest((low, high)) else { continue };
-            pieces.push(Piece { low: from, ext: [to[0] - from[0], to[1] - from[1]], corners: 0xf });
+            found.push((from, to));
             boxes.extend([
                 ([low[0], to[1]], high),
                 (low, [high[0], from[1]]),
@@ -646,19 +672,140 @@ impl Rows {
                 ([to[0], from[1]], [high[0], to[1]]),
             ]);
         }
+        // Two rectangles found in different boxes may stand side by side
+        // and match, and are then one: first those one above another, then
+        // those one beside another.
+        for axis in [1, 0] {
+            let across = 1 - axis;
+            found.sort_unstable_by_key(|(low, top)| (low[across], top[across], low[axis]));
+            let mut fused: Vec<Cells> = Vec::with_capacity(found.len());
+            for (low, top) in found {
+                match fused.last_mut() {
+                    Some(last)
+                        if (last.0[across], last.1[across], last.1[axis])
+                            == (low[across], top[across], low[axis])
+                            && top[axis] - last.0[axis] <= most as i32 =>
+                    {
+                        last.1[axis] = top[axis]
+                    }
+                    _ => fused.push((low, top)),
+                }
+            }
+            found = fused;
+        }
+        found
+    }
+
+    /// The grid as rectangles, laid out with the grid's own symmetry: a
+    /// grid that is its own mirror image left to right, top to bottom, or
+    /// across its diagonal has rectangles that are too.
+    ///
+    /// The rectangles are found on the part of the grid that the rest is
+    /// mirror images of: a half, a quarter, or an eighth. They are then
+    /// mirrored, and a rectangle that touches the line it is mirrored in
+    /// is one with its image.
+    fn laid(mut self) -> Vec<Cells> {
+        let [wide, high] = self.size;
+        // A rectangle and its image may be one brick only if that brick is
+        // no longer than the game's longest.
+        let fits = wide.max(high) <= crate::merge::LONGEST as i32;
+        let across = fits && self.same(|x, y| (wide - 1 - x, y));
+        let upright = fits && self.same(|x, y| (x, high - 1 - y));
+        let diagonal = across && upright && wide == high && self.same(|x, y| (y, x));
+        // The part worked on: from the middle rightward and upward. With
+        // an odd number of cells the middle column or row is in it.
+        let from = [if across { wide / 2 } else { 0 }, if upright { high / 2 } else { 0 }];
+        self.clear(([0, 0], [from[0], high]));
+        self.clear(([0, 0], [wide, from[1]]));
+        let mut found = Vec::new();
+        if diagonal {
+            // Along the diagonal, squares: the only rectangles that are
+            // their own image across it. From the middle outward, each the
+            // largest that fits where the last one ended.
+            let mut t = from[0];
+            while t < wide {
+                let grows = |s: i32| {
+                    t + s < wide && (t..=t + s).all(|k| self.at(t + s, k) && self.at(k, t + s))
+                };
+                if self.at(t, t) {
+                    let side = (1..).find(|&s| !grows(s)).expect("the grid ends");
+                    found.push(([t, t], [t + side, t + side]));
+                    self.clear(([t, t], [t + side, t + side]));
+                    t += side;
+                } else {
+                    t += 1;
+                }
+            }
+            // The rest is found below the diagonal and mirrored above it.
+            for y in from[1]..high {
+                self.clear(([from[0], y], [y.min(wide), y + 1]));
+            }
+            let below = self.rectangles();
+            found.extend(below.iter().map(|&(low, top)| ([low[1], low[0]], [top[1], top[0]])));
+            found.extend(below);
+        } else {
+            found = self.rectangles();
+        }
+        // Mirrored: a rectangle that starts on the middle line is one with
+        // its image; any other has an image of its own.
+        for (axis, mirrored) in [(0, across), (1, upright)] {
+            if !mirrored {
+                continue;
+            }
+            let size = [wide, high][axis];
+            for i in 0..found.len() {
+                let (mut low, mut top) = found[i];
+                (low[axis], top[axis]) = (size - top[axis], size - low[axis]);
+                if found[i].0[axis] == from[axis] {
+                    found[i].0[axis] = low[axis];
+                } else {
+                    found.push((low, top));
+                }
+            }
+        }
+        found
     }
 }
 
-/// The search for the largest rectangle of whole cells in a box.
+impl Rows {
+    /// The whole cells of the region that no wedge took, as rectangles,
+    /// the largest first (see [`Whole`]).
+    fn rectangles(&self, taken: &HashSet<Point>, pieces: &mut Vec<Piece>) {
+        let across = self.crossings.iter().flatten();
+        let left = across.clone().fold(f64::INFINITY, |a, b| a.min(*b)).floor() as i32;
+        let right = across.fold(f64::NEG_INFINITY, |a, b| a.max(*b)).ceil() as i32;
+        let size = [(right - left).max(0), self.crossings.len() as i32];
+        let mut whole = Whole { size, free: vec![false; (size[0] * size[1]) as usize] };
+        for (y, row) in self.crossings.iter().enumerate() {
+            for pair in row.chunks(2) {
+                let (from, to) = ((pair[0] - 0.5).ceil() as i32, (pair[1] - 0.5).floor() as i32);
+                for x in from..=to {
+                    whole.free[y * size[0] as usize + (x - left) as usize] = true;
+                }
+            }
+        }
+        for cell in taken {
+            let (x, y) = (cell[0] - left, cell[1] - self.bottom);
+            if (0..size[0]).contains(&x) && (0..size[1]).contains(&y) {
+                whole.free[(y * size[0] + x) as usize] = false;
+            }
+        }
+        pieces.extend(whole.laid().into_iter().map(|(low, top)| Piece {
+            low: [left + low[0], self.bottom + low[1]],
+            ext: [top[0] - low[0], top[1] - low[1]],
+            corners: 0xf,
+        }));
+    }
+}
+
+/// The search for the largest rectangle of cells in a box.
 ///
-/// Row by row, each column's height is how many whole cells it has in a
-/// row up to this one, and the largest rectangle that ends on this row is
-/// found from the heights in one pass along the row's runs.
+/// Row by row, each column's height is how many cells it has in a row up
+/// to this one, and the largest rectangle that ends on this row is found
+/// from the heights in one pass along the row's runs.
 /// https://en.wikipedia.org/wiki/Largest_empty_rectangle
 struct Search<'a> {
     runs: &'a [Vec<(i32, i32)>],
-    bottom: i32,
-    left: i32,
     /// Each column's height, good only if `fresh` says it was set on the
     /// row before: so no column is ever cleared.
     heights: Vec<i32>,
@@ -675,13 +822,13 @@ impl Search<'_> {
         for y in low[1]..high[1] {
             // This row's number, one more than the row's before.
             let stamp = self.round + (y - low[1]) as u64 + 1;
-            for &(from, to) in &self.runs[(y - self.bottom) as usize] {
+            for &(from, to) in &self.runs[y as usize] {
                 let (from, to) = (from.max(low[0]), to.min(high[0]));
                 open.clear();
                 for x in from..=to {
                     // Past the run's last cell every open rectangle closes.
                     let height = if x < to {
-                        let column = (x - self.left) as usize;
+                        let column = x as usize;
                         let below =
                             if self.fresh[column] == stamp - 1 { self.heights[column] } else { 0 };
                         (self.heights[column], self.fresh[column]) = (below + 1, stamp);
@@ -689,7 +836,7 @@ impl Search<'_> {
                     } else {
                         0
                     };
-                    let tall = |column: i32| self.heights[(column - self.left) as usize];
+                    let tall = |column: i32| self.heights[column as usize];
                     while let Some(&last) = open.last().filter(|&&last| tall(last) >= height) {
                         open.pop();
                         let start = open.last().map_or(from, |&before| before + 1);

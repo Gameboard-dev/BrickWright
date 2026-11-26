@@ -315,6 +315,28 @@ mod tests {
         }
     }
 
+    /// Its bricks are laid out as their own mirror image too.
+    #[test]
+    fn an_arch_is_laid_out_as_its_own_mirror_image() {
+        for kind in 0..KINDS.len() as i64 {
+            for span in [40, 41] {
+                let made = build(&Arch { span, ..arch(kind) }.slabs([0; 4]));
+                let set: std::collections::HashSet<Brick> = made.iter().copied().collect();
+                let sum = span as i32 % 2;
+                for brick in &made {
+                    let shape = (0..8u8)
+                        .filter(|c| brick.shape >> c & 1 == 1)
+                        .fold(0, |mask, c| mask | 1 << (c ^ 1));
+                    let min =
+                        [sum - brick.min[0] - brick.ext[0] as i32, brick.min[1], brick.min[2]];
+                    let image = Brick { min, shape, ..*brick };
+                    let name = KINDS[kind as usize];
+                    assert!(set.contains(&image), "{name} span {span}: no image of {brick:?}");
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_pointed_arch_too_low_is_raised_and_says_what_to_set() {
         let mut low = Arch { span: 41, rise: 10, ..arch(POINTED) };

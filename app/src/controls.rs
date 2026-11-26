@@ -13,8 +13,8 @@
 //! only the rows' keys are accepted, each with a binding that parses, and
 //! its size is bounded. A web page keeps the usual bindings: it has no file.
 
-use crate::text;
-use egui::{Color32, Key, RichText};
+use crate::{text, ui};
+use egui::{Key, RichText};
 
 /// What a key can do in the view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,9 +97,6 @@ const MOUSE: [&str; 8] = [
     "slide_camera",
     "wheel",
 ];
-
-/// The size of the menu's small text, in points.
-const SMALL: f32 = 11.5;
 
 /// The largest controls file read, in bytes: far more than the rows need.
 #[cfg(not(target_arch = "wasm32"))]
@@ -246,35 +243,13 @@ impl Controls {
             _ => {}
         }
 
-        let small = |words: String| RichText::new(words).size(SMALL).color(Color32::from_gray(190));
-        let frame = egui::Frame::new()
-            .fill(Color32::from_black_alpha(235))
-            .corner_radius(14)
-            .inner_margin(16);
-        egui::Window::new("controls")
-            .title_bar(false)
-            .resizable(false)
-            .collapsible(false)
-            // Open at once and gone at once: closed, it is not there at all.
-            .fade_in(false)
-            .fade_out(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .fixed_size([470.0, 460.0])
-            .frame(frame)
-            .show(ctx, |ui| {
+        let size = [470.0, 460.0];
+        ui::window(ctx, &text::panel("controls_title"), ui::Place::Held(size), open, |ui| {
+            {
                 // A scrollbar that is always there and takes its own room,
                 // not one that floats over the keys and shows on hover.
                 ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(text::panel("controls_title")).size(20.0).strong());
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let close = ui.button(RichText::new("X").strong());
-                        if close.on_hover_text(text::panel("controls_close")).clicked() {
-                            *open = false;
-                        }
-                    });
-                });
-                ui.label(small(text::panel("controls_how")));
+                ui.label(ui::small(text::panel("controls_how")));
                 ui.add_space(6.0);
                 egui::ScrollArea::vertical()
                     .auto_shrink(false)
@@ -307,7 +282,8 @@ impl Controls {
                             self.keep();
                         }
                     });
-            });
+            }
+        });
         if !*open {
             self.waiting = None;
         }
@@ -320,8 +296,7 @@ impl Controls {
                 ui.vertical(|ui| {
                     ui.set_width(ui.available_width() - 150.0);
                     ui.label(RichText::new(text::control(key, "name")).size(15.0).strong());
-                    let help = RichText::new(text::control(key, "help")).size(SMALL);
-                    ui.label(help.color(Color32::from_gray(190)));
+                    ui.label(ui::small(text::control(key, "help")));
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.add_space(14.0);

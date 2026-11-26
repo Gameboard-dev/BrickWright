@@ -9,7 +9,7 @@ The mouse and keys are listed in [usage.md](usage.md).
 The panel on the left has, from the top:
 
 - **Controls**: opens the menu of keys and mouse controls, where each key can be changed (see [usage.md](usage.md)).
-- **New grid** and **This grid**: a button for each kind of form. New grid adds the form on a grid of its own. This grid adds it to the selected form's grid, beside the forms already on it. The new form is selected.
+- **Add**: a button for each kind of form. With a form selected, a small prompt asks which grid the new form goes on. **Same Grid**, the usual answer, puts it on the selected form's grid, beside the forms already there. **New Grid** gives it a grid of its own. The prompt can be dragged, and its X or Escape closes it and adds nothing. With no form selected there is nothing to choose, and the form is added on a new grid. The new form is selected.
 - **Undo, Redo, Rulers, Fit view.** Rulers draws a ruler along each of the selected form's three directions, with a tick for every microbrick and the distance written at regular ticks. Fit view puts the camera back where it takes in every form.
 - **The grids**, each with its forms beneath it, one row each. Click a row to select the form; Remove takes it away.
 - **The selected form's settings**, then its place on its grid, its colour and its quarter turns.
@@ -56,8 +56,7 @@ A grid that is not turned is **level**. A level grid is the world's own grid: it
 
 The panel's buttons for grids:
 
-- **New grid** adds a form on a grid of its own.
-- **This grid** adds a form to the selected form's grid.
+- **Add**, then **Same Grid** or **New Grid** in the prompt, adds a form to the selected form's grid or on a grid of its own.
 - **Own grid** moves the selected form onto a new grid of its own, exactly where it stands, so that it can be moved and turned apart from the forms it shared a grid with.
 - **Level the grid** takes away the grid's turn. The grid moves to the nearest whole microbrick.
 
@@ -117,6 +116,8 @@ Saves are kept in `%LOCALAPPDATA%\brickwright\saves`, or in the folder the envir
 A save is checked as it is opened. Only the keys shown above are accepted, each value must be of its setting's kind and within its range, and the file may be at most 8 MB. A save that fails any check is refused with the reason, and the document is left as it was.
 
 ## How it is put together
+
+The pieces every part of the interface is drawn with are in one file, [app/src/ui.rs](../app/src/ui.rs): a window's frame with its title and its X, bold and small text, and the two weights of a choice's buttons. The controls menu and the prompt are both made of them, so they look alike without sharing any code of their own.
 
 Everything that changes the document is a command, defined in [app/src/editor.rs](../app/src/editor.rs). The panel, the mouse in the view and the MCP tools all make commands and hand them to the same function. Settling a form, notes and undo are therefore written once.
 

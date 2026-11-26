@@ -98,8 +98,8 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
             "--show" => {
                 let text = value("what to show, such as rulers,arrows")?;
                 for what in text.split(',') {
-                    if !["rulers", "arrows", "rings", "controls"].contains(&what) {
-                        return Err(format!("--show {what}: give any of rulers, arrows, rings and controls, with commas between."));
+                    if !["rulers", "arrows", "rings", "controls", "prompt"].contains(&what) {
+                        return Err(format!("--show {what}: give any of rulers, arrows, rings, controls and prompt, with commas between."));
                     }
                     options.show.push(what.to_string());
                 }

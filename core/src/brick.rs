@@ -9,7 +9,7 @@ use crate::shape::Mask;
 /// here reads most fields of each brick, so separate arrays per field would
 /// save nothing.
 #[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Brick {
     /// The low corner of the box, in microbricks.
     pub min: [i32; 3],

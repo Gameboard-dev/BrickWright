@@ -6,7 +6,9 @@
 cargo build --release
 ```
 
-The program is `target/release/brickwright` (`brickwright.exe` on Windows). It needs a graphics card with a Vulkan driver.
+The program is `target/release/brickwright` (`brickwright.exe` on Windows). It needs a graphics card with a Vulkan driver. `cargo run --release` builds and starts it.
+
+The workspace has a second, small program, `brickwright-pack`. It is not part of the editor: it is the tool that makes the web page (see below), and it is only built or run when asked for by name, with `cargo run --release -p brickwright-pack`.
 
 On Windows the program file carries its own icon, which is what File Explorer and a pinned taskbar button show. [app/build.rs](../app/build.rs) writes it into the file at build time from the two pictures in `app/assets`, the same two the window uses. This works with Microsoft's linker, which is the usual Rust toolchain on Windows.
 

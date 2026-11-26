@@ -1,6 +1,9 @@
 [workspace]
 resolver = "2"
 members = ["core", "render", "app", "pack"]
+# What a plain `cargo run` and `cargo build` mean: the editor. The packer, which
+# makes the web page, is asked for by name: `cargo run --release -p brickwright-pack`.
+default-members = ["app"]
 
 [workspace.package]
 version = "0.4.0"

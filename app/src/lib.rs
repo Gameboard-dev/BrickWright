@@ -22,6 +22,7 @@ pub mod scene;
 pub mod shell;
 pub mod stage;
 pub mod text;
+pub mod ui;
 pub mod view;
 pub mod viewport;
 pub mod window;

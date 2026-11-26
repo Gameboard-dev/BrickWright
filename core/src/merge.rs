@@ -13,38 +13,39 @@ use crate::Brick;
 /// The game's longest brick along any axis, in microbricks.
 pub const LONGEST: u16 = 4000;
 
-/// Joins bricks along x, then y, then z. Each pass sorts the bricks so that
-/// those that could join are next to each other, then joins runs in one
-/// sweep: n log n for n bricks, whatever their arrangement.
-pub fn merge(mut bricks: Vec<Brick>) -> Vec<Brick> {
-    for axis in 0..3 {
-        let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
-        // Everything but the place and length along `axis`, then the place.
-        let key = |k: &Brick| {
-            (k.shape, k.colour, k.material, k.min[a], k.min[b], k.ext[a], k.ext[b], k.min[axis])
-        };
-        bricks.sort_unstable_by_key(key);
-        let mut joined: Vec<Brick> = Vec::with_capacity(bricks.len());
-        for brick in bricks {
-            if let Some(last) = joined.last_mut() {
-                let (k, l) = (key(&brick), key(last));
-                let alike =
-                    (k.0, k.1, k.2, k.3, k.4, k.5, k.6) == (l.0, l.1, l.2, l.3, l.4, l.5, l.6);
-                let length = last.ext[axis] as u32 + brick.ext[axis] as u32;
-                if alike
-                    && last.max()[axis] == brick.min[axis]
-                    && same_along(brick.shape, axis)
-                    && length <= LONGEST as u32
-                {
-                    last.ext[axis] = length as u16;
-                    continue;
-                }
+/// Joins bricks along x, then y, then z.
+pub fn merge(bricks: Vec<Brick>) -> Vec<Brick> {
+    (0..3).fold(bricks, along)
+}
+
+/// Joins bricks along one axis. The bricks are sorted so that those that
+/// could join are next to each other, then runs are joined in one sweep:
+/// n log n for n bricks, whatever their arrangement.
+pub fn along(mut bricks: Vec<Brick>, axis: usize) -> Vec<Brick> {
+    let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
+    // Everything but the place and length along `axis`, then the place.
+    let key = |k: &Brick| {
+        (k.shape, k.colour, k.material, k.min[a], k.min[b], k.ext[a], k.ext[b], k.min[axis])
+    };
+    bricks.sort_unstable_by_key(key);
+    let mut joined: Vec<Brick> = Vec::with_capacity(bricks.len());
+    for brick in bricks {
+        if let Some(last) = joined.last_mut() {
+            let (k, l) = (key(&brick), key(last));
+            let alike = (k.0, k.1, k.2, k.3, k.4, k.5, k.6) == (l.0, l.1, l.2, l.3, l.4, l.5, l.6);
+            let length = last.ext[axis] as u32 + brick.ext[axis] as u32;
+            if alike
+                && last.max()[axis] == brick.min[axis]
+                && same_along(brick.shape, axis)
+                && length <= LONGEST as u32
+            {
+                last.ext[axis] = length as u16;
+                continue;
             }
-            joined.push(brick);
         }
-        bricks = joined;
+        joined.push(brick);
     }
-    bricks
+    joined
 }
 
 /// Whether a shape is the same at every place along `axis`: each corner at

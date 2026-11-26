@@ -122,4 +122,42 @@ mod tests {
         let cells: f64 = volume(&made) / 9.0;
         assert!((made.len() as f64) < cells / 2.0, "{} bricks for {cells} cells", made.len());
     }
+
+    /// A shape's corners moved: each corner `c` of the box to corner `to(c)`.
+    fn moved(shape: u8, to: impl Fn(u8) -> u8) -> u8 {
+        (0..8).filter(|c| shape >> c & 1 == 1).fold(0, |mask, c| mask | 1 << to(c))
+    }
+
+    /// A circle is its own mirror image left to right and front to back,
+    /// and the same turned a quarter turn. Its bricks are laid out so too:
+    /// each brick's image is itself a brick.
+    #[test]
+    fn a_circle_is_laid_out_with_its_own_symmetry() {
+        for (radius, thickness) in [(24, 4), (30, 4), (30, 60), (61, 7), (100, 2), (17, 9)] {
+            let made = bricks(Circle { radius, thickness, depth: 2, facing: 2 });
+            let set: std::collections::HashSet<Brick> = made.iter().copied().collect();
+            for brick in &made {
+                let across = Brick {
+                    min: [-brick.min[0] - brick.ext[0] as i32, brick.min[1], brick.min[2]],
+                    shape: moved(brick.shape, |c| c ^ 1),
+                    ..*brick
+                };
+                let upright = Brick {
+                    min: [brick.min[0], -brick.min[1] - brick.ext[1] as i32, brick.min[2]],
+                    shape: moved(brick.shape, |c| c ^ 2),
+                    ..*brick
+                };
+                let turned = Brick {
+                    min: [brick.min[1], brick.min[0], brick.min[2]],
+                    ext: [brick.ext[1], brick.ext[0], brick.ext[2]],
+                    shape: moved(brick.shape, |c| (c & 4) | (c & 1) << 1 | (c & 2) >> 1),
+                    ..*brick
+                };
+                let name = format!("radius {radius}, thickness {thickness}: {brick:?}");
+                assert!(set.contains(&across), "{name} has no image left to right");
+                assert!(set.contains(&upright), "{name} has no image front to back");
+                assert!(set.contains(&turned), "{name} has no image across the diagonal");
+            }
+        }
+    }
 }

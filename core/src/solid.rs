@@ -7,9 +7,12 @@
 //!
 //! 1. each slab's region is laid on the lattice once ([`crate::quantise`]);
 //! 2. each cell and ramp of it is given the slab's depth, which makes a brick;
-//! 3. bricks that can be one brick are joined ([`crate::merge`]).
+//! 3. bricks that are one above another through the depth are joined
+//!    ([`crate::merge`]). Across a slab's plane nothing is joined here:
+//!    step 1 has already laid the plane in the fewest, largest pieces, and
+//!    with the region's own symmetry.
 
-use crate::merge::{merge, LONGEST};
+use crate::merge::{along, LONGEST};
 use crate::quantise::{quantise, Piece};
 use crate::region::Region;
 use crate::Brick;
@@ -35,7 +38,8 @@ pub const fn plane_axes(axis: usize) -> (usize, usize) {
 
 /// The bricks of a form's slabs. The slabs must not overlap.
 pub fn build(slabs: &[Slab]) -> Vec<Brick> {
-    let mut bricks = Vec::new();
+    // The bricks of the slabs that are deep along x, along y and along z.
+    let mut bricks: [Vec<Brick>; 3] = Default::default();
     for slab in slabs {
         let (low, high) = slab.region.bounds();
         // Two cells of margin: the quantiser needs to see past every edge.
@@ -45,12 +49,13 @@ pub fn build(slabs: &[Slab]) -> Vec<Brick> {
             let mut from = slab.from;
             while from < slab.to {
                 let depth = (slab.to - from).min(LONGEST as i32);
-                bricks.push(brick(&piece, slab, from, depth));
+                bricks[slab.axis].push(brick(&piece, slab, from, depth));
                 from += depth;
             }
         }
     }
-    merge(bricks)
+    let joined = bricks.into_iter().enumerate().map(|(axis, bricks)| along(bricks, axis));
+    joined.flatten().collect()
 }
 
 /// A piece of a slab's plane given depth.

@@ -7,7 +7,7 @@
 
 use crate::controls::{Action, Controls};
 use crate::editor::{Command, Editor};
-use crate::text;
+use crate::{text, ui};
 use brickwright_core::document::Placed;
 use brickwright_core::form::{Form, Kind};
 
@@ -30,25 +30,58 @@ pub struct Panel {
     pub fit: bool,
     /// Whether the controls menu is open.
     pub controls: bool,
+    /// The form being added, while the prompt asks which grid it goes on.
+    pub adding: Option<&'static str>,
     /// The last thing done, or why it could not be done.
     pub status: String,
 }
 
-/// A button as wide as the panel with its word in bold. The fonts egui
-/// ships have no bold face, so the word is drawn twice, half a point
-/// apart, which thickens every stroke of it.
-fn bold_button(ui: &mut egui::Ui, word: &str) -> egui::Response {
-    let font = egui::FontId::proportional(15.0);
-    let response = ui.add_sized([ui.available_width(), 28.0], egui::Button::new(""));
-    let colour = ui.visuals().strong_text_color();
-    for nudge in [0.0, 0.5] {
-        let at = response.rect.center() + egui::vec2(nudge, 0.0);
-        ui.painter().text(at, egui::Align2::CENTER_CENTER, word, font.clone(), colour);
-    }
-    response
-}
-
 impl Panel {
+    /// Whether a window of the panel's is open and has the keys.
+    pub fn busy(&self) -> bool {
+        self.controls || self.adding.is_some()
+    }
+
+    /// Adds a form: on the selected form's grid, or on a new grid of its
+    /// own.
+    fn add(&mut self, editor: &mut Editor, form: &str, same_grid: bool) {
+        let grid = editor.selected().filter(|_| same_grid).map(|placed| placed.grid);
+        // A new grid stands beside the forms already there, so that it is
+        // seen. On a grid, the editor sets the form down clear of the others.
+        let beside = [editor.document.forms().len() as i32 * 30, 0, 0];
+        let at = grid.is_none().then_some(beside);
+        self.apply(editor, Command::Add { form: form.to_string(), grid, at }, true);
+    }
+
+    /// The prompt that asks which grid a new form goes on: the selected
+    /// form's, which is the usual answer, or a new one. Closed by its X or
+    /// by Escape, nothing is added.
+    pub fn prompt(&mut self, ctx: &egui::Context, editor: &mut Editor) {
+        let Some(form) = self.adding else { return };
+        let mut open = !ctx.input(|input| input.key_pressed(egui::Key::Escape));
+        let mut answer = None;
+        let title = format!("Add {}", text::form_name(form));
+        ui::window(ctx, &title, ui::Place::Loose, &mut open, |ui| {
+            ui.label(ui::small(text::panel("add_where")));
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                for (word, tip, same_grid) in
+                    [("Same Grid", "this_grid", true), ("New Grid", "new_grid", false)]
+                {
+                    if ui::choice(ui, word, same_grid).on_hover_text(text::panel(tip)).clicked() {
+                        answer = Some(same_grid);
+                    }
+                }
+            });
+        });
+        if let Some(same_grid) = answer {
+            self.add(editor, form, same_grid);
+        }
+        if answer.is_some() || !open {
+            self.adding = None;
+        }
+    }
+
     /// Hands a command to the editor, as a step of undo or as more of the
     /// last one, and shows why if it was refused.
     fn apply(&mut self, editor: &mut Editor, command: Command, step: bool) {
@@ -66,7 +99,7 @@ impl Panel {
         counts: (usize, usize),
         frame_ms: f64,
     ) {
-        if bold_button(ui, "Controls").on_hover_text(text::panel("controls")).clicked() {
+        if ui::bold_button(ui, "Controls").on_hover_text(text::panel("controls")).clicked() {
             self.controls = !self.controls;
         }
         ui.heading("Brickwright");
@@ -74,31 +107,21 @@ impl Panel {
             .on_hover_text(text::panel("counts"));
         ui.separator();
 
-        // A new form goes on a new grid of its own, or joins the selected
-        // form's grid.
-        let this_grid = editor.selected().map(|placed| placed.grid);
-        for (label, tip, on_new) in
-            [("New grid", "new_grid", true), ("This grid", "this_grid", false)]
-        {
-            // Wrapped: there are more forms than one line of the panel holds.
-            ui.horizontal_wrapped(|ui| {
-                ui.label(label).on_hover_text(text::panel(tip));
-                for key in Form::KEYS {
-                    let button = egui::Button::new(text::form_name(key));
-                    let button = ui.add_enabled(on_new || this_grid.is_some(), button);
-                    let help = format!("{} {}", text::panel(tip), text::form_help(key));
-                    if button.on_hover_text(&help).on_disabled_hover_text(&help).clicked() {
-                        // A new grid stands beside the forms already there,
-                        // so that it is seen. On a grid, the editor sets
-                        // the form down clear of the others.
-                        let beside = [editor.document.forms().len() as i32 * 30, 0, 0];
-                        let (grid, at) =
-                            if on_new { (None, Some(beside)) } else { (this_grid, None) };
-                        self.apply(editor, Command::Add { form: key.to_string(), grid, at }, true);
+        // Wrapped: there are more forms than one line of the panel holds.
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Add").on_hover_text(text::panel("add"));
+            for key in Form::KEYS {
+                let help = format!("{} {}", text::form_help(key), text::panel("add"));
+                if ui.button(text::form_name(key)).on_hover_text(help).clicked() {
+                    // With a form selected there is a choice to make: its
+                    // grid, or a new one. With none, there is only a new one.
+                    match editor.selected() {
+                        Some(_) => self.adding = Some(key),
+                        None => self.add(editor, key, false),
                     }
                 }
-            });
-        }
+            }
+        });
         ui.horizontal(|ui| {
             // Each button's help names its key, as the controls have it now.
             let tip = |key: &str| {

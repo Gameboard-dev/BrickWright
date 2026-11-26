@@ -56,19 +56,21 @@ The result for a disc is an outline that bends one way all the way round. The te
 
 Two more things are done to the taut outline, and neither moves it.
 
-**Wedges are joined.** A wedge brick can be any size. So ramps of one size that lie end to end on one straight line are one larger wedge with the same sloped face: three ramps 2 by 1 are one wedge 6 by 3, which also takes the place of the whole cells that stood under them. They are joined wherever the region is all of the larger wedge and no other edge needs any of its cells. On a thin ring a wedge is therefore never so deep that it would reach through the band.
+**Wedges are joined.** A wedge brick can be any size. So ramps of one size that lie end to end on one straight line are one larger wedge with the same sloped face: three ramps 2 by 1 are one wedge 6 by 3, which also takes the place of the whole cells that stood under them. They are joined wherever the region is all of the larger wedge and no other edge needs any of its cells. On a thin ring a wedge is therefore never so deep that it would reach through the band. An edge is joined from both of its ends at once, so it is cut the same way whichever way it is walked.
 
 **Whole cells are laid as rectangles, the largest first.** The largest rectangle that fits among the whole cells is taken, then the largest that fits in what is left, and so on. The search walks only the cells that are there, so a thin ring costs its own cells and not the empty square round it. After a rectangle is taken, what is left of the box it was found in is searched as four boxes: above it, below it, and either side. Searching all that is left as one each time would find the same rectangles nearly always, and take as many times longer as there are rectangles.
 
-A ring of radius 30 and thickness 4 was 222 bricks before these two steps and is 84 after, with the same outline. The test `joined_wedges_fill_what_the_ramps_filled` checks that a disc and several rings fill the same cells in the same way joined as unjoined.
+**A symmetric region is laid out symmetrically.** Where the whole cells are their own mirror image left to right, top to bottom, or across the diagonal, the rectangles are found on the part the rest is images of (a half, a quarter or an eighth) and then mirrored. A rectangle that touches the line it is mirrored in is one with its image. A circle's bricks are therefore the same in all eight directions, and an arch's the same left and right. A circle stretched one way would be symmetric left to right and top to bottom, but not across the diagonal, and is laid out so. This costs a few bricks: a ring of radius 30 and thickness 4 is 100 bricks laid out symmetrically, where it could be 84.
+
+That ring was 222 bricks before these steps, with the same outline. The test `joined_wedges_fill_what_the_ramps_filled` checks that a disc and several rings fill the same cells in the same way joined as unjoined, and `a_circle_is_laid_out_with_its_own_symmetry` that every brick of a circle has its image.
 
 Where an outline touches itself, or a band is so thin that two ramps would need the same cell, this step leaves the pieces as they were.
 
 ## Depth makes bricks, and bricks are joined
 
-Each cell and each ramp of a slab is given the slab's depth, which makes it a brick ([core/src/solid.rs](../core/src/solid.rs)). Then [core/src/merge.rs](../core/src/merge.rs) joins bricks.
+Each piece of a slab is given the slab's depth, which makes it a brick ([core/src/solid.rs](../core/src/solid.rs)). Then [core/src/merge.rs](../core/src/merge.rs) joins bricks that stand one above another through the depth. Across a slab's plane nothing more is joined: the plane is already laid in large pieces with the region's own symmetry, and joining again from one side would undo that symmetry.
 
-Two bricks become one only where the solid stays exactly the same. They must have the same shape, colour and material, touch on a whole side, and match across that side. The shape must also be the same all the way along: a cube can be joined along any axis, but a ramp only along its length and never down its slope.
+Two bricks become one only where the solid stays exactly the same. They must have the same shape, colour and material, touch on a whole side, and match across that side. The shape must also be the same all the way along: a cube can be joined along any axis, a ramp along its length and never down its slope.
 
 A solid cube of any size is therefore one brick, up to the game's longest brick of 4,000 microbricks.
 

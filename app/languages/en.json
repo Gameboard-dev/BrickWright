@@ -122,19 +122,21 @@
     "controls": "Opens the list of keys and mouse controls, where each key can be changed.",
     "controls_title": "Controls",
     "controls_how": "Click a key, then press the key you want in its place. Escape leaves it as it was. If another control has that key, the two swap keys.",
-    "controls_close": "Closes this menu.",
     "controls_waiting": "Press a key",
     "controls_usual": "Usual keys",
     "controls_usual_help": "Puts every control back to the key it had at first.",
-    "new_grid": "Adds this form on a new grid of its own and selects it. A grid can be moved and turned freely, apart from every other grid, and grids may overlap.",
-    "this_grid": "Adds this form to the selected form's grid, beside the forms already on it. Forms on one grid move and turn together, and each keeps to the grid's lattice.",
+    "new_grid": "On a new grid of its own, which can be moved and turned freely, apart from every other grid. Grids may overlap.",
+    "this_grid": "On the selected form's grid, beside the forms already there. Forms on one grid move and turn together, and each keeps to the grid's lattice.",
     "grid": "A grid holds one form or several. The forms on a grid keep to its lattice: whole microbricks, and quarter turns. The grid itself can stand anywhere, at any angle, and carries its forms with it.",
     "grid_level": "Level: this grid is the world's own. It stands on whole microbricks and its bricks are saved as ordinary bricks.",
     "grid_turned": "Turned: this grid goes to the game as a frozen grid of its own, at this place and angle.",
     "grid_place": "Where the grid stands in the world, in microbricks. A level grid keeps to whole microbricks. A turned grid can stand anywhere. Hold the arrows key in the view to move it along one axis.",
     "own_grid": "Moves this form onto a new grid of its own, exactly where it stands, so that it can be moved and turned apart from the forms it shared a grid with.",
     "level": "Takes away the grid's turn, so that its forms lie along the world's grid again. The grid moves to the nearest whole microbrick.",
-    "quarter": "Turns the form a quarter turn on its grid, about the grid's x, y or z, around the middle of the form. A form can only turn on its grid by quarter turns. To turn it by any other angle, turn its grid: hold the gyroscope key in the view and drag a ring."
+    "quarter": "Turns the form a quarter turn on its grid, about the grid's x, y or z, around the middle of the form. A form can only turn on its grid by quarter turns. To turn it by any other angle, turn its grid: hold the gyroscope key in the view and drag a ring.",
+    "add": "Adds this form and selects it. With a form selected, you are asked whether it goes on that form's grid or on a new one.",
+    "add_where": "Which grid should it go on?",
+    "close": "Closes this and changes nothing."
   },
   "controls": {
     "forward": {

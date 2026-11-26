@@ -178,15 +178,16 @@ impl Shell {
             });
             // What the panel leaves of the window is the view.
             let rest = ui.available_rect_before_wrap();
-            // While the controls menu is open the keys are its own: the
-            // next one pressed may be a control's new key.
-            let keys = !shown.controls;
+            // While the controls menu or a prompt is open the keys are its
+            // own: the next one pressed may be a control's new key.
+            let keys = !shown.busy();
             let seconds = seconds.min(0.1);
             flying =
                 viewport.show(ui.ctx(), rest, editor, stage, fly, shown, controls, keys, seconds);
             if shown.controls {
                 controls.show(ui.ctx(), &mut shown.controls);
             }
+            shown.prompt(ui.ctx(), editor);
         });
         // What the panel changed is shown in this same frame.
         self.stage.sync(&self.editor, gpu, renderer);
