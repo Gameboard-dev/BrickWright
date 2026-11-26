@@ -11,6 +11,8 @@ use brickwright_render::{line, Mark};
 
 const LINE: [u8; 3] = [236, 236, 242];
 const SHADE: [u8; 3] = [20, 22, 26];
+/// How near two numbers may be written, in points.
+const APART: f32 = 20.0;
 /// How far off its edge a ruler stands, in microbricks.
 const OFF: f32 = 0.03;
 
@@ -57,6 +59,7 @@ pub fn draw(
         })
     };
     let rulers = (0..3).flat_map(edges);
+    let mut written: Vec<egui::Pos2> = Vec::new();
     for (axis, zero, tick) in rulers {
         let length = (high[axis] - low[axis]) as i32;
         if length <= 0 {
@@ -86,7 +89,12 @@ pub fn draw(
             // right before it gives way, so the two numbers do not overlap.
             let crowded = cells != length && ((length - cells) as f32) * per_cell < 22.0;
             if numbered && !crowded {
-                if let Some(label) = seen(at(cells as f32) + tick * 1.9) {
+                // Seen from the side, the rulers of the near edges and the
+                // far ones fall on one another: a number is left out
+                // where one is written already.
+                let free = |label: &egui::Pos2| written.iter().all(|w| w.distance(*label) >= APART);
+                if let Some(label) = seen(at(cells as f32) + tick * 1.9).filter(free) {
+                    written.push(label);
                     let font =
                         egui::FontId::proportional(if cells == length { 13.5 } else { 11.5 });
                     let centred = egui::Align2::CENTER_CENTER;
