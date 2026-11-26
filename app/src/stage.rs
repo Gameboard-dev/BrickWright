@@ -61,6 +61,8 @@ struct Shown {
     grid: Grid,
     bricks: Vec<Brick>,
     parts: Vec<(Frame, Vec<Brick>)>,
+    /// For each body, which sides of its bricks can be seen.
+    sides: Vec<Vec<u8>>,
     faces: usize,
 }
 
@@ -74,9 +76,18 @@ impl Shown {
     }
 }
 
-/// A form as built: what it was built from, its own bricks, and each
-/// part's.
-type Built = (Placed, Vec<Brick>, Vec<(Frame, Vec<Brick>)>);
+/// A form as built: what it was built from, its own bricks, each part's,
+/// and for each of those bodies in turn, which sides of its bricks can be
+/// seen. Finding those is most of the work for a form of few, very large
+/// bricks, so it is done with the build and not when the card is given it.
+type Built = (Placed, Vec<Brick>, Vec<(Frame, Vec<Brick>)>, Vec<Vec<u8>>);
+
+fn built(placed: Placed) -> Built {
+    let (bricks, parts) = (placed.bricks(), placed.parts());
+    let bodies = std::iter::once(&bricks).chain(parts.iter().map(|(_, bricks)| bricks));
+    let sides = bodies.map(|bricks| seen(bricks)).collect();
+    (placed, bricks, parts, sides)
+}
 
 /// Builds forms on a thread of its own, one at a time.
 ///
@@ -104,11 +115,11 @@ struct Builder {
 impl Builder {
     fn start() -> Builder {
         let (jobs, asked) = std::sync::mpsc::channel::<Placed>();
-        let (built, done) = std::sync::mpsc::channel();
+        let (done_by, done) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
             // Until the stage is gone, and its end of either line with it.
             for placed in asked {
-                if built.send((placed, placed.bricks(), placed.parts())).is_err() {
+                if done_by.send(built(placed)).is_err() {
                     break;
                 }
             }
@@ -175,7 +186,7 @@ impl Stage {
             }
             return None;
         }
-        Some((*placed, placed.bricks(), placed.parts()))
+        Some(built(*placed))
     }
 
     /// The build the builder has finished, if it has one.
@@ -196,8 +207,9 @@ impl Stage {
         let mut changes = Vec::new();
         // A build that has come back is shown, if its form is still there:
         // as it was built, which the document may have moved on from.
-        let show = |shown: &mut BTreeMap<u32, Shown>, (placed, bricks, parts): Built, grid: Grid| {
-            let was = shown.insert(placed.id, Shown { placed, grid, bricks, parts, faces: 0 });
+        let show = |shown: &mut BTreeMap<u32, Shown>, built: Built, grid: Grid| {
+            let (placed, bricks, parts, sides) = built;
+            let was = shown.insert(placed.id, Shown { placed, grid, bricks, parts, sides, faces: 0 });
             Change::Built(placed.id, was.map_or(0, |was| 1 + was.parts.len()))
         };
         if let Some(built) = self.finished() {
@@ -261,7 +273,8 @@ impl Stage {
                     let shown = &self.shown[&id];
                     let mut faces = 0;
                     for (body, (model, bricks)) in shown.bodies().enumerate() {
-                        faces += renderer.set_bricks(gpu, set(id, body), bricks, &seen(bricks), model);
+                        let sides = &shown.sides[body];
+                        faces += renderer.set_bricks(gpu, set(id, body), bricks, sides, model);
                         // A form's parts may lie in one plane where they
                         // meet: each is a layer, so that they do not flicker.
                         renderer.set_layer(set(id, body), body as u32);
