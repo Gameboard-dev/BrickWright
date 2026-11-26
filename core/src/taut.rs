@@ -60,6 +60,14 @@ pub fn taut(pieces: Vec<Piece>, inside: Inside) -> Vec<Piece> {
     smoothed.unwrap_or(pieces)
 }
 
+/// The pieces of a region whose outline is already on the lattice: loops
+/// of lattice points, the region on the left of each. Nothing is moved.
+/// Each sloped edge is wedges of its own slope, and the rest rectangles.
+/// `None` if the loops cannot be filled (see [`fill`]).
+pub fn exact(loops: &[Vec<Point>]) -> Option<Vec<Piece>> {
+    fill(&joined(loops)?)
+}
+
 fn sub(a: Point, b: Point) -> [i64; 2] {
     [(a[0] - b[0]) as i64, (a[1] - b[1]) as i64]
 }

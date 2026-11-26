@@ -18,6 +18,11 @@ pub enum Region {
     /// is points from left to right, straight between them; outside its
     /// first and last points there is nothing.
     Under { curve: Vec<[f64; 2]> },
+    /// The inside of a closed outline of straight edges whose corners are
+    /// all lattice points, walked with the inside on the left. Such a
+    /// region needs no laying on the lattice: it is on it already, and is
+    /// made into pieces as it stands (see [`Region::outline`]).
+    Polygon(Vec<[i32; 2]>),
     /// A region seen across a line: the line along which coordinate `axis`
     /// is half of `twice`. Flipped, every point is where its image was.
     /// With `both`, the region's low side is kept and its high side is the
@@ -48,6 +53,25 @@ impl Region {
             Region::Oval { centre, radii } => {
                 let (x, y) = ((p[0] - centre[0]) / radii[0], (p[1] - centre[1]) / radii[1]);
                 x * x + y * y - 1.0
+            }
+            Region::Polygon(corners) => {
+                // A line from the point to the right crosses the outline
+                // an odd number of times if the point is inside.
+                // https://en.wikipedia.org/wiki/Point_in_polygon
+                let mut inside = false;
+                for (k, a) in corners.iter().enumerate() {
+                    let b = corners[(k + 1) % corners.len()];
+                    let (a, b) = (a.map(f64::from), b.map(f64::from));
+                    if (a[1] > p[1]) != (b[1] > p[1]) {
+                        let across = a[0] + (p[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0]);
+                        inside ^= p[0] < across;
+                    }
+                }
+                if inside {
+                    -1.0
+                } else {
+                    1.0
+                }
             }
             Region::Under { curve } => {
                 // The stretch of the curve over the point is found by
@@ -93,6 +117,17 @@ impl Region {
         }
     }
 
+    /// The region's outline as loops of lattice points, the region on the
+    /// left of each, if it is made of straight edges between lattice
+    /// points. Its edges are then exact as they stand, and it is not put
+    /// through the rule that lays curves on the lattice.
+    pub fn outline(&self) -> Option<Vec<Vec<[i32; 2]>>> {
+        match self {
+            Region::Polygon(corners) => Some(vec![corners.clone()]),
+            _ => None,
+        }
+    }
+
     /// The whole cells the region can reach: its box, rounded outward.
     pub fn bounds(&self) -> ([i32; 2], [i32; 2]) {
         let (low, high) = match self {
@@ -104,6 +139,12 @@ impl Region {
                 [centre[0] - radii[0], centre[1] - radii[1]],
                 [centre[0] + radii[0], centre[1] + radii[1]],
             ),
+            Region::Polygon(corners) => {
+                let ends = |axis: usize| corners.iter().map(move |p| p[axis]);
+                let low = [0, 1].map(|axis| ends(axis).min().unwrap_or(0));
+                let high = [0, 1].map(|axis| ends(axis).max().unwrap_or(0));
+                return (low, high);
+            }
             Region::Under { curve } => {
                 let ends = |axis: usize| curve.iter().map(move |p| p[axis]);
                 let least = |axis| ends(axis).fold(f64::INFINITY, f64::min);
@@ -143,6 +184,12 @@ mod tests {
         let oval = Region::Oval { centre: [0.0, 0.0], radii: [6.0, 2.0] };
         assert!(oval.holds([6.0, 0.0]) && oval.holds([0.0, 2.0]) && !oval.holds([5.0, 1.5]));
         assert_eq!(oval.bounds(), ([-6, -2], [6, 2]));
+
+        let wedge = Region::Polygon(vec![[0, 0], [6, 0], [0, 4]]);
+        assert!(wedge.holds([1.0, 1.0]) && wedge.holds([4.0, 1.0]) && !wedge.holds([4.0, 2.0]));
+        assert_eq!(wedge.bounds(), ([0, 0], [6, 4]));
+        assert_eq!(wedge.outline(), Some(vec![vec![[0, 0], [6, 0], [0, 4]]]));
+        assert_eq!(oval.outline(), None, "a curve has no outline of straight edges");
 
         // A roof: up to 4 at the middle, down to 0 at 2 either side.
         let roof = Region::Under { curve: vec![[-2.0, 0.0], [0.0, 4.0], [2.0, 0.0]] };

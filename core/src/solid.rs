@@ -41,10 +41,7 @@ pub fn build(slabs: &[Slab]) -> Vec<Brick> {
     // The bricks of the slabs that are deep along x, along y and along z.
     let mut bricks: [Vec<Brick>; 3] = Default::default();
     for slab in slabs {
-        let (low, high) = slab.region.bounds();
-        // Two cells of margin: the quantiser needs to see past every edge.
-        let (low, high) = ([low[0] - 2, low[1] - 2], [high[0] + 2, high[1] + 2]);
-        for piece in quantise(low, high, |p| slab.region.holds(p)) {
+        for piece in pieces(&slab.region) {
             // A slab deeper than the game's longest brick is several bricks deep.
             let mut from = slab.from;
             while from < slab.to {
@@ -56,6 +53,19 @@ pub fn build(slabs: &[Slab]) -> Vec<Brick> {
     }
     let joined = bricks.into_iter().enumerate().map(|(axis, bricks)| along(bricks, axis));
     joined.flatten().collect()
+}
+
+/// A region as pieces on the lattice. A region of straight edges between
+/// lattice points is exact already, and is cut into pieces as it stands. A
+/// region with curves is laid on the lattice by the one rule for them.
+pub fn pieces(region: &Region) -> Vec<Piece> {
+    if let Some(exact) = region.outline().and_then(|loops| crate::taut::exact(&loops)) {
+        return exact;
+    }
+    let (low, high) = region.bounds();
+    // Two cells of margin: the quantiser needs to see past every edge.
+    let (low, high) = ([low[0] - 2, low[1] - 2], [high[0] + 2, high[1] + 2]);
+    quantise(low, high, |p| region.holds(p))
 }
 
 /// Slabs seen across a plane: the plane across which coordinate `axis` is

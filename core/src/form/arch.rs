@@ -71,13 +71,6 @@ fn curve(kind: i64, half: f64, rise: f64, out: f64) -> Vec<[f64; 2]> {
             let arc = move |x: f64| (radius * radius - (x + centre) * (x + centre)).max(0.0).sqrt();
             (half + out, Box::new(arc))
         }
-        // Two straight sides. The band's are the same sides moved outward
-        // by its thickness.
-        TRIANGULAR => {
-            let side = half.hypot(rise);
-            let crown = rise + out * side / half;
-            (half + out * side / rise, Box::new(move |x: f64| crown - x * rise / half))
-        }
         // Half an ellipse.
         ELLIPTICAL => {
             let (a, b) = (half + out, rise + out);
@@ -135,12 +128,50 @@ impl Arch {
     /// A pointed arch is at least as high as half its span: lower, its two
     /// arcs would not reach each other. One asked for lower is built at
     /// that height, and the note says so.
+    /// A triangular arch's sides rise in steps (see [`Arch::step`]), and
+    /// its band is the same wedge repeated only if it is a whole number of
+    /// steps thick. A thickness between is built as the nearest whole
+    /// number of steps, and the note says so. A band thinner than one step
+    /// cannot be made of steps at all: it is built as asked, with sides as
+    /// near the opening's angle as the lattice allows, and the note says
+    /// which rise would give it sides of one wedge.
+    fn settle_triangle(&mut self) -> Vec<Note> {
+        let step = self.step()[0] as i64;
+        if self.thickness % step == 0 {
+            return Vec::new();
+        }
+        if step > self.thickness {
+            // Built as asked, in small ramps. The nearest rise whose
+            // steps this thickness is a whole number of would give sides
+            // of one wedge repeated, and the note names it.
+            let fits = |rise: &i64| {
+                let step = Self::step_of(self.span, *rise)[0] as i64;
+                *rise >= 1 && self.thickness % step == 0
+            };
+            let near = (1..self.rise).flat_map(|by| [self.rise + by, self.rise - by]).find(fits);
+            let values = |better| vec![("rise", self.rise), ("better", better)];
+            return near
+                .map(|better| Note { key: "arch.triangle_ramps", values: values(better) })
+                .into_iter()
+                .collect();
+        }
+        let built = ((self.thickness + step / 2) / step).max(1) * step;
+        let asked = std::mem::replace(&mut self.thickness, built);
+        vec![Note {
+            key: "arch.triangle_step",
+            values: vec![("asked", asked), ("built", built), ("step", step)],
+        }]
+    }
+
     /// It has no stretch to take away.
     pub fn unstretched(&self) -> Option<Arch> {
         None
     }
 
     pub fn settle(&mut self) -> Vec<Note> {
+        if self.kind == TRIANGULAR {
+            return self.settle_triangle();
+        }
         let least = (self.span + 1) / 2;
         if self.kind != POINTED || self.rise >= least {
             return Vec::new();
@@ -167,6 +198,11 @@ impl Arch {
 
     /// The arch's slab: its feet on the ground, its depth centred.
     pub fn slabs(&self, colour: [u8; 4]) -> Vec<Slab> {
+        let from = -(self.depth as i32 / 2);
+        let slab = |region| Slab { region, axis: 1, from, to: from + self.depth as i32, colour };
+        if self.kind == TRIANGULAR {
+            return vec![slab(self.triangle())];
+        }
         let (half, rise) = (self.span as f64 / 2.0, self.rise as f64);
         // The opening's feet are on lattice lines, so the opening is as
         // wide as asked: an odd span has its middle half a microbrick over.
@@ -183,8 +219,66 @@ impl Arch {
         } else {
             Region::Less(Box::new(whole), Box::new(under(0.0)))
         };
-        let from = -(self.depth as i32 / 2);
-        vec![Slab { region, axis: 1, from, to: from + self.depth as i32, colour }]
+        vec![slab(region)]
+    }
+
+    /// One step along a side of the triangular arch, in the fewest whole
+    /// microbricks: how far along the ground, and how far up. A span of 40
+    /// and a rise of 30 step 2 along and 3 up.
+    fn step(&self) -> [i32; 2] {
+        Self::step_of(self.span, self.rise)
+    }
+
+    fn step_of(span: i64, rise: i64) -> [i32; 2] {
+        let (run, rise) = (span as i32 / 2, rise as i32);
+        let steps = gcd(run, rise);
+        [run / steps, rise / steps]
+    }
+
+    /// The triangular arch: two straight sides. It has no curve to be laid
+    /// on the lattice, so it is described by its corners, which are all
+    /// lattice points, and each side is then wedges of one slope end to
+    /// end.
+    ///
+    /// The band is its thickness wide along the ground at each foot. Where
+    /// that is a whole number of steps (see [`Arch::settle`]), its sides
+    /// are the opening's sides moved out by those steps: the same angle,
+    /// through lattice points all the way, so the same wedge repeated. An
+    /// odd span has a crown one microbrick wide, so that both sides still
+    /// run between lattice points.
+    fn triangle(&self) -> Region {
+        let (span, rise, thick) = (self.span as i32, self.rise as i32, self.thickness as i32);
+        let run = span / 2;
+        let (left, right) = (-run, span - run);
+        // The crown: one point, or two a microbrick apart.
+        let crown = |height: i32| [[left + run, height], [right - run, height]];
+        let [along, up] = self.step();
+        // The band's crown: as many steps up as its feet are steps out.
+        // Where its thickness is no whole number of steps, the height that
+        // keeps its sides nearest the opening's angle.
+        let above = if thick % along == 0 {
+            thick / along * up
+        } else {
+            (thick as f64 * rise as f64 / run as f64).round() as i32
+        };
+        let [crown_left, crown_right] = crown(rise + above);
+        let mut corners = vec![[left - thick, 0]];
+        if self.filled == 0 {
+            let [inner_left, inner_right] = crown(rise);
+            corners.extend([[left, 0], inner_left, inner_right, [right, 0]]);
+        }
+        corners.extend([[right + thick, 0], crown_right, crown_left]);
+        // A crown of one point is one corner, not two.
+        corners.dedup();
+        Region::Polygon(corners)
+    }
+}
+
+fn gcd(a: i32, b: i32) -> i32 {
+    if b == 0 {
+        a.abs()
+    } else {
+        gcd(b, a % b)
     }
 }
 
@@ -210,7 +304,8 @@ mod tests {
 
     #[test]
     fn every_curve_goes_through_its_feet_and_its_crown() {
-        for kind in 0..KINDS.len() as i64 {
+        // The triangular arch is corners, not a curve.
+        for kind in (0..KINDS.len() as i64).filter(|kind| *kind != TRIANGULAR) {
             for (half, rise) in [(20.0, 30.0), (20.0, 20.0), (30.0, 12.0), (7.5, 40.0)] {
                 if kind == POINTED && rise < half {
                     continue;
@@ -245,10 +340,7 @@ mod tests {
 
     /// The cells of the arch's face, as it is laid on the lattice.
     fn laid(made: &Arch) -> std::collections::BTreeMap<[i32; 2], u8> {
-        let region = &made.slabs([0; 4])[0].region;
-        let (low, high) = region.bounds();
-        let (low, high) = ([low[0] - 2, low[1] - 2], [high[0] + 2, high[1] + 2]);
-        crate::quantise::shape_of(&crate::quantise::quantise(low, high, |p| region.holds(p)))
+        crate::quantise::shape_of(&crate::solid::pieces(&made.slabs([0; 4])[0].region))
     }
 
     #[test]
@@ -336,6 +428,50 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A triangular arch's sides are each one slope: every sloped brick is
+    /// a whole number of the same step, 2 along and 3 up for a span of 40
+    /// and a rise of 30.
+    #[test]
+    fn a_triangular_arch_is_one_ramp_repeated() {
+        let cases = [
+            (40, 30, 4, [2, 3]),
+            (40, 20, 6, [1, 1]),
+            (41, 30, 5, [2, 3]),
+            (30, 45, 3, [1, 3]),
+            (16, 50, 5, [4, 25]),
+        ];
+        for (span, rise, thickness, step) in cases {
+            let mut made = Arch { kind: TRIANGULAR, span, rise, thickness, ..Arch::default() };
+            let notes = made.settle();
+            // A thickness that is no whole number of steps is built as the
+            // nearest that is, and said.
+            assert_eq!(made.thickness % step[0] as i64, 0, "span {span}, rise {rise}");
+            assert_eq!(notes.is_empty(), thickness % step[0] as i64 == 0);
+            let bricks = build(&made.slabs([0; 4]));
+            let sloped: Vec<&Brick> = bricks.iter().filter(|b| b.shape != 0xff).collect();
+            assert!(!sloped.is_empty());
+            for brick in sloped {
+                let (along, up) = (brick.ext[0] as i32, brick.ext[2] as i32);
+                let name = format!("span {span}, rise {rise}: a ramp {along} by {up}");
+                assert!(along % step[0] == 0 && up % step[1] == 0, "{name}");
+                assert_eq!(along / step[0], up / step[1], "{name}");
+            }
+            // It is its thickness wide along the ground at each foot.
+            let low = bricks.iter().map(|b| b.min[0]).min().unwrap();
+            assert_eq!(low as i64, -(span / 2) - made.thickness, "span {span}, rise {rise}");
+            assert!(bricks.iter().all(|b| b.min[2] >= 0));
+        }
+        // A band thinner than one step is built as asked, and the note
+        // names the nearest rise that would step evenly.
+        let mut thin =
+            Arch { kind: TRIANGULAR, span: 40, rise: 29, thickness: 4, ..Arch::default() };
+        let notes = thin.settle();
+        assert_eq!((thin.thickness, thin.rise), (4, 29), "nothing is changed");
+        assert_eq!(notes[0].values, vec![("rise", 29), ("better", 30)]);
+        let low = build(&thin.slabs([0; 4])).iter().map(|b| b.min[0]).min().unwrap();
+        assert_eq!(low, -24);
     }
 
     #[test]

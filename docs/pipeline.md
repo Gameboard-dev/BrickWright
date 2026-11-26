@@ -66,6 +66,14 @@ That ring was 222 bricks before these steps, with the same outline. The test `jo
 
 Where an outline touches itself, or a band is so thin that two ramps would need the same cell, this step leaves the pieces as they were.
 
+## Straight-sided regions skip the rule
+
+The rule above is for curves, where an edge has to be moved onto the grid. A region made only of straight edges between grid points is on the grid already. Putting it through the rule would treat each straight side as a curve and bend it in small ramps.
+
+Such a region is described by its corners (`Region::Polygon` in [core/src/region.rs](../core/src/region.rs)) and cut into pieces as it stands: each sloped side becomes wedges of that side's own slope, end to end, and the rest rectangles. The triangular arch is described this way. With a span of 40 and a rise of 30 its sides step 2 along and 3 up, and each side is that one wedge repeated.
+
+A side can be one wedge repeated only if the band is a whole number of steps thick, so the triangular arch's thickness is measured along the ground at its feet and kept to a multiple of the step. A thickness between is built as the nearest multiple, and a note says so. Where the span and the rise share no simple step (a rise of 29 over a half-span of 20), no repeated wedge fits a thin band, and the sides are built from small ramps; the note then names the nearest rise that steps evenly.
+
 ## Depth makes bricks, and bricks are joined
 
 Each piece of a slab is given the slab's depth, which makes it a brick ([core/src/solid.rs](../core/src/solid.rs)). Then [core/src/merge.rs](../core/src/merge.rs) joins bricks that stand one above another through the depth. Across a slab's plane nothing more is joined: the plane is already laid in large pieces with the region's own symmetry, and joining again from one side would undo that symmetry.

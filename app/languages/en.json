@@ -59,7 +59,7 @@
         "kind": {
           "label": "Kind",
           "unit": "",
-          "help": "The curve of the opening's head. Round is an arc of a circle, and a half circle on straight legs where the rise is more than half the span. Pointed is two arcs that meet at a point. Triangular has two straight sides. Elliptical is half an ellipse. Catenary is the shape of a hanging chain, upside down. Parabolic is a parabola."
+          "help": "The curve of the opening's head. Round is an arc of a circle, and a half circle on straight legs where the rise is more than half the span. Pointed is two arcs that meet at a point. Triangular has two straight sides, each laid as one wedge repeated; its thickness is measured along the ground at its feet. Elliptical is half an ellipse. Catenary is the shape of a hanging chain, upside down. Parabolic is a parabola."
         },
         "span": {
           "label": "Span",
@@ -90,7 +90,9 @@
     }
   },
   "notes": {
-    "arch.pointed_low": "A pointed arch cannot be lower than half its span, so Rise {asked} was built as {least} and Rise was set to {least}. Set Rise to {least} or more, make Span smaller, or choose another Kind."
+    "arch.pointed_low": "A pointed arch cannot be lower than half its span, so Rise {asked} was built as {least} and Rise was set to {least}. Set Rise to {least} or more, make Span smaller, or choose another Kind.",
+    "arch.triangle_step": "This triangular arch's sides step {step} microbricks along the ground at a time, so a band {asked} thick cannot be made of whole steps. It was built {built} thick and Thickness was set to {built}. Set Thickness to a multiple of {step}, or change Span or Rise.",
+    "arch.triangle_ramps": "With Rise {rise}, this arch's sides do not step evenly on the brick grid, so they are built from many small ramps. Set Rise to {better} for sides made of one ramp repeated."
   },
   "panel": {
     "place": "Where the form stands on its grid, in whole microbricks along the grid's own x, y and z. You can also drag the form in the view: along the ground, or up and down with Shift held.",
