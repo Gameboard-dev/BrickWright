@@ -17,12 +17,16 @@
 //!   cuts evenly spaced: half an octahedron. Its boxes hold a corner of a
 //!   box, or a box less a corner.
 //!
+//! Where a box's corners in the solid make no brick's shape, the box gets
+//! the brick with the most room that keeps to those corners, which is a
+//! little less than the solid there and never more.
+//!
 //! A hollow solid is the same solid less a smaller one from the same cuts:
 //! the corners the rule puts deeper than the wall's thickness. A box the
 //! smaller solid cuts through holds what is left of the box.
 
 use crate::merge::merge;
-use crate::shape::{rest, shape, Mask, CUBE};
+use crate::shape::{hull_of, rest, within, Mask, CUBE};
 use crate::Brick;
 
 /// A cut across an axis: where it is, and its number.
@@ -92,24 +96,41 @@ pub fn bricks(
                     whole
                 }
             };
-            for low in first..any.min(zs.len() - 1) {
-                let mask = |deep: i32| {
-                    (0..8u8)
-                        .filter(|c| level(c & 3, zs[low + (c >> 2) as usize].1) <= deep)
-                        .fold(0, |mask, c| mask | 1 << c)
+            let top = any.min(zs.len() - 1);
+            // The corners that deep of the box from the cut `low` up to
+            // the cut `span` above it.
+            let mask = |low: usize, span: usize, deep: i32| {
+                (0..8u8)
+                    .filter(|c| level(c & 3, zs[low + span * (c >> 2) as usize].1) <= deep)
+                    .fold(0, |mask, c| mask | 1 << c)
+            };
+            // How much of the solid such a box's brick holds.
+            let room = |low: usize, span: usize| {
+                let share = within(mask(low, span, 0)).and_then(hull_of).map_or(0, |s| s.volume6());
+                share as i64 * (zs[low + span].0 - zs[low].0) as i64
+            };
+            let mut low = first;
+            while low < top {
+                // Two boxes are taken as one where one brick then holds
+                // more: a slope twice as steep as the cuts is a ramp
+                // through both, and would be a ramp and a step in each.
+                let tall = low + 2 < zs.len() && room(low, 2) > room(low, 1) + room(low + 1, 1);
+                let span = 1 + tall as usize;
+                let (outer, hollow) =
+                    (mask(low, span, 0), wall.map_or(0, |wall| mask(low, span, -wall)));
+                let brick = match hull_of(hollow) {
+                    // What is left of a box the hollow cuts through. A
+                    // box it cuts through at the solid's surface has no
+                    // one brick, and is left empty.
+                    Some(_) if outer == CUBE => rest(hollow),
+                    Some(_) => None,
+                    // A hollow with no room in it takes nothing.
+                    None => within(outer),
                 };
-                let (outer, hollow) = (mask(0), wall.map_or(0, |wall| mask(-wall)));
-                // A hollow with no brick's shape is flat: it takes nothing.
-                let brick = match shape(hollow) {
-                    Some(_) => {
-                        debug_assert_eq!(outer, CUBE, "the wall is too thin for the cuts");
-                        rest(hollow)
-                    }
-                    None => Some(outer),
-                };
-                if let Some(mask) = brick.filter(|&mask| shape(mask).is_some()) {
-                    push(low, low + 1, mask);
+                if let Some(mask) = brick {
+                    push(low, low + span, mask);
                 }
+                low += span;
             }
         }
     }
@@ -119,7 +140,7 @@ pub fn bricks(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shape::Kind;
+    use crate::shape::{shape, Kind};
 
     /// Numbers that count from 0 at the middle to `count` at `reach`, in
     /// even steps.

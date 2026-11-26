@@ -58,8 +58,8 @@ impl Default for Panel {
             controls: false,
             new_grid: false,
             console: Console::default(),
-            // Ten microbricks to a cell, and not shown until asked for.
-            grid: (10, false),
+            // The ground's grid: a cell to a microbrick, shown from the start.
+            grid: (1, true),
         }
     }
 }
@@ -104,8 +104,7 @@ impl Panel {
         match self.console.show(ctx, view, editor, controls) {
             Some(Done::Said(line)) => self.status = format!("Done: {line}"),
             // With a size, shown at that size. With none, shown if it was
-            // hidden and hidden if it was shown, at the size it had: ten
-            // microbricks to begin with.
+            // hidden and hidden if it was shown, at the size it had.
             Some(Done::Grid(Some(size))) => self.grid = (size, true),
             Some(Done::Grid(None)) => self.grid = (self.grid.0.max(1), !self.grid.1),
             None => {}

@@ -101,17 +101,41 @@ pub fn build(solid: &Solid) -> Vec<Brick> {
     joined.flatten().chain(solid.bricks.iter().copied()).collect()
 }
 
+/// How many regions' pieces are kept for asking again.
+const KEPT: usize = 8;
+
+thread_local! {
+    /// The regions laid last, each with its pieces, the latest last. A
+    /// form whose depth or colour changes has the outline it had, and
+    /// its pieces are found here and not laid again. Each thread keeps its
+    /// own, so nothing is shared or locked.
+    static LAID: std::cell::RefCell<Vec<(Region, Vec<Piece>)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 /// A region as pieces on the lattice. A region of straight edges between
 /// lattice points is exact already, and is cut into pieces as it stands. A
 /// region with curves is laid on the lattice by the one rule for them.
 pub fn pieces(region: &Region) -> Vec<Piece> {
-    if let Some(exact) = region.outline().and_then(|loops| crate::taut::exact(&loops)) {
-        return exact;
+    let kept = |laid: &Vec<(Region, Vec<Piece>)>| {
+        laid.iter().find(|(known, _)| known == region).map(|(_, pieces)| pieces.clone())
+    };
+    if let Some(pieces) = LAID.with_borrow(kept) {
+        return pieces;
     }
-    let (low, high) = region.bounds();
-    // Two cells of margin: the quantiser needs to see past every edge.
-    let (low, high) = ([low[0] - 2, low[1] - 2], [high[0] + 2, high[1] + 2]);
-    quantise(low, high, |p| region.holds(p), |p| region.far(p))
+    let exact = region.outline().and_then(|loops| crate::taut::exact(&loops));
+    let pieces = exact.unwrap_or_else(|| {
+        let (low, high) = region.bounds();
+        // Two cells of margin: the quantiser needs to see past every edge.
+        let (low, high) = ([low[0] - 2, low[1] - 2], [high[0] + 2, high[1] + 2]);
+        quantise(low, high, |p| region.holds(p), |p| region.far(p))
+    });
+    LAID.with_borrow_mut(|laid| {
+        if laid.len() == KEPT {
+            laid.remove(0);
+        }
+        laid.push((region.clone(), pieces.clone()));
+    });
+    pieces
 }
 
 /// A solid seen across a plane: the plane across which coordinate `axis`

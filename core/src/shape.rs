@@ -260,6 +260,27 @@ pub fn shape(mask: Mask) -> Option<&'static Shape> {
     TABLE.get_or_init(table)[mask as usize].as_ref()
 }
 
+/// What a mask means if it is a hull of its corners: any shape but the
+/// inner corner, whose three corners are not what it is made of.
+pub fn hull_of(mask: Mask) -> Option<&'static Shape> {
+    shape(mask).filter(|shape| shape.kind != Kind::Inner)
+}
+
+/// The hull with the most room among those that keep to the corners of
+/// `mask`, or `None` if none has any room. A box whose corners in a solid
+/// make no brick's shape is filled with this: less than the solid there,
+/// and never outside it.
+pub fn within(mask: Mask) -> Option<Mask> {
+    static TABLE: OnceLock<[Mask; 256]> = OnceLock::new();
+    let best = |mask: usize| {
+        let kept = (0..=255u8).filter(|hull| hull & !(mask as u8) == 0);
+        let roomy = kept.filter_map(|hull| Some((hull_of(hull)?.volume6(), hull))).max();
+        roomy.map_or(0, |(_, hull)| hull)
+    };
+    let found = TABLE.get_or_init(|| std::array::from_fn(best))[mask as usize];
+    (found != 0).then_some(found)
+}
+
 /// The shape that is its box less the shape of `mask`, where that is a
 /// brick's shape too: a ramp for a ramp, a box less a corner for a corner,
 /// an inner corner for a hip, and each the other way.
@@ -549,6 +570,19 @@ mod tests {
             found += 1;
         }
         assert_eq!(found, 12 + 8 + 8 + 24 + 24);
+    }
+
+    #[test]
+    fn the_roomiest_hull_within_some_corners_keeps_to_them() {
+        for (mask, _) in all().into_iter().filter(|(_, shape)| shape.kind != Kind::Inner) {
+            assert_eq!(within(mask), Some(mask), "a hull is its own: {mask:#04x}");
+        }
+        // The foot and two corners across the top from each other make no
+        // brick: a third of the box is the most that fits.
+        let most = within(0x9f).unwrap();
+        assert_eq!((shape(most).unwrap().volume6(), most & !0x9f), (2, 0));
+        // Three corners have no room between them, whatever they are.
+        assert_eq!((within(0x07), within(0x00), within(0x0f)), (None, None, None));
     }
 
     #[test]
