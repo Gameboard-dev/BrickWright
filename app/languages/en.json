@@ -109,7 +109,7 @@
         },
         "hollow": {
           "label": "Hollow",
-          "help": "Leaves only the pyramid's surface, open underneath. The wall is one step of the slope thick: the largest number that divides half of each base size and the height says how many steps there are, so sizes of 24, 24 and 16 give 4 steps and a wall 3 microbricks wide at the foot."
+          "help": "Leaves only the pyramid's surface, open underneath. The wall is one step of the slope thick: the largest number that divides half of each base size and the height says how many steps there are, so sizes of 24, 24 and 16 give 4 steps and a wall 3 microbricks wide at the foot. Sizes that share no such number are moved to the nearest that do."
         }
       }
     }
@@ -118,7 +118,7 @@
     "arch.pointed_low": "A pointed arch cannot be lower than half its span, so Rise {asked} was built as {least} and Rise was set to {least}. Set Rise to {least} or more, make Span smaller, or choose another Kind.",
     "arch.triangle_step": "This triangular arch's sides step {step} microbricks along the ground at a time, so a band {asked} thick cannot be made of whole steps. It was built {built} thick and Thickness was set to {built}. Set Thickness to a multiple of {step}, or change Span or Rise.",
     "arch.triangle_ramps": "With Rise {rise}, this arch's sides do not step evenly on the brick grid, so they are built from many small ramps. Set Rise to {better} for sides made of one ramp repeated.",
-    "pyramid.hollow_steps": "A hollow pyramid's wall is one step of its slope thick, and half of each of this pyramid's base sizes and its height share no step, so there is no room inside the wall. It was built solid and Hollow was unticked. Set Size along X to {width}, Size along Y to {depth} and Height to {height}, then tick Hollow."
+    "pyramid.hollow_steps": "A hollow pyramid's wall is made of whole steps of its slope, so half of each base size and the height must share a divisor. {asked_width} by {asked_depth} and {asked_height} high share none, which would leave no room inside. The nearest sizes that do were built: Size along X was set to {width}, Size along Y to {depth} and Height to {height}."
   },
   "panel": {
     "place": "Where the form stands on its grid, in whole microbricks along the grid's own x, y and z. You can also drag the form in the view: along the ground, or up and down with Shift held.",

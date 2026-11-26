@@ -203,6 +203,7 @@ impl Shell {
         if std::mem::take(&mut self.panel.fit) {
             self.fit();
         }
+        renderer.marks = std::mem::take(&mut self.viewport.marks);
         let drawn = renderer.draw(gpu, encoder, target, size, &camera);
 
         let shapes = self.context.tessellate(output.shapes, output.pixels_per_point);

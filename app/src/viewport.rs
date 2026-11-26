@@ -43,6 +43,7 @@ use crate::view::View;
 use brickwright_core::document::{Document, Grid, Placed};
 use brickwright_core::form::Handle;
 use brickwright_render::glam::{Quat, Vec2, Vec3};
+use brickwright_render::{ball, Mark};
 
 /// How near a press must be to a dot, an arrow or a ring to take hold of
 /// it, in points.
@@ -59,6 +60,11 @@ const CASE: f32 = 0.5;
 /// nothing, in microbricks: for sliding and for the wheel.
 const FAR: f32 = 100.0;
 
+/// A dot on a form: its radius in points of the screen, its colour, and
+/// how opaque it is.
+const DOT: f32 = 6.75;
+const DOT_COLOUR: [u8; 3] = [245, 245, 245];
+const DOT_OPAQUE: f32 = 0.8;
 const WHITE: egui::Color32 = egui::Color32::from_rgb(245, 245, 245);
 const INK: egui::Color32 = egui::Color32::from_rgb(30, 30, 30);
 /// The cube of faces: the face chosen, the others, and the outline of the
@@ -194,6 +200,9 @@ enum Drag {
 
 #[derive(Default)]
 pub struct Viewport {
+    /// The lines and dots over the selected form, for the renderer to draw
+    /// in the frame being made.
+    pub marks: Vec<Mark>,
     drag: Drag,
     /// When the turning key went down, while it is down, and whether a
     /// ring has been dragged since: a hold that turned the grid by a ring
@@ -352,7 +361,9 @@ impl Viewport {
 
         // Over the view and not over the panel.
         let painter = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(rect);
-        draw(&painter, &view, editor, stage, panel.rulers, arrows, rings);
+        self.marks.clear();
+        let scale = ctx.pixels_per_point();
+        draw(&painter, &mut self.marks, scale, &view, editor, stage, panel.rulers, arrows, rings);
         if rings && !ring_dragged {
             faces(&painter, &view, editor, ray);
         }
@@ -361,7 +372,9 @@ impl Viewport {
             if moved >= CLICK {
                 let key = if upright { "drag_level" } else { "drag_upright" };
                 let corner = rect.right_bottom() - egui::vec2(14.0, 14.0);
-                crate::ui::hint(ctx, corner, &crate::text::panel(key));
+                let words =
+                    egui::RichText::new(crate::text::panel(key)).color(egui::Color32::WHITE);
+                crate::ui::hint(ctx, egui::Align2::RIGHT_BOTTOM, corner, words);
             }
         }
         flying
@@ -607,8 +620,11 @@ fn click(editor: &mut Editor, stage: &Stage, view: &View, panel: &mut Panel, at:
 
 /// What stands over the selected form: its white dots, its rulers if they
 /// are on, and its grid's arrows and rings while their keys are held.
+#[allow(clippy::too_many_arguments)]
 fn draw(
     painter: &egui::Painter,
+    marks: &mut Vec<Mark>,
+    scale: f32,
     view: &View,
     editor: &Editor,
     stage: &Stage,
@@ -620,18 +636,18 @@ fn draw(
     let point = |world: Vec3| view.on_screen(world).map(|p| egui::pos2(p.x, p.y));
     if rulers {
         let (low, high) = placed.bounds();
+        let world = |local: Vec3| stand.point(local);
         let place = |local: Vec3| point(stand.point(local));
+        // Only the numbers are asked about one at a time: a ray each.
         let seen = |local: Vec3| {
             let at = stand.point(local);
             point(at).filter(|_| !Stand::hidden(view, stage, at))
         };
-        crate::ruler::draw(painter, place, seen, low, high);
+        crate::ruler::draw(painter, marks, scale, world, place, seen, low, high);
     }
+    // The dots: balls the card draws, dark where the form is in front.
     for handle in placed.handles() {
-        let dot = stand.side(&placed, handle).0;
-        if let Some(at) = point(dot).filter(|_| !Stand::hidden(view, stage, dot)) {
-            painter.circle(at, 6.0, WHITE, egui::Stroke::new(1.5, INK));
-        }
+        marks.push(ball(stand.side(&placed, handle).0, 2.0 * DOT * scale, DOT_COLOUR, DOT_OPAQUE));
     }
     let Some((_, centre)) = hub(&editor.document, &grid) else { return };
     let size = (centre - view.eye).length();

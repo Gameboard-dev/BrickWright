@@ -22,6 +22,29 @@ use wgpu::util::DeviceExt;
 /// The sky, in linear light.
 const SKY: wgpu::Color = wgpu::Color { r: 0.42, g: 0.60, b: 0.85, a: 1.0 };
 
+/// A line or a dot drawn over the scene, a number of pixels wide whatever
+/// its distance: a ruler's line, a dot to drag. The card finds what of it
+/// is behind a brick (see `shaders/marks.wgsl`). The numbers are the
+/// shader's `Mark`, in its order.
+pub type Mark = [f32; 12];
+
+/// A line from `from` to `to` in the world, `width` pixels wide, of a
+/// colour as a screen shows it. It is not drawn where a brick is in front.
+pub fn line(from: Vec3, to: Vec3, width: f32, colour: [u8; 3]) -> Mark {
+    // The picture is worked out in linear light.
+    // https://en.wikipedia.org/wiki/SRGB#Transfer_function_(%22gamma%22)
+    let [r, g, b] = colour.map(|c| (c as f32 / 255.0).powf(2.2));
+    [from.x, from.y, from.z, width / 2.0, to.x, to.y, to.z, 0.0, r, g, b, 1.0]
+}
+
+/// A dot at a point of the world, `width` pixels across, shaded as a ball
+/// that is seen through a little. Behind a brick it is drawn dark.
+pub fn ball(at: Vec3, width: f32, colour: [u8; 3], opaque: f32) -> Mark {
+    let mut mark = line(at, at, width, colour);
+    (mark[7], mark[11]) = (1.0, opaque);
+    mark
+}
+
 /// What one frame drew, for reports and measurements.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Drawn {
@@ -81,6 +104,9 @@ pub struct Renderer {
     /// The size of the cells of the grid drawn on the ground, in
     /// microbricks. Zero draws none.
     pub grid: f32,
+    /// The marks of the next frame. Drawing a frame takes them: whoever
+    /// wants marks gives them afresh for each.
+    pub marks: Vec<Mark>,
 }
 
 impl Renderer {
@@ -98,6 +124,7 @@ impl Renderer {
             stale: true,
             ground: true,
             grid: 0.0,
+            marks: Vec::new(),
         }
     }
 
@@ -266,6 +293,8 @@ impl Renderer {
         globals[36..52].copy_from_slice(&view_proj.inverse().to_cols_array());
         globals[52..55].copy_from_slice(&camera.eye.to_array());
         globals[56] = self.grid;
+        (globals[57], globals[58]) = (size.0 as f32, size.1 as f32);
+        let marks = std::mem::take(&mut self.marks);
         gpu.queue.write_buffer(&self.fixed.globals, 0, bytemuck::cast_slice(&globals));
 
         let depth_pass = |view, clear| wgpu::RenderPassDepthStencilAttachment {
@@ -353,6 +382,21 @@ impl Renderer {
             pass.set_bind_group(0, &self.fixed.globals_group, &[]);
             pass.set_bind_group(2, &self.fixed.shadow_group, &[]);
             pass.draw(0..3, 0..1);
+        }
+        if !marks.is_empty() {
+            // A few dozen marks at most, so a buffer made for the frame
+            // costs less than keeping one and tracking its size.
+            let buffer = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("marks"),
+                contents: bytemuck::cast_slice(&marks),
+                usage: wgpu::BufferUsages::VERTEX,
+            });
+            pass.set_bind_group(0, &self.fixed.globals_group, &[]);
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            for pipeline in &self.fixed.marks {
+                pass.set_pipeline(pipeline);
+                pass.draw(0..4, 0..marks.len() as u32);
+            }
         }
         drawn
     }

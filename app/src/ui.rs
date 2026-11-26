@@ -38,20 +38,25 @@ pub fn console_frame() -> egui::Frame {
     egui::Frame::new().fill(Color32::from_black_alpha(250)).corner_radius(8).inner_margin(10)
 }
 
-/// A line of help at a corner of the view, while something is being done
-/// that it explains: `corner` is its own bottom right corner.
-pub fn hint(ctx: &egui::Context, corner: egui::Pos2, words: &str) {
-    egui::Area::new(egui::Id::unique("hint"))
+/// The colour of a note: what could not be built as asked.
+pub const NOTE: Color32 = Color32::from_rgb(230, 180, 60);
+
+/// Words over a corner of the view, on a dark rounded ground: `pivot` is
+/// which corner of the words' own box is put at `corner`. They take no
+/// clicks.
+pub fn hint(ctx: &egui::Context, pivot: egui::Align2, corner: egui::Pos2, words: RichText) {
+    egui::Area::new(egui::Id::unique(("hint", pivot)))
         .order(egui::Order::Tooltip)
         .fade_in(false)
-        .pivot(egui::Align2::RIGHT_BOTTOM)
+        .pivot(pivot)
         .fixed_pos(corner)
         .interactable(false)
         .show(ctx, |ui| {
-            let frame = egui::Frame::new().fill(Color32::from_black_alpha(210)).corner_radius(6);
-            frame
-                .inner_margin(8)
-                .show(ui, |ui| ui.label(RichText::new(words).color(Color32::WHITE)));
+            let frame = egui::Frame::new().fill(Color32::from_black_alpha(235)).corner_radius(6);
+            frame.inner_margin(8).show(ui, |ui| {
+                ui.set_max_width(520.0);
+                ui.label(words)
+            });
         });
 }
 

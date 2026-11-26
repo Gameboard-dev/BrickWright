@@ -47,24 +47,41 @@ impl Pyramid {
         }
     }
 
-    /// Sizes with no step in common leave a hollow no room: the pyramid is
-    /// built solid, and the note names the nearest sizes that have one.
+    /// A hollow pyramid's wall is whole steps of its slope, and sizes with
+    /// no step in common have only the one step, which leaves no room
+    /// inside. The outside cannot be kept and the inside made smaller: a
+    /// slope with one step is one brick from edge to apex, solid under all
+    /// of it. So the nearest sizes that share a step are built, hollow,
+    /// and the note says which.
     pub fn settle(&mut self) -> Vec<Note> {
         if self.hollow == 0 || self.steps() > 1 {
             return Vec::new();
         }
-        self.hollow = 0;
-        // The nearest sizes whose halves, and the height, share a divisor.
         let (across, along, height) = (self.width / 2, self.depth / 2, self.height);
-        let near = |value: i64, by: i64| ((value + by / 2) / by).max(1) * by;
+        // The nearest multiple of `by`, within what the setting allows.
+        let near =
+            |value: i64, by: i64, most: i64| ((value + by / 2) / by).clamp(1, most / by) * by;
         let changed =
             |to: &[i64; 3]| (to[0] - across).abs() + (to[1] - along).abs() + (to[2] - height).abs();
-        let by = [2, 3, 5, 7].map(|by| [near(across, by), near(along, by), near(height, by)]);
+        // An odd size is a microbrick more than twice its half.
+        let most = LONGEST as i64;
+        let half = |size: i64| (most - size % 2) / 2;
+        let by = [2, 3, 5, 7].map(|by| {
+            let (wide, deep) = (half(self.width), half(self.depth));
+            [near(across, by, wide), near(along, by, deep), near(height, by, most)]
+        });
         let to = by.into_iter().min_by_key(changed).expect("four to choose from");
+        let asked = (self.width, self.depth, self.height);
+        self.width = 2 * to[0] + self.width % 2;
+        self.depth = 2 * to[1] + self.depth % 2;
+        self.height = to[2];
         let values = vec![
-            ("width", 2 * to[0] + self.width % 2),
-            ("depth", 2 * to[1] + self.depth % 2),
-            ("height", to[2]),
+            ("asked_width", asked.0),
+            ("asked_depth", asked.1),
+            ("asked_height", asked.2),
+            ("width", self.width),
+            ("depth", self.depth),
+            ("height", self.height),
         ];
         vec![Note { key: "pyramid.hollow_steps", values }]
     }
@@ -153,8 +170,8 @@ mod tests {
         );
         // Its base is as large as asked, and it is as high.
         for (width, depth, height) in [(24, 16, 10), (25, 17, 7), (2, 3, 1)] {
-            for hollow in [0, 1] {
-                let made = bricks(Pyramid { hollow, ..square(width, depth, height) });
+            {
+                let made = bricks(square(width, depth, height));
                 let ends = |axis: usize| {
                     let low = made.iter().map(|b| b.min[axis]).min().unwrap();
                     (low, made.iter().map(|b| b.max()[axis]).max().unwrap() - low)
@@ -193,19 +210,25 @@ mod tests {
         assert!((volume(&odd) - inside - strips).abs() < 1e-9);
     }
 
-    /// Sizes with no step in common cannot be hollow: the pyramid is built
-    /// solid, Hollow is unticked, and the note names sizes that can.
+    /// Sizes with no step in common are built as the nearest sizes that
+    /// have one, still hollow, and the note says so.
     #[test]
-    fn a_pyramid_with_no_common_step_is_built_solid_with_a_note() {
+    fn a_hollow_pyramid_with_no_common_step_is_built_at_the_nearest_sizes() {
         let mut made = Pyramid { hollow: 1, ..square(24, 18, 7) };
         let notes = made.settle();
-        assert_eq!(made.hollow, 0);
         assert_eq!(notes[0].key, "pyramid.hollow_steps");
-        // What the note names can be hollow.
-        let value = |key: &str| notes[0].values.iter().find(|v| v.0 == key).unwrap().1;
-        let mut named =
-            Pyramid { hollow: 1, ..square(value("width"), value("depth"), value("height")) };
-        assert!(named.settle().is_empty() && named.hollow == 1);
-        assert_eq!((named.width, named.depth), (24, 18), "only the height need change");
+        assert_eq!((made.hollow, made.width, made.depth, made.height), (1, 24, 18, 6));
+        assert!(made.settle().is_empty(), "what was built can be built");
+        let hollow = bricks(made);
+        assert!(volume(&hollow) < volume(&bricks(Pyramid { hollow: 0, ..made })));
+        // Whatever is asked, what is built is hollow and within the limits.
+        for (width, depth, height) in
+            [(2, 2, 1), (3, 2, 1), (4000, 3999, 3989), (26, 24, 16), (14, 22, 9)]
+        {
+            let mut made = Pyramid { hollow: 1, ..square(width, depth, height) };
+            made.settle();
+            assert!(made.hollow == 1 && made.steps() > 1, "{width} by {depth} by {height}");
+            assert!(made.width <= 4000 && made.depth <= 4000 && made.height <= 4000);
+        }
     }
 }

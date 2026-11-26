@@ -11,7 +11,8 @@ struct Globals {
     from_clip: mat4x4<f32>,
     // where the camera is
     eye: vec4<f32>,
-    // x: the size of the ground's grid cells in microbricks, 0 for no grid
+    // x: the size of the ground's grid cells in microbricks, 0 for no grid.
+    // yz: the size of the picture in pixels.
     grid: vec4<f32>,
 }
 

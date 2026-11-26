@@ -221,7 +221,11 @@ impl Console {
         // What was typed, and why it was not done or the list asked for.
         // A line carried out needs no more said: its effect is in the view.
         self.log.push(format!("> {}", self.line));
-        self.log.extend(done.as_ref().err().cloned());
+        // Each line of an answer is a message of its own, with room
+        // before the next: the list of commands is one line a command.
+        self.log.extend(
+            done.as_ref().err().into_iter().flat_map(|said| said.lines()).map(String::from),
+        );
         let over = self.log.len().saturating_sub(KEPT);
         self.log.drain(..over);
         // The line is ready for the next command, with the keyboard.

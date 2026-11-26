@@ -85,3 +85,13 @@ The ground is the level plane at height 0. It is not made of bricks or triangles
 What the bricks' shader and the ground's share (the frame's globals, the shadow map, the lights and the tone curve) is in [render/src/shaders/common.wgsl](../render/src/shaders/common.wgsl), which is put before each of them when the shaders are made.
 
 On the 1.58 million brick landscape a frame takes 1.76 ms with the ground, against 1.54 ms without.
+
+## Marks: ruler lines and dots
+
+A mark is a line between two points of the scene that is a set number of pixels wide however far away it is. The rulers' lines and ticks are marks, and so are the dots on a form, each a line of no length shaded as a ball ([render/src/shaders/marks.wgsl](../render/src/shaders/marks.wgsl)).
+
+Marks are drawn after the bricks, in the same pass. For every pixel of a mark the card compares the mark's depth with the depth of the brick already drawn there, which is the comparison that hides one brick behind another. So what is behind a brick is found a pixel at a time and costs nothing per brick. An earlier version cast a ray from the eye at every brick for each microbrick of a ruler, which grew with the size of the scene.
+
+The marks are drawn twice. The first time keeps the pixels in front of every brick. The second time keeps only the pixels of balls that are behind a brick and draws them dark, so a dot behind its form is still seen and is seen to be behind. A mark is brought half a microbrick towards the eye before the comparison, because it lies on a face of its form and must not be hidden by that face.
+
+The rulers' numbers are text, which the panel's painter draws. Each number is tested with one ray, and there are a few dozen at most.

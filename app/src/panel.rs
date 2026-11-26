@@ -91,6 +91,16 @@ impl Panel {
         editor: &mut Editor,
         controls: &Controls,
     ) {
+        // What could not be built as asked, at the foot of the view: it is
+        // about the form, so it is shown by the form and not among the
+        // buttons.
+        let notes = editor.selected().and_then(|placed| editor.notes.get(&placed.id));
+        let words: Vec<String> = notes.into_iter().flatten().map(text::note).collect();
+        if !words.is_empty() {
+            let words = egui::RichText::new(words.join("\n\n")).color(ui::NOTE);
+            let corner = view.left_bottom() + egui::vec2(14.0, -14.0);
+            ui::hint(ctx, egui::Align2::LEFT_BOTTOM, corner, words);
+        }
         match self.console.show(ctx, view, editor, controls) {
             Some(Done::Said(line)) => self.status = format!("Done: {line}"),
             Some(Done::Fit) => self.fit = true,
@@ -193,9 +203,6 @@ impl Panel {
                 if ui.button("Make round").on_hover_text(text::panel("unstretch")).clicked() {
                     self.apply(editor, Command::Shape { id: placed.id, form }, true);
                 }
-            }
-            for note in editor.notes.get(&placed.id).into_iter().flatten() {
-                ui.colored_label(egui::Color32::from_rgb(230, 180, 60), text::note(note));
             }
             ui.separator();
             self.grid(ui, editor, placed);

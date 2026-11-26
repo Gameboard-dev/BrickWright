@@ -335,9 +335,22 @@ impl Editor {
                 }
             }
             Command::LevelGrid { grid } => {
-                if !self.document.change_grid(grid, |g| g.turn = UPRIGHT) {
-                    return Err(no_grid(grid));
-                }
+                // A grid is turned about the middle of what is on it, and
+                // is levelled about it too: the middle stays where it is.
+                // Levelled about its origin, a grid that was turned would
+                // be left wherever the turning had carried its origin,
+                // which is off the ground it stood on.
+                let was = *self.document.grid(grid).ok_or_else(|| no_grid(grid))?;
+                let middle = self.document.grid_bounds(grid).map(|(low, high)| {
+                    let local: [f32; 3] = std::array::from_fn(|a| (low[a] + high[a]) as f32 / 2.0);
+                    (local, was.in_world(local))
+                });
+                self.document.change_grid(grid, |g| {
+                    g.turn = UPRIGHT;
+                    if let Some((local, world)) = middle {
+                        g.at = std::array::from_fn(|a| world[a] - local[a]);
+                    }
+                });
             }
             Command::OwnGrid { id } => {
                 let placed = *self.document.get(id).ok_or_else(|| missing(id))?;
@@ -485,10 +498,28 @@ mod tests {
         editor.apply(Command::OwnGrid { id: second }).unwrap();
         assert_eq!(editor.document.get(second).unwrap().grid, own, "alone on its grid already");
 
+        // A grid turned about the middle of what is on it and then levelled
+        // is back where it stood: on the ground, not above it.
+        let mut stood = Editor::default();
+        let cube = add(&mut stood, "cube", None);
+        let home = stood.document.get(cube).unwrap().grid;
+        let before = *stood.document.grid(home).unwrap();
+        let (low, high) = stood.document.grid_bounds(home).unwrap();
+        let middle: [f32; 3] = std::array::from_fn(|a| (low[a] + high[a]) as f32 / 2.0);
+        let turn = [0.6, 0.0, 0.0, 0.8];
+        stood.apply(Command::TurnGrid { grid: home, turn }).unwrap();
+        let tilted = *stood.document.grid(home).unwrap();
+        // As the rings do: moved so that the middle stays.
+        let carried = tilted.in_world(middle);
+        let at = std::array::from_fn(|a| tilted.at[a] + middle[a] - carried[a]);
+        stood.apply(Command::MoveGrid { grid: home, at }).unwrap();
+        stood.apply(Command::LevelGrid { grid: home }).unwrap();
+        assert_eq!(*stood.document.grid(home).unwrap(), before);
+
         // Levelled, a grid is the world's again, on whole microbricks.
         editor.apply(Command::LevelGrid { grid }).unwrap();
         let level = *editor.document.grid(grid).unwrap();
-        assert!(level.is_level() && level.at == [1.0, -8.0, 3.0], "{level:?}");
+        assert!(level.is_level() && level.at.iter().all(|v| v.fract() == 0.0), "{level:?}");
         assert_eq!(editor.build().bricks.len(), 1);
     }
 

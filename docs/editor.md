@@ -40,7 +40,7 @@ Some combinations of settings cannot be built. A pointed arch is two arcs that m
 
 > A pointed arch cannot be lower than half its span, so Rise 12 was built as 20 and Rise was set to 20. Set Rise to 20 or more, make Span smaller, or choose another Kind.
 
-The note goes when the setting is changed to something that can be built.
+A note is shown in yellow at the bottom left of the view while its form is selected, and not among the panel's buttons. The note goes when the setting is changed to something that can be built.
 
 ## Grids
 
@@ -59,7 +59,7 @@ The panel's buttons for grids:
 
 - **New forms go on** says whether a form you add joins the selected form's grid or gets a grid of its own.
 - **Own grid** moves the selected form onto a new grid of its own, exactly where it stands, so that it can be moved and turned apart from the forms it shared a grid with.
-- **Level the grid** takes away the grid's turn. The grid moves to the nearest whole microbrick.
+- **Level the grid** takes away the grid's turn. The grid is levelled about the middle of what is on it, as it is turned about that middle, so a grid that stood on the ground before it was turned stands on the ground again. It then moves to the nearest whole microbrick.
 
 The grid's code is in [core/src/document.rs](../core/src/document.rs).
 
@@ -71,7 +71,7 @@ The arrows and the gyroscope are drawn only while their key is held, so the view
 - **Hold M** to show three arrows on the selected form's grid: red for x, green for y and blue for z. Drag an arrow to move the grid along that axis, with every form on it. A level grid moves by whole microbricks. A turned grid moves by any distance.
 - **Tap R** to turn the selected form a quarter turn on its grid, clockwise seen from above. With Shift it turns the other way.
 - **Hold R** and two things show. The first is a box round the form, which the form shows through, with a face for each of the six ways the form's top can face. Point at a face and let go of R, and the form is turned so that its top faces that way: this is how a circle is stood upright or an arch laid on its back. The second is the gyroscope, three rings in red, green and blue. Drag a ring to turn the grid about that axis by any angle, with every form on it. The grid turns about the middle of what is on it.
-- **The white dots** on the sides of the selected form resize it. A dot hidden behind the form is not drawn, and cannot be taken hold of through it. A cube has one on each of its six sides, and each moves its own side by whole microbricks while the opposite side stays where it is, so a floor laid against a wall stays against it. A circle has one on each of its four sides, which stretches it into an oval along that axis, and one on its top for its depth. An arch has dots for its span, its rise and its depth.
+- **The white dots** on the sides of the selected form resize it. Each dot is drawn as a small ball that is seen through a little. A dot behind the form is drawn dark, so that it is seen to be behind, and cannot be taken hold of through the form. A cube has one on each of its six sides, and each moves its own side by whole microbricks while the opposite side stays where it is, so a floor laid against a wall stays against it. A circle has one on each of its four sides, which stretches it into an oval along that axis, and one on its top for its depth. An arch has dots for its span, its rise and its depth.
 - **Shift and a white dot** resize the form evenly about its middle, with no stretch: each side moves out as far as the one opposite it, and the foot as far as the top. A cube grows along all three axes. A circle's side dot grows its radius and its top dot its depth, upward and downward alike; an arch's span and rise grow together. A circle's and an arch's thickness stay as they are: that is set in the panel. Shift is read all through the drag, so it can be pressed or let go part-way. A stretched circle has a **Make round** button in the panel, which makes it as wide both ways as its longer side.
 
 A whole drag is one step of undo.

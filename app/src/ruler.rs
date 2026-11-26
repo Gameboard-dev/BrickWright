@@ -1,32 +1,40 @@
 //! Rulers along a form: one for each direction it has any size in, with a
 //! tick per microbrick and the distance written at regular ticks.
 //!
-//! They are drawn by the panel's 2D painter over the finished view, from
-//! points of the scene projected to the screen, and not as geometry in the
-//! scene. Numbers need text, and a ruler should stay legible in front of
-//! the bricks instead of being hidden behind them.
+//! Their lines are marks: the card draws them over the scene and leaves
+//! out what is behind a brick. Their numbers need text, so they are drawn
+//! by the panel's 2D painter, each only if its place can be seen.
 
 use brickwright_render::glam::Vec3;
+use brickwright_render::{line, Mark};
 
-const LINE: egui::Color32 = egui::Color32::from_rgb(236, 236, 242);
-const SHADE: egui::Color32 = egui::Color32::from_rgb(20, 22, 26);
+const LINE: [u8; 3] = [236, 236, 242];
+const SHADE: [u8; 3] = [20, 22, 26];
 
 /// Draws the rulers of a form whose box runs from `low` to `high` in its own
-/// frame. `place` gives where a point of that frame is on the screen.
-/// `project` gives the same, or nothing if the point is hidden behind a
-/// brick: what is drawn goes through it, so a ruler is not drawn over a
-/// form that stands in front of it.
+/// frame. `world` gives where a point of that frame is in the world, and
+/// `place` where it is on the screen. `seen` gives the same as `place`, or
+/// nothing if the point is hidden behind a brick: the numbers go through
+/// it. `scale` is how many pixels a point of the screen is.
 ///
 /// The two level rulers lie on the floor of the box, one microbrick out from
 /// its low x and low y sides, and the upright one stands at the corner where
 /// they meet, so all three read from the same zero.
+#[allow(clippy::too_many_arguments)]
 pub fn draw(
     painter: &egui::Painter,
+    marks: &mut Vec<Mark>,
+    scale: f32,
+    world: impl Fn(Vec3) -> Vec3,
     place: impl Fn(Vec3) -> Option<egui::Pos2>,
-    project: impl Fn(Vec3) -> Option<egui::Pos2>,
+    seen: impl Fn(Vec3) -> Option<egui::Pos2>,
     low: [i32; 3],
     high: [i32; 3],
 ) {
+    let (shade, ink) = (
+        egui::Color32::from_rgb(SHADE[0], SHADE[1], SHADE[2]),
+        egui::Color32::from_rgb(LINE[0], LINE[1], LINE[2]),
+    );
     let corner = Vec3::new(low[0] as f32 - 1.0, low[1] as f32 - 1.0, low[2] as f32);
     let axes = [Vec3::X, Vec3::Y, Vec3::Z];
     // Each ruler: where its zero is, and which way its ticks point.
@@ -41,19 +49,10 @@ pub fn draw(
             continue;
         }
         let at = |cells: f32| zero + axes[axis] * cells;
-        // The ruler's line is drawn a cell at a time, so that the part of
-        // it behind something is left out and the rest still shows. Its
-        // ends are asked for where they would be even if hidden, to space
-        // the numbers by.
-        for cells in 0..length {
-            if let (Some(from), Some(to)) =
-                (project(at(cells as f32)), project(at(cells as f32 + 1.0)))
-            {
-                // A dark line under a light one reads against bricks and sky alike.
-                painter.line_segment([from, to], egui::Stroke::new(3.0, SHADE));
-                painter.line_segment([from, to], egui::Stroke::new(1.2, LINE));
-            }
-        }
+        // A dark line under a light one reads against bricks and sky alike.
+        let (from, to) = (world(at(0.0)), world(at(length as f32)));
+        marks.push(line(from, to, 3.0 * scale, SHADE));
+        marks.push(line(from, to, 1.2 * scale, LINE));
         let (Some(a), Some(b)) = (place(at(0.0)), place(at(length as f32))) else { continue };
         // How many microbricks between numbered ticks: enough that the
         // numbers do not run into each other at this zoom.
@@ -67,22 +66,18 @@ pub fn draw(
                 continue;
             }
             let reach = if numbered { 0.9 } else { 0.4 };
-            let (Some(from), Some(to)) =
-                (project(at(cells as f32)), project(at(cells as f32) + tick * reach))
-            else {
-                continue;
-            };
-            painter.line_segment([from, to], egui::Stroke::new(1.2, LINE));
+            let foot = at(cells as f32);
+            marks.push(line(world(foot), world(foot + tick * reach), 1.2 * scale, LINE));
             // The last tick always carries the full length. A regular tick
             // right before it gives way, so the two numbers do not overlap.
             let crowded = cells != length && ((length - cells) as f32) * per_cell < 22.0;
             if numbered && !crowded {
-                if let Some(label) = project(at(cells as f32) + tick * 1.9) {
+                if let Some(label) = seen(at(cells as f32) + tick * 1.9) {
                     let font =
                         egui::FontId::proportional(if cells == length { 13.5 } else { 11.5 });
                     let centred = egui::Align2::CENTER_CENTER;
-                    painter.text(label + egui::vec2(1.0, 1.0), centred, cells, font.clone(), SHADE);
-                    painter.text(label, centred, cells, font, LINE);
+                    painter.text(label + egui::vec2(1.0, 1.0), centred, cells, font.clone(), shade);
+                    painter.text(label, centred, cells, font, ink);
                 }
             }
         }
