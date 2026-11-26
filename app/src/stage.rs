@@ -150,6 +150,9 @@ impl Stage {
                     let mut faces = 0;
                     for (body, (model, bricks)) in shown.bodies().enumerate() {
                         faces += renderer.set_bricks(gpu, set(id, body), bricks, &seen(bricks), model);
+                        // A form's parts may lie in one plane where they
+                        // meet: each is a layer, so that they do not flicker.
+                        renderer.set_layer(set(id, body), body as u32);
                     }
                     // The bodies it had and has no more.
                     (1 + shown.parts.len()..was).for_each(|body| renderer.remove(set(id, body)));

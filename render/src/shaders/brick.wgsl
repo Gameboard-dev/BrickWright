@@ -17,6 +17,7 @@ struct Tile {
     // the tile's cells to the world: the grid's own matrix and the tile's place in it
     model: mat4x4<f32>,
     // x: how much the tile glows white, from 0 to 1
+    // y: the tile's layer, which of two surfaces in one plane is in front
     glow: vec4<f32>,
 }
 
@@ -60,6 +61,12 @@ fn lit_vertex(@builtin(vertex_index) vertex: u32, @location(0) face: vec4<u32>) 
     out.glow = tile.glow.x;
     out.world = world(face, vertex);
     out.clip = globals.view_proj * vec4<f32>(out.world, 1.0);
+    // Two surfaces in one plane come out at depths a last digit apart,
+    // differently at each pixel, and flicker. A layer brings its tile
+    // nearer by a part in thirty thousand of its distance for each layer:
+    // far more than that last digit, and far too little to be seen. Depth
+    // is the near plane's distance over the point's, so it is scaled.
+    out.clip.z *= 1.0 + tile.glow.y * LAYER;
     // The strip's first three corners run anticlockwise seen from outside,
     // so their cross product looks outward. Worked out here and not from
     // screen derivatives, which flip with the target's handedness.
@@ -86,6 +93,8 @@ const LINE_WIDTH = 1.3;
 // The glow: white light added to a face, this much where it is seen
 // square on and this much more where it is seen edge on, so that the form
 // is rimmed with light and keeps its own colours.
+// How much nearer one layer brings a tile, as a share of its distance.
+const LAYER = 0.00003;
 const GLOW = 0.18;
 const GLOW_RIM = 1.2;
 

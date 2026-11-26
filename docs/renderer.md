@@ -99,3 +99,8 @@ The rulers' numbers are text, which the panel's painter draws. Each number is te
 ## The glow
 
 A set can be made to glow white (`Renderer::set_glow`), which is how `/debug grids` lights up the forms of a grid. The glow is white light added to each face after it is lit: a little where the face is seen square on, and more where it is seen edge on, so the form is rimmed with light. Nothing is taken away, so the form's own colours still show under it. The amount travels with each tile's matrix to the card, and is 0 for every set that does not glow ([render/src/shaders/brick.wgsl](../render/src/shaders/brick.wgsl)).
+
+## Layers
+
+Two surfaces that lie in one plane come out at depths that differ in the last digit, differently at each pixel, so first one shows and then the other: they flicker. A form whose parts stand on grids of their own can have such surfaces where the parts meet, as the three triangles of a triangle pyramid's floor do. So each set has a layer (`Renderer::set_layer`), and the editor gives each part of a form its own. A layer brings its tiles nearer the eye by three hundred-thousandths of their distance for each layer, which is far more than the last digit and far too little to be seen: 0.003 of a microbrick at a distance of 100. Depth here is the near plane's distance over the point's, so the depth is scaled and not added to ([render/src/shaders/brick.wgsl](../render/src/shaders/brick.wgsl)). The layer travels to the card beside the glow.
+

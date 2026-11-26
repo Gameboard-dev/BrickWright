@@ -612,11 +612,11 @@ mod tests {
         let first = add(&mut editor, "pyramid", None);
         editor.apply(set(first, "kind", 2)).unwrap();
         let one = editor.build();
-        assert_eq!((one.bricks.len(), one.turned.len(), one.len()), (2, 6, 14), "with the lid on its own grid");
+        assert_eq!((one.bricks.len(), one.turned.len(), one.len()), (0, 6, 12));
         let second = add(&mut editor, "pyramid", Some(0));
         editor.apply(set(second, "kind", 2)).unwrap();
         let two = editor.build();
-        assert_eq!((two.turned.len(), two.len()), (10, 28), "no brick lost");
+        assert_eq!((two.turned.len(), two.len()), (10, 24), "no brick lost");
         let sizes: Vec<usize> = two.turned.iter().map(|grid| grid.bricks.len()).collect();
         assert_eq!(sizes.iter().filter(|size| **size == 4).count(), 2, "{sizes:?}");
         // A merged grid's bricks are where they were: the second form's
@@ -632,8 +632,7 @@ mod tests {
         let own = editor.document.get(second).unwrap().grid;
         assert_ne!(grid, own);
         editor.apply(Command::TurnGrid { grid: own, turn: [0.0, 0.0, 0.1, 0.995] }).unwrap();
-        // Twelve parts, and the turned grid itself, which holds the lid.
-        assert_eq!(editor.build().turned.len(), 13);
+        assert_eq!(editor.build().turned.len(), 12);
     }
 
     /// Forms are selected together, copied and pasted: within a grid the

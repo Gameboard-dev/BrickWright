@@ -66,6 +66,9 @@ struct Set {
     model: Mat4,
     /// How much the set glows white, from 0 to 1.
     glow: f32,
+    /// Which of two surfaces in one plane is drawn in front: the set of
+    /// the higher layer.
+    layer: f32,
     tiles: Vec<Tile>,
 }
 
@@ -158,10 +161,20 @@ impl Renderer {
             .collect();
         let faces = tiles.iter().map(|tile| tile.starts[GROUPS] as usize).sum();
         // A set given bricks again glows as it did.
-        let glow = self.sets.get(&id).map_or(0.0, |set| set.glow);
-        self.sets.insert(id, Set { model, glow, tiles });
+        let (glow, layer) = self.sets.get(&id).map_or((0.0, 0.0), |set| (set.glow, set.layer));
+        self.sets.insert(id, Set { model, glow, layer, tiles });
         self.stale = true;
         faces
+    }
+
+    /// Gives set `id` a layer. Where a face of it lies in one plane with a
+    /// face of another set, the set of the higher layer is drawn, and the
+    /// two do not flicker. Sets start on layer 0.
+    pub fn set_layer(&mut self, id: u32, layer: u32) {
+        if let Some(set) = self.sets.get_mut(&id).filter(|set| set.layer != layer as f32) {
+            set.layer = layer as f32;
+            self.stale = true;
+        }
     }
 
     /// Makes set `id` glow white, by an amount from 0 to 1, or not at all.
@@ -241,7 +254,7 @@ impl Renderer {
             let model = set.model * Mat4::from_translation(tile.origin);
             let at = (slot * self.stride) as usize;
             bytes[at..at + 64].copy_from_slice(bytemuck::cast_slice(&model.to_cols_array()));
-            bytes[at + 64..at + 68].copy_from_slice(&set.glow.to_ne_bytes());
+            bytes[at + 64..at + 72].copy_from_slice(bytemuck::cast_slice(&[set.glow, set.layer]));
         });
         gpu.queue.write_buffer(&self.slots.as_ref().expect("made above").buffer, 0, &bytes);
     }
