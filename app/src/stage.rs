@@ -23,6 +23,7 @@
 use crate::editor::Editor;
 use brickwright_core::document::{Grid, Placed};
 use brickwright_core::faces::seen;
+use brickwright_core::shape::{shape, Face, CUBE};
 use brickwright_core::solid::Frame;
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat3, Mat4, Quat, Vec3};
@@ -315,7 +316,8 @@ impl Stage {
     }
 
     /// What a ray from `eye` along `direction` meets first. A brick is
-    /// taken as its box, which for picking a form is near enough.
+    /// its own shape, not its box: what is seen past a ramp's slope can
+    /// be pointed at.
     pub fn pick(&self, eye: Vec3, direction: Vec3) -> Option<Hit> {
         let mut nearest: Option<Hit> = None;
         let bodies =
@@ -327,9 +329,7 @@ impl Stage {
             let (origin, direction) =
                 (back.transform_point3(eye), back.transform_vector3(direction));
             for brick in bricks {
-                let low = Vec3::from(brick.min.map(|v| v as f32));
-                let high = Vec3::from(brick.max().map(|v| v as f32));
-                if let Some(far) = ray_box(origin, direction, low, high) {
+                if let Some(far) = ray_brick(origin, direction, brick) {
                     if nearest.is_none_or(|best| far < best.far) {
                         nearest = Some(Hit { id: *id, far, brick: *brick, model });
                     }
@@ -362,6 +362,42 @@ pub struct Hit {
     pub model: Mat4,
 }
 
+/// How far along a ray it meets a brick, if it does. Its box is tried
+/// first, which is all there is to a cube and rules out most others. A
+/// brick of another shape is then tried face by face.
+fn ray_brick(origin: Vec3, direction: Vec3, brick: &Brick) -> Option<f32> {
+    let low = Vec3::from(brick.min.map(|v| v as f32));
+    let high = Vec3::from(brick.max().map(|v| v as f32));
+    let boxed = ray_box(origin, direction, low, high)?;
+    if brick.shape == CUBE {
+        return Some(boxed);
+    }
+    // A corner of the box: bit `a` of its number is its side along axis `a`.
+    let corner =
+        |c: u8| Vec3::from([0, 1, 2].map(|a| if c >> a & 1 == 1 { high[a] } else { low[a] }));
+    let triangles = shape(brick.shape)?.faces().iter().flat_map(Face::triangles);
+    let met = triangles.filter_map(|t| ray_triangle(origin, direction, t.map(corner)));
+    met.min_by(f32::total_cmp)
+}
+
+/// How far along a ray it crosses a triangle, if it does.
+/// https://en.wikipedia.org/wiki/M%C3%B6ller%E2%80%93Trumbore_intersection_algorithm
+fn ray_triangle(origin: Vec3, direction: Vec3, [a, b, c]: [Vec3; 3]) -> Option<f32> {
+    let (ab, ac) = (b - a, c - a);
+    let across = direction.cross(ac);
+    let facing = ab.dot(across);
+    // Edge on, the ray lies in the triangle's plane and crosses nothing.
+    if facing.abs() < 1e-9 {
+        return None;
+    }
+    let from = origin - a;
+    let u = from.dot(across) / facing;
+    let along = from.cross(ab);
+    let v = direction.dot(along) / facing;
+    let far = ac.dot(along) / facing;
+    (u >= 0.0 && v >= 0.0 && u + v <= 1.0 && far >= 0.0).then_some(far)
+}
+
 /// How far along a ray it enters a box, if it does: the slab method, which
 /// narrows the stretch of the ray inside the box one axis at a time.
 /// https://tavianator.com/2011/ray_box.html
@@ -391,6 +427,21 @@ mod tests {
         let slanted = Vec3::new(1.0, 0.2, 0.1).normalize();
         assert!(ray_box(Vec3::ZERO, slanted, low, high).is_some());
         assert_eq!(ray_box(Vec3::new(2.0, 0.0, 0.0), Vec3::Z, low, high), Some(0.0), "from inside");
+    }
+
+    /// A ramp is met only where it is: a ray down through the half of its
+    /// box that its slope leaves empty goes on to what is under it.
+    #[test]
+    fn a_ray_passes_the_empty_half_of_a_ramps_box() {
+        // The box less its two corners at high x and high y: an upright
+        // slope from one edge of its foot to the opposite.
+        let ramp = Brick { min: [0; 3], ext: [10; 3], shape: 0x77, material: 0, colour: [9; 4] };
+        let down = |x: f32, y: f32| ray_brick(Vec3::new(x, y, 50.0), -Vec3::Z, &ramp);
+        assert_eq!(down(1.0, 1.0), Some(40.0), "its top");
+        assert_eq!(down(4.0, 4.0), Some(40.0), "its top, near the slope");
+        assert_eq!(down(6.0, 6.0), None, "past its slope");
+        let cube = Brick { shape: CUBE, ..ramp };
+        assert_eq!(ray_brick(Vec3::new(9.0, 9.0, 50.0), -Vec3::Z, &cube), Some(40.0));
     }
 
     /// In the background, a form is shown as it was until its build comes
