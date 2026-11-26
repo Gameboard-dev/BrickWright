@@ -367,8 +367,7 @@ impl ApplicationHandler<Wake> for App {
             // A prefab or a world dropped on the window is opened.
             #[cfg(not(target_arch = "wasm32"))]
             WindowEvent::DroppedFile(file) if crate::export::open::takes(file) => {
-                let shell = &mut live.shell;
-                shell.panel.open(&mut shell.editor, file);
+                live.shell.panel.open(file);
             }
             _ => {}
         }

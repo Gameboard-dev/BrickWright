@@ -16,6 +16,7 @@
 //! save is, by an allowlist of keys.
 
 use super::{alpha, asset, seen_through, MATERIALS, RECORD};
+use crate::task::Progress;
 use brdb::{BrFsReader, BrReader, BrickType, Brdb, Brz, IntoReader};
 use brickwright_core::document::Document;
 use brickwright_core::shape::{shape, Mask, ORIENTATIONS};
@@ -52,8 +53,9 @@ pub fn takes(path: &Path) -> bool {
     path.extension().is_some_and(|end| KINDS.iter().any(|kind| end.eq_ignore_ascii_case(kind)))
 }
 
-/// Opens a prefab or a world, by the end of its name.
-pub fn file(path: &Path) -> Result<Opened, String> {
+/// Opens a prefab or a world, by the end of its name, saying how far it
+/// has got as it reads.
+pub fn file(path: &Path, progress: &Progress) -> Result<Opened, String> {
     let name = path.display();
     let failed = |why: String| format!("{name} could not be opened: {why}.");
     let size = std::fs::metadata(path).map_err(|e| failed(e.to_string()))?.len();
@@ -62,19 +64,19 @@ pub fn file(path: &Path) -> Result<Opened, String> {
     }
     let world = path.extension().is_some_and(|end| end.eq_ignore_ascii_case("brdb"));
     let opened = match world {
-        true => Brdb::open_readonly(path).map_err(|e| e.to_string()).and_then(|file| read(&file.into_reader())),
-        false => std::fs::read(path).map_err(|e| e.to_string()).and_then(|bytes| prefab(&bytes)),
+        true => Brdb::open_readonly(path).map_err(|e| e.to_string()).and_then(|file| read(&file.into_reader(), progress)),
+        false => std::fs::read(path).map_err(|e| e.to_string()).and_then(|bytes| prefab(&bytes, progress)),
     };
     opened.map_err(failed)
 }
 
 /// Opens a prefab from its bytes.
-pub fn prefab(bytes: &[u8]) -> Result<Opened, String> {
+pub fn prefab(bytes: &[u8], progress: &Progress) -> Result<Opened, String> {
     let file = Brz::read_slice(bytes).map_err(|e| format!("it is not a prefab ({e})"))?;
-    read(&file.into_reader())
+    read(&file.into_reader(), progress)
 }
 
-fn read<T: BrFsReader>(file: &BrReader<T>) -> Result<Opened, String> {
+fn read<T: BrFsReader>(file: &BrReader<T>, progress: &Progress) -> Result<Opened, String> {
     // Brickwright's own record, if there is one, is the whole of it.
     if let Ok(record) = file.read_file(RECORD) {
         if record.len() as u64 > crate::saves::MOST_BYTES {
@@ -104,7 +106,9 @@ fn read<T: BrFsReader>(file: &BrReader<T>) -> Result<Opened, String> {
     if chunks.iter().map(|chunk| chunk.num_bricks as usize).sum::<usize>() > MOST_BRICKS {
         return Err(format!("it holds more than {MOST_BRICKS} bricks, more than are read"));
     }
-    for chunk in chunks {
+    let count = chunks.len() as f32;
+    for (done, chunk) in chunks.into_iter().enumerate() {
+        progress.set(done as f32 / count);
         let bricks = file.brick_chunk_soa(1, chunk.index).map_err(unread)?;
         for brick in bricks.iter_bricks(chunk.index, data.clone()) {
             let brick = brick.map_err(|e| unread(e.into()))?;
@@ -181,7 +185,7 @@ mod tests {
         editor.apply(Command::TurnGrid { grid: 1, turn: [0.0, 0.0, 0.6, 0.8] }).unwrap();
         editor.apply(Command::Material { id: 0, material: 1 }).unwrap();
         let bytes = super::super::prefab_bytes(&editor.build()).unwrap();
-        let opened = prefab(&bytes).unwrap();
+        let opened = prefab(&bytes, &Progress::default()).unwrap();
         let document = opened.document.expect("its record");
         assert_eq!(document.forms(), editor.document.forms());
         assert_eq!(document.grids(), editor.document.grids());
@@ -197,10 +201,11 @@ mod tests {
     fn a_world_saved_here_opens_as_its_forms() {
         let editor = Editor::new(Document::of(brickwright_core::form::Form::new("circle").unwrap()), Vec::new());
         let folder = std::env::temp_dir().join(format!("brickwright-open-{}", std::process::id()));
-        super::super::save::save(&editor.build(), &folder, "ring", true).unwrap();
-        let opened = file(&folder.join("ring.brdb")).unwrap();
+        let progress = Progress::default();
+        super::super::save::save(&editor.build(), &folder, "ring", true, &progress).unwrap();
+        let opened = file(&folder.join("ring.brdb"), &progress).unwrap();
         assert_eq!(opened.document.expect("its record").forms(), editor.document.forms());
-        assert!(file(&folder.join("none.brdb")).unwrap_err().contains("none.brdb"));
+        assert!(file(&folder.join("none.brdb"), &progress).unwrap_err().contains("none.brdb"));
         let _ = std::fs::remove_dir_all(&folder);
     }
 
@@ -213,7 +218,7 @@ mod tests {
         let mut world = super::super::prefab(&Build::of(ours.clone())).unwrap();
         let other = brdb::Brick { asset: BrickType::str("PB_DefaultPole"), ..Default::default() };
         world.bricks.extend([other.clone(), other]);
-        let opened = prefab(&world.to_brz_vec().unwrap()).unwrap();
+        let opened = prefab(&world.to_brz_vec().unwrap(), &Progress::default()).unwrap();
         assert!(opened.document.is_none());
         assert_eq!(opened.left_out, [("PB_DefaultPole".to_string(), 2)]);
         let sorted = |mut bricks: Vec<Brick>| {
@@ -222,6 +227,6 @@ mod tests {
         };
         assert_eq!(sorted(opened.bricks), sorted(ours));
         // What is not a prefab is refused in words.
-        assert!(prefab(b"not a prefab; rm -rf & \"quotes\"").unwrap_err().contains("not a prefab"));
+        assert!(prefab(b"not a prefab; rm -rf & \"quotes\"", &Progress::default()).unwrap_err().contains("not a prefab"));
     }
 }

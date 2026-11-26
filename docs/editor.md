@@ -154,6 +154,10 @@ A prefab or a world made in the game has no save in it, so its bricks are read. 
 
 A file is checked as it is opened. It may be at most 1 GB, at most 2,000,000 bricks are read from it, and the save in it may be at most 8 MB. Only the keys shown above are accepted in the save, and each value must be of its setting's kind and within its range. A file that fails any check is refused with the reason, and nothing is changed.
 
+## Work that takes long
+
+Opening a file and saving a world can take a while when the build is large, so each is done away from the window, which goes on drawing ([app/src/task.rs](../app/src/task.rs)). While one is under way, a bar stands at the top right of the view, under the tools, with what is being done above it and the time left beneath it. The time left is worked out from the time taken so far and the share still to do. It is written in hours, minutes and seconds, each only if it is not nothing: "5 secs", "2 mins, 5 secs", "1 hr, 3 secs". One such piece of work is done at a time. Asking for another while the bar is showing is refused, with a line in the panel that says to wait.
+
 ## How it is put together
 
 The pieces every part of the interface is drawn with are in one file, [app/src/ui.rs](../app/src/ui.rs): a window's frame with its title and its X, the console's frame, and bold and small text. The controls menu and the console are both made of them.

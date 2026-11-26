@@ -7,6 +7,7 @@
 //! harmed.
 
 use crate::editor::Build;
+use crate::task::Progress;
 use std::path::{Path, PathBuf};
 
 /// The environment variable that names the folder worlds are saved in, for
@@ -130,7 +131,13 @@ impl Drop for Part {
 /// Writes the bricks as the world `name` in `folder`, resting on the ground.
 /// Refuses if a world of that name is there, unless `replace`. Returns what
 /// to tell the user.
-pub fn save(build: &Build, folder: &Path, name: &str, replace: bool) -> Result<String, String> {
+pub fn save(
+    build: &Build,
+    folder: &Path,
+    name: &str,
+    replace: bool,
+    progress: &Progress,
+) -> Result<String, String> {
     if build.is_empty() {
         return Err("there are no bricks to save.".into());
     }
@@ -143,6 +150,9 @@ pub fn save(build: &Build, folder: &Path, name: &str, replace: bool) -> Result<S
         return Err(taken());
     }
     let world = world(build, &stem, on_ground(build))?;
+    // The game's bricks are made; the entries and the file are to come,
+    // and the file is most of the work.
+    progress.set(0.2);
     let failed =
         |what: &str, at: &Path, e: String| format!("{what} {} failed ({e}).", at.display());
     std::fs::create_dir_all(folder)
@@ -156,6 +166,7 @@ pub fn save(build: &Build, folder: &Path, name: &str, replace: bool) -> Result<S
         .map_err(|e| e.to_string())
         .and_then(|file| {
             let entries = super::entries(&world, &build.record)?;
+            progress.set(0.4);
             file.write_pending("Brickwright", entries).map_err(|e| e.to_string())
         });
     written.map_err(|e| failed("writing the world", &part.0, e))?;
@@ -206,7 +217,7 @@ mod tests {
         let with_leaning = Build { turned: vec![leaning], ..bricks.clone() };
         assert_eq!(on_ground(&with_leaning), 19, "raised to the unit above a corner between units");
 
-        let said = save(&bricks, &folder, "ring: one?", false).unwrap();
+        let said = save(&bricks, &folder, "ring: one?", false, &Progress::default()).unwrap();
         let path = folder.join("ring one.brdb");
         assert!(path.is_file() && said.contains("ring one.brdb"), "{said}");
         assert!(!folder.join("ring one.brdb.part").exists());
@@ -230,9 +241,9 @@ mod tests {
         // foot is on the ground, so its centre is above 0.
         assert!(lowest >= 1, "lowest centre at {lowest}");
 
-        let again = save(&bricks, &folder, "ring: one?", false).unwrap_err();
+        let again = save(&bricks, &folder, "ring: one?", false, &Progress::default()).unwrap_err();
         assert!(again.contains("Replace"), "{again}");
-        save(&bricks, &folder, "ring: one?", true).unwrap();
+        save(&bricks, &folder, "ring: one?", true, &Progress::default()).unwrap();
         let _ = std::fs::remove_dir_all(&folder);
     }
 

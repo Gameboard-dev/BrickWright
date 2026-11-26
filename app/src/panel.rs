@@ -16,6 +16,14 @@ use brickwright_core::form::{Form, Kind};
 /// eight rows.
 const LIST: f32 = 180.0;
 
+/// What a task of the panel's comes to: a file opened, by its name, or a
+/// sentence for the status line.
+#[cfg(not(target_arch = "wasm32"))]
+enum Worked {
+    Opened(String, Result<crate::export::open::Opened, String>),
+    Said(String),
+}
+
 /// What the panel remembers between frames.
 pub struct Panel {
     /// The name in the world box. A web page has none: it writes no files.
@@ -25,6 +33,10 @@ pub struct Panel {
     /// game's name for them with how many of each, and how many stood on
     /// grids of their own: shown until dismissed.
     left_out: Option<(Vec<(String, usize)>, usize)>,
+    /// The long work under way, if any: a file being opened or a world
+    /// being saved.
+    #[cfg(not(target_arch = "wasm32"))]
+    task: Option<crate::task::Task<Worked>>,
     #[cfg(not(target_arch = "wasm32"))]
     replace: bool,
     /// Whether the selected form's sizes are drawn beside it.
@@ -62,6 +74,8 @@ impl Default for Panel {
     fn default() -> Panel {
         Panel {
             left_out: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            task: None,
             #[cfg(not(target_arch = "wasm32"))]
             world_name: String::new(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -115,6 +129,17 @@ impl Panel {
             let words = egui::RichText::new(text::console("debug_hint")).color(egui::Color32::WHITE);
             let corner = view.left_bottom() + egui::vec2(14.0, -14.0);
             ui::hint(ctx, egui::Align2::LEFT_BOTTOM, corner, words);
+        }
+        // A task under way shows its bar; one that is done leaves its result.
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(task) = &self.task {
+            match task.finished() {
+                Some(worked) => {
+                    self.task = None;
+                    self.finish(editor, worked);
+                }
+                None => task.show(ctx, view),
+            }
         }
         // The view's own tools, at its top right.
         ui::tools(ctx, view, |ui| {
@@ -486,16 +511,41 @@ impl Panel {
         }
     }
 
-    /// Opens a prefab or a world: its forms are added if Brickwright wrote
-    /// it, and otherwise its bricks, as bricks that stand with the forms.
-    /// What was left out is kept to be shown (see [`Panel::commands`]).
+    /// Opens a prefab or a world, on a thread of its own with a bar to
+    /// show how far it is. One at a time.
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn open(&mut self, editor: &mut Editor, path: &std::path::Path) {
-        let opened = match crate::export::open::file(path) {
-            Ok(opened) => opened,
-            Err(why) => return self.status = format!("Not done: {why}"),
+    pub fn open(&mut self, path: &std::path::Path) {
+        let (path, name) =
+            (path.to_owned(), path.file_name().unwrap_or_default().to_string_lossy().into_owned());
+        self.start(format!("Opening {name}"), move |progress| {
+            Worked::Opened(name, crate::export::open::file(&path, progress))
+        });
+    }
+
+    /// Starts a task, unless one is under way.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn start(
+        &mut self,
+        what: String,
+        work: impl FnOnce(&crate::task::Progress) -> Worked + Send + 'static,
+    ) {
+        match self.task {
+            Some(_) => self.status = text::panel("working"),
+            None => self.task = Some(crate::task::Task::start(what, work)),
+        }
+    }
+
+    /// What a finished task leaves: a file's forms are added if
+    /// Brickwright wrote it, and otherwise its bricks, as bricks that
+    /// stand with the forms. What was left out is kept to be shown (see
+    /// [`Panel::commands`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn finish(&mut self, editor: &mut Editor, worked: Worked) {
+        let (name, opened) = match worked {
+            Worked::Said(said) => return self.status = said,
+            Worked::Opened(_, Err(why)) => return self.status = format!("Not done: {why}"),
+            Worked::Opened(name, Ok(opened)) => (name, opened),
         };
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
         self.status = match opened.document {
             Some(document) => {
                 let forms = document.forms().len();
@@ -530,10 +580,13 @@ impl Panel {
             ui.checkbox(&mut self.replace, "Replace").on_hover_text(text::panel("replace"));
         });
         if ui.button("Save as World").on_hover_text(text::panel("world")).clicked() {
-            let saved = export::save::folder().and_then(|folder| {
-                export::save::save(&editor.build(), &folder, &self.world_name, self.replace)
+            let (build, name, replace) = (editor.build(), self.world_name.clone(), self.replace);
+            self.start(format!("Saving the world {name}"), move |progress| {
+                let folder = export::save::folder();
+                Worked::Said(said(folder.and_then(|folder| {
+                    export::save::save(&build, &folder, &name, replace, progress)
+                })))
             });
-            self.status = said(saved);
         }
     }
 }

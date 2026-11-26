@@ -551,7 +551,7 @@ impl Viewport {
                 (Action::Paste, _) => {
                     #[cfg(not(target_arch = "wasm32"))]
                     if let Some(file) = crate::export::clipboard::file().filter(|file| !own(file)) {
-                        panel.open(editor, &file);
+                        panel.open(&file);
                         continue;
                     }
                     Command::Paste
