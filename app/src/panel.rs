@@ -12,6 +12,10 @@ use crate::{text, ui};
 use brickwright_core::document::Placed;
 use brickwright_core::form::{Form, Kind};
 
+/// How high a grid's list of forms is before it scrolls, in points: about
+/// eight rows.
+const LIST: f32 = 180.0;
+
 /// What the panel remembers between frames.
 pub struct Panel {
     /// The name in the save box, and in the world box. A web page has
@@ -36,6 +40,8 @@ pub struct Panel {
     /// Whether whole grids are worked on in the view, and not the forms
     /// within one.
     pub whole: bool,
+    /// Whether the grids' lists of forms were last all folded away.
+    folded: bool,
     /// The line commands are typed on.
     pub console: Console,
     /// The size of the cells of the grid drawn on the ground, in
@@ -61,6 +67,7 @@ impl Default for Panel {
             controls: false,
             new_grid: false,
             whole: false,
+            folded: false,
             console: Console::default(),
             // The ground's grid: a cell to a microbrick, shown from the start.
             grid: (1, true),
@@ -197,18 +204,40 @@ impl Panel {
         });
         ui.separator();
 
-        let forms: Vec<(u32, u32, &'static str)> = editor
+        // Each grid's forms, by name and then by number.
+        let mut forms: Vec<(u32, String, u32)> = editor
             .document
             .forms()
             .iter()
-            .map(|placed| (placed.grid, placed.id, placed.form.key()))
+            .map(|placed| (placed.grid, text::form_name(placed.form.key()), placed.id))
             .collect();
+        forms.sort();
         let grids: Vec<(u32, bool)> =
             editor.document.grids().iter().map(|grid| (grid.id, grid.is_level())).collect();
+        // The arrow folds every grid's list away, or opens them all: for
+        // the one frame it is pressed, every list is told which.
+        let all = ui
+            .horizontal(|ui| {
+                let pressed = ui::fold(ui, !self.folded).on_hover_text(text::panel("fold")).clicked();
+                ui.label("Grids").on_hover_text(text::panel("grid"));
+                self.folded ^= pressed;
+                pressed.then_some(!self.folded)
+            })
+            .inner;
         for (grid, level) in grids {
             let name = format!("Grid {grid}, {}", if level { "level" } else { "turned" });
-            ui.label(name).on_hover_text(text::panel("grid"));
-            self.forms_of(ui, editor, forms.iter().filter(|form| form.0 == grid));
+            egui::CollapsingHeader::new(name)
+                .id_salt(("grid", grid))
+                .default_open(true)
+                .open(all)
+                .show(ui, |ui| {
+                    // A long list scrolls within its own height.
+                    egui::ScrollArea::vertical().id_salt(grid).max_height(LIST).show(ui, |ui| {
+                        self.forms_of(ui, editor, forms.iter().filter(|form| form.0 == grid));
+                    });
+                })
+                .header_response
+                .on_hover_text(text::panel("grid"));
         }
         ui.separator();
 
@@ -237,17 +266,17 @@ impl Panel {
         }
     }
 
-    /// The rows of one grid's forms, each of `(grid, id, form)`.
+    /// The rows of one grid's forms, each of `(grid, name, id)`.
     fn forms_of<'a>(
         &mut self,
         ui: &mut egui::Ui,
         editor: &mut Editor,
-        forms: impl Iterator<Item = &'a (u32, u32, &'static str)>,
+        forms: impl Iterator<Item = &'a (u32, String, u32)>,
     ) {
-        for &(_, id, key) in forms {
+        for (_, name, id) in forms {
+            let id = *id;
             ui.horizontal(|ui| {
-                ui.add_space(12.0);
-                let name = format!("{} {id}", text::form_name(key));
+                let name = format!("{name} {id}");
                 let row = ui.selectable_label(editor.selected == Some(id), name);
                 if row.on_hover_text(text::panel("select")).clicked() {
                     self.apply(editor, Command::Select(Some(id)), true);

@@ -43,8 +43,8 @@ A cube, a circle, an arch or a pyramid is a form to edit. A form is written as i
 | `circle:24x4x4` | A ring of that radius, thickness and depth. |
 | `circle:24x4x4x14x0` | The same stretched 14 further along x, and 0 along y: an oval. |
 | `arch` | A round arch 40 wide and 30 high. |
-| `arch:pointed:40x40x4x6` | An arch of that kind, span, rise, thickness and depth. The kinds are `round`, `pointed`, `triangular`, `elliptical`, `catenary` and `parabolic`. |
-| `arch:round:40x30x4x6:1` | The same filled (`1`) or open (`0`). |
+| `arch:pointed:40x40x0x4x6` | An arch of that kind, span, rise, length of legs, thickness and depth. The kinds are `round`, `pointed`, `triangular`, `elliptical`, `catenary` and `parabolic`. |
+| `arch:round:40x30x10x4x6:1` | The same filled (`1`) or open (`0`). |
 | `pyramid` | A pyramid 24 by 24 at its base and 16 high. |
 | `pyramid:25x17x12` | A pyramid of that base and height. |
 | `pyramid:24x24x16x1` | The same as `pyramid`, hollow: the last number is 1 for hollow and 0 for solid. |
@@ -74,8 +74,8 @@ Changed keys are kept in `controls.json` in the program's own folder (`%LOCALAPP
 | Hold M | Shows three arrows on the selected form's grid: red for x, green for y, blue for z. Drag an arrow to move the grid, and every form on it, along that axis. |
 | Tap R | Turns the selected form a quarter turn on its grid, clockwise seen from above. With Shift, the other way. |
 | Hold R | Shows a box round the form: point at a face and let go, and the form is turned so that its top faces that way. Also shows the gyroscope on the form's grid, three rings in red, green and blue: drag one to turn the grid, and every form on it, about that axis by any angle. |
-| Drag a blue dot | Moves that side of the selected form: a cube's side, a circle's stretch, an arch's span or rise. |
-| Shift + drag a blue dot | Resizes the form evenly about its middle, with no stretch: the side opposite moves out as far, the foot as far as the top. A circle's and an arch's thickness stay as they are. Shift can be pressed or let go part-way through a drag. |
+| Drag a blue dot | Moves that side of the selected form: a cube's side, a circle's stretch, an arch's span, rise or legs. |
+| Shift + drag a blue dot | Resizes the form evenly about its middle, with no stretch: the side opposite moves out as far, the foot as far as the top. A circle's and an arch's thickness stay as they are. A pyramid's side dot makes its base square, and its apex dot changes all three sizes. Shift can be pressed or let go part-way through a drag. |
 | Right drag | Turns the camera where it stands. Dragged far enough up or down, it goes right over. |
 | Middle drag | Slides the camera sideways and up and down. What was under the pointer stays under it. |
 | Wheel | Moves nearer to what the pointer is on, or farther from it. |

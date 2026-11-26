@@ -58,17 +58,13 @@ impl Circle {
         // The circle grows about its centre, so each side's dot moves the
         // opposite side as far the other way.
         let side = |setting, axis, high| Handle {
-            setting,
-            axis,
-            high,
-            gain: 1,
             anchored: false,
             even: EVEN,
+            ..Handle::new(setting, axis, high)
         };
         // The depth rises from the ground. With Shift it grows as far
         // downward as upward, about the circle's middle.
-        let depth =
-            Handle { setting: 2, axis: 2, high: true, gain: 1, anchored: true, even: &[(2, 2)] };
+        let depth = Handle { even: &[(2, 2)], ..Handle::new(2, 2, true) };
         vec![side(3, 0, false), side(3, 0, true), side(4, 1, false), side(4, 1, true), depth]
     }
 

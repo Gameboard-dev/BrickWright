@@ -119,6 +119,9 @@ impl Stand {
         let (low, high) = (vec3(low), vec3(high));
         let mut at = (low + high) / 2.0;
         at[handle.axis] = if handle.high { high[handle.axis] } else { low[handle.axis] };
+        if let Some((axis, end)) = handle.stands {
+            at[axis] = if end { high[axis] } else { low[axis] };
+        }
         let outward = AXES[handle.axis] * if handle.high { 1.0 } else { -1.0 };
         (self.point(at), self.turn * outward)
     }
@@ -144,9 +147,15 @@ impl Stand {
 
     /// Where a handle's dot is: off the middle of its side, clear of the
     /// form, so that it is not half sunk in it nor mistaken for part of it.
+    /// A dot that stands off another side than it moves is clear of that
+    /// side, and as far back from the end it moves.
     fn dot(&self, view: &View, placed: &Placed, handle: Handle) -> Vec3 {
         let (on_side, outward) = self.side(placed, handle);
-        on_side + outward * DOT_OFF * view.span(on_side)
+        let off = match handle.stands {
+            Some((axis, high)) => self.turn * AXES[axis] * if high { 1.0 } else { -1.0 } - outward,
+            None => outward,
+        };
+        on_side + off * DOT_OFF * view.span(on_side)
     }
 
     /// The handle whose dot is under a point of the screen, if it can be
@@ -570,7 +579,11 @@ impl Viewport {
                 // resized evenly, the form is first as it is unstretched,
                 // so a stretched circle becomes a circle and then grows.
                 let stretch = changed.iter().all(|(setting, _)| *setting != handle.setting);
-                let from = was.form.unstretched().filter(|_| stretch).unwrap_or(was.form);
+                let mut from = was.form.unstretched().filter(|_| stretch).unwrap_or(was.form);
+                // And the settings that are to be alike are made so.
+                for &setting in handle.alike.iter().filter(|_| shift) {
+                    from.set(setting, from.get(handle.setting));
+                }
                 let mut form = from;
                 for &(setting, gain) in changed {
                     form.set(setting, from.get(setting) + gain * cells);
@@ -1021,6 +1034,20 @@ mod tests {
             self.editor.document.forms()[0]
         }
 
+        /// The form's settings, in its table's order.
+        fn settings<const N: usize>(&self) -> [i64; N] {
+            std::array::from_fn(|i| self.cube().form.get(i))
+        }
+
+        /// Drags the dot that `is` picks, `by` microbricks outward.
+        fn pull(&mut self, is: impl Fn(&Handle) -> bool, by: f32, shift: bool) {
+            let placed = self.cube();
+            let handle = placed.handles().into_iter().find(is).expect("such a dot");
+            let (dot, outward) = self.dot(&placed, handle);
+            let (from, to) = (self.at(dot), self.at(dot + outward * by));
+            self.drag(from, to, shift);
+        }
+
         fn grid(&self) -> Grid {
             self.editor.document.grids()[0]
         }
@@ -1307,18 +1334,11 @@ mod tests {
     fn a_circle_is_stretched_by_its_side_dots_and_grown_evenly_with_shift() {
         let mut rig = Rig::new();
         rig.editor = Editor::new(Document::of(Form::new("circle").unwrap()), Vec::new());
-        let circle = |rig: &Rig| {
-            let form = rig.cube().form;
-            [0, 1, 2, 3, 4].map(|i| form.get(i))
-        };
+        let circle = |rig: &Rig| rig.settings::<5>();
         assert_eq!(circle(&rig), [24, 4, 4, 0, 0]);
         // The dot on its high x side, pulled 6 outward: longer along x.
         let pull = |rig: &mut Rig, axis: usize, by: f32, shift: bool| {
-            let placed = rig.cube();
-            let handle = placed.handles().into_iter().find(|h| h.axis == axis && h.high).unwrap();
-            let (dot, outward) = rig.dot(&placed, handle);
-            let (from, to) = (rig.at(dot), rig.at(dot + outward * by));
-            rig.drag(from, to, shift);
+            rig.pull(|h| h.axis == axis && h.high, by, shift)
         };
         pull(&mut rig, 0, 6.0, false);
         assert_eq!(
@@ -1339,6 +1359,43 @@ mod tests {
         pull(&mut rig, 2, 2.0, true);
         assert_eq!(circle(&rig), [35, 4, 11, 0, 0]);
         assert_eq!(rig.cube().at[2], -2);
+    }
+
+    #[test]
+    fn with_shift_a_pyramid_is_made_square_or_grown_every_way() {
+        let mut rig = Rig::new();
+        let mut form = Form::new("pyramid").unwrap();
+        form.set(1, 40);
+        rig.editor = Editor::new(Document::of(form), Vec::new());
+        assert_eq!(rig.settings::<4>(), [0, 40, 24, 16]);
+        // A dot of the shorter side: as long both ways as that side is,
+        // and both grown by as much, about the middle.
+        rig.pull(|h| h.axis == 1 && h.high, 3.0, true);
+        assert_eq!(rig.settings::<4>(), [0, 30, 30, 16], "square, the height as it was");
+        assert_eq!(rig.cube().at, [0, 0, 0]);
+        // The apex's dot: all three sizes by as much.
+        rig.pull(|h| h.axis == 2, 2.0, true);
+        assert_eq!(rig.settings::<4>(), [0, 34, 34, 20]);
+        // Without Shift a side's dot is its own size alone.
+        rig.pull(|h| h.axis == 0 && h.high, 4.0, false);
+        assert_eq!(rig.settings::<4>(), [0, 38, 34, 20]);
+    }
+
+    #[test]
+    fn a_dot_beside_either_foot_of_an_arch_is_the_length_of_both_legs() {
+        let mut rig = Rig::new();
+        rig.editor = Editor::new(Document::of(Form::new("arch").unwrap()), Vec::new());
+        let top = |rig: &Rig| rig.cube().at[2] + rig.cube().bounds().1[2];
+        let crown = top(&rig);
+        // One beside each foot, for the one setting. The far one is behind
+        // the arch from here, so the near one is pulled.
+        let feet = rig.cube().handles().into_iter().filter(|h| h.stands.is_some());
+        assert_eq!(feet.map(|h| h.setting).collect::<Vec<_>>(), [3, 3]);
+        for (by, legs) in [(5.0, 5), (3.0, 8), (-20.0, 0)] {
+            rig.pull(|h| h.stands == Some((0, true)), by, false);
+            assert_eq!(rig.settings::<4>()[3], legs, "pulled down, longer; never less than none");
+            assert_eq!(top(&rig), crown, "the crown stays where it is");
+        }
     }
 
     #[test]

@@ -24,7 +24,7 @@ const LINE_WIDTH = 1.0;
 const HEAVY_EVERY = 10.0;
 // How opaque the ground is seen from beneath: mostly seen through, so
 // that what stands on it shows from below.
-const BENEATH = 0.2;
+const BENEATH = 0.35;
 
 struct Sight {
     @builtin(position) position: vec4<f32>,

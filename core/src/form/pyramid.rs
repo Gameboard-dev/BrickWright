@@ -155,19 +155,20 @@ impl Pyramid {
 
     /// A dot on each side of the base and one on the apex. Each side's dot
     /// moves its own side and leaves the opposite side where it is. With
-    /// Shift, all three sizes change together about the pyramid's middle.
+    /// Shift, a side's dot makes the base square, as long both ways as it
+    /// is along the dot's axis, and grows it about its middle; the apex's
+    /// dot changes all three sizes by as much.
     pub fn handles(&self) -> Vec<Handle> {
         // Each size's place in the table, with what Shift adds to it.
+        const BASE: &[(usize, i64)] = &[(1, 2), (2, 2)];
         const EVEN: &[(usize, i64)] = &[(1, 2), (2, 2), (3, 2)];
-        let side = |axis, high| Handle {
-            setting: axis + 1,
-            axis,
-            high,
-            gain: 1,
-            anchored: true,
-            even: EVEN,
+        let side = |axis: usize, high| Handle {
+            even: BASE,
+            alike: [&[2], &[1]][axis],
+            ..Handle::new(axis + 1, axis, high)
         };
-        let sides = [side(0, false), side(0, true), side(1, false), side(1, true), side(2, true)];
+        let apex = Handle { even: EVEN, ..Handle::new(3, 2, true) };
+        let sides = [side(0, false), side(0, true), side(1, false), side(1, true), apex];
         // A triangle has no dots along y: its reach there follows its width.
         sides.into_iter().filter(|side| self.kind != TRIANGLE || side.axis != 1).collect()
     }

@@ -43,8 +43,7 @@ impl Cube {
         // Each size by twice as far as the dot moves: the editor keeps the
         // cube's middle where it is, so every side moves out as far.
         const EVEN: &[(usize, i64)] = &[(0, 2), (1, 2), (2, 2)];
-        let side =
-            |axis, high| Handle { setting: axis, axis, high, gain: 1, anchored: true, even: EVEN };
+        let side = |axis, high| Handle { even: EVEN, ..Handle::new(axis, axis, high) };
         [0, 1, 2].into_iter().flat_map(|axis| [side(axis, false), side(axis, true)]).collect()
     }
 

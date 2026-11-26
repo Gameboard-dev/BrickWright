@@ -6,6 +6,9 @@
 //! outward by the band's thickness, less the opening. So both edges of the
 //! band are true curves, and the band is exactly its thickness at the feet
 //! and at the crown.
+//!
+//! The arch can stand on straight legs: the opening and the band then begin
+//! that far above the ground, and go straight down to it.
 
 use super::{form, Handle, Kind, Note};
 use crate::merge::LONGEST;
@@ -28,6 +31,9 @@ form! {
         span: Kind::Whole { min: 2, max: LONGEST as i64 } => 40,
         /// The opening's height at its crown.
         rise: Kind::Whole { min: 1, max: LONGEST as i64 } => 30,
+        /// How long the straight legs under the arch are. The rise is
+        /// measured from their top.
+        legs: Kind::Whole { min: 0, max: LONGEST as i64 } => 0,
         /// The band's width, outward from the opening.
         thickness: Kind::Whole { min: 1, max: LONGEST as i64 } => 4,
         /// The arch's depth, across its plane.
@@ -185,20 +191,30 @@ impl Arch {
         vec![Note { key: "arch.pointed_low", values: vec![("asked", asked), ("least", least)] }]
     }
 
-    /// A dot on each side for the span, on the top for the rise and on
-    /// each face for the depth. With Shift, a dot of the span or the rise
-    /// changes both, by as much each way: the opening grows evenly, and
-    /// the band's thickness and the arch's depth stay as they are.
+    /// A dot on each side for the span, on the top for the rise, on each
+    /// face for the depth and under each leg for the legs' length. With
+    /// Shift, a dot of the span or the rise changes both, by as much each
+    /// way: the opening grows evenly, and the band's thickness and the
+    /// arch's depth stay as they are.
     pub fn handles(&self) -> Vec<Handle> {
         // The arch grows about its middle, so the span changes by twice
         // as far as one side moves.
         const EVEN: &[(usize, i64)] = &[(1, 2), (2, 1)];
-        let span =
-            |high| Handle { setting: 1, axis: 0, high, gain: 2, anchored: false, even: EVEN };
-        let rise = Handle { setting: 2, axis: 2, high: true, gain: 1, anchored: false, even: EVEN };
-        let depth =
-            |high| Handle { setting: 4, axis: 1, high, gain: 1, anchored: true, even: &[(4, 2)] };
-        vec![span(false), span(true), rise, depth(false), depth(true)]
+        let grows = |setting, axis, high| Handle {
+            anchored: false,
+            even: EVEN,
+            ..Handle::new(setting, axis, high)
+        };
+        let span = |high| Handle { gain: 2, ..grows(1, 0, high) };
+        let depth = |high| Handle { even: &[(5, 2)], ..Handle::new(5, 1, high) };
+        // Beside the foot of each leg. Either dot is the length of both
+        // legs, and the crown stays where it is: pulled down, the legs are
+        // longer. They are never shorter than nothing, which is the arch
+        // with its curve from the ground.
+        let leg =
+            |high| Handle { even: &[(3, 1)], stands: Some((0, high)), ..Handle::new(3, 2, false) };
+        let (rise, depths, legs) = (grows(2, 2, true), [false, true].map(depth), [false, true].map(leg));
+        [vec![span(false), span(true), rise], depths.to_vec(), legs.to_vec()].concat()
     }
 
     /// The arch's slab: its feet on the ground, its depth centred.
@@ -211,11 +227,13 @@ impl Arch {
         let (half, rise) = (self.span as f64 / 2.0, self.rise as f64);
         // The opening's feet are on lattice lines, so the opening is as
         // wide as asked: an odd span has its middle half a microbrick over.
-        let middle = half - (self.span / 2) as f64;
+        // On legs, the curve begins that far up, and there is nothing
+        // outside its ends, so the legs go straight down from them.
+        let (middle, legs) = (half - (self.span / 2) as f64, self.legs as f64);
         let under = |out: f64| Region::Under {
             curve: curve(self.kind, half, rise, out)
                 .iter()
-                .map(|p| [p[0] + middle, p[1]])
+                .map(|p| [p[0] + middle, p[1] + legs])
                 .collect(),
         };
         let whole = under(self.thickness as f64);
@@ -253,10 +271,10 @@ impl Arch {
     /// run between lattice points.
     fn triangle(&self) -> Region {
         let (span, rise, thick) = (self.span as i32, self.rise as i32, self.thickness as i32);
-        let run = span / 2;
+        let (run, legs) = (span / 2, self.legs as i32);
         let (left, right) = (-run, span - run);
-        // The crown: one point, or two a microbrick apart.
-        let crown = |height: i32| [[left + run, height], [right - run, height]];
+        // The crown: one point, or two a microbrick apart, above the legs.
+        let crown = |height: i32| [[left + run, legs + height], [right - run, legs + height]];
         let [along, up] = self.step();
         // The band's crown: as many steps up as its feet are steps out.
         // Where its thickness is no whole number of steps, the height that
@@ -270,11 +288,17 @@ impl Arch {
         let mut corners = vec![[left - thick, 0]];
         if self.filled == 0 {
             let [inner_left, inner_right] = crown(rise);
-            corners.extend([[left, 0], inner_left, inner_right, [right, 0]]);
+            corners.extend([[left, 0], [left, legs], inner_left, inner_right]);
+            corners.extend([[right, legs], [right, 0]]);
         }
-        corners.extend([[right + thick, 0], crown_right, crown_left]);
-        // A crown of one point is one corner, not two.
+        corners.extend([[right + thick, 0], [right + thick, legs], crown_right, crown_left]);
+        corners.push([left - thick, legs]);
+        // A crown of one point is one corner, not two, and with no legs
+        // the top of a leg is its foot.
         corners.dedup();
+        if corners.last() == corners.first() {
+            corners.pop();
+        }
         Region::Polygon(corners)
     }
 }
@@ -385,6 +409,35 @@ mod tests {
         let disc = std::f64::consts::PI * 36.0f64.powi(2) / 2.0;
         let solid = face(&build(&filled.solid([0; 4])), made.depth);
         assert!((solid / disc - 1.0).abs() < 0.02, "{solid} against {disc}");
+    }
+
+    /// On legs, an arch is the same arch that far up, on two straight
+    /// legs as wide as its band is thick.
+    #[test]
+    fn legs_raise_the_arch_and_stand_straight_under_it() {
+        for kind in 0..KINDS.len() as i64 {
+            let plain = arch(kind);
+            let legged = Arch { legs: 7, ..plain };
+            let name = KINDS[kind as usize];
+            let (low, high) = (build(&plain.solid([9; 4])), build(&legged.solid([9; 4])));
+            // Up to the top of the legs there are cubes only: two legs,
+            // each the band's thickness wide.
+            let legs: Vec<&Brick> = high.iter().filter(|b| b.min[2] < 7).collect();
+            assert!(legs.iter().all(|b| b.shape == 0xff), "{name}");
+            let below = |b: &&Brick| {
+                (7 - b.min[2]).min(b.ext[2] as i32) as i64 * b.ext[0] as i64 * b.ext[1] as i64
+            };
+            let stood: i64 = legs.iter().map(below).sum();
+            assert_eq!(stood, 2 * 7 * plain.thickness * plain.depth, "{name}");
+            // Above them is the arch, that far up. Its feet are laid a
+            // little differently off the ground (a pointed arch's by 2%
+            // of its volume), so it holds nearly as much and not exactly.
+            let volume = |bricks: &[Brick]| bricks.iter().map(Brick::volume6).sum::<i64>() as f64;
+            let share = (volume(&high) - 6.0 * stood as f64) / volume(&low);
+            assert!((0.97..1.03).contains(&share), "{name}: {share}");
+            let top = |bricks: &[Brick]| bricks.iter().map(|b| b.max()[2]).max();
+            assert_eq!(top(&high), top(&low).map(|top| top + 7), "{name}");
+        }
     }
 
     #[test]

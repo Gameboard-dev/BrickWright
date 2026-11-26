@@ -69,7 +69,12 @@
         "rise": {
           "label": "Rise",
           "unit": "microbricks",
-          "help": "The opening's height at its crown, above the ground."
+          "help": "The opening's height at its crown, above the top of the legs: above the ground where there are no legs."
+        },
+        "legs": {
+          "label": "Legs",
+          "unit": "microbricks",
+          "help": "How long the straight legs under the arch are. At 0 the arch's curve begins at the ground. The Rise is measured from the top of the legs. A dot beside each foot sets this too: either one changes both legs, and dragging it down makes them longer."
         },
         "thickness": {
           "label": "Thickness",
@@ -169,7 +174,8 @@
     "drag_level": "Let go of Shift to move it along the ground.",
     "work_on": "What the view's keys and the mouse act on. Within a grid: the selected form, which keeps to its grid's whole microbricks and quarter turns. Whole grids: the selected form's grid with everything on it, which can stand anywhere at any angle.",
     "work_within": "Clicking a form selects it. Dragging moves it on its grid by whole microbricks. Holding the arrows key shows arrows along the grid's axes that move it the same way. A tap of the turning key is a quarter turn, and holding it shows the box whose faces stand the form another way. The blue dots resize it.",
-    "work_whole": "Clicking a form selects its whole grid. Dragging moves the grid, with everything on it, anywhere over the ground. Holding the arrows key shows arrows that move it along one axis of the world. Holding the turning key shows the rings, which turn it by any angle."
+    "work_whole": "Clicking a form selects its whole grid. Dragging moves the grid, with everything on it, anywhere over the ground. Holding the arrows key shows arrows that move it along one axis of the world. Holding the turning key shows the rings, which turn it by any angle.",
+    "fold": "Folds every grid's list of forms away, or opens them all. Each grid's own arrow folds its list alone."
   },
   "controls": {
     "forward": {

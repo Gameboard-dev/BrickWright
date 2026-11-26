@@ -167,13 +167,19 @@ impl Placed {
     /// form is turned.
     pub fn handles(&self) -> Vec<Handle> {
         let turn = ORIENTATIONS[self.quarter as usize % 24];
-        let turned = |handle: Handle| {
+        // Where one of the form's own axes goes, and which end of it.
+        let side = |own: usize, high: bool| {
             let axis = (0..3)
-                .find(|&i| turn.axis[i] as usize == handle.axis)
+                .find(|&i| turn.axis[i] as usize == own)
                 .expect("every axis goes somewhere");
             // A side that is flipped is the other side of the box.
-            let flipped = self.flip >> handle.axis & 1 == 1;
-            Handle { axis, high: handle.high ^ flipped ^ (turn.flip >> axis & 1 == 1), ..handle }
+            let flipped = self.flip >> own & 1 == 1;
+            (axis, high ^ flipped ^ (turn.flip >> axis & 1 == 1))
+        };
+        let turned = |handle: Handle| {
+            let (axis, high) = side(handle.axis, handle.high);
+            let stands = handle.stands.map(|(own, high)| side(own, high));
+            Handle { axis, high, stands, ..handle }
         };
         self.form.handles().into_iter().map(turned).collect()
     }

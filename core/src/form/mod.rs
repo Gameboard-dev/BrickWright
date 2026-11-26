@@ -98,6 +98,31 @@ pub struct Handle {
     /// Where the dot is `anchored`, the form's middle is then kept where
     /// it is, so a gain of 2 moves every side as far as the dot.
     pub even: &'static [(usize, i64)],
+    /// The settings that Shift first makes the same as the dot's own: a
+    /// pyramid's base is made square before it grows.
+    pub alike: &'static [usize],
+    /// The side the dot stands off, where that is not the side it moves:
+    /// an axis, and whether its high side. The dot is then beside the end
+    /// of that side nearest the side it moves. The dots of an arch's legs
+    /// stand beside its feet and not under them, where the ground would
+    /// hide them.
+    pub stands: Option<(usize, bool)>,
+}
+
+impl Handle {
+    /// A dot at the middle of a side, for one setting.
+    pub const fn new(setting: usize, axis: usize, high: bool) -> Handle {
+        Handle {
+            setting,
+            axis,
+            high,
+            gain: 1,
+            anchored: true,
+            even: &[],
+            alike: &[],
+            stands: None,
+        }
+    }
 }
 
 /// Declares a form: its struct, with one whole-number field per setting, and

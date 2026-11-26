@@ -28,6 +28,15 @@ pub fn bold_button(ui: &mut egui::Ui, word: &str) -> egui::Response {
     response
 }
 
+/// A tiny button that is the arrow of a list that folds: pointing down
+/// while the list is `open`, and aside while it is folded.
+pub fn fold(ui: &mut egui::Ui, open: bool) -> egui::Response {
+    let side = ui.spacing().icon_width;
+    let (_, response) = ui.allocate_exact_size(egui::Vec2::splat(side), egui::Sense::click());
+    egui::collapsing_header::paint_default_icon(ui, open as u8 as f32, &response);
+    response
+}
+
 /// The frame of the console: black that the view shows through, so that
 /// what a command does is seen behind the line it was typed on.
 pub fn console_frame() -> egui::Frame {
