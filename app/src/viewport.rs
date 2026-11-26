@@ -63,7 +63,9 @@ const FAR: f32 = 100.0;
 /// A dot on a form: its radius in points of the screen, and its colour
 /// and how opaque it is, first as it stands and then with the pointer
 /// over it.
-const DOT: f32 = 6.75;
+const DOT: f32 = 9.0;
+/// How far a dot's middle is from its side of the form, in points.
+const DOT_OFF: f32 = 20.0;
 const DOT_LOOKS: [([u8; 3], f32); 2] = [([60, 130, 255], 0.8), ([150, 200, 255], 1.0)];
 const WHITE: egui::Color32 = egui::Color32::from_rgb(245, 245, 245);
 const INK: egui::Color32 = egui::Color32::from_rgb(30, 30, 30);
@@ -140,11 +142,11 @@ impl Stand {
         face_at(back * (view.eye - middle), back * ray, half)
     }
 
-    /// Where a handle's dot is: off the middle of its side by its own
-    /// radius, so that it rests on the form and is not half sunk in it.
+    /// Where a handle's dot is: off the middle of its side, clear of the
+    /// form, so that it is not half sunk in it nor mistaken for part of it.
     fn dot(&self, view: &View, placed: &Placed, handle: Handle) -> Vec3 {
         let (on_side, outward) = self.side(placed, handle);
-        on_side + outward * DOT * view.span(on_side)
+        on_side + outward * DOT_OFF * view.span(on_side)
     }
 
     /// The handle whose dot is under a point of the screen, if it can be
@@ -152,7 +154,7 @@ impl Stand {
     fn dot_under(&self, view: &View, stage: &Stage, placed: &Placed, at: Vec2) -> Option<Handle> {
         placed.handles().into_iter().find(|&handle| {
             let dot = self.dot(view, placed, handle);
-            let near = view.on_screen(dot).is_some_and(|p| (p - at).length() <= REACH);
+            let near = view.on_screen(dot).is_some_and(|p| (p - at).length() <= REACH.max(DOT));
             near && !Stand::hidden(view, stage, dot)
         })
     }
@@ -380,17 +382,26 @@ impl Viewport {
         let scale = ctx.pixels_per_point();
         // The dot the pointer is over, or the one being dragged: it is
         // lit, and the pointer shows that it can be taken hold of.
-        let lit = match (self.drag, at) {
-            (Drag::Side { handle, .. }, _) => Some(handle),
-            (Drag::Nothing, Some(at)) if over_view => selected(editor)
-                .and_then(|(placed, _, stand)| stand.dot_under(&view, stage, &placed, at)),
+        // What the pointer has hold of, or would take hold of if pressed:
+        // a ring, an arrow or a dot. The pointer shows a hand over it, and
+        // a dot is lit.
+        let held = match (self.drag, at) {
+            (Drag::Nothing, Some(at)) if over_view => {
+                grip(editor, stage, &view, at, arrows, rings).map(|grip| (grip, false))
+            }
+            (Drag::Side { .. } | Drag::Arrow { .. } | Drag::Ring { .. }, _) => {
+                Some((self.drag, true))
+            }
             _ => None,
         };
-        if lit.is_some() {
-            let held = matches!(self.drag, Drag::Side { .. });
-            let icon = if held { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab };
+        if let Some((_, pressed)) = held {
+            let icon = if pressed { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab };
             ctx.set_cursor_icon(icon);
         }
+        let lit = match held {
+            Some((Drag::Side { handle, .. }, _)) => Some(handle),
+            _ => None,
+        };
         let rulers = panel.rulers;
         draw(&painter, &mut self.marks, scale, lit, &view, editor, stage, rulers, arrows, rings);
         if rings && !ring_dragged {
@@ -556,16 +567,16 @@ impl Viewport {
     }
 }
 
-/// What a press at `at` takes hold of (see the top of this file).
-fn press(
+/// The ring, arrow or dot of the selected form that a press at `at` takes
+/// hold of, if it is on one. The pointer over one of these shows a hand.
+fn grip(
     editor: &Editor,
     stage: &Stage,
     view: &View,
     at: Vec2,
-    shift: bool,
     arrows: bool,
     rings: bool,
-) -> Drag {
+) -> Option<Drag> {
     let on_screen = |world: Vec3| view.on_screen(world);
     if let Some((placed, grid, stand)) = selected(editor) {
         // Of the rings, or of the arrows, the one nearest the press is
@@ -590,7 +601,14 @@ fn press(
                 };
                 if let Some(axis) = nearest([0, 1, 2].map(distance)) {
                     if let Some(from) = angle(view, at, centre, axis) {
-                        return Drag::Ring { was: grid, middle, centre, axis, from, begun: false };
+                        return Some(Drag::Ring {
+                            was: grid,
+                            middle,
+                            centre,
+                            axis,
+                            from,
+                            begun: false,
+                        });
                     }
                 }
             }
@@ -602,15 +620,31 @@ fn press(
                 };
                 if let Some(axis) = nearest([0, 1, 2].map(distance)) {
                     let from = view.along(at, centre, AXES[axis]);
-                    return Drag::Arrow { was: grid, centre, axis, from, begun: false };
+                    return Some(Drag::Arrow { was: grid, centre, axis, from, begun: false });
                 }
             }
         }
         if let Some(handle) = stand.dot_under(view, stage, &placed, at) {
             let (dot, outward) = stand.side(&placed, handle);
             let from = view.along(at, dot, outward);
-            return Drag::Side { handle, from, was: placed, stand, begun: false };
+            return Some(Drag::Side { handle, from, was: placed, stand, begun: false });
         }
+    }
+    None
+}
+
+/// What a press at `at` takes hold of (see the top of this file).
+fn press(
+    editor: &Editor,
+    stage: &Stage,
+    view: &View,
+    at: Vec2,
+    shift: bool,
+    arrows: bool,
+    rings: bool,
+) -> Drag {
+    if let Some(grip) = grip(editor, stage, view, at, arrows, rings) {
+        return grip;
     }
     let ray = view.ray(at);
     let hit = stage.pick(view.eye, ray).and_then(|(id, far)| {
@@ -885,6 +919,12 @@ mod tests {
             Stand::of(&self.grid(), &self.cube())
         }
 
+        /// Where a handle's dot is drawn, and the way its side moves out.
+        fn dot(&self, placed: &Placed, handle: Handle) -> (Vec3, Vec3) {
+            let stand = self.stand();
+            (stand.dot(&self.view(), placed, handle), stand.side(placed, handle).1)
+        }
+
         /// The middle of what is on the cube's grid, in the world.
         fn centre(&self) -> Vec3 {
             hub(&self.editor.document, &self.grid()).unwrap().1
@@ -1045,7 +1085,7 @@ mod tests {
             let before = rig.cube();
             // The dot on the cube's high x side, pulled 5 microbricks outward.
             let handle = before.handles().into_iter().find(|h| h.axis == 0 && h.high).unwrap();
-            let (dot, outward) = rig.stand().side(&before, handle);
+            let (dot, outward) = rig.dot(&before, handle);
             let (from, to) = (rig.at(dot), rig.at(dot + outward * 5.0));
             rig.drag(from, to, false);
             let after = rig.cube();
@@ -1072,7 +1112,7 @@ mod tests {
         let mut rig = Rig::new();
         let before = rig.cube();
         let handle = before.handles().into_iter().find(|h| h.axis == 0 && h.high).unwrap();
-        let (dot, outward) = rig.stand().side(&before, handle);
+        let (dot, outward) = rig.dot(&before, handle);
         let (from, to) = (rig.at(dot), rig.at(dot + outward * 4.0));
         rig.drag(from, to, true);
         let after = rig.cube();
@@ -1099,7 +1139,7 @@ mod tests {
         let mut rig = Rig::new();
         let before = rig.cube();
         let handle = before.handles().into_iter().find(|h| h.axis == 0 && h.high).unwrap();
-        let (dot, outward) = rig.stand().side(&before, handle);
+        let (dot, outward) = rig.dot(&before, handle);
         let (from, to) = (rig.at(dot), rig.at(dot + outward * 3.0));
         rig.frame(vec![egui::Event::PointerMoved(from)], false);
         rig.frame(vec![button(from, true)], false);
@@ -1141,7 +1181,7 @@ mod tests {
         let pull = |rig: &mut Rig, axis: usize, by: f32, shift: bool| {
             let placed = rig.cube();
             let handle = placed.handles().into_iter().find(|h| h.axis == axis && h.high).unwrap();
-            let (dot, outward) = rig.stand().side(&placed, handle);
+            let (dot, outward) = rig.dot(&placed, handle);
             let (from, to) = (rig.at(dot), rig.at(dot + outward * by));
             rig.drag(from, to, shift);
         };
