@@ -248,7 +248,18 @@ impl Panel {
         ui.small(text::panel(if level { "grid_level" } else { "grid_turned" }));
         ui.horizontal(|ui| {
             ui.label("Place").on_hover_text(text::panel("grid_place"));
-            let mut moved = grid.at;
+            // A level grid's place is its origin's. A turned grid's origin
+            // is wherever the turning left it, which says little, so its
+            // place is given as the middle of what is on it, and for z as
+            // its lowest point: 0 is then resting on the ground.
+            let rests =
+                editor.document.grid_bounds(grid.id).filter(|_| !level).map(|(low, high)| {
+                    let middle: [f32; 3] = std::array::from_fn(|a| (low[a] + high[a]) as f32 / 2.0);
+                    let [x, y, _] = grid.in_world(middle);
+                    [x, y, editor.document.grid_foot(&grid).unwrap_or(grid.at[2])]
+                });
+            let shown = rests.unwrap_or(grid.at);
+            let mut moved = shown;
             let (mut changed, mut dragging) = (false, false);
             for (axis, value) in ["x ", "y ", "z "].into_iter().zip(&mut moved) {
                 // A level grid stands on whole microbricks; a turned one
@@ -261,7 +272,8 @@ impl Panel {
                 dragging |= response.dragged() && !response.drag_started();
             }
             if changed {
-                self.apply(editor, Command::MoveGrid { grid: grid.id, at: moved }, !dragging);
+                let at = std::array::from_fn(|a| grid.at[a] + moved[a] - shown[a]);
+                self.apply(editor, Command::MoveGrid { grid: grid.id, at }, !dragging);
             }
         });
         ui.horizontal(|ui| {

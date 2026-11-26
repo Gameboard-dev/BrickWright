@@ -201,6 +201,9 @@ enum Drag {
         from: f32,
         was: [i32; 3],
         back: Quat,
+        /// Its grid as it was, if the grid is turned and holds this form
+        /// alone: the drag then moves the grid.
+        alone: Option<Grid>,
         moved: f32,
         begun: bool,
     },
@@ -383,8 +386,8 @@ impl Viewport {
         // The dot the pointer is over, or the one being dragged: it is
         // lit, and the pointer shows that it can be taken hold of.
         // What the pointer has hold of, or would take hold of if pressed:
-        // a ring, an arrow or a dot. The pointer shows a hand over it, and
-        // a dot is lit.
+        // a ring, an arrow or a dot. The pointer shows which way it moves,
+        // and a dot is lit.
         let held = match (self.drag, at) {
             (Drag::Nothing, Some(at)) if over_view => {
                 grip(editor, stage, &view, at, arrows, rings).map(|grip| (grip, false))
@@ -394,8 +397,7 @@ impl Viewport {
             }
             _ => None,
         };
-        if let Some((_, pressed)) = held {
-            let icon = if pressed { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab };
+        if let Some(icon) = held.and_then(|(grip, _)| pointer_for(&view, &grip, at)) {
             ctx.set_cursor_icon(icon);
         }
         let lit = match held {
@@ -473,7 +475,7 @@ impl Viewport {
         match &mut self.drag {
             Drag::Nothing => {}
             Drag::Empty { moved } => *moved += delta.length(),
-            Drag::Form { id, upright, grab, from, was, back, moved, begun } => {
+            Drag::Form { id, upright, grab, from, was, back, alone, moved, begun } => {
                 *moved += delta.length();
                 if *moved < CLICK {
                     return;
@@ -486,6 +488,11 @@ impl Viewport {
                     // the form.
                     let now = editor.document.get(*id).map_or(*was, |placed| placed.at);
                     *grab += back.inverse() * (vec3(now) - vec3(*was));
+                    if let Some(grid) = alone {
+                        let now = editor.document.grid(grid.id).map_or(grid.at, |grid| grid.at);
+                        *grab += Vec3::from(now) - Vec3::from(grid.at);
+                        grid.at = now;
+                    }
                     (*was, *upright, *from) = (now, shift, view.along(at, *grab, Vec3::Z));
                     if !shift {
                         // Along the ground, the pointer is where it holds
@@ -498,9 +505,20 @@ impl Viewport {
                 } else {
                     view.on_level(at, grab.z).map_or(Vec3::ZERO, |now| now - *grab)
                 };
-                // The pointer's move in the world, as a move on the grid.
-                let to = whole(vec3(*was) + *back * by);
-                change(editor, begun, Command::Move { id: *id, at: to });
+                match alone {
+                    // Alone on a turned grid, the form takes its grid with
+                    // it: it goes where the pointer does in the world, and
+                    // not by whole microbricks along the grid's tilted axes.
+                    Some(grid) => {
+                        let to = (Vec3::from(grid.at) + by).to_array();
+                        change(editor, begun, Command::MoveGrid { grid: grid.id, at: to });
+                    }
+                    // The pointer's move in the world, as a move on the grid.
+                    None => {
+                        let to = whole(vec3(*was) + *back * by);
+                        change(editor, begun, Command::Move { id: *id, at: to });
+                    }
+                }
             }
             Drag::Arrow { was, centre, axis, from, begun } => {
                 let by = AXES[*axis] * (view.along(at, *centre, AXES[*axis]) - *from);
@@ -567,8 +585,35 @@ impl Viewport {
     }
 }
 
+/// The pointer to show over a ring, an arrow or a dot: the resize arrows
+/// that lie nearest the way it moves on the screen. A dot and an arrow
+/// move along a line; a ring moves along itself, round its middle.
+fn pointer_for(view: &View, grip: &Drag, at: Option<Vec2>) -> Option<egui::CursorIcon> {
+    let (from, along) = match *grip {
+        Drag::Side { handle, was, stand, .. } => stand.side(&was, handle),
+        Drag::Arrow { centre, axis, .. } => (centre, AXES[axis]),
+        Drag::Ring { centre, axis, .. } => {
+            let out = view.on_plane(at?, centre, AXES[axis])? - centre;
+            (centre + out, AXES[axis].cross(out).normalize_or_zero())
+        }
+        _ => return None,
+    };
+    // A step along it that is small beside its distance, so that both of
+    // its ends are in front of the eye.
+    let step = along * (from - view.eye).length() * 0.05;
+    let way = view.on_screen(from + step)? - view.on_screen(from)?;
+    // The screen's y runs downward. Eighths of a turn, from level.
+    let eighth = (way.y.atan2(way.x) / std::f32::consts::FRAC_PI_4).round() as i32;
+    Some(match eighth.rem_euclid(4) {
+        0 => egui::CursorIcon::ResizeHorizontal,
+        1 => egui::CursorIcon::ResizeNwSe,
+        2 => egui::CursorIcon::ResizeVertical,
+        _ => egui::CursorIcon::ResizeNeSw,
+    })
+}
+
 /// The ring, arrow or dot of the selected form that a press at `at` takes
-/// hold of, if it is on one. The pointer over one of these shows a hand.
+/// hold of, if it is on one.
 fn grip(
     editor: &Editor,
     stage: &Stage,
@@ -661,6 +706,8 @@ fn press(
                 from: view.along(at, grab, Vec3::Z),
                 was: placed.at,
                 back: Quat::from_array(grid.turn).inverse(),
+                alone: (!grid.is_level() && editor.document.on_grid(grid.id).count() == 1)
+                    .then_some(*grid),
                 moved: 0.0,
                 begun: false,
             }
@@ -960,11 +1007,22 @@ mod tests {
     }
 
     #[test]
-    fn a_form_on_a_turned_grid_is_dragged_along_that_grids_lattice() {
+    fn a_form_alone_on_a_turned_grid_takes_the_grid_and_others_keep_to_its_lattice() {
         let mut rig = Rig::new();
         // The grid turned 30 degrees about z: its x now points up and aside.
         let turn = Quat::from_rotation_z(30f32.to_radians());
         rig.editor.apply(Command::TurnGrid { grid: 0, turn: turn.to_array() }).unwrap();
+        let (grab, was) = (rig.top(), rig.grid().at);
+        let (from, to) = (rig.at(grab), rig.at(grab + Vec3::new(10.0, 0.0, 0.0)));
+        rig.drag(from, to, false);
+        // Alone, it goes where the pointer does in the world: its grid is
+        // moved, level with the ground, and it stays where it is on it.
+        assert_eq!(rig.cube().at, [0, 0, 0]);
+        let moved = Vec3::from(rig.grid().at) - Vec3::from(was);
+        assert!((moved - Vec3::new(10.0, 0.0, 0.0)).length() < 0.2, "{moved:?}");
+        // With another form on the grid, it moves on the grid's lattice.
+        let other = Command::Add { form: "cube".into(), grid: Some(0), at: Some([60, 0, 0]) };
+        rig.editor.apply(other).unwrap();
         let grab = rig.top();
         let (from, to) = (rig.at(grab), rig.at(grab + turn * Vec3::new(10.0, 0.0, 0.0)));
         rig.drag(from, to, false);
