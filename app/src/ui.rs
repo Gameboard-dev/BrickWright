@@ -41,6 +41,13 @@ pub fn choice(ui: &mut egui::Ui, word: &str, usual: bool) -> egui::Response {
     ui.add(button.min_size(egui::vec2(104.0, 28.0)))
 }
 
+/// The frame of the console: black that the view shows through, so that
+/// what a command does is seen behind the line it was typed on.
+pub fn console_frame() -> egui::Frame {
+    // 30% black.
+    egui::Frame::new().fill(Color32::from_black_alpha(77)).corner_radius(8).inner_margin(10)
+}
+
 /// Where a window stands.
 pub enum Place {
     /// In the middle of the view, of this size, and held there.

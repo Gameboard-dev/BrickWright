@@ -2,6 +2,7 @@
 //! Brickadia, and hidden mode for pictures and measurements.
 
 pub mod args;
+pub mod console;
 pub mod controls;
 pub mod editor;
 // A web page can put no file on the clipboard and write no world.

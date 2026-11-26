@@ -10,13 +10,16 @@
 //!  "grids": [{"id": 0, "at": [0, 0, 0], "turn": [0, 0, 0, 1]}],
 //!  "forms": [
 //!   {"id": 0, "grid": 0, "form": "cube", "at": [0, 0, 0], "quarter": 16,
+//!    "flip": [false, false, false], "mirror": [false, false, false],
 //!    "colour": "#d6d0c4ff",
 //!    "settings": {"width": 17, "depth": 17, "height": 17, "wall": 0}}]}
 //! ```
 //!
 //! A grid's `at` is where it stands in the world and its `turn` is a
 //! quaternion x, y, z, w. A form's `at` is its place on its grid, and its
-//! `quarter` is one of the game's 24 orientations (16 is not turned).
+//! `quarter` is one of the game's 24 orientations (16 is not turned). Its
+//! `flip` and `mirror` say, for its own x, y and z, whether it is flipped
+//! along that axis and whether it is made its own mirror image along it.
 //!
 //! A save is input from outside the program. Only the keys above are
 //! accepted, each with its own type; a setting's value is held to its range;
@@ -102,6 +105,8 @@ pub fn to_json(document: &Document) -> Value {
                 "form": placed.form.key(),
                 "at": placed.at,
                 "quarter": placed.quarter,
+                "flip": axes_out(placed.flip),
+                "mirror": axes_out(placed.mirror),
                 "colour": colour_out(placed.colour),
                 "settings": settings,
             })
@@ -167,8 +172,11 @@ pub fn from_text(text: &str) -> Result<Document, String> {
     let mut used = std::collections::BTreeSet::new();
     for (n, entry) in forms.iter().enumerate() {
         let what = format!("form {n}");
-        let entry =
-            keys(entry, &what, &["id", "grid", "form", "at", "quarter", "colour", "settings"])?;
+        let entry = keys(
+            entry,
+            &what,
+            &["id", "grid", "form", "at", "quarter", "flip", "mirror", "colour", "settings"],
+        )?;
         let key = entry.get("form").and_then(Value::as_str).unwrap_or("");
         let mut form = Form::new(key).ok_or_else(|| {
             format!("{what} is a \"{key}\", which is not a form ({})", Form::KEYS.join(", "))
@@ -215,12 +223,36 @@ pub fn from_text(text: &str) -> Result<Document, String> {
         let (id, _) = document
             .add(form, grid, at, colour)
             .ok_or("it has more forms than a document may hold")?;
-        document.change(id, |placed| placed.quarter = quarter);
+        let mut folds = [0u8; 2];
+        for (fold, name) in folds.iter_mut().zip(["flip", "mirror"]) {
+            if let Some(value) = entry.get(name) {
+                *fold = axes_in(value).ok_or_else(|| {
+                    format!("{what}'s {name} should be three of true and false: x, y, z")
+                })?;
+            }
+        }
+        let [flip, mirror] = folds;
+        document.change(id, |placed| {
+            (placed.quarter, placed.flip, placed.mirror) = (quarter, flip, mirror)
+        });
     }
     if let Some((id, _)) = grids.iter().find(|(_, made)| !used.contains(made)) {
         return Err(format!("its grid {id} has no form on it"));
     }
     Ok(document)
+}
+
+/// Axes as JSON: true or false for each of x, y and z.
+fn axes_out(bits: u8) -> [bool; 3] {
+    [0, 1, 2].map(|axis| bits >> axis & 1 == 1)
+}
+
+/// Axes from JSON, as bits: 1 for x, 2 for y, 4 for z.
+pub fn axes_in(value: &Value) -> Option<u8> {
+    let list = value.as_array().filter(|list| list.len() == 3)?;
+    list.iter()
+        .enumerate()
+        .try_fold(0, |bits, (axis, on)| Some(bits | (on.as_bool()? as u8) << axis))
 }
 
 /// One of the game's 24 orientations.
@@ -346,7 +378,9 @@ mod tests {
         document.add(cube, level, [5, -6, 7], [1, 2, 3, 128]);
         let (turned, _) = document.add(circle, leaning, [0, 0, 0], [9, 9, 9, 255]).unwrap();
         document.add(cube, leaning, [80, 0, 0], [9, 9, 9, 255]);
-        document.change(turned, |placed| placed.quarter = 2);
+        document.change(turned, |placed| {
+            (placed.quarter, placed.flip, placed.mirror) = (2, 0b101, 0b010)
+        });
         document
     }
 
@@ -390,6 +424,8 @@ mod tests {
             form(r##"{"form": "cube", "colour": "red; rm -rf"}"##),
             form(r##"{"form": "cube", "colour": "#12345"}"##),
             form(r##"{"form": "cube", "quarter": 24}"##),
+            form(r##"{"form": "cube", "flip": [true, false]}"##),
+            form(r##"{"form": "cube", "mirror": "x"}"##),
             form(r##"{"form": "cube", "grid": 3}"##),
             form(r##"{"form": "cube", "turn": [0, 0, 0, 1]}"##),
             r##"{"brickwright": 1, "grids": [{"id": 0}], "forms": []}"##.into(),

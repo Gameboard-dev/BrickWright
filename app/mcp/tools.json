@@ -14,6 +14,8 @@
         "grid": { "type": "integer", "description": "The id of the grid the form joins, from get_workspace. Left out, the form gets a new level grid of its own." },
         "at": { "type": "array", "items": { "type": "integer" }, "minItems": 3, "maxItems": 3, "description": "With `grid`, where the form's origin stands on that grid. Without, where its new grid stands in the world. x, y, z in microbricks." },
         "quarter": { "type": "integer", "minimum": 0, "maximum": 23, "description": "How the form is turned on its grid, in quarter turns: one of the game's 24 orientations. 16 is not turned (the default); 17, 18 and 19 are one, two and three quarter turns about the grid's z axis; 15 is a quarter turn about x and 2 about y." },
+        "flip": { "type": "array", "items": { "type": "boolean" }, "minItems": 3, "maxItems": 3, "description": "Whether the form is flipped along its own x, y and z: mirrored about the middle of its box, so that an arch flipped along z stands on its crown." },
+        "mirror": { "type": "array", "items": { "type": "boolean" }, "minItems": 3, "maxItems": 3, "description": "Whether the form is made its own mirror image along its own x, y and z: its low side is kept and its high side becomes the low side's image." },
         "colour": { "type": "string", "description": "The colour of its bricks, as #rrggbb or #rrggbbaa. An alpha below ff is glass in the game." },
         "settings": { "type": "object", "description": "Settings of the form, by key." }
       },
@@ -30,6 +32,8 @@
         "id": { "type": "integer", "description": "The form's id, from get_workspace or add_form." },
         "at": { "type": "array", "items": { "type": "integer" }, "minItems": 3, "maxItems": 3, "description": "Where the form's origin stands on its grid: x, y, z in microbricks." },
         "quarter": { "type": "integer", "minimum": 0, "maximum": 23, "description": "The form's orientation on its grid, as for add_form." },
+        "flip": { "type": "array", "items": { "type": "boolean" }, "minItems": 3, "maxItems": 3, "description": "Whether the form is flipped along its own x, y and z: mirrored about the middle of its box, so that an arch flipped along z stands on its crown." },
+        "mirror": { "type": "array", "items": { "type": "boolean" }, "minItems": 3, "maxItems": 3, "description": "Whether the form is made its own mirror image along its own x, y and z: its low side is kept and its high side becomes the low side's image." },
         "own_grid": { "type": "boolean", "description": "True moves the form onto a new grid of its own, where it stands, so that it can be moved and turned apart from the forms it shared a grid with." },
         "colour": { "type": "string" },
         "settings": { "type": "object" }

@@ -5,6 +5,7 @@
 //! for any one form. Their words come from `languages/en.json`. Every change is a
 //! [`Command`] handed to the editor.
 
+use crate::console::{Console, Done};
 use crate::controls::{Action, Controls};
 use crate::editor::{Command, Editor};
 use crate::{text, ui};
@@ -32,6 +33,8 @@ pub struct Panel {
     pub controls: bool,
     /// The form being added, while the prompt asks which grid it goes on.
     pub adding: Option<&'static str>,
+    /// The line commands are typed on.
+    pub console: Console,
     /// The last thing done, or why it could not be done.
     pub status: String,
 }
@@ -39,7 +42,7 @@ pub struct Panel {
 impl Panel {
     /// Whether a window of the panel's is open and has the keys.
     pub fn busy(&self) -> bool {
-        self.controls || self.adding.is_some()
+        self.controls || self.adding.is_some() || self.console.is_open()
     }
 
     /// Adds a form: on the selected form's grid, or on a new grid of its
@@ -51,6 +54,16 @@ impl Panel {
         let beside = [editor.document.forms().len() as i32 * 30, 0, 0];
         let at = grid.is_none().then_some(beside);
         self.apply(editor, Command::Add { form: form.to_string(), grid, at }, true);
+    }
+
+    /// The console, over the foot of the view, and what its commands ask
+    /// of the panel.
+    pub fn commands(&mut self, ctx: &egui::Context, view: egui::Rect, editor: &mut Editor) {
+        match self.console.show(ctx, view, editor) {
+            Some(Done::Said(line)) => self.status = format!("Done: {line}"),
+            Some(Done::Fit) => self.fit = true,
+            None => {}
+        }
     }
 
     /// The prompt that asks which grid a new form goes on: the selected

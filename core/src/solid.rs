@@ -58,6 +58,41 @@ pub fn build(slabs: &[Slab]) -> Vec<Brick> {
     joined.flatten().collect()
 }
 
+/// Slabs seen across a plane: the plane across which coordinate `axis` is
+/// half of `twice`. Flipped, each slab is where its image was. With `both`,
+/// what is on the low side of the plane is kept and the high side is its
+/// image, which makes the solid its own mirror image.
+pub fn across(slabs: Vec<Slab>, axis: usize, twice: i32, both: bool) -> Vec<Slab> {
+    let mut out = Vec::with_capacity(slabs.len());
+    for slab in slabs {
+        if slab.axis != axis {
+            // The plane cuts the slab's own plane along a line.
+            let (u, _) = plane_axes(slab.axis);
+            let within = if axis == u { 0 } else { 1 };
+            let region =
+                Region::Across { region: Box::new(slab.region), axis: within, twice, both };
+            out.push(Slab { region, ..slab });
+        } else if !both {
+            out.push(Slab { from: twice - slab.to, to: twice - slab.from, ..slab });
+        } else {
+            // Through the slab's depth. The part of it below the plane is
+            // kept, with its image above: one slab if that part reaches
+            // the plane, two if it stops short.
+            let reach = slab.to.min((twice + 1) / 2);
+            if reach <= slab.from {
+                continue;
+            }
+            if 2 * reach >= twice {
+                out.push(Slab { to: twice - slab.from, ..slab });
+            } else {
+                out.push(Slab { from: twice - reach, to: twice - slab.from, ..slab.clone() });
+                out.push(Slab { to: reach, ..slab });
+            }
+        }
+    }
+    out
+}
+
 /// A piece of a slab's plane given depth.
 fn brick(piece: &Piece, slab: &Slab, from: i32, depth: i32) -> Brick {
     let (u, v) = plane_axes(slab.axis);

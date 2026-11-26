@@ -24,7 +24,7 @@ All sizes and places are in microbricks.
 | `--hidden` | Opens no window. Needs `--screenshot`, `--bench`, `--copy`, `--save-world` or `--claude`. |
 | `--screenshot <file>` | With `--hidden`: draws one frame and writes it as a PNG. |
 | `--panel` | With `--screenshot`: shows the panel over the scene, as the window does. Without it the picture is the scene alone. |
-| `--show <what>` | With `--screenshot`: draws what the window shows only on request over the selected form. Any of `rulers`, `arrows` (as with the arrows key held), `rings` (as with the gyroscope key held) `controls` (the Controls menu) and `prompt` (the prompt that asks which grid a new form goes on), with commas between. The last two need `--panel`. |
+| `--show <what>` | With `--screenshot`: draws what the window shows only on request over the selected form. Any of `rulers`, `arrows` (as with the arrows key held), `rings` (as with the gyroscope key held) `controls` (the Controls menu), `prompt` (the prompt that asks which grid a new form goes on) and `console` (the line commands are typed on), with commas between. The last three need `--panel`. |
 | `--bench <frames>` | With `--hidden`: draws that many frames while turning the camera once round the scene, and prints how long a frame takes. |
 | `--no-vsync` | Draws as fast as the card can, not at the screen's rate. For measuring frame times in the window. |
 | `--spin` | Turns the camera steadily, so that frames are drawn without input. For measuring frame times. |
@@ -77,5 +77,6 @@ Changed keys are kept in `controls.json` in the program's own folder (`%LOCALAPP
 | W A S D, Q E | Fly: forward, left, back, right, down, up. Forward is the way the camera looks. |
 | Shift, with a fly key | Flies four times as fast. |
 | F | Fit view: puts the camera back where it takes in every form. |
+| / | Opens the console, a line to type a command on: `/mirror x`, `/flip z`, `/help` for the list. |
 | Ctrl+Z, Ctrl+Y | Undo and redo. |
 | Delete | Removes the selected form. |

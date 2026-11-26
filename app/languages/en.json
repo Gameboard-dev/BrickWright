@@ -238,6 +238,25 @@
       "name": "Select",
       "how": "Click",
       "help": "A click on a form selects it. A click on nothing selects nothing."
+    },
+    "console": {
+      "name": "Open the console",
+      "help": "Opens a line over the foot of the view to type a command on, such as /mirror x or /flip z. /help lists the commands."
     }
+  },
+  "console": {
+    "hint": "Type a command and press Enter. /help lists them. Escape closes this.",
+    "unknown": "\"{word}\" is not a command. Type /help to list the commands.",
+    "axis": "/{word} needs one axis after it: x, y or z. For example, /{word} x.",
+    "alone": "/{word} takes nothing after it. Type /{word} alone.",
+    "no_form": "/{word} acts on the selected form, and none is selected. Select a form by clicking it, then type /{word} again.",
+    "mirror": "Makes the selected form its own mirror image along that axis of its grid. The low side is kept and the high side becomes its image. Typed again, it is taken back.",
+    "flip": "Flips the selected form along that axis of its grid, about the middle of its box: an arch flipped along z stands on its crown. Typed again, it is taken back.",
+    "turn": "Turns the selected form a quarter turn on its grid, about that axis.",
+    "undo": "Takes back the last change.",
+    "redo": "Makes again the change the last undo took back.",
+    "remove": "Removes the selected form.",
+    "fit": "Puts the camera back where it takes in every form.",
+    "help": "Lists the commands."
   }
 }

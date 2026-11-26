@@ -301,6 +301,7 @@ impl Viewport {
                 Action::Redo,
                 Action::Remove,
                 Action::Fit,
+                Action::Console,
                 Action::QuarterX,
                 Action::QuarterY,
                 Action::QuarterZ,
@@ -318,6 +319,10 @@ impl Viewport {
                 (Action::QuarterZ, Some(id)) => Command::Quarter { id, axis: 2 },
                 (Action::Fit, _) => {
                     panel.fit = true;
+                    continue;
+                }
+                (Action::Console, _) => {
+                    panel.console.open();
                     continue;
                 }
                 _ => continue,

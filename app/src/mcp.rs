@@ -273,7 +273,7 @@ fn workspace(editor: &Editor) -> Value {
 }
 
 fn add(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
-    keys(arguments, &["form", "grid", "at", "quarter", "colour", "settings"])?;
+    keys(arguments, &["form", "grid", "at", "quarter", "flip", "mirror", "colour", "settings"])?;
     let form = arguments["form"].as_str().ok_or("form should be the kind of form, as a word.")?;
     let at = match arguments.get("at") {
         None => None,
@@ -298,7 +298,7 @@ fn add(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
 }
 
 fn update(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
-    keys(arguments, &["id", "at", "quarter", "own_grid", "colour", "settings"])?;
+    keys(arguments, &["id", "at", "quarter", "flip", "mirror", "own_grid", "colour", "settings"])?;
     let id = id(arguments)?;
     let mut commands = changes(editor, id, arguments)?;
     if let Some(at) = arguments.get("at") {
@@ -397,6 +397,17 @@ fn changes(editor: &Editor, id: u32, arguments: &Value) -> Result<Vec<Command>, 
             .ok_or("quarter should be a whole number from 0 to 23; 16 is not turned.")?;
         commands.push(Command::Orient { id, quarter });
     }
+    if arguments.get("flip").or(arguments.get("mirror")).is_some() {
+        // What is left out stays as it is.
+        let placed = editor.document.get(id).expect("found above");
+        let axes = |name: &str, now: u8| match arguments.get(name) {
+            None => Ok(now),
+            Some(value) => saves::axes_in(value)
+                .ok_or(format!("{name} should be three of true and false: for x, y and z.")),
+        };
+        let (flip, mirror) = (axes("flip", placed.flip)?, axes("mirror", placed.mirror)?);
+        commands.push(Command::Fold { id, flip, mirror });
+    }
     Ok(commands)
 }
 
@@ -477,6 +488,10 @@ mod tests {
         assert_eq!(said, "Added form 1.");
         let (cube, circle) = (*editor.document.get(0).unwrap(), *editor.document.get(1).unwrap());
         assert_eq!((circle.grid, circle.quarter), (0, 2));
+        tool(&mut editor, "update_form", json!({"id": 1, "flip": [false, false, true]})).unwrap();
+        tool(&mut editor, "update_form", json!({"id": 1, "mirror": [true, false, false]})).unwrap();
+        let circle = *editor.document.get(1).unwrap();
+        assert_eq!((circle.flip, circle.mirror), (0b100, 0b001), "one leaves the other as it was");
         assert!(
             circle.at[0] + circle.bounds().0[0] > cube.bounds().1[0],
             "set down clear of the cube"
@@ -545,6 +560,8 @@ mod tests {
             ("add_form", json!({"form": "cube", "quarter": 24})),
             ("add_form", json!({"form": "cube", "turn": [0, 0, 0, 1]})),
             ("update_form", json!({"id": 0, "quarter": "upside down"})),
+            ("update_form", json!({"id": 0, "flip": [true, true]})),
+            ("update_form", json!({"id": 0, "mirror": "z"})),
             ("update_form", json!({"id": 0, "own_grid": "yes"})),
             ("update_grid", json!({"grid": 9})),
             ("update_grid", json!({"grid": 9, "at": [0, 0, 0]})),

@@ -53,6 +53,13 @@ pub enum Command {
         id: u32,
         quarter: u8,
     },
+    /// Which of its own axes a form is flipped along and is made its own
+    /// mirror image along, as bits: 1 for x, 2 for y, 4 for z.
+    Fold {
+        id: u32,
+        flip: u8,
+        mirror: u8,
+    },
     Paint {
         id: u32,
         colour: [u8; 4],
@@ -297,6 +304,10 @@ impl Editor {
                     .change(id, |placed| placed.quarter = quarter)
                     .ok_or_else(|| missing(id))?;
             }
+            Command::Fold { id, flip, mirror } => {
+                let fold = |placed: &mut Placed| (placed.flip, placed.mirror) = (flip, mirror);
+                self.document.change(id, fold).ok_or_else(|| missing(id))?;
+            }
             Command::Paint { id, colour } => {
                 self.document
                     .change(id, |placed| placed.colour = colour)
@@ -509,6 +520,7 @@ mod tests {
             Command::Move { id: 99, at: [0; 3] },
             Command::Paint { id: 99, colour: [0; 4] },
             Command::Quarter { id: 99, axis: 0 },
+            Command::Fold { id: 99, flip: 1, mirror: 0 },
             Command::MoveGrid { grid: 99, at: [0.0; 3] },
             Command::TurnGrid { grid: 99, turn: UPRIGHT },
             Command::OwnGrid { id: 99 },

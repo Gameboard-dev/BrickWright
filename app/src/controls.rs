@@ -34,6 +34,7 @@ pub enum Action {
     Redo,
     Remove,
     Fit,
+    Console,
 }
 
 /// A key, with or without Ctrl (Command on a Mac) and Shift.
@@ -67,7 +68,7 @@ const fn row(action: Action, key: &'static str, held: bool, usual: Bind) -> Row 
 }
 
 /// The rows, in the order of the menu.
-const ROWS: [Row; 15] = [
+const ROWS: [Row; 16] = [
     row(Action::Forward, "forward", true, plain(Key::W)),
     row(Action::Back, "back", true, plain(Key::S)),
     row(Action::Left, "left", true, plain(Key::A)),
@@ -83,6 +84,7 @@ const ROWS: [Row; 15] = [
     row(Action::Redo, "redo", false, ctrl(Key::Y)),
     row(Action::Remove, "remove", false, plain(Key::Delete)),
     row(Action::Fit, "fit", false, plain(Key::F)),
+    row(Action::Console, "console", false, plain(Key::Slash)),
 ];
 
 /// What the mouse does in the view. It is shown in the menu so that every

@@ -51,6 +51,12 @@ pub fn control(key: &str, what: &str) -> String {
     at(&["controls", key, what])
 }
 
+/// The console's words, by key: what a command does, or why a line was
+/// not carried out.
+pub fn console(key: &str) -> String {
+    at(&["console", key])
+}
+
 /// A note in words, its numbers filled in.
 pub fn note(note: &Note) -> String {
     let filled = |text: String, (name, value): &(&str, i64)| {

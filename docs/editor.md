@@ -76,6 +76,26 @@ A whole drag is one step of undo.
 
 Which dots a form has is also declared by the form, beside its table.
 
+## The console: mirror, flip and other commands
+
+Some things are done now and then and would otherwise each need a button. They are typed instead. Press `/` in the view and a line opens over the foot of the view. Type a command and press Enter. Escape closes the line. A command that cannot be carried out stays on the line, with what to type instead.
+
+| Command | What it does |
+|---|---|
+| `/mirror x` | Makes the selected form its own mirror image along that axis of its grid (`x`, `y` or `z`). The low side is kept and the high side becomes its image. Typed again, it is taken back. |
+| `/flip z` | Flips the selected form along that axis, about the middle of its box: an arch flipped along z stands on its crown. Typed again, it is taken back. |
+| `/turn z` | Turns the selected form a quarter turn on its grid, about that axis. |
+| `/undo`, `/redo` | Step back and forward through the changes. |
+| `/remove` | Removes the selected form. |
+| `/fit` | Puts the camera back where it takes in every form. |
+| `/help` | Lists the commands. |
+
+A small example: select an arch and type `/flip z`. The arch turns upside down in the same box, so its place and its dots stay where they were. Type `/mirror z` on an upright arch instead, and its lower half is kept and copied upward, which gives the two sides of an hourglass.
+
+Mirroring and flipping are done to the form's exact outline, before it is laid on the grid, so a mirrored form is laid out with the same care as any other, and its bricks are its own mirror image. A form remembers its flips and mirrors along its own axes, so turning it afterwards turns the whole of it.
+
+The commands are the rows of one table in [app/src/console.rs](../app/src/console.rs), and what each does is in [app/languages/en.json](../app/languages/en.json) under `console`.
+
 ## The camera
 
 The camera is flown, as in the game. W, A, S and D fly it forward, left, back and right, and E and Q raise and lower it. Forward is the way the camera looks, so looking at something and holding W goes to it. It flies 80 microbricks a second, and four times that while Shift is held. It eases to its speed and to rest in a fraction of a second, so a tap of a key is a short glide and not a jump.
