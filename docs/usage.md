@@ -16,7 +16,7 @@ All sizes and places are in microbricks.
 | `--bricks <n>` | About how many bricks the `synthetic` scene has. Default 1600000. |
 | `--size <w>x<h>` | The size of the window, or of hidden pictures, in pixels. Default 1600x900. |
 | `--view <turn>,<tilt>,<distance>` | Where the camera starts: degrees round the scene, degrees above the ground, and the distance, where 1 just fits the scene in. Default 35,30,1. |
-| `--copy` | Puts the scene on the clipboard as a prefab, to paste in Brickadia with Ctrl+V. The panel's Copy button does the same. |
+| `--copy` | Puts the scene on the clipboard as a prefab, to paste in Brickadia with Ctrl+V. In the window, Ctrl+C does the same for what is selected. |
 | `--save-world <name>` | Saves the scene as a Brickadia world of that name. The editor's ground is the game's ground. The panel's Save as World button does the same. |
 | `--replace` | With `--save-world`: writes over a world of that name. |
 | `--claude` | Starts the MCP server, so that an AI model such as Claude can drive the editor: add and change forms, look at pictures of it, and close it. It listens on this computer only, at `http://127.0.0.1:<port>/mcp`. |
@@ -84,4 +84,7 @@ Changed keys are kept in `controls.json` in the program's own folder (`%LOCALAPP
 | F | Fit view: puts the camera back where it takes in the selected form, or its whole grid where whole grids are worked on. With no form selected, it takes in everything. |
 | ` (the key under Escape) | Opens the console at the top left of the view, and closes it. Commands are typed in it: `/mirror x`, `/grid 2`, `/help` for the list. |
 | Ctrl+Z, Ctrl+Y | Undo and redo. |
-| Delete | Removes the selected form. |
+| Delete | Removes every selected form. |
+| Shift + click, Shift + drag | Selects a form with those already selected, or lets it go; a drag draws a rectangle and selects every form whose middle is in it. For whole grids, every form on each grid. |
+| Ctrl+C | Copies the selected forms, to paste in the editor, and puts them on the clipboard as a prefab to paste in Brickadia. |
+| Ctrl+V | Adds what was copied beside where it was copied from, and selects it. |

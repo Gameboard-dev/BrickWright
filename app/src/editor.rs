@@ -6,12 +6,12 @@
 //! written once and is the same from every direction.
 
 use crate::stage::stands;
-use brickwright_core::document::{Document, Placed, Turn, UPRIGHT};
+use brickwright_core::document::{Document, Grid, Placed, Turn, UPRIGHT};
 use brickwright_core::form::{Form, Note, UNPAINTED};
 use brickwright_core::shape::compose;
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat4, Quat, Vec3};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// The most documents kept for undo. A document is small, but an undo
 /// history must not grow for ever.
@@ -20,6 +20,8 @@ const MOST_UNDO: usize = 200;
 /// The gap left between a new form and the forms already on its grid, in
 /// microbricks.
 const GAP: i32 = 4;
+/// Why a form cannot be added to a document that holds as many as it may.
+const FULL: &str = "the document is full. Remove a form before adding another.";
 /// How far above the ground a new form with dots under its feet is set
 /// down, in microbricks: room for the dots to be seen and taken hold of.
 const LIFT: i32 = 8;
@@ -101,6 +103,19 @@ pub enum Command {
         id: u32,
     },
     Select(Option<u32>),
+    /// More forms selected with those that are: each of `ids` is added,
+    /// or with `toggle` taken out if it was in.
+    Choose {
+        ids: Vec<u32>,
+        toggle: bool,
+    },
+    /// The selected forms are kept for pasting: with `whole`, each one's
+    /// whole grid.
+    Copy {
+        whole: bool,
+    },
+    /// What was copied is added beside where it was copied from.
+    Paste,
     Undo,
     Redo,
     /// Another document in place of this one: a save opened.
@@ -207,7 +222,15 @@ impl Build {
 #[derive(Default)]
 pub struct Editor {
     pub document: Document,
+    /// The form whose settings the panel shows and whose dots the view
+    /// does.
     pub selected: Option<u32>,
+    /// The other forms selected with it. A form that is gone may linger
+    /// here: [`Editor::chosen`] leaves it out.
+    also: BTreeSet<u32>,
+    /// What was copied: each grid as it stood, with the forms copied from
+    /// it, and whether whole grids were copied.
+    copied: (Vec<(Grid, Vec<Placed>)>, bool),
     /// What each form could not build as asked, since its last change.
     pub notes: BTreeMap<u32, Vec<Note>>,
     /// Bricks shown with the document but not part of it: a raw brick file
@@ -230,6 +253,32 @@ impl Editor {
         self.selected.and_then(|id| self.document.get(id))
     }
 
+    /// Every form that is selected.
+    pub fn chosen(&self) -> BTreeSet<u32> {
+        let all = self.also.iter().copied().chain(self.selected);
+        all.filter(|id| self.document.get(*id).is_some()).collect()
+    }
+
+    /// What selecting a form selects: the form, or where whole grids are
+    /// worked on, every form on its grid.
+    pub fn group(&self, id: u32, whole: bool) -> Vec<u32> {
+        match self.document.get(id).filter(|_| whole) {
+            Some(placed) => self.document.on_grid(placed.grid).map(|placed| placed.id).collect(),
+            None => vec![id],
+        }
+    }
+
+    /// The selected forms alone, as they go to the game.
+    pub fn build_chosen(&self) -> Build {
+        let chosen = self.chosen();
+        let mut document = self.document.clone();
+        let others: Vec<u32> = document.forms().iter().map(|placed| placed.id).collect();
+        for id in others.into_iter().filter(|id| !chosen.contains(id)) {
+            document.remove(id);
+        }
+        Editor::built(&document, Vec::new())
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
@@ -242,9 +291,11 @@ impl Editor {
     /// world's grid, and each turned grid with its own. A form's parts
     /// are each a turned grid too. Grids that are alike are made one.
     pub fn build(&self) -> Build {
-        let mut bricks = self.backdrop.clone();
-        bricks.extend(self.document.bricks());
-        let document = &self.document;
+        Editor::built(&self.document, self.backdrop.clone())
+    }
+
+    fn built(document: &Document, mut bricks: Vec<Brick>) -> Build {
+        bricks.extend(document.bricks());
         let grids = document.grids().iter().filter(|grid| !grid.is_level()).map(|grid| {
             Turned::standing(stands(grid, [0; 3], None), document.grid_bricks(grid.id))
         });
@@ -295,6 +346,12 @@ impl Editor {
         done
     }
 
+    /// Carries out a command as a step of undo, or as part of the step
+    /// before it.
+    pub fn change_as(&mut self, command: Command, step: bool) -> Result<Option<u32>, String> {
+        self.change(command, step)
+    }
+
     fn change(&mut self, command: Command, step: bool) -> Result<Option<u32>, String> {
         let before = self.document.clone();
         let missing = |id: u32| format!("there is no form {id}. Use an id from the list of forms.");
@@ -304,7 +361,77 @@ impl Editor {
         match command {
             Command::Select(id) => {
                 self.selected = id.filter(|id| self.document.get(*id).is_some());
+                self.also.clear();
                 return Ok(None);
+            }
+            Command::Choose { ids, toggle } => {
+                let mut chosen = self.chosen();
+                for id in ids.iter().filter(|id| self.document.get(**id).is_some()) {
+                    if !(toggle && chosen.remove(id)) {
+                        chosen.insert(*id);
+                    }
+                }
+                // The panel shows the last form chosen, or failing that
+                // one that still is.
+                let last = ids.iter().rev().find(|id| chosen.contains(id));
+                self.selected = last.or(chosen.iter().next_back()).copied();
+                self.also = chosen;
+                return Ok(None);
+            }
+            Command::Copy { whole } => {
+                let chosen = self.chosen();
+                let of = |grid: &Grid| -> Vec<Placed> {
+                    let on = self.document.on_grid(grid.id);
+                    on.filter(|placed| whole || chosen.contains(&placed.id)).copied().collect()
+                };
+                let touched = |grid: &&Grid| {
+                    self.document.on_grid(grid.id).any(|placed| chosen.contains(&placed.id))
+                };
+                let grids = self.document.grids().iter().filter(touched);
+                self.copied = (grids.map(|grid| (*grid, of(grid))).collect(), whole);
+                return Ok(None);
+            }
+            Command::Paste => {
+                let (copied, whole) = self.copied.clone();
+                // Beside what was copied, along x, with a gap.
+                let ends = copied.iter().flat_map(|(_, forms)| forms).map(|placed| {
+                    let (low, high) = placed.bounds();
+                    (low[0] + placed.at[0], high[0] + placed.at[0])
+                });
+                let Some((low, high)) = ends.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1))) else {
+                    return Ok(None);
+                };
+                let along = high - low + GAP;
+                let mut pasted = BTreeSet::new();
+                for (grid, forms) in copied {
+                    // Forms go on the grid they came from, if it is still
+                    // there. A whole grid is a new grid beside the old.
+                    let own = self.document.grid(grid.id).filter(|_| !whole).map(|grid| grid.id);
+                    let (on, aside) = own.map_or_else(
+                        || {
+                            let at = [grid.at[0] + along as f32, grid.at[1], grid.at[2]];
+                            (self.document.add_grid(at, grid.turn), 0)
+                        },
+                        |on| (on, along),
+                    );
+                    for placed in forms {
+                        let at = [placed.at[0] + aside, placed.at[1], placed.at[2]];
+                        let Some((id, notes)) = self.document.add(placed.form, on, at, placed.colour)
+                        else {
+                            self.document = before;
+                            return Err(FULL.into());
+                        };
+                        self.document.change(id, |new| {
+                            (new.quarter, new.flip, new.mirror, new.material) =
+                                (placed.quarter, placed.flip, placed.mirror, placed.material)
+                        });
+                        self.notes.insert(id, notes);
+                        pasted.insert(id);
+                    }
+                }
+                // What was pasted is selected, to be moved where it is wanted.
+                self.selected = pasted.iter().next_back().copied();
+                self.also = pasted;
             }
             Command::Undo | Command::Redo => {
                 let (from, to) = if command == Command::Undo {
@@ -344,10 +471,9 @@ impl Editor {
                         (self.document.add_grid(at, UPRIGHT), [0, 0, lift])
                     }
                 };
-                let full = "the document is full. Remove a form before adding another.";
-                let (id, notes) = self.document.add(made, grid, at, UNPAINTED).ok_or(full)?;
+                let (id, notes) = self.document.add(made, grid, at, UNPAINTED).ok_or(FULL)?;
                 self.notes.insert(id, notes);
-                self.selected = Some(id);
+                (self.selected, self.also) = (Some(id), BTreeSet::new());
                 added = Some(id);
             }
             Command::Remove { id } => {
@@ -508,6 +634,51 @@ mod tests {
         editor.apply(Command::TurnGrid { grid: own, turn: [0.0, 0.0, 0.1, 0.995] }).unwrap();
         // Twelve parts, and the turned grid itself, which holds the lid.
         assert_eq!(editor.build().turned.len(), 13);
+    }
+
+    /// Forms are selected together, copied and pasted: within a grid the
+    /// copies go on the grids the forms came from, and for whole grids
+    /// each grid is copied with everything on it.
+    #[test]
+    fn selected_forms_are_copied_and_pasted() {
+        let mut editor = Editor::default();
+        let cube = add(&mut editor, "cube", None);
+        let arch = add(&mut editor, "arch", Some(0));
+        let circle = add(&mut editor, "circle", None);
+        editor.apply(set(arch, "span", 20)).unwrap();
+        // One of the two on the first grid, and the one on the second.
+        editor.apply(Command::Select(Some(arch))).unwrap();
+        editor.apply(Command::Choose { ids: vec![circle], toggle: true }).unwrap();
+        assert_eq!(editor.chosen().into_iter().collect::<Vec<_>>(), [arch, circle]);
+        assert_eq!(editor.build_chosen().len(), editor.build().len() - 1, "all but the cube");
+        editor.apply(Command::Copy { whole: false }).unwrap();
+        editor.apply(Command::Paste).unwrap();
+        let pasted: Vec<Placed> =
+            editor.chosen().iter().map(|id| *editor.document.get(*id).unwrap()).collect();
+        let was = |id: u32| *editor.document.get(id).unwrap();
+        assert_eq!(pasted.len(), 2);
+        assert_eq!((pasted[0].form, pasted[0].grid), (was(arch).form, was(arch).grid));
+        assert_eq!((pasted[1].form, pasted[1].grid), (was(circle).form, was(circle).grid));
+        assert!(pasted[0].at[0] > was(arch).at[0], "beside what was copied");
+        assert_eq!((editor.document.forms().len(), editor.document.grids().len()), (5, 2));
+        // One undo takes the whole paste back.
+        editor.apply(Command::Undo).unwrap();
+        assert_eq!(editor.document.forms().len(), 3);
+        // Chosen again, a form is let go; the panel shows one still chosen.
+        editor.apply(Command::Select(Some(arch))).unwrap();
+        editor.apply(Command::Choose { ids: vec![circle], toggle: true }).unwrap();
+        editor.apply(Command::Choose { ids: vec![circle], toggle: true }).unwrap();
+        assert_eq!((editor.chosen().len(), editor.selected), (1, Some(arch)));
+        // A whole grid: the cube comes with the arch, on a new grid.
+        assert_eq!(editor.group(arch, true), [cube, arch]);
+        editor.apply(Command::Copy { whole: true }).unwrap();
+        editor.apply(Command::Paste).unwrap();
+        assert_eq!((editor.document.forms().len(), editor.document.grids().len()), (5, 3));
+        assert_eq!(editor.chosen().len(), 2);
+        // A form that is gone is selected no more.
+        let gone = editor.selected.unwrap();
+        editor.apply(Command::Remove { id: gone }).unwrap();
+        assert_eq!(editor.chosen().len(), 1);
     }
 
     #[test]

@@ -199,6 +199,9 @@ enum Drag {
     /// Nothing, and how far the pointer has moved since the press: a
     /// press that does not move is a click on nothing.
     Empty { moved: f32 },
+    /// A rectangle drawn with Shift held, from where it was pressed: the
+    /// forms in it are selected with those that are.
+    Box { from: Vec2, moved: f32 },
     /// A form by its bricks: along the ground, or up and down. `grab` is the
     /// point of it that was pressed, `was` where it stood on its grid, and
     /// `back` the turn from the world to its grid.
@@ -242,9 +245,9 @@ pub struct Viewport {
     /// The lines and dots over the selected form, for the renderer to draw
     /// in the frame being made.
     pub marks: Vec<Mark>,
-    /// The grid pointed at while grids are looked into, for the stage to
-    /// make glow.
-    pub glowing: Option<u32>,
+    /// The forms for the stage to make glow: those selected together,
+    /// and those of the grid pointed at while grids are looked into.
+    pub glowing: Vec<u32>,
     drag: Drag,
     /// When the turning key went down, while it is down.
     turning: Option<f64>,
@@ -336,7 +339,9 @@ impl Viewport {
         // pointer: its forms glow, and its box is drawn.
         let pointed = ray.filter(|_| panel.debug && over_view).and_then(|ray| stage.pick(view.eye, ray));
         let pointed = pointed.and_then(|(id, _)| editor.document.get(id));
-        self.glowing = pointed.and_then(|placed| editor.document.grid(placed.grid)).map(|grid| {
+        // Forms selected together glow, so that it is seen which they are.
+        self.glowing = Some(editor.chosen()).filter(|chosen| chosen.len() > 1).into_iter().flatten().collect();
+        if let Some(grid) = pointed.and_then(|placed| editor.document.grid(placed.grid)) {
             if let Some((low, high)) = editor.document.grid_bounds(grid.id) {
                 let corner = |c: usize| {
                     let on_grid = [0, 1, 2].map(|a| if c >> a & 1 == 1 { high[a] } else { low[a] });
@@ -346,8 +351,8 @@ impl Viewport {
                 let edges = (0..8).flat_map(|c| (0..3).filter(move |a| c >> a & 1 == 0).map(move |a| (c, c | 1 << a)));
                 self.marks.extend(edges.map(|(a, b)| line(corner(a), corner(b), FRAME, [255; 3])));
             }
-            grid.id
-        });
+            self.glowing.extend(editor.document.on_grid(grid.id).map(|placed| placed.id));
+        }
         let since = match (held(Action::Rings), self.turning) {
             (true, None) => *self.turning.insert(now),
             (true, Some(since)) => since,
@@ -409,8 +414,25 @@ impl Viewport {
         if pointer.primary_released() {
             if let Some(at) = at {
                 match self.drag {
-                    Drag::Empty { moved } | Drag::Form { moved, .. } if moved < CLICK => {
-                        click(editor, stage, &view, panel, at)
+                    Drag::Empty { moved } | Drag::Form { moved, .. } | Drag::Box { moved, .. }
+                        if moved < CLICK =>
+                    {
+                        click(editor, stage, &view, panel, at, shift)
+                    }
+                    // The forms whose middles are in the rectangle, or
+                    // for whole grids every form of theirs.
+                    Drag::Box { from, .. } => {
+                        let (low, high) = (from.min(at), from.max(at));
+                        let within = |placed: &&Placed| {
+                            let Some(grid) = editor.document.grid(placed.grid) else { return false };
+                            let (a, b) = placed.bounds();
+                            let middle = (vec3(a) + vec3(b)) / 2.0 + vec3(placed.at);
+                            let seen = view.on_screen(Vec3::from(grid.in_world(middle.to_array())));
+                            seen.is_some_and(|p| p.cmpge(low).all() && p.cmple(high).all())
+                        };
+                        let inside = editor.document.forms().iter().filter(within);
+                        let ids = inside.flat_map(|placed| editor.group(placed.id, whole)).collect();
+                        let _ = editor.apply(Command::Choose { ids, toggle: false });
                     }
                     _ => {}
                 }
@@ -420,6 +442,11 @@ impl Viewport {
 
         // Over the view and not over the panel.
         let painter = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(rect);
+        if let (Drag::Box { from, .. }, Some(at)) = (self.drag, at) {
+            let drawn = egui::Rect::from_two_pos(egui::pos2(from.x, from.y), egui::pos2(at.x, at.y));
+            let stroke = egui::Stroke::new(1.5, egui::Color32::WHITE);
+            painter.rect_stroke(drawn, 0.0, stroke, egui::StrokeKind::Middle);
+        }
         let scale = ctx.pixels_per_point();
         // The dot the pointer is over, or the one being dragged: it is
         // lit, and the pointer shows that it can be taken hold of.
@@ -479,7 +506,15 @@ impl Viewport {
             let wish = held.fold([0.0; 3], |sum, (_, way)| [0, 1, 2].map(|a| sum[a] + way[a]));
             // Shift is the faster of its two speeds, as in the game.
             flying = fly.fly(wish, input.modifiers.shift, seconds);
-            let once = [Action::Undo, Action::Redo, Action::Remove, Action::Fit, Action::Console];
+            let once = [
+                Action::Undo,
+                Action::Redo,
+                Action::Remove,
+                Action::Copy,
+                Action::Paste,
+                Action::Fit,
+                Action::Console,
+            ];
             once.into_iter().filter(|action| controls.pressed(input, *action)).collect()
         });
         for action in pressed {
@@ -487,7 +522,24 @@ impl Viewport {
             let command = match (action, id) {
                 (Action::Undo, _) => Command::Undo,
                 (Action::Redo, _) => Command::Redo,
-                (Action::Remove, Some(id)) => Command::Remove { id },
+                // Every selected form, as one step.
+                (Action::Remove, _) => {
+                    for (n, id) in editor.chosen().into_iter().enumerate() {
+                        let _ = editor.change_as(Command::Remove { id }, n == 0);
+                    }
+                    continue;
+                }
+                (Action::Copy, _) => {
+                    let _ = editor.apply(Command::Copy { whole: panel.whole });
+                    // And to the clipboard as a prefab, for the game.
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if !editor.chosen().is_empty() {
+                        let copied = crate::export::clipboard::copy(&editor.build_chosen());
+                        panel.status = copied.unwrap_or_else(|why| format!("Not done: {why}"));
+                    }
+                    continue;
+                }
+                (Action::Paste, _) => Command::Paste,
                 (Action::Fit, _) => {
                     panel.fit = true;
                     continue;
@@ -513,7 +565,7 @@ impl Viewport {
         let whole = |v: Vec3| -> [i32; 3] { std::array::from_fn(|a| v[a].round() as i32) };
         match &mut self.drag {
             Drag::Nothing => {}
-            Drag::Empty { moved } => *moved += delta.length(),
+            Drag::Empty { moved } | Drag::Box { moved, .. } => *moved += delta.length(),
             Drag::Form { id, upright, grab, from, was, back, alone, moved, begun } => {
                 *moved += delta.length();
                 if *moved < CLICK {
@@ -785,6 +837,10 @@ fn press(
     if let Some(grip) = grip(editor, stage, view, at, whole, arrows, rings) {
         return grip;
     }
+    // With Shift, and no dot or arrow under the pointer, a rectangle.
+    if shift {
+        return Drag::Box { from: at, moved: 0.0 };
+    }
     let ray = view.ray(at);
     let hit = stage.pick(view.eye, ray).and_then(|(id, far)| {
         let placed = editor.document.get(id)?;
@@ -811,16 +867,31 @@ fn press(
 
 /// A click in the view: on a form, selects it, or takes its colour for the
 /// selected form if the panel's pick is on; on nothing, selects nothing.
-fn click(editor: &mut Editor, stage: &Stage, view: &View, panel: &mut Panel, at: Vec2) {
+/// With Shift, the form is selected with those that are, or no longer.
+/// Where whole grids are worked on, a form stands for every form on its
+/// grid.
+fn click(
+    editor: &mut Editor,
+    stage: &Stage,
+    view: &View,
+    panel: &mut Panel,
+    at: Vec2,
+    shift: bool,
+) {
     let hit = stage.pick(view.eye, view.ray(at)).map(|(id, _)| id);
     let colour = hit.and_then(|id| editor.document.get(id)).map(|placed| placed.colour);
-    match (std::mem::take(&mut panel.picking), editor.selected, colour) {
-        (true, Some(id), Some(colour)) => {
-            let _ = editor.apply(Command::Paint { id, colour });
-        }
-        _ => {
-            let _ = editor.apply(Command::Select(hit));
-        }
+    let group = hit.map(|id| editor.group(id, panel.whole));
+    let command = match (std::mem::take(&mut panel.picking), editor.selected, colour, group) {
+        (true, Some(id), Some(colour), _) => Command::Paint { id, colour },
+        (_, _, _, Some(ids)) if shift => Command::Choose { ids, toggle: true },
+        // With Shift, a click on nothing leaves what is selected.
+        (_, _, _, None) if shift => return,
+        _ => Command::Select(hit),
+    };
+    let _ = editor.apply(command);
+    // A whole grid: the rest of its forms with the one clicked.
+    if let Some(ids) = hit.filter(|_| !shift && panel.whole).map(|id| editor.group(id, true)) {
+        let _ = editor.apply(Command::Choose { ids, toggle: false });
     }
 }
 
@@ -1110,8 +1181,47 @@ mod tests {
         let mut rig = Rig::new();
         let grab = rig.top();
         let (from, to) = (rig.at(grab), rig.at(grab + Vec3::Z * 7.0));
-        rig.drag(from, to, true);
-        assert_eq!(rig.cube().at, [0, 0, 7]);
+        // Shift goes down once the form is in hand: down at the press, it
+        // would draw a rectangle.
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        rig.frame(vec![egui::Event::PointerMoved(from)], false);
+        rig.frame(vec![button(from, true)], false);
+        // It rises from where the pointer is when Shift takes effect,
+        // which is once the press has become a drag.
+        rig.frame(vec![egui::Event::PointerMoved(from + egui::vec2(0.0, -6.0))], true);
+        rig.frame(vec![egui::Event::PointerMoved(to)], true);
+        rig.frame(vec![button(to, false)], true);
+        let at = rig.cube().at;
+        assert!(at[0] == 0 && at[1] == 0 && (5..=7).contains(&at[2]), "{at:?}");
+    }
+
+    #[test]
+    fn shift_selects_more_forms_by_a_click_or_a_rectangle() {
+        let mut rig = Rig::new();
+        let add = Command::Add { form: "cube".into(), grid: Some(0), at: None };
+        let second = rig.editor.apply(add).unwrap().unwrap();
+        rig.editor.apply(Command::Select(Some(0))).unwrap();
+        let middle = |rig: &Rig, id: u32| {
+            let placed = *rig.editor.document.get(id).unwrap();
+            let (low, high) = placed.bounds();
+            rig.at((vec3(low) + vec3(high)) / 2.0 + vec3(placed.at))
+        };
+        // A rectangle round the second cube's middle: with the first.
+        let at = middle(&rig, second);
+        rig.drag(at - egui::vec2(30.0, 30.0), at + egui::vec2(30.0, 30.0), true);
+        assert_eq!(rig.editor.chosen().into_iter().collect::<Vec<_>>(), [0, second]);
+        assert_eq!(rig.cube().at, [0; 3], "and nothing is moved");
+        // Shift and a click on a form lets it go again.
+        rig.drag(at, at, true);
+        assert_eq!(rig.editor.chosen().into_iter().collect::<Vec<_>>(), [0]);
+        // A click without Shift selects the one form.
+        rig.drag(at, at, false);
+        assert_eq!(rig.editor.chosen().into_iter().collect::<Vec<_>>(), [second]);
     }
 
     #[test]

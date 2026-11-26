@@ -198,6 +198,9 @@ impl Live {
             ..Default::default()
         });
         let size = (self.config.width, self.config.height);
+        // Copy and paste are the view's keys, for forms, unless a box is
+        // being typed in: then they are that box's, for its words.
+        self.input.set_clipboard_shortcuts(self.shell.context.egui_wants_keyboard_input());
         let input = self.input.take_egui_input(&self.window);
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
         let asked = self.shell.frame(

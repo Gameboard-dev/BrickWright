@@ -10,7 +10,7 @@ Both are written with the [`brdb`](https://docs.rs/brdb) crate, in [app/src/expo
 brickwright --hidden --scene circle:30x5x6:x --copy
 ```
 
-In the window, the panel's Copy to clipboard button does the same. Then paste in Brickadia with Ctrl+V.
+In the window, Ctrl+C does the same for the selected forms, or for the selected grids where whole grids are worked on. Then paste in Brickadia with Ctrl+V.
 
 The game takes a prefab from the clipboard as a file, the way a file copied in Explorer is pasted. So the prefab is written to one fixed file, `%LOCALAPPDATA%\brickwright\clipboard\brickwright-build.brz`, and the clipboard is given that file. The file is replaced at each copy. Copy works on Windows only.
 

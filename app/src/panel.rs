@@ -285,7 +285,7 @@ impl Panel {
             let id = *id;
             ui.horizontal(|ui| {
                 let name = format!("{name} {id}");
-                let row = ui.selectable_label(editor.selected == Some(id), name);
+                let row = ui.selectable_label(editor.chosen().contains(&id), name);
                 if row.on_hover_text(text::panel("select")).clicked() {
                     self.apply(editor, Command::Select(Some(id)), true);
                 }
@@ -519,9 +519,6 @@ impl Panel {
         }
         ui.separator();
         ui.strong("To Brickadia").on_hover_text(text::panel("to_brickadia"));
-        if ui.button("Copy to clipboard").on_hover_text(text::panel("copy")).clicked() {
-            self.status = said(export::clipboard::copy(&editor.build()));
-        }
         ui.horizontal(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut self.world_name)

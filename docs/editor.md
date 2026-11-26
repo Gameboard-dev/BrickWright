@@ -16,7 +16,7 @@ The panel on the left has, from the top:
 - **The selected form's settings**, then its place on its grid and its colour.
 - **The selected form's grid**: whether it is level or turned, where it stands, and the buttons Own grid and Level the grid.
 - **Save**: a name, Save and Open, and the saves already there.
-- **To Brickadia**: Copy to clipboard and Save as World (see [export.md](export.md)).
+- **To Brickadia**: Save as World (see [export.md](export.md)). Copying is done with Ctrl+C in the view.
 
 Hold the pointer over any control to read what it does.
 
@@ -68,7 +68,9 @@ The grid's code is in [core/src/document.rs](../core/src/document.rs).
 
 The arrows and the gyroscope are drawn only while their key is held, so the view stays clear the rest of the time. The keys named here are the usual ones; the Controls menu changes them.
 
-- **Drag a form** by its bricks to slide it on its grid, along the ground, by whole microbricks. Hold Shift to move it up and down instead; a line at the bottom right of the view says so while you drag. Dragging a form also selects it.
+- **Drag a form** by its bricks to slide it on its grid, along the ground, by whole microbricks. Hold Shift once it is being dragged to move it up and down instead; a line at the bottom right of the view says so while you drag. Dragging a form also selects it.
+- **Shift and a click** selects a form with those already selected, or lets it go. **Shift and a drag** that does not begin on a dot draws a rectangle, and every form whose middle is in it is selected too. Within a grid these are single forms, and they can be on different grids: two of the forms on one grid and one on another. For whole grids, a form stands for every form on its grid, so whole grids are selected. Forms selected together glow, and the panel shows the settings of the last one selected.
+- **Ctrl+C** copies the selected forms, and **Ctrl+V** adds the copies beside where they were copied from and selects them. Forms copied within a grid go on the grid they came from. A whole grid is pasted as a new grid with everything that was on it. Ctrl+C also puts the selected forms on the clipboard as a prefab, to paste in Brickadia with Ctrl+V. While a box of the panel or the console is being typed in, Ctrl+C and Ctrl+V are that box's, for its words. **Delete** removes every selected form.
 - **Hold M** to show three arrows on the selected form's grid: red for x, green for y and blue for z. Drag an arrow to move the grid along that axis, with every form on it. A level grid moves by whole microbricks. A turned grid moves by any distance.
 - **Tap R** to turn the selected form a quarter turn on its grid, clockwise seen from above. With Shift it turns the other way.
 - **Hold R** and two things show. The first is a box round the form, which the form shows through, with a face for each of the six ways the form's top can face. Point at a face and let go of R, and the form is turned so that its top faces that way: this is how a circle is stood upright or an arch laid on its back. The second is the gyroscope, three rings in red, green and blue. Drag a ring to turn the grid about that axis by any angle, with every form on it. The grid turns about the middle of what is on it.
