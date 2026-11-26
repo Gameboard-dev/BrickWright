@@ -82,10 +82,16 @@ impl Panel {
         self.apply(editor, Command::Add { form: form.to_string(), grid, at }, true);
     }
 
-    /// The console, over the foot of the view, and what its commands ask
+    /// The console, at the top left of the view, and what its commands ask
     /// of the panel.
-    pub fn commands(&mut self, ctx: &egui::Context, view: egui::Rect, editor: &mut Editor) {
-        match self.console.show(ctx, view, editor) {
+    pub fn commands(
+        &mut self,
+        ctx: &egui::Context,
+        view: egui::Rect,
+        editor: &mut Editor,
+        controls: &Controls,
+    ) {
+        match self.console.show(ctx, view, editor, controls) {
             Some(Done::Said(line)) => self.status = format!("Done: {line}"),
             Some(Done::Fit) => self.fit = true,
             // With a size, shown at that size. With none, shown if it was

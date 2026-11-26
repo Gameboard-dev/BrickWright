@@ -11,7 +11,7 @@ The panel on the left has, from the top:
 - **Controls**: opens the menu of keys and mouse controls, where each key can be changed (see [usage.md](usage.md)).
 - **Add**: a button for each kind of form. The new form is selected.
 - **New forms go on**: one choice that every added form follows. **The same grid** puts a new form on the selected form's grid, beside the forms already there. **A new grid** gives it a grid of its own. With no form selected, a new form always gets a new grid.
-- **Undo, Redo, Rulers, Fit view.** Rulers draws a ruler along each of the selected form's three directions, with a tick for every microbrick and the distance written at regular ticks. Fit view puts the camera back where it takes in every form.
+- **Undo, Redo, Rulers, Fit view.** Rulers draws a ruler along each of the selected form's three directions, leaving out whatever part of it is behind a form, with a tick for every microbrick and the distance written at regular ticks. Fit view puts the camera back where it takes in every form.
 - **The grids**, each with its forms beneath it, one row each. Click a row to select the form; Remove takes it away.
 - **The selected form's settings**, then its place on its grid and its colour.
 - **The selected form's grid**: whether it is level or turned, where it stands, and the buttons Own grid and Level the grid.
@@ -67,7 +67,7 @@ The grid's code is in [core/src/document.rs](../core/src/document.rs).
 
 The arrows and the gyroscope are drawn only while their key is held, so the view stays clear the rest of the time. The keys named here are the usual ones; the Controls menu changes them.
 
-- **Drag a form** by its bricks to slide it on its grid, along the ground, by whole microbricks. Hold Shift as the drag starts to move it up and down instead. Dragging a form also selects it.
+- **Drag a form** by its bricks to slide it on its grid, along the ground, by whole microbricks. Hold Shift to move it up and down instead; a line at the bottom right of the view says so while you drag. Dragging a form also selects it.
 - **Hold M** to show three arrows on the selected form's grid: red for x, green for y and blue for z. Drag an arrow to move the grid along that axis, with every form on it. A level grid moves by whole microbricks. A turned grid moves by any distance.
 - **Tap R** to turn the selected form a quarter turn on its grid, clockwise seen from above. With Shift it turns the other way.
 - **Hold R** and two things show. The first is a box round the form, which the form shows through, with a face for each of the six ways the form's top can face. Point at a face and let go of R, and the form is turned so that its top faces that way: this is how a circle is stood upright or an arch laid on its back. The second is the gyroscope, three rings in red, green and blue. Drag a ring to turn the grid about that axis by any angle, with every form on it. The grid turns about the middle of what is on it.
@@ -80,7 +80,7 @@ Which dots a form has is also declared by the form, beside its table.
 
 ## The console: mirror, flip and other commands
 
-Some things are done now and then and would otherwise each need a button. They are typed instead. Press the key under Escape (`` ` ``) in the view and a line opens over the foot of the view. Every command begins with `/`, which is typed for you. Type a command and press Enter. Escape closes the line. A command that cannot be carried out stays on the line, with what to type instead.
+Some things are done now and then and would otherwise each need a button. They are typed instead. Press the key under Escape (`` ` ``) in the view and the console opens at the top left of the view: a line to type on, with what was typed and answered above it. Every command begins with `/`, which is typed for you. Enter carries the line out, and the console stays open for the next. The same key closes it, and so does Escape. A command that cannot be carried out is answered with what to type instead.
 
 | Command | What it does |
 |---|---|

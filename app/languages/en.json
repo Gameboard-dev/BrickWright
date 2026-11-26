@@ -132,7 +132,9 @@
     "add": "Adds this form and selects it. It goes where New forms go on says.",
     "add_where": "Where a form you add is put: on the selected form's grid, or on a new grid of its own. With no form selected, a new form always gets a new grid.",
     "close": "Closes this and changes nothing.",
-    "unstretch": "Takes away the stretch, so that the circle is round again: as wide both ways as it is now along its longer side."
+    "unstretch": "Takes away the stretch, so that the circle is round again: as wide both ways as it is now along its longer side.",
+    "drag_upright": "Hold Shift to move it up and down instead.",
+    "drag_level": "Let go of Shift to move it along the ground."
   },
   "controls": {
     "forward": {
@@ -224,8 +226,8 @@
       "help": "A click on a form selects it. A click on nothing selects nothing."
     },
     "console": {
-      "name": "Open the console",
-      "help": "Opens a line over the foot of the view to type a command on, such as /mirror x, /flip z or /grid 2. /help lists the commands. The usual key is the one under Escape."
+      "name": "Open or close the console",
+      "help": "Opens a console at the top left of the view to type commands in, such as /mirror x, /flip z or /grid 2, and closes it again. /help lists the commands. The usual key is the one under Escape."
     },
     "drag_dot_shift": {
       "name": "Resize a form evenly",
@@ -234,7 +236,7 @@
     }
   },
   "console": {
-    "hint": "Type a command and press Enter. /help lists them. Escape closes this.",
+    "hint": "Type a command and press Enter. /help lists them. The key that opened this closes it.",
     "unknown": "\"{word}\" is not a command. Type /help to list the commands.",
     "axis": "/{word} needs one axis after it: x, y or z. For example, /{word} x.",
     "alone": "/{word} takes nothing after it. Type /{word} alone.",

@@ -77,6 +77,6 @@ Changed keys are kept in `controls.json` in the program's own folder (`%LOCALAPP
 | W A S D, Q E | Fly: forward, left, back, right, down, up. Forward is the way the camera looks. |
 | Shift, with a fly key | Flies four times as fast. |
 | F | Fit view: puts the camera back where it takes in every form. |
-| ` (the key under Escape) | Opens the console, a line to type a command on: `/mirror x`, `/flip z`, `/grid 2`, `/help` for the list. |
+| ` (the key under Escape) | Opens the console at the top left of the view, and closes it. Commands are typed in it: `/mirror x`, `/flip z`, `/grid 2`, `/help` for the list. |
 | Ctrl+Z, Ctrl+Y | Undo and redo. |
 | Delete | Removes the selected form. |

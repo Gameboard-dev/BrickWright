@@ -195,7 +195,7 @@ impl Shell {
             if shown.controls {
                 controls.show(ui.ctx(), &mut shown.controls);
             }
-            shown.commands(ui.ctx(), rest, editor);
+            shown.commands(ui.ctx(), rest, editor, controls);
         });
         // What the panel changed is shown in this same frame.
         self.stage.sync(&self.editor, gpu, renderer);

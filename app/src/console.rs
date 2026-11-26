@@ -1,4 +1,5 @@
-//! The console: a line to type a command on, over the foot of the view.
+//! The console: a line to type a command on, with what was typed and
+//! answered above it, at the top left of the view.
 //!
 //! It is for things done now and then, which would otherwise each need a
 //! button: `/mirror x` makes the selected form its own mirror image along
@@ -6,6 +7,7 @@
 //! an axis. The words are the rows of [`COMMANDS`]; what each does is in
 //! `languages/en.json` under `console`, which `/help` lists.
 
+use crate::controls::{Action, Controls};
 use crate::editor::{Command, Editor};
 use crate::{text, ui};
 use brickwright_core::document::Placed;
@@ -116,12 +118,15 @@ pub enum Done {
     Fit,
 }
 
+/// How many lines of what was typed and answered the console keeps.
+const KEPT: usize = 40;
+
 #[derive(Default)]
 pub struct Console {
     open: bool,
     line: String,
-    /// Why the last line was not carried out, or the list of commands.
-    said: String,
+    /// What was typed and what was answered, the latest last.
+    log: Vec<String>,
     /// Whether the line is still to be given the keyboard.
     unfocused: bool,
 }
@@ -131,40 +136,59 @@ impl Console {
         self.open
     }
 
-    /// Opens the console with the slash every command begins with.
+    /// Opens the console with the slash every command begins with. What
+    /// was typed and answered before is still there.
     pub fn open(&mut self) {
-        *self =
-            Console { open: true, line: "/".into(), said: text::console("hint"), unfocused: true };
+        if self.log.is_empty() {
+            self.log.push(text::console("hint"));
+        }
+        (self.open, self.line, self.unfocused) = (true, "/".into(), true);
     }
 
-    /// The console, over the foot of `view`. Enter carries the line out
-    /// and closes it; a line that cannot be carried out stays, with why.
-    /// Escape closes it.
+    /// The console, at the top left of `view`. Enter carries the line out
+    /// and the answer is written above it; the console stays open for the
+    /// next. The key that opened it closes it, and so does Escape.
     pub fn show(
         &mut self,
         ctx: &egui::Context,
         view: egui::Rect,
         editor: &mut Editor,
+        controls: &Controls,
     ) -> Option<Done> {
         if !self.open {
             return None;
         }
-        if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+        // Not on the frame it opened in: that frame still has the press
+        // that opened it.
+        let again = !self.unfocused && ctx.input(|input| controls.pressed(input, Action::Console));
+        if again || ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
             self.open = false;
             return None;
         }
         let mut entered = false;
-        let at = view.center_bottom() - egui::vec2(0.0, 24.0);
         egui::Area::new(egui::Id::unique("console"))
             .order(egui::Order::Foreground)
             // There at once: it is typed into the moment it opens.
             .fade_in(false)
-            .pivot(egui::Align2::CENTER_BOTTOM)
-            .fixed_pos(at)
+            .fixed_pos(view.left_top() + egui::vec2(12.0, 12.0))
             .show(ctx, |ui| {
                 ui::console_frame().show(ui, |ui| {
+                    ui.set_width(SIZE[0].min(view.width() - 44.0));
+                    egui::ScrollArea::vertical()
+                        .max_height(SIZE[1])
+                        .min_scrolled_height(SIZE[1])
+                        .auto_shrink(false)
+                        .stick_to_bottom(true)
+                        .show(ui, |ui| {
+                            for said in &self.log {
+                                // Brighter than small text elsewhere: the
+                                // view shows through behind it.
+                                ui.label(ui::small(said).color(egui::Color32::from_gray(235)));
+                            }
+                        });
+                    ui.separator();
                     let line = egui::TextEdit::singleline(&mut self.line)
-                        .desired_width(440.0)
+                        .desired_width(f32::INFINITY)
                         .frame(egui::Frame::NONE)
                         .text_color(egui::Color32::WHITE)
                         .font(egui::TextStyle::Monospace);
@@ -173,12 +197,6 @@ impl Console {
                         line.request_focus();
                     }
                     entered = line.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                    if !self.said.is_empty() {
-                        ui.set_max_width(440.0);
-                        // Brighter than small text elsewhere: the view shows
-                        // through behind it.
-                        ui.label(ui::small(&self.said).color(egui::Color32::from_gray(235)));
-                    }
                 });
             });
         if !entered {
@@ -193,19 +211,20 @@ impl Console {
             Ok(Asked::Help) => Err(help()),
             Err(why) => Err(why),
         };
-        match done {
-            Ok(done) => {
-                self.open = false;
-                Some(done)
-            }
-            Err(why) => {
-                // The line stays to be put right, with the keyboard.
-                (self.said, self.unfocused) = (why, true);
-                None
-            }
-        }
+        // What was typed, and why it was not done or the list asked for.
+        // A line carried out needs no more said: its effect is in the view.
+        self.log.push(format!("> {}", self.line));
+        self.log.extend(done.as_ref().err().cloned());
+        let over = self.log.len().saturating_sub(KEPT);
+        self.log.drain(..over);
+        // The line is ready for the next command, with the keyboard.
+        (self.line, self.unfocused) = ("/".into(), true);
+        done.ok()
     }
 }
+
+/// How wide the console is, and how high its lines of answers, in points.
+const SIZE: [f32; 2] = [560.0, 170.0];
 
 /// Every command with what it does, a line each.
 fn help() -> String {

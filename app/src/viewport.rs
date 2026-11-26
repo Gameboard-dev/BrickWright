@@ -356,6 +356,14 @@ impl Viewport {
         if rings && !ring_dragged {
             faces(&painter, &view, editor, ray);
         }
+        // While a form is dragged, what Shift does to the drag.
+        if let Drag::Form { upright, moved, .. } = self.drag {
+            if moved >= CLICK {
+                let key = if upright { "drag_level" } else { "drag_upright" };
+                let corner = rect.right_bottom() - egui::vec2(14.0, 14.0);
+                crate::ui::hint(ctx, corner, &crate::text::panel(key));
+            }
+        }
         flying
     }
 
@@ -612,7 +620,12 @@ fn draw(
     let point = |world: Vec3| view.on_screen(world).map(|p| egui::pos2(p.x, p.y));
     if rulers {
         let (low, high) = placed.bounds();
-        crate::ruler::draw(painter, |local| point(stand.point(local)), low, high);
+        let place = |local: Vec3| point(stand.point(local));
+        let seen = |local: Vec3| {
+            let at = stand.point(local);
+            point(at).filter(|_| !Stand::hidden(view, stage, at))
+        };
+        crate::ruler::draw(painter, place, seen, low, high);
     }
     for handle in placed.handles() {
         let dot = stand.side(&placed, handle).0;

@@ -35,6 +35,23 @@ pub fn console_frame() -> egui::Frame {
     egui::Frame::new().fill(Color32::from_black_alpha(77)).corner_radius(8).inner_margin(10)
 }
 
+/// A line of help at a corner of the view, while something is being done
+/// that it explains: `corner` is its own bottom right corner.
+pub fn hint(ctx: &egui::Context, corner: egui::Pos2, words: &str) {
+    egui::Area::new(egui::Id::unique("hint"))
+        .order(egui::Order::Tooltip)
+        .fade_in(false)
+        .pivot(egui::Align2::RIGHT_BOTTOM)
+        .fixed_pos(corner)
+        .interactable(false)
+        .show(ctx, |ui| {
+            let frame = egui::Frame::new().fill(Color32::from_black_alpha(210)).corner_radius(6);
+            frame
+                .inner_margin(8)
+                .show(ui, |ui| ui.label(RichText::new(words).color(Color32::WHITE)));
+        });
+}
+
 /// A window in the middle of the view, of a size: translucent black with
 /// rounded corners, its title at the top left and an X at the top right. `open` is set false
 /// when the X is pressed; whoever shows the window stops showing it then,

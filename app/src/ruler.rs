@@ -12,13 +12,17 @@ const LINE: egui::Color32 = egui::Color32::from_rgb(236, 236, 242);
 const SHADE: egui::Color32 = egui::Color32::from_rgb(20, 22, 26);
 
 /// Draws the rulers of a form whose box runs from `low` to `high` in its own
-/// frame. `project` gives where a point of that frame is on the screen.
+/// frame. `place` gives where a point of that frame is on the screen.
+/// `project` gives the same, or nothing if the point is hidden behind a
+/// brick: what is drawn goes through it, so a ruler is not drawn over a
+/// form that stands in front of it.
 ///
 /// The two level rulers lie on the floor of the box, one microbrick out from
 /// its low x and low y sides, and the upright one stands at the corner where
 /// they meet, so all three read from the same zero.
 pub fn draw(
     painter: &egui::Painter,
+    place: impl Fn(Vec3) -> Option<egui::Pos2>,
     project: impl Fn(Vec3) -> Option<egui::Pos2>,
     low: [i32; 3],
     high: [i32; 3],
@@ -37,11 +41,20 @@ pub fn draw(
             continue;
         }
         let at = |cells: f32| zero + axes[axis] * cells;
-        let (Some(a), Some(b)) = (project(at(0.0)), project(at(length as f32))) else { continue };
-        // A dark line under a light one reads against bricks and sky alike.
-        painter.line_segment([a, b], egui::Stroke::new(3.0, SHADE));
-        painter.line_segment([a, b], egui::Stroke::new(1.2, LINE));
-
+        // The ruler's line is drawn a cell at a time, so that the part of
+        // it behind something is left out and the rest still shows. Its
+        // ends are asked for where they would be even if hidden, to space
+        // the numbers by.
+        for cells in 0..length {
+            if let (Some(from), Some(to)) =
+                (project(at(cells as f32)), project(at(cells as f32 + 1.0)))
+            {
+                // A dark line under a light one reads against bricks and sky alike.
+                painter.line_segment([from, to], egui::Stroke::new(3.0, SHADE));
+                painter.line_segment([from, to], egui::Stroke::new(1.2, LINE));
+            }
+        }
+        let (Some(a), Some(b)) = (place(at(0.0)), place(at(length as f32))) else { continue };
         // How many microbricks between numbered ticks: enough that the
         // numbers do not run into each other at this zoom.
         let per_cell = a.distance(b) / length as f32;
