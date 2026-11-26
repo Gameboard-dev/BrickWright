@@ -90,6 +90,8 @@ pub struct Handle {
     /// What the dot changes while Shift is held, in place of its own
     /// setting: each of these settings, by its own gain. They are the
     /// settings that together resize the form evenly, with no stretch.
+    /// Where the dot is `anchored`, the form's middle is then kept where
+    /// it is, so a gain of 2 moves every side as far as the dot.
     pub even: &'static [(usize, i64)],
 }
 
@@ -177,6 +179,12 @@ macro_rules! forms {
             /// Sets the form to what it can build, and says what it changed.
             pub fn settle(&mut self) -> Vec<Note> {
                 match self { $( Form::$name(form) => form.settle() ),* }
+            }
+
+            /// The form with its stretch taken away, if it has any: what a
+            /// button in the panel makes of it.
+            pub fn unstretched(&self) -> Option<Form> {
+                match self { $( Form::$name(form) => form.unstretched().map(Form::$name) ),* }
             }
 
             /// The dots that resize the form.

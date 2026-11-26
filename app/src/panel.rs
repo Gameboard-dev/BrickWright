@@ -183,6 +183,11 @@ impl Panel {
         if let Some(placed) = editor.selected().copied() {
             self.settings(ui, editor, placed.id, placed.form);
             self.place_and_colour(ui, editor, placed.id, placed.at, placed.colour);
+            if let Some(form) = placed.form.unstretched() {
+                if ui.button("Make round").on_hover_text(text::panel("unstretch")).clicked() {
+                    self.apply(editor, Command::Shape { id: placed.id, form }, true);
+                }
+            }
             for note in editor.notes.get(&placed.id).into_iter().flatten() {
                 ui.colored_label(egui::Color32::from_rgb(230, 180, 60), text::note(note));
             }

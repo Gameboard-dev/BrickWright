@@ -78,7 +78,7 @@ const ROWS: [Row; 13] = [
     row(Action::Redo, "redo", false, ctrl(Key::Y)),
     row(Action::Remove, "remove", false, plain(Key::Delete)),
     row(Action::Fit, "fit", false, plain(Key::F)),
-    row(Action::Console, "console", false, plain(Key::Slash)),
+    row(Action::Console, "console", false, plain(Key::Backtick)),
 ];
 
 /// What the mouse does in the view. It is shown in the menu so that every

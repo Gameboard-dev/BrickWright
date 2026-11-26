@@ -70,9 +70,9 @@ The arrows and the gyroscope are drawn only while their key is held, so the view
 - **Drag a form** by its bricks to slide it on its grid, along the ground, by whole microbricks. Hold Shift as the drag starts to move it up and down instead. Dragging a form also selects it.
 - **Hold M** to show three arrows on the selected form's grid: red for x, green for y and blue for z. Drag an arrow to move the grid along that axis, with every form on it. A level grid moves by whole microbricks. A turned grid moves by any distance.
 - **Tap R** to turn the selected form a quarter turn on its grid, clockwise seen from above. With Shift it turns the other way.
-- **Hold R** and two things show. The first is a cube at the form's middle, with a face for each of the six ways the form's top can face. Point at a face and let go of R, and the form is turned so that its top faces that way: this is how a circle is stood upright or an arch laid on its back. The second is the gyroscope, three rings in red, green and blue. Drag a ring to turn the grid about that axis by any angle, with every form on it. The grid turns about the middle of what is on it.
-- **The white dots** on the sides of the selected form resize it. A cube has one on each of its six sides, and each moves its own side by whole microbricks while the opposite side stays where it is, so a floor laid against a wall stays against it. A circle has one on each of its four sides, which stretches it into an oval along that axis, and one on its top for its depth. An arch has dots for its span, its rise and its depth.
-- **Shift and a white dot** resize the form evenly, with no stretch. A cube grows by as much along all three axes. A circle grows by its radius and an arch by its span and rise together, and for both the thickness and the depth stay as they are: those are set in the panel.
+- **Hold R** and two things show. The first is a box round the form, which the form shows through, with a face for each of the six ways the form's top can face. Point at a face and let go of R, and the form is turned so that its top faces that way: this is how a circle is stood upright or an arch laid on its back. The second is the gyroscope, three rings in red, green and blue. Drag a ring to turn the grid about that axis by any angle, with every form on it. The grid turns about the middle of what is on it.
+- **The white dots** on the sides of the selected form resize it. A dot hidden behind the form is not drawn, and cannot be taken hold of through it. A cube has one on each of its six sides, and each moves its own side by whole microbricks while the opposite side stays where it is, so a floor laid against a wall stays against it. A circle has one on each of its four sides, which stretches it into an oval along that axis, and one on its top for its depth. An arch has dots for its span, its rise and its depth.
+- **Shift and a white dot** resize the form evenly about its middle, with no stretch: each side moves out as far as the one opposite it, and the foot as far as the top. A cube grows along all three axes. A circle's side dot grows its radius and its top dot its depth, upward and downward alike; an arch's span and rise grow together. A circle's and an arch's thickness stay as they are: that is set in the panel. Shift is read all through the drag, so it can be pressed or let go part-way. A stretched circle has a **Make round** button in the panel, which makes it as wide both ways as its longer side.
 
 A whole drag is one step of undo.
 
@@ -80,7 +80,7 @@ Which dots a form has is also declared by the form, beside its table.
 
 ## The console: mirror, flip and other commands
 
-Some things are done now and then and would otherwise each need a button. They are typed instead. Press `/` in the view and a line opens over the foot of the view. Type a command and press Enter. Escape closes the line. A command that cannot be carried out stays on the line, with what to type instead.
+Some things are done now and then and would otherwise each need a button. They are typed instead. Press the key under Escape (`` ` ``) in the view and a line opens over the foot of the view. Every command begins with `/`, which is typed for you. Type a command and press Enter. Escape closes the line. A command that cannot be carried out stays on the line, with what to type instead.
 
 | Command | What it does |
 |---|---|
@@ -154,4 +154,4 @@ The window and hidden mode draw the same frame, in [app/src/shell.rs](../app/src
 
 After a change, only what changed is rebuilt ([app/src/stage.rs](../app/src/stage.rs)). A form whose settings, colour or quarter turns changed is built again. A form that only moved, or whose grid moved or turned, has its place changed on the card and builds nothing.
 
-A key held down sends no events of its own. So while a key that flies the camera is down, the view says so, and the next frame is drawn at once without waiting for an event. Without that, the camera would move only when some other event arrived, in jumps.
+The window sleeps until something happens, or until egui says a frame is due: a tooltip appears a moment after the pointer comes to rest, when nothing else is happening, so that frame has to be drawn by the clock. A key held down sends no events of its own. So while a key that flies the camera is down, the view says so, and the next frame is drawn at once without waiting for an event. Without that, the camera would move only when some other event arrived, in jumps.

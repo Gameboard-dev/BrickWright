@@ -13,6 +13,7 @@ use crate::stage::Stage;
 use crate::viewport::Viewport;
 use brickwright_render::glam::Vec3;
 use brickwright_render::{wgpu, Drawn, Gpu, Renderer};
+use std::time::Duration;
 
 pub struct Shell {
     pub editor: Editor,
@@ -41,9 +42,11 @@ pub struct Asked {
     pub drawn: Drawn,
     /// What egui wants done outside the picture: the cursor, copied text.
     pub platform: egui::PlatformOutput,
-    /// Whether another frame should follow at once: a drag or a key still
-    /// held, or an animation of egui's own.
-    pub again: bool,
+    /// When the next frame should be drawn if nothing happens first: at
+    /// once (no time at all) while a key or a drag is held, after a while
+    /// where egui has something due, such as a tooltip that shows once the
+    /// pointer has rested, or never.
+    pub next: Option<Duration>,
 }
 
 impl Shell {
@@ -168,7 +171,7 @@ impl Shell {
         let fly = self.fly.as_mut().expect("made above");
         if !panel {
             let drawn = renderer.draw(gpu, encoder, target, size, &fly.camera());
-            return Asked { drawn, platform: Default::default(), again: false };
+            return Asked { drawn, platform: Default::default(), next: None };
         }
 
         let (editor, stage, shown, viewport) =
@@ -232,9 +235,11 @@ impl Shell {
         // A camera to be fitted again is fitted in the next frame. A camera
         // flying must be drawn again at once: a key held down sends no
         // events, and frames drawn only on events would stop and start.
-        let again = self.fly.is_none()
-            || flying
-            || output.viewport_output.values().any(|viewport| viewport.repaint_delay.is_zero());
-        Asked { drawn, platform: output.platform_output, again }
+        let now = self.fly.is_none() || flying;
+        let due = output.viewport_output.values().map(|viewport| viewport.repaint_delay).min();
+        // egui says "never" as the longest time there is.
+        let due = due.filter(|delay| *delay < Duration::from_secs(3600));
+        let next = if now { Some(Duration::ZERO) } else { due };
+        Asked { drawn, platform: output.platform_output, next }
     }
 }

@@ -1,7 +1,7 @@
 //! Turning a form on its grid with one key, as Brickadia does.
 //!
 //! A tap of the key is a quarter turn about the upright, clockwise seen
-//! from above. Held, the key shows a cube at the form's middle: the cursor
+//! from above. Held, the key shows a box round the form: the cursor
 //! chooses one of its six faces, and letting go turns the form so that its
 //! top faces that way. Every turn is one of the 24 quarter-turn
 //! orientations, so the form stays on its grid's lattice.
@@ -70,21 +70,21 @@ pub fn standing(up: usize, face: usize) -> u8 {
     quarters(axis, if about[axis] > 0.0 { 1 } else { 3 })
 }
 
-/// Which face of a cube about the origin, `half` from it to each face, a
-/// ray chooses: the face it enters by, if it passes through the cube, or
+/// Which face of a box about the origin, `half` from it to each pair of
+/// faces, a ray chooses: the face it enters by, if it passes through the cube, or
 /// else the way from the middle to where the ray passes nearest, so that
 /// every face can be had, those turned away too.
 /// https://en.wikipedia.org/wiki/Slab_method
-pub fn face_at(origin: Vec3, direction: Vec3, half: f32) -> usize {
+pub fn face_at(origin: Vec3, direction: Vec3, half: Vec3) -> usize {
     let (mut enter, mut leave, mut by) = (f32::NEG_INFINITY, f32::INFINITY, None);
     for k in 0..3 {
         if direction[k].abs() < 1e-9 {
-            if origin[k].abs() > half {
+            if origin[k].abs() > half[k] {
                 enter = f32::INFINITY;
             }
             continue;
         }
-        let (a, b) = ((-half - origin[k]) / direction[k], (half - origin[k]) / direction[k]);
+        let (a, b) = ((-half[k] - origin[k]) / direction[k], (half[k] - origin[k]) / direction[k]);
         if a.min(b) > enter {
             // Entering by the low side, it faces the low way.
             (enter, by) = (a.min(b), Some(2 * k + (direction[k] > 0.0) as usize));
@@ -94,8 +94,10 @@ pub fn face_at(origin: Vec3, direction: Vec3, half: f32) -> usize {
     match by {
         Some(face) if enter <= leave && enter > 0.0 => face,
         _ => {
+            // Measured in box sizes, so that a long box's long sides are
+            // as easy to choose as its ends.
             let nearest = -origin.dot(direction) / direction.length_squared().max(1e-12);
-            face_of(origin + direction * nearest)
+            face_of((origin + direction * nearest) / half)
         }
     }
 }
@@ -132,10 +134,17 @@ mod tests {
     #[test]
     fn the_cursor_chooses_the_face_it_enters_or_the_side_it_passes() {
         // Straight at the cube along x, from the low side: its -x face.
-        assert_eq!(face_at(Vec3::new(-10.0, 0.2, 0.1), Vec3::X, 1.0), 1);
-        assert_eq!(face_at(Vec3::new(0.3, 0.2, 10.0), -Vec3::Z, 1.0), 4, "from above, its top");
+        assert_eq!(face_at(Vec3::new(-10.0, 0.2, 0.1), Vec3::X, Vec3::ONE), 1);
+        assert_eq!(
+            face_at(Vec3::new(0.3, 0.2, 10.0), -Vec3::Z, Vec3::ONE),
+            4,
+            "from above, its top"
+        );
         // Passing beside it on the +y side: +y, though it is never entered.
-        assert_eq!(face_at(Vec3::new(-10.0, 5.0, 0.0), Vec3::X, 1.0), 2);
-        assert_eq!(face_at(Vec3::new(-10.0, 0.0, -5.0), Vec3::X, 1.0), 5, "below it: down");
+        assert_eq!(face_at(Vec3::new(-10.0, 5.0, 0.0), Vec3::X, Vec3::ONE), 2);
+        assert_eq!(face_at(Vec3::new(-10.0, 0.0, -5.0), Vec3::X, Vec3::ONE), 5, "below it: down");
+        // A long flat box: passing a little above it chooses its top.
+        let slab = Vec3::new(20.0, 20.0, 1.0);
+        assert_eq!(face_at(Vec3::new(-50.0, 6.0, 3.0), Vec3::X, slab), 4);
     }
 }

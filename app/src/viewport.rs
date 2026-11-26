@@ -53,9 +53,8 @@ const CLICK: f32 = 4.0;
 /// from the eye: they stay the same size on the screen at any zoom.
 const ARROW: f32 = 0.13;
 const RING: f32 = 0.10;
-/// Half the side of the cube of faces, measured the same way: inside the
-/// rings.
-const CUBE: f32 = 0.045;
+/// How far the box of faces stands off the form's own box, in microbricks.
+const CASE: f32 = 0.5;
 /// How far off the camera takes the scene to be where the pointer is on
 /// nothing, in microbricks: for sliding and for the wheel.
 const FAR: f32 = 100.0;
@@ -64,8 +63,9 @@ const WHITE: egui::Color32 = egui::Color32::from_rgb(245, 245, 245);
 const INK: egui::Color32 = egui::Color32::from_rgb(30, 30, 30);
 /// The cube of faces: the face chosen, the others, and the outline of the
 /// way the form's top faces now.
-const CHOSEN: egui::Color32 = egui::Color32::from_rgba_premultiplied(150, 115, 30, 170);
-const OTHER: egui::Color32 = egui::Color32::from_rgba_premultiplied(40, 44, 52, 70);
+/// Both are 30% there, so the form shows through its box.
+const CHOSEN: egui::Color32 = egui::Color32::from_rgba_premultiplied(72, 52, 8, 77);
+const OTHER: egui::Color32 = egui::Color32::from_rgba_premultiplied(12, 13, 16, 77);
 const NOW: egui::Color32 = egui::Color32::from_rgb(90, 170, 255);
 /// Red for x, green for y, blue for z.
 const AXIS: [egui::Color32; 3] = [
@@ -117,19 +117,31 @@ impl Stand {
 }
 
 impl Stand {
-    /// The middle of the form's box in the world, and half the side of the
-    /// cube of faces drawn there: a size that stays the same on the screen.
-    fn cube(&self, placed: &Placed, view: &View) -> (Vec3, f32) {
+    /// The box drawn round the form while the turning key is held: its
+    /// middle in the world, and half its size along each axis of the grid.
+    /// It is the form's own box and a little more, so that it covers the
+    /// form whatever the form's shape.
+    fn case(&self, placed: &Placed) -> (Vec3, Vec3) {
         let (low, high) = placed.bounds();
-        let middle = self.point((vec3(low) + vec3(high)) / 2.0);
-        (middle, CUBE * (middle - view.eye).length())
+        let (low, high) = (vec3(low), vec3(high));
+        (self.point((low + high) / 2.0), (high - low) / 2.0 + Vec3::splat(CASE))
     }
 
-    /// Which way of the form's grid the cursor's ray chooses on that cube.
+    /// Which way of the form's grid the cursor's ray chooses on that box.
     fn face(&self, placed: &Placed, view: &View, ray: Vec3) -> usize {
-        let (middle, half) = self.cube(placed, view);
+        let (middle, half) = self.case(placed);
         let back = self.turn.inverse();
         face_at(back * (view.eye - middle), back * ray, half)
+    }
+
+    /// Whether a point of the world is hidden from the eye by a brick: a
+    /// dot behind the form is not drawn over the front of it, nor taken
+    /// hold of through it.
+    fn hidden(view: &View, stage: &Stage, at: Vec3) -> bool {
+        let (ray, far) = ((at - view.eye).normalize(), (at - view.eye).length());
+        // A dot sits on the form's own face, so a brick must be clearly
+        // nearer than it to hide it.
+        stage.pick(view.eye, ray).is_some_and(|(_, hit)| hit < far - 0.5)
     }
 }
 
@@ -175,9 +187,9 @@ enum Drag {
     /// A grid by a ring, about one axis of the world through `centre`.
     /// `middle` is that centre on the grid, and `from` the angle of the press.
     Ring { was: Grid, middle: Vec3, centre: Vec3, axis: usize, from: f32, begun: bool },
-    /// A side of a form by its white dot. `even` is whether Shift was held
-    /// at the press, which resizes the form evenly.
-    Side { handle: Handle, even: bool, from: f32, was: Placed, stand: Stand, begun: bool },
+    /// A side of a form by its white dot. With Shift held, the form is
+    /// resized evenly.
+    Side { handle: Handle, from: f32, was: Placed, stand: Stand, begun: bool },
 }
 
 #[derive(Default)]
@@ -324,7 +336,7 @@ impl Viewport {
         }
         if let (true, Some(at)) = (pointer.primary_down(), at) {
             let delta = pointer.delta();
-            self.dragged(editor, &view, at, Vec2::new(delta.x, delta.y));
+            self.dragged(editor, &view, at, Vec2::new(delta.x, delta.y), shift);
         }
         if pointer.primary_released() {
             if let Some(at) = at {
@@ -340,8 +352,8 @@ impl Viewport {
 
         // Over the view and not over the panel.
         let painter = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(rect);
-        draw(&painter, &view, editor, panel.rulers, arrows, rings);
-        if let (true, false, Some(ray)) = (rings, ring_dragged, ray) {
+        draw(&painter, &view, editor, stage, panel.rulers, arrows, rings);
+        if rings && !ring_dragged {
             faces(&painter, &view, editor, ray);
         }
         flying
@@ -391,7 +403,10 @@ impl Viewport {
         flying
     }
 
-    fn dragged(&mut self, editor: &mut Editor, view: &View, at: Vec2, delta: Vec2) {
+    /// One frame of the drag in hand. `shift` is whether Shift is down now:
+    /// it is read every frame, so pressing it or letting it go part-way
+    /// through a drag takes effect from there.
+    fn dragged(&mut self, editor: &mut Editor, view: &View, at: Vec2, delta: Vec2, shift: bool) {
         // A form's place on its grid is in whole microbricks.
         let whole = |v: Vec3| -> [i32; 3] { std::array::from_fn(|a| v[a].round() as i32) };
         match &mut self.drag {
@@ -404,6 +419,19 @@ impl Viewport {
                 }
                 // A form dragged is the form being edited.
                 let _ = editor.apply(Command::Select(Some(*id)));
+                if *upright != shift {
+                    // Shift changed: the drag goes on from where the form
+                    // is now, the other way. The point held has moved with
+                    // the form.
+                    let now = editor.document.get(*id).map_or(*was, |placed| placed.at);
+                    *grab += back.inverse() * (vec3(now) - vec3(*was));
+                    (*was, *upright, *from) = (now, shift, view.along(at, *grab, Vec3::Z));
+                    if !shift {
+                        // Along the ground, the pointer is where it holds
+                        // the form from here on.
+                        *grab = view.on_level(at, grab.z).unwrap_or(*grab);
+                    }
+                }
                 let by = if *upright {
                     Vec3::Z * (view.along(at, *grab, Vec3::Z) - *from)
                 } else {
@@ -430,7 +458,7 @@ impl Viewport {
                 let to = (*centre - turn * *middle).to_array();
                 change(editor, begun, Command::MoveGrid { grid: was.id, at: to });
             }
-            Drag::Side { handle, even, from, was, stand, begun } => {
+            Drag::Side { handle, from, was, stand, begun } => {
                 let (dot, outward) = stand.side(was, *handle);
                 let cells = (view.along(at, dot, outward) - *from).round() as i64;
                 // The dot's own setting, or with Shift the settings that
@@ -438,23 +466,33 @@ impl Viewport {
                 // set together, so the form is settled once.
                 let own = [(handle.setting, handle.gain)];
                 let mut form = was.form;
-                for &(setting, gain) in if *even { handle.even } else { &own } {
+                for &(setting, gain) in if shift { handle.even } else { &own } {
                     form.set(setting, was.form.get(setting) + gain * cells);
                 }
                 let id = was.id;
                 change(editor, begun, Command::Shape { id, form });
                 if handle.anchored {
-                    // The opposite side stays where it was: the form is
-                    // moved by however far that side would have gone.
                     let Some(grown) = editor.document.get(id).copied() else { return };
                     let (before, after) = (was.bounds(), grown.bounds());
-                    let slip = if handle.high {
-                        before.0[handle.axis] - after.0[handle.axis]
-                    } else {
-                        before.1[handle.axis] - after.1[handle.axis]
-                    };
                     let mut to = was.at;
-                    to[handle.axis] += slip;
+                    if shift {
+                        // Evenly: the middle of the form stays where it
+                        // was, so every side moves out as far as the one
+                        // opposite it, the foot as far as the top.
+                        for a in 0..3 {
+                            to[a] +=
+                                (before.0[a] + before.1[a] - after.0[a] - after.1[a]).div_euclid(2);
+                        }
+                    } else {
+                        // The opposite side stays where it was: the form
+                        // is moved by however far that side would have gone.
+                        let a = handle.axis;
+                        to[a] += if handle.high {
+                            before.0[a] - after.0[a]
+                        } else {
+                            before.1[a] - after.1[a]
+                        };
+                    }
                     change(editor, begun, Command::Move { id, at: to });
                 }
             }
@@ -514,9 +552,10 @@ fn press(
         }
         for handle in placed.handles() {
             let (dot, outward) = stand.side(&placed, handle);
-            if on_screen(dot).is_some_and(|p| (p - at).length() <= REACH) {
+            let near = on_screen(dot).is_some_and(|p| (p - at).length() <= REACH);
+            if near && !Stand::hidden(view, stage, dot) {
                 let from = view.along(at, dot, outward);
-                return Drag::Side { handle, even: shift, from, was: placed, stand, begun: false };
+                return Drag::Side { handle, from, was: placed, stand, begun: false };
             }
         }
     }
@@ -564,6 +603,7 @@ fn draw(
     painter: &egui::Painter,
     view: &View,
     editor: &Editor,
+    stage: &Stage,
     rulers: bool,
     arrows: bool,
     rings: bool,
@@ -575,7 +615,8 @@ fn draw(
         crate::ruler::draw(painter, |local| point(stand.point(local)), low, high);
     }
     for handle in placed.handles() {
-        if let Some(at) = point(stand.side(&placed, handle).0) {
+        let dot = stand.side(&placed, handle).0;
+        if let Some(at) = point(dot).filter(|_| !Stand::hidden(view, stage, dot)) {
             painter.circle(at, 6.0, WHITE, egui::Stroke::new(1.5, INK));
         }
     }
@@ -606,14 +647,16 @@ fn draw(
     }
 }
 
-/// The cube of faces, drawn at the selected form's middle while the
-/// turning key is held: a face for each of the six ways the form's top may
-/// face in its grid, the one the cursor chooses lit and named, the one it
+/// The box of faces, drawn round the selected form while the turning key
+/// is held: a face for each of the six ways the form's top may face in its
+/// grid, the one the cursor chooses lit and named, the one it
 /// faces now outlined.
-fn faces(painter: &egui::Painter, view: &View, editor: &Editor, ray: Vec3) {
+fn faces(painter: &egui::Painter, view: &View, editor: &Editor, ray: Option<Vec3>) {
     let Some((placed, _, stand)) = selected(editor) else { return };
-    let (middle, half) = stand.cube(&placed, view);
-    let (chosen, now) = (stand.face(&placed, view, ray), up_of(placed.quarter));
+    let (middle, half) = stand.case(&placed);
+    // With no cursor in the view, the way it faces now is the one chosen.
+    let now = up_of(placed.quarter);
+    let chosen = ray.map_or(now, |ray| stand.face(&placed, view, ray));
     // A face's middle and its four corners, in the world.
     let face = |f: usize| {
         let (n, u, v) = (along(f), Vec3::AXES[(f / 2 + 1) % 3], Vec3::AXES[(f / 2 + 2) % 3]);
@@ -969,9 +1012,56 @@ mod tests {
         let (from, to) = (rig.at(dot), rig.at(dot + outward * 4.0));
         rig.drag(from, to, true);
         let after = rig.cube();
-        assert_eq!([0, 1, 2].map(|i| after.form.get(i)), [21, 21, 21], "every size grew by 4");
+        assert_eq!([0, 1, 2].map(|i| after.form.get(i)), [25, 25, 25], "every side moved out by 4");
+        let ends = |placed: &Placed| {
+            let (low, high) = placed.bounds();
+            [0, 1, 2].map(|a| (low[a] + placed.at[a], high[a] + placed.at[a]))
+        };
+        let (was, now) = (ends(&before), ends(&after));
+        assert!((0..3).all(|a| now[a] == (was[a].0 - 4, was[a].1 + 4)), "{was:?} to {now:?}");
         rig.editor.apply(Command::Undo).unwrap();
         assert_eq!(rig.cube(), before, "the whole drag is one step");
+    }
+
+    #[test]
+    fn shift_pressed_part_way_through_a_drag_takes_effect_from_there() {
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        // A dot: 3 outward plain, then with Shift held, still 3 out.
+        let mut rig = Rig::new();
+        let before = rig.cube();
+        let handle = before.handles().into_iter().find(|h| h.axis == 0 && h.high).unwrap();
+        let (dot, outward) = rig.stand().side(&before, handle);
+        let (from, to) = (rig.at(dot), rig.at(dot + outward * 3.0));
+        rig.frame(vec![egui::Event::PointerMoved(from)], false);
+        rig.frame(vec![button(from, true)], false);
+        rig.frame(vec![egui::Event::PointerMoved(to)], false);
+        assert_eq!([0, 1, 2].map(|i| rig.cube().form.get(i)), [20, 17, 17]);
+        rig.frame(vec![egui::Event::PointerMoved(to + egui::vec2(0.5, 0.0))], true);
+        assert_eq!(
+            [0, 1, 2].map(|i| rig.cube().form.get(i)),
+            [23, 23, 23],
+            "evenly, once Shift is down"
+        );
+        rig.frame(vec![button(to, false)], true);
+        // A form: along the ground, then with Shift up from where it is.
+        let mut rig = Rig::new();
+        let grab = rig.top();
+        let (from, along) = (rig.at(grab), rig.at(grab + Vec3::new(8.0, 0.0, 0.0)));
+        rig.frame(vec![egui::Event::PointerMoved(from)], false);
+        rig.frame(vec![button(from, true)], false);
+        rig.frame(vec![egui::Event::PointerMoved(along)], false);
+        assert_eq!(rig.cube().at, [8, 0, 0]);
+        rig.frame(vec![egui::Event::PointerMoved(along + egui::vec2(0.0, -1.0))], true);
+        let up = rig.at(grab + Vec3::new(8.0, 0.0, 6.0));
+        rig.frame(vec![egui::Event::PointerMoved(up)], true);
+        let at = rig.cube().at;
+        assert_eq!((at[0], at[1]), (8, 0), "it keeps the place it was dragged to");
+        assert!((5..=7).contains(&at[2]), "and rises from there: {at:?}");
     }
 
     #[test]
@@ -1004,6 +1094,11 @@ mod tests {
         assert_eq!(circle(&rig), [29, 4, 4, 6, 0]);
         pull(&mut rig, 2, 3.0, false);
         assert_eq!(circle(&rig), [29, 4, 7, 6, 0], "the top's dot is the depth");
+        assert_eq!(rig.cube().at[2], 0, "its foot stays on the ground");
+        // With Shift, the foot goes down as far as the top goes up.
+        pull(&mut rig, 2, 2.0, true);
+        assert_eq!(circle(&rig), [29, 4, 11, 6, 0]);
+        assert_eq!(rig.cube().at[2], -2);
     }
 
     #[test]

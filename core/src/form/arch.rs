@@ -135,6 +135,11 @@ impl Arch {
     /// A pointed arch is at least as high as half its span: lower, its two
     /// arcs would not reach each other. One asked for lower is built at
     /// that height, and the note says so.
+    /// It has no stretch to take away.
+    pub fn unstretched(&self) -> Option<Arch> {
+        None
+    }
+
     pub fn settle(&mut self) -> Vec<Note> {
         let least = (self.span + 1) / 2;
         if self.kind != POINTED || self.rise >= least {
@@ -156,7 +161,7 @@ impl Arch {
             |high| Handle { setting: 1, axis: 0, high, gain: 2, anchored: false, even: EVEN };
         let rise = Handle { setting: 2, axis: 2, high: true, gain: 1, anchored: false, even: EVEN };
         let depth =
-            |high| Handle { setting: 4, axis: 1, high, gain: 1, anchored: true, even: &[(4, 1)] };
+            |high| Handle { setting: 4, axis: 1, high, gain: 1, anchored: true, even: &[(4, 2)] };
         vec![span(false), span(true), rise, depth(false), depth(true)]
     }
 

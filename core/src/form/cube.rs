@@ -21,15 +21,23 @@ form! {
 
 impl Cube {
     /// Every cube its settings allow can be built.
+    /// It has no stretch to take away.
+    pub fn unstretched(&self) -> Option<Cube> {
+        None
+    }
+
     pub fn settle(&mut self) -> Vec<Note> {
         Vec::new()
     }
 
     /// A dot on each of its six sides. Each moves its own side and leaves
     /// the opposite side where it is. With Shift, all three sizes change
-    /// together, by as much: the cube grows without changing shape.
+    /// together and every side moves out as far: the cube grows about its
+    /// middle.
     pub fn handles(&self) -> Vec<Handle> {
-        const EVEN: &[(usize, i64)] = &[(0, 1), (1, 1), (2, 1)];
+        // Each size by twice as far as the dot moves: the editor keeps the
+        // cube's middle where it is, so every side moves out as far.
+        const EVEN: &[(usize, i64)] = &[(0, 2), (1, 2), (2, 2)];
         let side =
             |axis, high| Handle { setting: axis, axis, high, gain: 1, anchored: true, even: EVEN };
         [0, 1, 2].into_iter().flat_map(|axis| [side(axis, false), side(axis, true)]).collect()

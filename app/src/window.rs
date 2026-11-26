@@ -10,6 +10,7 @@ use crate::editor::Editor;
 use crate::shell::Shell;
 use brickwright_render::{wgpu, Gpu, Renderer};
 use std::sync::Arc;
+use std::time::Duration;
 use web_time::Instant;
 use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
@@ -171,9 +172,9 @@ impl Live {
         false
     }
 
-    /// Draws one frame to the window. Returns whether another should follow
-    /// at once.
-    fn frame(&mut self) -> bool {
+    /// Draws one frame to the window. Returns when the next should follow
+    /// if nothing happens first (see [`crate::shell::Asked::next`]).
+    fn frame(&mut self) -> Option<Duration> {
         let now = Instant::now();
         let seconds = (now - self.last_frame).as_secs_f32();
         self.last_frame = now;
@@ -187,10 +188,10 @@ impl Live {
             // The window changed under the surface: fit it again and retry.
             Current::Outdated | Current::Lost => {
                 self.resize(self.window.inner_size());
-                return true;
+                return Some(Duration::ZERO);
             }
             // Nothing to draw to just now (minimised, covered, slow): skip.
-            _ => return false,
+            _ => return None,
         };
         let target = texture.texture.create_view(&wgpu::TextureViewDescriptor {
             format: Some(self.format),
@@ -214,7 +215,11 @@ impl Live {
         self.window.pre_present_notify();
         self.gpu.queue.present(texture);
         self.frames += 1;
-        spinning || asked.again
+        if spinning {
+            Some(Duration::ZERO)
+        } else {
+            asked.next
+        }
     }
 }
 
@@ -234,12 +239,20 @@ impl App {
         if live.options.smoke && live.frames >= SMOKE_FRAMES {
             return;
         }
-        let again = live.frame();
+        let next = live.frame();
         if live.options.smoke && live.frames == SMOKE_FRAMES {
             println!("smoke: {SMOKE_FRAMES} frames, {:.2} ms a frame", live.shell.frame_ms);
-            event_loop.exit();
-        } else if again {
-            live.window.request_redraw();
+            return event_loop.exit();
+        }
+        // The loop sleeps until something happens, or until the next frame
+        // is due: a tooltip appears a moment after the pointer comes to
+        // rest, when nothing else is happening.
+        match next {
+            Some(wait) if wait.is_zero() => live.window.request_redraw(),
+            Some(wait) => {
+                event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + wait))
+            }
+            None => event_loop.set_control_flow(ControlFlow::Wait),
         }
     }
 }
@@ -321,6 +334,15 @@ impl ApplicationHandler<Wake> for App {
                 }
                 live.window.request_redraw();
             }
+        }
+    }
+
+    /// The time a frame was due at has come: it is drawn.
+    fn new_events(&mut self, _: &ActiveEventLoop, cause: winit::event::StartCause) {
+        if let (winit::event::StartCause::ResumeTimeReached { .. }, Some(live)) =
+            (cause, &self.live)
+        {
+            live.window.request_redraw();
         }
     }
 

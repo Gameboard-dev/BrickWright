@@ -37,6 +37,13 @@ impl Circle {
         Vec::new()
     }
 
+    /// The circle made round again, if it is stretched: as wide both ways
+    /// as it is now along its longer side.
+    pub fn unstretched(&self) -> Option<Circle> {
+        let radius = self.radius + self.wide.max(self.long);
+        (self.wide != self.long).then_some(Circle { radius, wide: 0, long: 0, ..*self })
+    }
+
     /// A dot on each of its four sides, which stretches it along that
     /// axis, and one on its top for the depth. With Shift, a side's dot
     /// changes the radius instead, which grows the circle evenly along x
@@ -53,9 +60,10 @@ impl Circle {
             anchored: false,
             even: EVEN,
         };
-        // The depth rises from the ground.
+        // The depth rises from the ground. With Shift it grows as far
+        // downward as upward, about the circle's middle.
         let depth =
-            Handle { setting: 2, axis: 2, high: true, gain: 1, anchored: true, even: &[(2, 1)] };
+            Handle { setting: 2, axis: 2, high: true, gain: 1, anchored: true, even: &[(2, 2)] };
         vec![side(3, 0, false), side(3, 0, true), side(4, 1, false), side(4, 1, true), depth]
     }
 
@@ -211,6 +219,10 @@ mod tests {
             };
             assert!(set.contains(&across) && set.contains(&upright), "{brick:?} has no image");
         }
+        // Made round again, it is as wide both ways as its longer side.
+        let round = oval.unstretched().unwrap();
+        assert_eq!((round.radius, round.wide, round.long), (32, 0, 0));
+        assert_eq!(round.unstretched(), None, "a round circle has no stretch to take away");
         // Squeezed further than it has radius, it still reaches a cell.
         let mut thin = Circle { wide: -500, ..Circle::default() };
         thin.settle();

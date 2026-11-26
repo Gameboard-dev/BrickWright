@@ -68,15 +68,15 @@ Changed keys are kept in `controls.json` in the program's own folder (`%LOCALAPP
 | Drag a form | Moves it on its grid, along the ground, by whole microbricks, and selects it. With Shift held as the drag starts, it moves up and down. |
 | Hold M | Shows three arrows on the selected form's grid: red for x, green for y, blue for z. Drag an arrow to move the grid, and every form on it, along that axis. |
 | Tap R | Turns the selected form a quarter turn on its grid, clockwise seen from above. With Shift, the other way. |
-| Hold R | Shows a cube at the form's middle: point at a face and let go, and the form is turned so that its top faces that way. Also shows the gyroscope on the form's grid, three rings in red, green and blue: drag one to turn the grid, and every form on it, about that axis by any angle. |
+| Hold R | Shows a box round the form: point at a face and let go, and the form is turned so that its top faces that way. Also shows the gyroscope on the form's grid, three rings in red, green and blue: drag one to turn the grid, and every form on it, about that axis by any angle. |
 | Drag a white dot | Moves that side of the selected form: a cube's side, a circle's stretch, an arch's span or rise. |
-| Shift + drag a white dot | Resizes the form evenly, with no stretch. A circle's and an arch's thickness and depth stay as they are. |
+| Shift + drag a white dot | Resizes the form evenly about its middle, with no stretch: the side opposite moves out as far, the foot as far as the top. A circle's and an arch's thickness stay as they are. Shift can be pressed or let go part-way through a drag. |
 | Right drag | Turns the camera where it stands. Dragged far enough up or down, it goes right over. |
 | Middle drag | Slides the camera sideways and up and down. What was under the pointer stays under it. |
 | Wheel | Moves nearer to what the pointer is on, or farther from it. |
 | W A S D, Q E | Fly: forward, left, back, right, down, up. Forward is the way the camera looks. |
 | Shift, with a fly key | Flies four times as fast. |
 | F | Fit view: puts the camera back where it takes in every form. |
-| / | Opens the console, a line to type a command on: `/mirror x`, `/flip z`, `/grid 2`, `/help` for the list. |
+| ` (the key under Escape) | Opens the console, a line to type a command on: `/mirror x`, `/flip z`, `/grid 2`, `/help` for the list. |
 | Ctrl+Z, Ctrl+Y | Undo and redo. |
 | Delete | Removes the selected form. |

@@ -129,7 +129,8 @@
     "level": "Takes away the grid's turn, so that its forms lie along the world's grid again. The grid moves to the nearest whole microbrick.",
     "add": "Adds this form and selects it. It goes where New forms go on says.",
     "add_where": "Where a form you add is put: on the selected form's grid, or on a new grid of its own. With no form selected, a new form always gets a new grid.",
-    "close": "Closes this and changes nothing."
+    "close": "Closes this and changes nothing.",
+    "unstretch": "Takes away the stretch, so that the circle is round again: as wide both ways as it is now along its longer side."
   },
   "controls": {
     "forward": {
@@ -222,7 +223,7 @@
     },
     "console": {
       "name": "Open the console",
-      "help": "Opens a line over the foot of the view to type a command on, such as /mirror x or /flip z. /help lists the commands."
+      "help": "Opens a line over the foot of the view to type a command on, such as /mirror x, /flip z or /grid 2. /help lists the commands. The usual key is the one under Escape."
     },
     "drag_dot_shift": {
       "name": "Resize a form evenly",
