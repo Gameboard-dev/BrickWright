@@ -132,8 +132,6 @@
     "rulers": "Shows the selected form's size along x, y and z beside it, in microbricks.",
     "world": "Saves everything as a Brickadia world of that name, resting on the game's ground. The file also holds the editor's own record of the forms, which the game passes by: drop the world on this window, or copy it in Explorer and press Ctrl+V here, to open it again as forms.",
     "counts": "How many bricks the forms make, how many of their faces can be seen and are drawn, and how long a frame takes while the view is moving.",
-    "undo": "Takes back the last change to the forms and grids.",
-    "redo": "Makes again the change the last undo took back.",
     "select": "Selects this form, to change its settings and to show its dots. The Multi-select button selects several.",
     "remove": "Removes this form. A grid left with no form goes with it.",
     "to_brickadia": "The two ways to get the forms into the game: a prefab on the clipboard, or a world file.",

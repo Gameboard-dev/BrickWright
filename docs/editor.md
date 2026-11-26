@@ -11,7 +11,9 @@ The panel on the left has, from the top:
 - **Controls**: opens the menu of keys and mouse controls, where each key can be changed (see [usage.md](usage.md)).
 - **Add**: a button for each kind of form. The new form is selected.
 - **New forms go on**: one choice that every added form follows. **The same grid** puts a new form on the selected form's grid, beside the forms already there. **A new grid** gives it a grid of its own. With no form selected, a new form always gets a new grid.
-- **Undo, Redo, Rulers, Fit view.** Rulers draws a ruler along each of the selected form's three directions, leaving out whatever part of it is behind a form, with a tick for every microbrick and the distance written at regular ticks. Fit view puts the camera back where it takes in every form.
+- **Multi-select**, the tool that selects several forms (see below).
+
+Two white buttons stand over the top right corner of the view. **Ruler** draws a ruler along each of the selected form's three directions, leaving out whatever part of it is behind a form, with a tick for every microbrick and the distance written at regular ticks; the button is tinted while the rulers are shown. **Reset Camera** puts the camera back where it takes in the selected form, or its whole grid where whole grids are worked on. Undo and redo have no buttons: they are Ctrl+Z and Ctrl+Y.
 - **The grids**, each with its forms beneath it, one row each, in the order of the alphabet. Click a row to select the form; Remove takes it away. The arrow by a grid's name folds its list away, and the small arrow by the word Grids folds every list, or opens them all. A list of more than about eight forms scrolls.
 - **The selected form's settings**, then its place on its grid and its colour.
 - **The selected form's grid**: whether it is level or turned, where it stands, and the buttons Own grid and Level the grid.

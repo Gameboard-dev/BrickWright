@@ -1,12 +1,12 @@
 //! The panel: the grids and their forms, the selected form's settings, its
-//! grid, and the buttons for the controls menu, undo, saves and export.
+//! grid, and the buttons for the controls menu and export.
 //!
 //! The settings are drawn from the form's table, so the panel has no code
 //! for any one form. Their words come from `languages/en.json`. Every change is a
 //! [`Command`] handed to the editor.
 
 use crate::console::{Console, Done};
-use crate::controls::{Action, Controls};
+use crate::controls::Controls;
 use crate::editor::{Command, Editor};
 use crate::{text, ui};
 use brickwright_core::document::Placed;
@@ -116,6 +116,13 @@ impl Panel {
             let corner = view.left_bottom() + egui::vec2(14.0, -14.0);
             ui::hint(ctx, egui::Align2::LEFT_BOTTOM, corner, words);
         }
+        // The view's own tools, at its top right.
+        ui::tools(ctx, view, |ui| {
+            let ruler = ui::tool(ui, "Ruler", self.rulers).on_hover_text(text::panel("rulers"));
+            self.rulers ^= ruler.clicked();
+            let fit = ui::tool(ui, "Reset Camera", false).on_hover_text(text::panel("fit"));
+            self.fit |= fit.clicked();
+        });
         // What a file opened had that the editor could not take.
         if let Some((kinds, apart)) = &self.left_out {
             let mut open = true;
@@ -161,7 +168,6 @@ impl Panel {
         &mut self,
         ui: &mut egui::Ui,
         editor: &mut Editor,
-        controls: &Controls,
         counts: (usize, usize),
         frame_ms: f64,
     ) {
@@ -211,25 +217,8 @@ impl Panel {
                 .response
                 .on_hover_text(text::panel("work_on"));
         });
-        ui.horizontal(|ui| {
-            // Each button's help names its key, as the controls have it now.
-            let tip = |key: &str| {
-                let action = if key == "undo" { Action::Undo } else { Action::Redo };
-                format!("{} ({})", text::panel(key), controls.key(action))
-            };
-            let undo = ui.add_enabled(editor.can_undo(), egui::Button::new("Undo"));
-            if undo.on_hover_text(tip("undo")).on_disabled_hover_text(tip("undo")).clicked() {
-                self.apply(editor, Command::Undo, true);
-            }
-            let redo = ui.add_enabled(editor.can_redo(), egui::Button::new("Redo"));
-            if redo.on_hover_text(tip("redo")).on_disabled_hover_text(tip("redo")).clicked() {
-                self.apply(editor, Command::Redo, true);
-            }
-            ui.checkbox(&mut self.rulers, "Ruler").on_hover_text(text::panel("rulers"));
-            ui.toggle_value(&mut self.selecting, "Multi-select")
-                .on_hover_text(text::panel("multi_select"));
-            self.fit |= ui.button("Reset Camera").on_hover_text(text::panel("fit")).clicked();
-        });
+        ui.toggle_value(&mut self.selecting, "Multi-select")
+            .on_hover_text(text::panel("multi_select"));
         ui.separator();
 
         // Each grid's forms, by name and then by number.

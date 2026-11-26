@@ -208,7 +208,7 @@ impl Shell {
         let output = self.context.run_ui(input, |ui| {
             egui::Panel::left("panel").resizable(false).default_size(300.0).show(ui, |ui| {
                 egui::ScrollArea::vertical()
-                    .show(ui, |ui| shown.show(ui, editor, controls, counts, frame_ms));
+                    .show(ui, |ui| shown.show(ui, editor, counts, frame_ms));
             });
             // What the panel leaves of the window is the view.
             let rest = ui.available_rect_before_wrap();

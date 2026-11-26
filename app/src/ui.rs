@@ -37,6 +37,31 @@ pub fn fold(ui: &mut egui::Ui, open: bool) -> egui::Response {
     response
 }
 
+/// How wide a tool's button is, and how high, in points: wide enough for
+/// the longest word on one, so that a column of them lines up.
+const TOOL: [f32; 2] = [118.0, 28.0];
+
+/// A column of tools over the top right corner of the view: `body` adds
+/// each with [`tool`].
+pub fn tools(ctx: &egui::Context, view: egui::Rect, body: impl FnOnce(&mut egui::Ui)) {
+    egui::Area::new(egui::Id::unique("tools"))
+        .order(egui::Order::Foreground)
+        .pivot(egui::Align2::RIGHT_TOP)
+        .fixed_pos(view.right_top() + egui::vec2(-12.0, 12.0))
+        .show(ctx, |ui| {
+            ui.spacing_mut().item_spacing.y = 6.0;
+            body(ui)
+        });
+}
+
+/// A tool's button: white with rounded corners and dark words, every one
+/// the same size. A tool that is `on` is tinted.
+pub fn tool(ui: &mut egui::Ui, word: &str, on: bool) -> egui::Response {
+    let fill = if on { Color32::from_rgb(160, 205, 255) } else { Color32::WHITE };
+    let word = RichText::new(word).color(Color32::from_gray(20));
+    ui.add_sized(TOOL, egui::Button::new(word).fill(fill).corner_radius(8))
+}
+
 /// The frame of the console: black that the view shows through, so that
 /// what a command does is seen behind the line it was typed on.
 pub fn console_frame() -> egui::Frame {
