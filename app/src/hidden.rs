@@ -25,6 +25,7 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
     }
     shell.panel.controls = options.show.iter().any(|what| what == "controls");
     shell.panel.grid.1 = options.show.iter().any(|what| what == "grid");
+    shell.panel.debug = options.show.iter().any(|what| what == "grids");
     if options.show.iter().any(|what| what == "console") {
         shell.panel.console.open();
     }

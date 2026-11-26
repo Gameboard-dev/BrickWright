@@ -24,7 +24,7 @@ All sizes and places are in microbricks.
 | `--hidden` | Opens no window. Needs `--screenshot`, `--bench`, `--copy`, `--save-world` or `--claude`. |
 | `--screenshot <file>` | With `--hidden`: draws one frame and writes it as a PNG. |
 | `--panel` | With `--screenshot`: shows the panel over the scene, as the window does. Without it the picture is the scene alone. |
-| `--show <what>` | With `--screenshot`: draws what the window shows only on request over the selected form. Any of `rulers`, `arrows` (as with the arrows key held), `rings` (as with the gyroscope key held) `controls` (the Controls menu), `console` (the line commands are typed on) and `grid` (the grid on the ground), with commas between. The Controls menu and the console need `--panel`. |
+| `--show <what>` | With `--screenshot`: draws what the window shows only on request over the selected form. Any of `rulers`, `arrows` (as with the arrows key held), `rings` (as with the gyroscope key held) `controls` (the Controls menu), `console` (the line commands are typed on), `grid` (the grid on the ground) and `grids` (as after `/debug grids`, with the middle of the picture pointed at), with commas between. The Controls menu and the console need `--panel`. |
 | `--bench <frames>` | With `--hidden`: draws that many frames while turning the camera once round the scene, and prints how long a frame takes. |
 | `--no-vsync` | Draws as fast as the card can, not at the screen's rate. For measuring frame times in the window. |
 | `--spin` | Turns the camera steadily, so that frames are drawn without input. For measuring frame times. |

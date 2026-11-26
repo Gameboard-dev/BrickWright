@@ -16,6 +16,8 @@
 struct Tile {
     // the tile's cells to the world: the grid's own matrix and the tile's place in it
     model: mat4x4<f32>,
+    // x: how much the tile glows white, from 0 to 1
+    glow: vec4<f32>,
 }
 
 @group(1) @binding(0) var<uniform> tile: Tile;
@@ -47,11 +49,15 @@ struct Lit {
     // How far the point is from each edge of its face: 0 on the edge, 1 at
     // the far side. A triangle uses three; its fourth stays 1.
     @location(3) rim: vec4<f32>,
+    // How much the face glows white: its tile's glow, carried here because
+    // the tile is known to this stage alone.
+    @location(4) @interpolate(flat) glow: f32,
 }
 
 @vertex
 fn lit_vertex(@builtin(vertex_index) vertex: u32, @location(0) face: vec4<u32>) -> Lit {
     var out: Lit;
+    out.glow = tile.glow.x;
     out.world = world(face, vertex);
     out.clip = globals.view_proj * vec4<f32>(out.world, 1.0);
     // The strip's first three corners run anticlockwise seen from outside,
@@ -77,6 +83,11 @@ fn lit_vertex(@builtin(vertex_index) vertex: u32, @location(0) face: vec4<u32>) 
 // next begins: how dark, and how wide in pixels.
 const LINE_SHADE = 0.28;
 const LINE_WIDTH = 1.3;
+// The glow: white light added to a face, this much where it is seen
+// square on and this much more where it is seen edge on, so that the form
+// is rimmed with light and keeps its own colours.
+const GLOW = 0.18;
+const GLOW_RIM = 1.2;
 
 @fragment
 fn lit_fragment(in: Lit) -> @location(0) vec4<f32> {
@@ -96,6 +107,8 @@ fn lit_fragment(in: Lit) -> @location(0) vec4<f32> {
     // when the face is under about three pixels across.
     let small = smoothstep(0.1, 0.35, max(max(pixel.x, pixel.y), max(pixel.z, pixel.w)));
     lit *= mix(1.0, LINE_SHADE, line * (1.0 - small));
+    let edge_on = 1.0 - abs(dot(in.normal, normalize(globals.eye.xyz - in.world)));
+    lit += in.glow * (GLOW + GLOW_RIM * edge_on * edge_on);
     return vec4<f32>(tone_map(lit), in.colour.a);
 }
 

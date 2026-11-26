@@ -463,6 +463,41 @@ mod tests {
         Command::Set { id, key: key.into(), value }
     }
 
+    /// Two pyramids on triangles, a whole number of microbricks apart
+    /// along x, are eight grids: a face each, and a floor each. The
+    /// floors are turned alike and their microbricks line up, and so are
+    /// the two faces whose bases lie along x, so each pair goes to the
+    /// game as one grid. The other faces lean across x, where a whole
+    /// microbrick along x is no whole number on their own grids.
+    #[test]
+    fn grids_that_are_alike_are_made_one() {
+        let mut editor = Editor::default();
+        let first = add(&mut editor, "pyramid", None);
+        editor.apply(set(first, "kind", 2)).unwrap();
+        let one = editor.build();
+        assert_eq!((one.bricks.len(), one.turned.len(), one.len()), (0, 4, 8));
+        let second = add(&mut editor, "pyramid", Some(0));
+        editor.apply(set(second, "kind", 2)).unwrap();
+        let two = editor.build();
+        assert_eq!((two.turned.len(), two.len()), (6, 16), "no brick lost");
+        let sizes: Vec<usize> = two.turned.iter().map(|grid| grid.bricks.len()).collect();
+        assert_eq!(sizes.iter().filter(|size| **size == 4).count(), 2, "{sizes:?}");
+        // A merged grid's bricks are where they were: the second form's
+        // are as far along the first's lattice as the forms are apart.
+        let apart = editor.document.get(second).unwrap().at[0];
+        let merged = two.turned.iter().find(|grid| grid.bricks.len() == 4).unwrap();
+        let mut lows: Vec<i32> = merged.bricks.iter().map(|brick| brick.min[0]).collect();
+        lows.sort();
+        assert_eq!(lows[2] - lows[0], apart, "{lows:?}");
+        // Half a microbrick off, the lattices no longer lie on each other.
+        let grid = editor.document.get(first).unwrap().grid;
+        editor.apply(Command::OwnGrid { id: second }).unwrap();
+        let own = editor.document.get(second).unwrap().grid;
+        assert_ne!(grid, own);
+        editor.apply(Command::TurnGrid { grid: own, turn: [0.0, 0.0, 0.1, 0.995] }).unwrap();
+        assert_eq!(editor.build().turned.len(), 8);
+    }
+
     #[test]
     fn undo_and_redo_walk_the_documents_history() {
         let mut editor = Editor::default();

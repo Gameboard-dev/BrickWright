@@ -98,9 +98,9 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
             "--show" => {
                 let text = value("what to show, such as rulers,arrows")?;
                 for what in text.split(',') {
-                    if !["rulers", "arrows", "rings", "controls", "console", "grid"].contains(&what)
+                    if !["rulers", "arrows", "rings", "controls", "console", "grid", "grids"].contains(&what)
                     {
-                        return Err(format!("--show {what}: give any of rulers, arrows, rings, controls, console and grid, with commas between."));
+                        return Err(format!("--show {what}: give any of rulers, arrows, rings, controls, console, grid and grids, with commas between."));
                     }
                     options.show.push(what.to_string());
                 }

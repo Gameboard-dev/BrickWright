@@ -88,14 +88,16 @@ There are two levels to build at, and the panel's **Work on** dropdown chooses w
 
 ## The console: mirror and the ground's grid
 
-Some things are done now and then and would otherwise each need a button. They are typed instead. Press the key under Escape (`` ` ``) in the view and the console opens at the top left of the view: a line to type on, with what was typed and answered above it. Every command begins with `/`, which is typed for you. Enter carries the line out, and the console stays open for the next. The same key closes it, and so does Escape. A command that cannot be carried out is answered with what to type instead.
+Some things are done now and then and would otherwise each need a button. They are typed instead. Press the key under Escape (`` ` ``) in the view and the console opens at the top left of the view: a line to type on, with what was typed and answered above it. Every command begins with `/`, which is typed for you. Enter carries the line out, and the console stays open for the next. The up arrow brings back the command entered before, and again the one before that; the down arrow goes forward again, and past the latest it leaves the bare slash. The same key closes it, and so does Escape. A command that cannot be carried out is answered with what to type instead.
 
 | Command | What it does |
 |---|---|
 | `/mirror x` | Makes the selected form its own mirror image along that axis of its grid (`x`, `y` or `z`). The low side is kept and the high side becomes its image. Typed again, it is taken back. |
 | `/grid`, `/grid 2` | Hides the grid on the ground, or shows it. The editor starts with it shown, one microbrick to a cell. With a number, its cells are that many microbricks across. Every tenth line is heavier. |
 | `/brickcount` | Says how many bricks the build is. |
-| `/gridcount` | Says how many grids the build is, as it goes to the game: the world's own grid, if anything is on it, and each turned grid. |
+| `/gridcount` | Says how many grids the build is, as it goes to the game: the world's own grid, if anything is on it, and each turned grid. Grids that are turned alike and whose microbricks line up are counted as the one grid they are made into. |
+| `/debug grids` | Looks into grids, or stops. While it is on, a line at the bottom left of the view says so. Point at a form, and that form and every other form on its grid glow white, with their own colours still showing, and a white frame is drawn round the grid's box. |
+| `/clear` | Wipes away what was typed and answered in the console. |
 | `/help` | Lists the commands. |
 
 A small example: select an upright arch and type `/mirror z`. Its lower half is kept and copied upward, which gives the two sides of an hourglass. Turning, undo, redo, removing and fitting the view have keys and buttons of their own, so they are not commands.

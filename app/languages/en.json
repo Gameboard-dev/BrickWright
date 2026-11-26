@@ -100,7 +100,7 @@
         "kind": {
           "label": "Base",
           "unit": "",
-          "help": "The shape of the base. Square is a rectangle, built exactly of the game's corner bricks. Circle is a cone, built as circles of lessening radius, one on another and all as high as each other, so its side is even steps. Triangle has three equal sides, one of them along x; it cannot be built exactly with the game's bricks, and is fitted in upright slices."
+          "help": "The shape of the base. Square is a rectangle, built exactly of the game's corner bricks. Circle is a cone, built as circles of lessening radius, one on another and all as high as each other, so its side is even steps. Triangle has three equal sides, one of them along x. Each of its faces is flat, on a grid of its own that lies in the face, so it is a shell and not solid, and its height is the nearest to the Height that a whole number of microbricks up the slope gives."
         },
         "width": {
           "label": "Size along X",
@@ -129,7 +129,8 @@
     "arch.triangle_step": "This triangular arch's sides step {step} microbricks along the ground at a time, so a band {asked} thick cannot be made of whole steps. It was built {built} thick and Thickness was set to {built}. Set Thickness to a multiple of {step}, or change Span or Rise.",
     "arch.triangle_ramps": "With Rise {rise}, this arch's sides do not step evenly on the brick grid, so they are built from many small ramps. Set Rise to {better} for sides made of one ramp repeated.",
     "pyramid.hollow_steps": "A hollow pyramid's wall is made of whole steps of its slope, so half of each base size and the height must share a divisor. {asked_width} by {asked_depth} and {asked_height} high share none, which would leave no room inside. The nearest sizes that do were built: Size along X was set to {width}, Size along Y to {depth} and Height to {height}.",
-    "pyramid.cone_small": "A hollow pyramid on a circle or a triangle needs room for its wall and a space inside: at least 12 microbricks across each way and 6 high. This one was {asked_width} by {asked_depth} and {asked_height} high, so it was built {width} by {depth} and {height} high, and the sizes were set to those."
+    "pyramid.cone_small": "A hollow pyramid on a circle needs room for its wall and a space inside: at least 12 microbricks across each way and 6 high. This one was {asked_width} by {asked_depth} and {asked_height} high, so it was built {width} by {depth} and {height} high, and the sizes were set to those.",
+    "pyramid.triangle_even": "A pyramid on a triangle needs an even size along x, so that its apex is over a whole microbrick of each face. Size along X {asked} was built as {width}, and Size along X was set to {width}. Set Size along X to an even number."
   },
   "panel": {
     "place": "Where the form stands on its grid, in whole microbricks along the grid's own x, y and z. You can also drag the form in the view: along the ground, or up and down with Shift held.",
@@ -277,7 +278,7 @@
     }
   },
   "console": {
-    "hint": "Type a command and press Enter. /help lists them. The key that opened this closes it.",
+    "hint": "Type a command and press Enter. /help lists them. Up and down bring back commands entered before. The key that opened this closes it.",
     "unknown": "\"{word}\" is not a command. Type /help to list the commands.",
     "axis": "/{word} needs one axis after it: x, y or z. For example, /{word} x.",
     "alone": "/{word} takes nothing after it. Type /{word} alone.",
@@ -288,9 +289,13 @@
     "size": "/{word} takes nothing after it, or one whole number from 1 to 1000: the size of the grid's cells in microbricks. For example, /{word} 2.",
     "no_mirror": "A {form} cannot be mirrored along that axis: it is made of bricks that the mirror would have to cut in two. Hold the turning key to stand it another way instead, or mirror it along another axis.",
     "brickcount": "Says how many bricks the build is.",
-    "gridcount": "Says how many grids the build is, as it goes to the game: the world's own grid and each turned grid.",
+    "gridcount": "Says how many grids the build is, as it goes to the game: the world's own grid and each turned grid. Grids that are turned alike and whose microbricks line up are counted as the one grid they are made into.",
     "bricks": "{count} bricks.",
-    "grids": "{count} grids."
+    "grids": "{count} grids.",
+    "debug": "Looks into grids, or stops. While it is on, point at a form: that form and every other form on its grid glow white, and a white frame is drawn round the grid's box.",
+    "debug_hint": "Looking into grids. Point at a form to light it up, with every other form on the same grid, and to see the grid's box as a white frame. Type /debug grids again to stop.",
+    "clear": "Wipes away what was typed and answered in the console.",
+    "word": "/{word} needs one word after it. Type /help to see which."
   },
   "turning": {
     "already": "Top faces {face} already",

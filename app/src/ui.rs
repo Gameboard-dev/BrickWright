@@ -50,10 +50,10 @@ pub fn console_frame() -> egui::Frame {
 /// The colour of a note: what could not be built as asked.
 pub const NOTE: Color32 = Color32::from_rgb(230, 180, 60);
 
-/// Words over a corner of the view, on a dark rounded ground: `pivot` is
-/// which corner of the words' own box is put at `corner`. They take no
-/// clicks.
-pub fn hint(ctx: &egui::Context, pivot: egui::Align2, corner: egui::Pos2, words: RichText) {
+/// Words over a corner of the view, on a dark rounded ground, each of
+/// `words` a paragraph: `pivot` is which corner of the words' own box is
+/// put at `corner`. They take no clicks.
+pub fn hint(ctx: &egui::Context, pivot: egui::Align2, corner: egui::Pos2, words: Vec<RichText>) {
     egui::Area::new(egui::Id::unique(("hint", pivot)))
         .order(egui::Order::Tooltip)
         .fade_in(false)
@@ -64,7 +64,8 @@ pub fn hint(ctx: &egui::Context, pivot: egui::Align2, corner: egui::Pos2, words:
             let frame = egui::Frame::new().fill(Color32::from_black_alpha(235)).corner_radius(6);
             frame.inner_margin(8).show(ui, |ui| {
                 ui.set_max_width(520.0);
-                ui.label(words)
+                ui.spacing_mut().item_spacing.y = 9.0;
+                words.into_iter().for_each(|words| drop(ui.label(words)));
             });
         });
 }

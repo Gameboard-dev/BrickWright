@@ -79,6 +79,9 @@ enum Change {
 
 #[derive(Default)]
 pub struct Stage {
+    /// The grid whose forms glow, if any: the one pointed at while grids
+    /// are being looked into.
+    pub glowing: Option<u32>,
     shown: BTreeMap<u32, Shown>,
     /// The backdrop's bricks and faces, once it has been looked at.
     backdrop: Option<(usize, usize)>,
@@ -153,6 +156,12 @@ impl Stage {
                     self.shown.get_mut(&id).expect("refresh built it").faces = faces;
                 }
             }
+        }
+        // Every body is told, each frame: the renderer does nothing for
+        // one that glows as it did.
+        for (id, shown) in &self.shown {
+            let glow = if self.glowing == Some(shown.grid.id) { 1.0 } else { 0.0 };
+            (0..1 + shown.parts.len()).for_each(|body| renderer.set_glow(set(*id, body), glow));
         }
         !changes.is_empty()
     }

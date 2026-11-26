@@ -42,6 +42,10 @@ Every form in the editor is on a grid (see [editor.md](editor.md)). A grid that 
 
 A turned grid no longer lies along the world's grid, so its bricks cannot be written there. It is written as a grid of the game's: frozen, at the place the editor's grid stands, and turned as it is. Every form on it is written on that one grid, each brick where it stands on it, so forms that fit each other in the editor fit each other in the game. The game allows a grid any place and any angle, so nothing is rounded.
 
+A form can have parts on grids of their own: a pyramid on a triangle has a grid for each face. Each such part is written as a turned grid too.
+
+Many grids cost the game more than few, so grids that are alike are made one before anything is written ([app/src/editor.rs](../app/src/editor.rs), `Build::merged`). Two grids are alike if they are turned the same and their lattices lie on each other, which means the origin of one is a whole number of microbricks from the origin of the other along the grid's own axes. A brick of one is then a brick of the other, that many microbricks along, and nothing moves. For example, two pyramids on triangles standing 28 microbricks apart along x are eight grids in the editor. Their floors are alike, and so are the two faces whose bases lie along x, so six grids are written. The other faces lean across x, where 28 microbricks along x is no whole number on their own grids, and stay apart. Each grid is looked up by its turn and by where its lattice lies, both held to a thousandth, so the work grows with the number of grids and no faster.
+
 ## Very large builds
 
 The game refuses more than 1,000,000 bricks in one chunk of one grid. A chunk is a cube 1,024 microbricks on a side. Where a chunk would hold more, the bricks over the limit are put on extra grids, frozen exactly where the main grid is. Nothing moves in the game.

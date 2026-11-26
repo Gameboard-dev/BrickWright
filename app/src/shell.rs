@@ -136,6 +136,11 @@ impl Shell {
             modifiers: Default::default(),
         };
         let mut events: Vec<egui::Event> = self.held.iter().map(key).collect();
+        // Nobody points in a picture, so while grids are looked into the
+        // middle of the picture is pointed at.
+        if self.panel.debug {
+            events.push(egui::Event::PointerMoved(egui::pos2(size.0 as f32 / 2.0, size.1 as f32 / 2.0)));
+        }
         // egui lays a panel out over two frames: the first measures it.
         for frame in 0..3 {
             let input = egui::RawInput {
@@ -219,6 +224,7 @@ impl Shell {
             shown.commands(ui.ctx(), rest, editor, controls);
         });
         // What the panel changed is shown in this same frame.
+        self.stage.glowing = self.viewport.glowing;
         self.stage.sync(&self.editor, gpu, renderer);
         let camera = fly.camera();
         if std::mem::take(&mut self.panel.fit) {

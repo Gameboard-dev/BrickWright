@@ -42,6 +42,9 @@ pub struct Panel {
     pub whole: bool,
     /// Whether the grids' lists of forms were last all folded away.
     folded: bool,
+    /// Whether grids are looked into: the grid of the form pointed at is
+    /// shown in the view.
+    pub debug: bool,
     /// The line commands are typed on.
     pub console: Console,
     /// The size of the cells of the grid drawn on the ground, in
@@ -68,6 +71,7 @@ impl Default for Panel {
             new_grid: false,
             whole: false,
             folded: false,
+            debug: false,
             console: Console::default(),
             // The ground's grid: a cell to a microbrick, shown from the start.
             grid: (1, true),
@@ -106,9 +110,12 @@ impl Panel {
         // about the form, so it is shown by the form and not among the
         // buttons.
         let notes = editor.selected().and_then(|placed| editor.notes.get(&placed.id));
-        let words: Vec<String> = notes.into_iter().flatten().map(text::note).collect();
+        let notes = notes.into_iter().flatten().map(|note| (text::note(note), ui::NOTE));
+        // And while grids are looked into, how to.
+        let debug = self.debug.then(|| (text::console("debug_hint"), egui::Color32::WHITE));
+        let words: Vec<egui::RichText> =
+            debug.into_iter().chain(notes).map(|(words, colour)| egui::RichText::new(words).color(colour)).collect();
         if !words.is_empty() {
-            let words = egui::RichText::new(words.join("\n\n")).color(ui::NOTE);
             let corner = view.left_bottom() + egui::vec2(14.0, -14.0);
             ui::hint(ctx, egui::Align2::LEFT_BOTTOM, corner, words);
         }
@@ -118,6 +125,7 @@ impl Panel {
             // hidden and hidden if it was shown, at the size it had.
             Some(Done::Grid(Some(size))) => self.grid = (size, true),
             Some(Done::Grid(None)) => self.grid = (self.grid.0.max(1), !self.grid.1),
+            Some(Done::Debug) => self.debug = !self.debug,
             None => {}
         }
     }

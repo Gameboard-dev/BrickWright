@@ -22,14 +22,18 @@ enum Takes {
     Axis,
     /// A size in microbricks, or nothing.
     Size,
+    /// This word.
+    Word(&'static str),
 }
 
 /// The commands: each word, and what follows it.
-const COMMANDS: [(&str, Takes); 5] = [
+const COMMANDS: [(&str, Takes); 7] = [
     ("mirror", Takes::Axis),
     ("grid", Takes::Size),
     ("brickcount", Takes::Nothing),
     ("gridcount", Takes::Nothing),
+    ("debug", Takes::Word("grids")),
+    ("clear", Takes::Nothing),
     ("help", Takes::Nothing),
 ];
 
@@ -46,6 +50,11 @@ pub enum Asked {
     Grid(Option<u32>),
     /// How many bricks the build is, or with `true` how many grids.
     Count(bool),
+    /// Grids are looked into, or no longer: the grid of the form pointed
+    /// at is shown.
+    Debug,
+    /// What was typed and answered is wiped away.
+    Clear,
     /// The list of commands.
     Help,
 }
@@ -63,9 +72,15 @@ pub fn parse(line: &str, selected: Option<&Placed>) -> Result<Asked, String> {
     let (after, more) = (words.next().map(str::to_ascii_lowercase), words.next().is_some());
     let axis = match (takes, after.as_deref()) {
         _ if more && takes != Takes::Nothing => {
-            return wrong(if takes == Takes::Axis { "axis" } else { "size" })
+            return wrong(match takes {
+                Takes::Axis => "axis",
+                Takes::Word(_) => "word",
+                _ => "size",
+            })
         }
         (Takes::Nothing, None) => 0,
+        (Takes::Word(word), Some(typed)) if typed == word => 0,
+        (Takes::Word(_), _) => return wrong("word"),
         (Takes::Nothing, Some(_)) => return wrong("alone"),
         (Takes::Axis, Some("x")) => 0,
         (Takes::Axis, Some("y")) => 1,
@@ -81,6 +96,8 @@ pub fn parse(line: &str, selected: Option<&Placed>) -> Result<Asked, String> {
     };
     match name {
         "help" => return Ok(Asked::Help),
+        "debug" => return Ok(Asked::Debug),
+        "clear" => return Ok(Asked::Clear),
         "brickcount" | "gridcount" => return Ok(Asked::Count(name == "gridcount")),
         _ => {}
     }
@@ -102,6 +119,8 @@ pub enum Done {
     Said(String),
     /// The ground's grid is to be shown or hidden (see [`Asked::Grid`]).
     Grid(Option<u32>),
+    /// Grids are to be looked into, or no longer (see [`Asked::Debug`]).
+    Debug,
 }
 
 /// How many lines of what was typed and answered the console keeps.
@@ -113,6 +132,10 @@ pub struct Console {
     line: String,
     /// What was typed and what was answered, the latest last.
     log: Vec<String>,
+    /// The commands entered, the latest last, and how many back from the
+    /// end the line now shows: none while a new one is being typed.
+    entered: Vec<String>,
+    back: usize,
     /// Whether the line is still to be given the keyboard.
     unfocused: bool,
 }
@@ -185,6 +208,25 @@ impl Console {
                     if std::mem::take(&mut self.unfocused) {
                         line.request_focus();
                     }
+                    // Up is the command before, down the one after: past
+                    // the latest is the bare slash again.
+                    let pressed = |key| line.has_focus() && ui.input(|i| i.key_pressed(key));
+                    let back = match (pressed(egui::Key::ArrowUp), pressed(egui::Key::ArrowDown)) {
+                        (true, _) => (self.back + 1).min(self.entered.len()),
+                        (_, true) => self.back.saturating_sub(1),
+                        _ => self.back,
+                    };
+                    if back != self.back {
+                        self.back = back;
+                        let earlier = self.entered.len().checked_sub(back).filter(|_| back > 0);
+                        self.line = earlier.map_or("/".into(), |at| self.entered[at].clone());
+                        // The caret goes to the end of what is now there.
+                        if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), line.id) {
+                            let end = egui::text::CCursor::new(self.line.chars().count());
+                            state.cursor.set_char_range(Some(egui::text::CCursorRange::one(end)));
+                            state.store(ui.ctx(), line.id);
+                        }
+                    }
                     entered = line.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 });
             });
@@ -196,6 +238,11 @@ impl Console {
                 editor.apply(command).map(|_| Done::Said(self.line.clone()))
             }
             Ok(Asked::Grid(size)) => Ok(Done::Grid(size)),
+            Ok(Asked::Debug) => Ok(Done::Debug),
+            Ok(Asked::Clear) => {
+                self.log.clear();
+                Ok(Done::Said(self.line.clone()))
+            }
             Ok(Asked::Help) => Err(help()),
             // The build as it goes to the game: the world's own grid, if
             // anything is on it, and each turned grid.
@@ -212,7 +259,15 @@ impl Console {
         };
         // What was typed, and why it was not done or the list asked for.
         // A line carried out needs no more said: its effect is in the view.
-        self.log.push(format!("> {}", self.line));
+        let cleared = self.log.is_empty();
+        self.log.extend((!cleared).then(|| format!("> {}", self.line)));
+        // Kept for the up key, but not twice running.
+        if self.entered.last() != Some(&self.line) {
+            self.entered.push(self.line.clone());
+        }
+        let over = self.entered.len().saturating_sub(KEPT);
+        self.entered.drain(..over);
+        self.back = 0;
         // Each line of an answer is a message of its own, with room
         // before the next: the list of commands is one line a command.
         self.log.extend(
@@ -236,6 +291,7 @@ fn help() -> String {
             Takes::Nothing => "",
             Takes::Axis => " x|y|z",
             Takes::Size => " [size]",
+            Takes::Word(word) => return format!("/{name} {word}: {}", text::console(name)),
         };
         format!("/{name}{after}: {}", text::console(name))
     };
@@ -257,7 +313,11 @@ mod tests {
         let editor = arch();
         for (name, takes) in COMMANDS {
             assert!(!text::console(name).starts_with("console."), "{name} has no help");
-            let line = if takes == Takes::Axis { format!("/{name} y") } else { format!("/{name}") };
+            let line = match takes {
+                Takes::Axis => format!("/{name} y"),
+                Takes::Word(word) => format!("/{name} {word}"),
+                _ => format!("/{name}"),
+            };
             assert!(parse(&line, editor.selected()).is_ok(), "{line}");
         }
         assert!(help().lines().count() == COMMANDS.len() && help().contains("/mirror x|y|z"));

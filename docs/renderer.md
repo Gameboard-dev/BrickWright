@@ -95,3 +95,7 @@ Marks are drawn after the bricks, in the same pass. For every pixel of a mark th
 A mark is brought half a microbrick towards the eye before the comparison, because a ruler lies along a face of its form and must not be hidden by that face. A dot is placed off its face by its own radius, so that the whole ball shows.
 
 The rulers' numbers are text, which the panel's painter draws. Each number is tested with one ray, and there are a few dozen at most.
+
+## The glow
+
+A set can be made to glow white (`Renderer::set_glow`), which is how `/debug grids` lights up the forms of a grid. The glow is white light added to each face after it is lit: a little where the face is seen square on, and more where it is seen edge on, so the form is rimmed with light. Nothing is taken away, so the form's own colours still show under it. The amount travels with each tile's matrix to the card, and is 0 for every set that does not glow ([render/src/shaders/brick.wgsl](../render/src/shaders/brick.wgsl)).

@@ -43,7 +43,7 @@ use crate::view::View;
 use brickwright_core::document::{Document, Grid, Placed};
 use brickwright_core::form::Handle;
 use brickwright_render::glam::{Quat, Vec2, Vec3};
-use brickwright_render::{ball, Mark};
+use brickwright_render::{ball, line, Mark};
 
 /// How near a press must be to a dot, an arrow or a ring to take hold of
 /// it, in points.
@@ -59,6 +59,10 @@ const CASE: f32 = 0.5;
 /// How far off the camera takes the scene to be where the pointer is on
 /// nothing, in microbricks: for sliding and for the wheel.
 const FAR: f32 = 100.0;
+
+/// How wide the lines of a grid's frame are, in points, while grids are
+/// looked into.
+const FRAME: f32 = 2.0;
 
 /// A dot on a form: its radius in points of the screen, and its colour
 /// and how opaque it is, first as it stands and then with the pointer
@@ -238,6 +242,9 @@ pub struct Viewport {
     /// The lines and dots over the selected form, for the renderer to draw
     /// in the frame being made.
     pub marks: Vec<Mark>,
+    /// The grid pointed at while grids are looked into, for the stage to
+    /// make glow.
+    pub glowing: Option<u32>,
     drag: Drag,
     /// When the turning key went down, while it is down.
     turning: Option<f64>,
@@ -324,6 +331,23 @@ impl Viewport {
         // gyroscope and the cube of faces (see `crate::turning`).
         let (now, shift) = ctx.input(|input| (input.time, input.modifiers.shift));
         let ray = at.map(|at| view.ray(at));
+        self.marks.clear();
+        // While grids are looked into, the grid of the form under the
+        // pointer: its forms glow, and its box is drawn.
+        let pointed = ray.filter(|_| panel.debug && over_view).and_then(|ray| stage.pick(view.eye, ray));
+        let pointed = pointed.and_then(|(id, _)| editor.document.get(id));
+        self.glowing = pointed.and_then(|placed| editor.document.grid(placed.grid)).map(|grid| {
+            if let Some((low, high)) = editor.document.grid_bounds(grid.id) {
+                let corner = |c: usize| {
+                    let on_grid = [0, 1, 2].map(|a| if c >> a & 1 == 1 { high[a] } else { low[a] });
+                    Vec3::from(grid.in_world(on_grid.map(|v| v as f32)))
+                };
+                // An edge joins two corners that differ along one axis.
+                let edges = (0..8).flat_map(|c| (0..3).filter(move |a| c >> a & 1 == 0).map(move |a| (c, c | 1 << a)));
+                self.marks.extend(edges.map(|(a, b)| line(corner(a), corner(b), FRAME, [255; 3])));
+            }
+            grid.id
+        });
         let since = match (held(Action::Rings), self.turning) {
             (true, None) => *self.turning.insert(now),
             (true, Some(since)) => since,
@@ -396,7 +420,6 @@ impl Viewport {
 
         // Over the view and not over the panel.
         let painter = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(rect);
-        self.marks.clear();
         let scale = ctx.pixels_per_point();
         // The dot the pointer is over, or the one being dragged: it is
         // lit, and the pointer shows that it can be taken hold of.
@@ -432,7 +455,7 @@ impl Viewport {
                 let corner = rect.right_bottom() - egui::vec2(14.0, 14.0);
                 let words =
                     egui::RichText::new(crate::text::panel(key)).color(egui::Color32::WHITE);
-                crate::ui::hint(ctx, egui::Align2::RIGHT_BOTTOM, corner, words);
+                crate::ui::hint(ctx, egui::Align2::RIGHT_BOTTOM, corner, vec![words]);
             }
         }
         flying

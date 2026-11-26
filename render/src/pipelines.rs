@@ -14,8 +14,8 @@ pub(crate) const SAMPLES: u32 = 4;
 /// The bytes of one mark (see [`crate::Mark`]).
 const MARK_BYTES: u64 = 48;
 
-/// The bytes of one tile's matrix.
-pub(crate) const TILE_BYTES: u64 = 64;
+/// The bytes of one tile's matrix, and its glow after it.
+pub(crate) const TILE_BYTES: u64 = 80;
 
 pub(crate) struct Pipelines {
     /// The format of the pictures drawn.
