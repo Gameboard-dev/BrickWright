@@ -80,7 +80,7 @@ Glass is drawn as if it were solid. There is no floor, and none of the editor's 
 
 ## The ground
 
-The ground is the level plane at height 0. It is not made of bricks or triangles. One triangle covers the screen, and each pixel works out where its line of sight meets the plane ([render/src/shaders/ground.wgsl](../render/src/shaders/ground.wgsl)). The ground is lit and shadowed as bricks are, and it writes its depth, so bricks stand on it and sink into it correctly. It fades into the sky far away, which keeps the horizon soft. A grid can be drawn on it, with every tenth line heavier; its lines fade out where they would be closer than two pixels.
+The ground is the level plane at height 0. It is not made of bricks or triangles. One triangle covers the screen, and each pixel works out where its line of sight meets the plane ([render/src/shaders/ground.wgsl](../render/src/shaders/ground.wgsl)). The ground is lit and shadowed as bricks are, and it writes its depth, so bricks stand on it and sink into it correctly. It fades into the sky far away, which keeps the horizon soft. Seen from beneath, it is drawn four fifths seen through, so that what stands on it shows from below. A grid can be drawn on it, with every tenth line heavier; its lines fade out where they would be closer than two pixels.
 
 What the bricks' shader and the ground's share (the frame's globals, the shadow map, the lights and the tone curve) is in [render/src/shaders/common.wgsl](../render/src/shaders/common.wgsl), which is put before each of them when the shaders are made.
 

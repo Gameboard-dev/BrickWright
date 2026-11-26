@@ -31,8 +31,9 @@ pub(crate) struct Pipelines {
     pub tile_layout: wgpu::BindGroupLayout,
     pub shadow_view: wgpu::TextureView,
     pub shadow_group: wgpu::BindGroup,
-    /// Draws the ground plane.
-    pub ground: wgpu::RenderPipeline,
+    /// Draw the ground plane: from above, and from beneath, where it is
+    /// seen through and writes no depth.
+    pub ground: [wgpu::RenderPipeline; 2],
     /// Draws the marks: lines and dots over the scene (see
     /// `shaders/marks.wgsl`).
     pub marks: wgpu::RenderPipeline,
@@ -178,32 +179,41 @@ impl Pipelines {
             bind_group_layouts: &[Some(&globals_layout), None, Some(&shadow_layout)],
             immediate_size: 0,
         });
-        let ground = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("ground"),
-            layout: Some(&ground_layout),
-            vertex: wgpu::VertexState {
-                module: &ground_shader,
-                entry_point: Some("ground_vertex"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            primitive: Default::default(),
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: DEPTH,
-                depth_write_enabled: Some(true),
-                depth_compare: Some(wgpu::CompareFunction::Greater),
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
-            multisample: wgpu::MultisampleState { count: SAMPLES, ..Default::default() },
-            fragment: Some(wgpu::FragmentState {
-                module: &ground_shader,
-                entry_point: Some("ground_fragment"),
-                compilation_options: Default::default(),
-                targets: &[Some(format.into())],
-            }),
-            multiview_mask: None,
-            cache: None,
+        // What is drawn over the picture and seen through in part: its
+        // colour is mixed with what is there by how opaque it is.
+        let blended = wgpu::ColorTargetState {
+            format,
+            blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+            write_mask: wgpu::ColorWrites::ALL,
+        };
+        let ground = [true, false].map(|writes| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("ground"),
+                layout: Some(&ground_layout),
+                vertex: wgpu::VertexState {
+                    module: &ground_shader,
+                    entry_point: Some("ground_vertex"),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                primitive: Default::default(),
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: DEPTH,
+                    depth_write_enabled: Some(writes),
+                    depth_compare: Some(wgpu::CompareFunction::Greater),
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+                multisample: wgpu::MultisampleState { count: SAMPLES, ..Default::default() },
+                fragment: Some(wgpu::FragmentState {
+                    module: &ground_shader,
+                    entry_point: Some("ground_fragment"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(blended.clone())],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
         });
 
         // The marks: lines and dots over the scene, tested against the
@@ -246,11 +256,7 @@ impl Pipelines {
                 module: &marks_shader,
                 entry_point: Some("mark_fragment"),
                 compilation_options: Default::default(),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
+                targets: &[Some(blended)],
             }),
             multiview_mask: None,
             cache: None,

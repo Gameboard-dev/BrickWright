@@ -4,7 +4,9 @@
 // pixel works out where its line of sight meets the plane. So the ground
 // has no edge to see past and costs the same however far it reaches.
 // It is lit and shadowed as bricks are, and writes its depth, so bricks
-// stand on it, sink into it and hide behind its horizon correctly.
+// stand on it, sink into it and hide behind its horizon correctly. Seen
+// from beneath it is mostly seen through, and writes no depth then (see
+// `pipelines.rs`), so that marks on what stands above it still show.
 //
 // `common.wgsl` is put before this file: the globals, the lights and the
 // shadow map.
@@ -20,6 +22,9 @@ const HAZE = 6000.0;
 const LINE_SHADE = 0.55;
 const LINE_WIDTH = 1.0;
 const HEAVY_EVERY = 10.0;
+// How opaque the ground is seen from beneath: mostly seen through, so
+// that what stands on it shows from below.
+const BENEATH = 0.2;
 
 struct Sight {
     @builtin(position) position: vec4<f32>,
@@ -82,7 +87,8 @@ fn ground_fragment(in: Sight) -> Seen {
 
     var out: Seen;
     let haze = along / (along + HAZE);
-    out.colour = vec4<f32>(mix(tone_map(lit), SKY, haze), 1.0);
+    let opaque = select(1.0, BENEATH, globals.eye.z < 0.0);
+    out.colour = vec4<f32>(mix(tone_map(lit), SKY, haze), opaque);
     let clip = globals.view_proj * vec4<f32>(at, 1.0);
     out.depth = clip.z / clip.w;
     return out;

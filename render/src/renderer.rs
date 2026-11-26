@@ -378,7 +378,7 @@ impl Renderer {
         if self.ground {
             // After the bricks, so that it is worked out only where no
             // brick is in front of it.
-            pass.set_pipeline(&self.fixed.ground);
+            pass.set_pipeline(&self.fixed.ground[(camera.eye.z < 0.0) as usize]);
             pass.set_bind_group(0, &self.fixed.globals_group, &[]);
             pass.set_bind_group(2, &self.fixed.shadow_group, &[]);
             pass.draw(0..3, 0..1);
