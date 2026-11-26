@@ -135,7 +135,7 @@
     "place": "Where the form stands on its grid, in whole microbricks along the grid's own x, y and z. You can also drag the form in the view: along the ground, or up and down with Shift held.",
     "colour": "The colour of every brick of this form. Opacity below 100% makes the bricks glass in the game.",
     "pick": "Click this, then click any form in the view, to give the selected form that form's colour.",
-    "fit": "Puts the camera back where it takes in every form.",
+    "fit": "Puts the camera back where it takes in the selected form, or its whole grid where whole grids are worked on. With no form selected, it takes in everything.",
     "rulers": "Shows the selected form's size along x, y and z beside it, in microbricks.",
     "save": "Saves the forms, not the bricks: a save is small, and opening it builds the bricks again. Saves are kept in the folder shown below.",
     "copy": "Puts every form on the clipboard as one prefab. Paste it in Brickadia with Ctrl+V.",
@@ -224,7 +224,7 @@
     },
     "fit": {
       "name": "Fit view",
-      "help": "Puts the camera back where it takes in every form."
+      "help": "Puts the camera back where it takes in the selected form, or its whole grid where whole grids are worked on. With no form selected, it takes in everything."
     },
     "drag_form": {
       "name": "Move a form",

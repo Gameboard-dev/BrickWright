@@ -67,19 +67,40 @@ impl Shell {
         }
     }
 
-    /// The camera, started where it takes in what is there. With nothing
-    /// there, it looks at the origin from a room's distance.
+    /// The box in the world of what is being worked on: the selected form,
+    /// or its whole grid where whole grids are worked on.
+    fn subject(&self) -> Option<(Vec3, Vec3)> {
+        let placed = self.editor.selected()?;
+        let grid = self.editor.document.grid(placed.grid)?;
+        let (low, high) = match self.panel.whole {
+            true => self.editor.document.grid_bounds(grid.id)?,
+            false => {
+                let (low, high) = placed.bounds();
+                ([0, 1, 2].map(|a| low[a] + placed.at[a]), [0, 1, 2].map(|a| high[a] + placed.at[a]))
+            }
+        };
+        // The box round its corners as the grid stands.
+        let corner = |c: usize| {
+            let on_grid = [0, 1, 2].map(|a| if c >> a & 1 == 1 { high[a] } else { low[a] } as f32);
+            Vec3::from(grid.in_world(on_grid))
+        };
+        let ends = (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY));
+        Some((0..8).map(corner).fold(ends, |(low, high), at| (low.min(at), high.max(at))))
+    }
+
+    /// The camera, started where it takes in what is being worked on, or
+    /// everything there is if no form is selected. With nothing there, it
+    /// looks at the origin from a room's distance.
     pub fn camera(&mut self, gpu: &Gpu, renderer: &mut Renderer) -> &mut Fly {
         self.stage.sync(&self.editor, gpu, renderer);
         let view = self.view;
-        self.fly.get_or_insert_with(|| match renderer.bounds() {
-            Some((low, high)) => Fly::framing(low, high, view),
-            None => Fly::framing(Vec3::splat(-40.0), Vec3::splat(40.0), view),
-        })
+        let all = Some((Vec3::splat(-40.0), Vec3::splat(40.0)));
+        let (low, high) = self.subject().or(renderer.bounds()).or(all).expect("a box");
+        self.fly.get_or_insert_with(|| Fly::framing(low, high, view))
     }
 
-    /// Puts the camera back where it takes in everything there is. It is
-    /// placed at the next frame.
+    /// Puts the camera back where it takes in what is being worked on. It
+    /// is placed at the next frame.
     pub fn fit(&mut self) -> &mut Shell {
         self.fly = None;
         self
