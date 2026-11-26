@@ -20,7 +20,7 @@ pub enum Region {
     Disc { centre: [f64; 2], radius: f64 },
 ```
 
-A third kind of region is the room under a curve and above the ground line, which is how an arch is described: the curve is the arch's head. A region can also be one region less another, which is how a ring, a hollow frame and the band of an arch are described. A hole's own edge belongs to the hole, so a slot one cell wide stays open.
+A disc stretched along the axes is an oval, which is how a stretched circle is described. Another kind of region is the room under a curve and above the ground line, which is how an arch is described: the curve is the arch's head. A region can also be one region less another, which is how a ring, a hollow frame and the band of an arch are described. A hole's own edge belongs to the hole, so a slot one cell wide stays open.
 
 A circle is a centre and a radius here, never a list of cells. Nothing is rounded until the next step, and it is rounded only once. That is what keeps a form symmetric.
 

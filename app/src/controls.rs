@@ -83,12 +83,13 @@ const ROWS: [Row; 13] = [
 
 /// What the mouse does in the view. It is shown in the menu so that every
 /// control is in one list, but it is not changed there.
-const MOUSE: [&str; 8] = [
+const MOUSE: [&str; 9] = [
     "fly_fast",
     "click",
     "drag_form",
     "drag_form_shift",
     "drag_dot",
+    "drag_dot_shift",
     "turn_camera",
     "slide_camera",
     "wheel",

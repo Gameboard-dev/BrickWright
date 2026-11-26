@@ -82,7 +82,10 @@ mod tests {
             assert!(!form_name(key).contains('.'), "{key} has no name");
             assert!(form_help(key).len() > 20, "{key} has no help");
             for setting in form.settings() {
-                for what in ["label", "help"] {
+                // A setting the panel does not show needs no label, only
+                // its help, which the MCP tools give.
+                let unseen = matches!(setting.kind, brickwright_core::form::Kind::Unseen { .. });
+                for what in ["label", "help"].into_iter().skip(unseen as usize) {
                     let words = super::setting(key, setting.key, what);
                     assert!(!words.starts_with("forms."), "{key}.{} has no {what}", setting.key);
                 }

@@ -266,6 +266,10 @@ impl Panel {
         let key = form.key();
         ui.strong(text::form_name(key));
         for (i, setting) in form.settings().iter().enumerate() {
+            // Set by a dot on the form, and not shown here.
+            if matches!(setting.kind, Kind::Unseen { .. }) {
+                continue;
+            }
             let words = |what: &str| text::setting(key, setting.key, what);
             let mut value = form.get(i);
             ui.horizontal(|ui| {
@@ -288,6 +292,7 @@ impl Panel {
                             });
                         (value != before, false)
                     }
+                    Kind::Unseen { .. } => unreachable!("left out above"),
                     Kind::Flag => {
                         let mut on = value != 0;
                         let changed =

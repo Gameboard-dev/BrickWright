@@ -24,7 +24,7 @@ The world goes in Brickadia's own worlds folder, `%LOCALAPPDATA%\Brickadia\Saved
 
 Three things are done for you:
 
-- **The build rests on the ground.** The world is lifted or lowered so that its lowest brick stands on the game's ground.
+- **The editor's ground is the game's ground.** A form that stands on the ground in the editor stands on it in the game, and a form lifted off it is as far off it there. Only if something is below the ground is the whole build raised, until nothing is.
 - **A world is never written over unasked.** If a world of that name exists, the save refuses and says so. Add `--replace` to write over it.
 - **A failed save leaves nothing behind.** The world is written under another name and moved into place only when it is whole.
 

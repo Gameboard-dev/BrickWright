@@ -25,17 +25,14 @@ impl Cube {
         Vec::new()
     }
 
-    /// A dot on each side but the foot. Each moves its own side and leaves
-    /// the opposite side where it is.
+    /// A dot on each of its six sides. Each moves its own side and leaves
+    /// the opposite side where it is. With Shift, all three sizes change
+    /// together, by as much: the cube grows without changing shape.
     pub fn handles(&self) -> Vec<Handle> {
-        let side = |setting, axis, high| Handle { setting, axis, high, gain: 1, anchored: true };
-        vec![
-            side(0, 0, false),
-            side(0, 0, true),
-            side(1, 1, false),
-            side(1, 1, true),
-            side(2, 2, true),
-        ]
+        const EVEN: &[(usize, i64)] = &[(0, 1), (1, 1), (2, 1)];
+        let side =
+            |axis, high| Handle { setting: axis, axis, high, gain: 1, anchored: true, even: EVEN };
+        [0, 1, 2].into_iter().flat_map(|axis| [side(axis, false), side(axis, true)]).collect()
     }
 
     /// The cube's slab: centred on the origin in x and y (a cube of odd

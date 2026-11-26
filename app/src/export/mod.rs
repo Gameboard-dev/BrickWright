@@ -220,7 +220,7 @@ mod tests {
 
     #[test]
     fn a_prefab_reads_back_with_every_brick_where_it_was_put() {
-        let circle = Form::Circle(Circle { radius: 30, thickness: 5, depth: 6 });
+        let circle = Form::Circle(Circle { radius: 30, thickness: 5, depth: 6, wide: 7, long: 0 });
         let cube = Form::Cube(Cube { width: 9, depth: 8, height: 7 });
         let arch = Form::new("arch").unwrap();
         for form in [circle, cube, arch] {

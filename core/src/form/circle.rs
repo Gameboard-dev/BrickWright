@@ -6,51 +6,84 @@ use crate::merge::LONGEST;
 use crate::region::Region;
 use crate::solid::Slab;
 
+/// How far a circle may be stretched or squeezed along an axis.
+const STRETCH: i64 = LONGEST as i64 / 2;
+
 form! {
-    /// A ring, or a disc where the band reaches the centre.
+    /// A ring, or a disc where the band reaches the centre. Stretched
+    /// along x or y it is an oval.
     Circle, "circle" {
         /// The radius of the circle the band follows, in microbricks.
         radius: Kind::Whole { min: 1, max: LONGEST as i64 / 2 } => 24,
         /// The band's width in the circle's plane: half of it inside the
         /// circle, rounded down, and the rest outside. Where that reaches
         /// the centre there is no hole left, and the circle is a disc.
-        thickness: Kind::Whole { min: 1, max: LONGEST as i64 / 2 } => 4,
+        thickness: Kind::Whole { min: 1, max: LONGEST as i64 } => 4,
         /// The band's depth across the plane.
         depth: Kind::Whole { min: 1, max: LONGEST as i64 } => 4,
+        /// How much further than its radius the circle reaches along x,
+        /// and along y: less than nothing where it is squeezed. Both are
+        /// set by dragging the dots on its sides.
+        wide: Kind::Unseen { min: -STRETCH, max: STRETCH } => 0,
+        long: Kind::Unseen { min: -STRETCH, max: STRETCH } => 0,
     }
 }
 
 impl Circle {
-    /// Every circle its settings allow can be built.
+    /// A circle reaches at least one microbrick each way, however far its
+    /// sides are dragged in.
     pub fn settle(&mut self) -> Vec<Note> {
+        (self.wide, self.long) = (self.wide.max(1 - self.radius), self.long.max(1 - self.radius));
         Vec::new()
     }
 
-    /// A dot on the rim for the radius, and one on the face for the depth.
+    /// A dot on each of its four sides, which stretches it along that
+    /// axis, and one on its top for the depth. With Shift, a side's dot
+    /// changes the radius instead, which grows the circle evenly along x
+    /// and y and leaves its thickness and its depth alone.
     pub fn handles(&self) -> Vec<Handle> {
-        // The rim's dot is on the high x side; the circle grows about its
-        // centre. The depth rises from the ground.
-        let radius = Handle { setting: 0, axis: 0, high: true, gain: 1, anchored: false };
-        let depth = Handle { setting: 2, axis: 2, high: true, gain: 1, anchored: true };
-        vec![radius, depth]
+        const EVEN: &[(usize, i64)] = &[(0, 1)];
+        // The circle grows about its centre, so each side's dot moves the
+        // opposite side as far the other way.
+        let side = |setting, axis, high| Handle {
+            setting,
+            axis,
+            high,
+            gain: 1,
+            anchored: false,
+            even: EVEN,
+        };
+        // The depth rises from the ground.
+        let depth =
+            Handle { setting: 2, axis: 2, high: true, gain: 1, anchored: true, even: &[(2, 1)] };
+        vec![side(3, 0, false), side(3, 0, true), side(4, 1, false), side(4, 1, true), depth]
     }
 
-    /// The circle's slab: centred on the origin and standing on the ground.
+    /// The circle's slab: centred on the origin and lying on the ground.
     /// The centre is on a lattice point, so the band is the same in all
-    /// eight directions.
+    /// eight directions, or in four where it is stretched.
     pub fn slabs(&self, colour: [u8; 4]) -> Vec<Slab> {
         // Both edges are whole numbers of microbricks from the centre, so
         // the band is exactly `thickness` cells wide where it crosses the
         // axes. An edge half a cell out would be rounded outward on both
         // sides and make the band a cell too wide.
-        let inner = (self.radius - self.thickness / 2) as f64;
-        let outer = inner + self.thickness as f64;
+        let reach = [self.radius + self.wide, self.radius + self.long];
+        let inner = reach.map(|r| (r - self.thickness / 2) as f64);
+        let outer = inner.map(|r| r + self.thickness as f64);
         let centre = [0.0, 0.0];
-        let disc = |radius| Region::Disc { centre, radius };
-        let region = if inner > 0.0 {
-            Region::Less(Box::new(disc(outer)), Box::new(disc(inner)))
+        // Round, it is a disc, which is kept as one: a circle is a centre
+        // and a radius.
+        let oval = |radii: [f64; 2]| {
+            if radii[0] == radii[1] {
+                Region::Disc { centre, radius: radii[0] }
+            } else {
+                Region::Oval { centre, radii }
+            }
+        };
+        let region = if inner[0] > 0.0 && inner[1] > 0.0 {
+            Region::Less(Box::new(oval(outer)), Box::new(oval(inner)))
         } else {
-            disc(outer)
+            oval(outer)
         };
         vec![Slab { region, axis: 2, from: 0, to: self.depth as i32, colour }]
     }
@@ -75,7 +108,7 @@ mod tests {
     #[test]
     fn a_band_has_the_area_of_its_ring() {
         for (radius, thickness) in [(24, 4), (60, 7), (11, 3), (100, 2)] {
-            let circle = Circle { radius, thickness, depth: 3 };
+            let circle = Circle { radius, thickness, depth: 3, ..Circle::default() };
             let inner = (radius - thickness / 2) as f64;
             let outer = inner + thickness as f64;
             let ring = std::f64::consts::PI * (outer.powi(2) - inner.powi(2)) * 3.0;
@@ -91,7 +124,7 @@ mod tests {
 
     #[test]
     fn a_thick_band_is_a_disc() {
-        let disc = bricks(Circle { radius: 6, thickness: 12, depth: 2 });
+        let disc = bricks(Circle { radius: 6, thickness: 12, depth: 2, ..Circle::default() });
         let area = std::f64::consts::PI * 144.0 * 2.0;
         assert!((volume(&disc) / area - 1.0).abs() < 0.03);
         assert!(disc.iter().all(|b| (b.min[2], b.ext[2]) == (0, 2)), "it lies on the ground");
@@ -99,7 +132,7 @@ mod tests {
 
     #[test]
     fn each_layer_of_a_band_is_one_set_of_bricks_as_deep_as_the_band() {
-        let made = bricks(Circle { radius: 30, thickness: 4, depth: 9 });
+        let made = bricks(Circle { radius: 30, thickness: 4, depth: 9, ..Circle::default() });
         assert!(made.iter().all(|b| (b.min[2], b.ext[2]) == (0, 9)));
         // Far fewer bricks than cells: runs of whole cells are joined.
         let cells: f64 = volume(&made) / 9.0;
@@ -117,7 +150,7 @@ mod tests {
     #[test]
     fn a_circle_is_laid_out_with_its_own_symmetry() {
         for (radius, thickness) in [(24, 4), (30, 4), (30, 60), (61, 7), (100, 2), (17, 9)] {
-            let made = bricks(Circle { radius, thickness, depth: 2 });
+            let made = bricks(Circle { radius, thickness, depth: 2, ..Circle::default() });
             let set: std::collections::HashSet<Brick> = made.iter().copied().collect();
             for brick in &made {
                 let across = Brick {
@@ -142,5 +175,45 @@ mod tests {
                 assert!(set.contains(&turned), "{name} has no image across the diagonal");
             }
         }
+    }
+
+    /// Stretched along x, a circle is an oval: longer that way, the same
+    /// left to right and front to back, and no longer the same turned a
+    /// quarter turn.
+    #[test]
+    fn a_circle_stretched_is_an_oval_laid_out_with_two_mirrors() {
+        let mut oval = Circle { radius: 20, thickness: 4, depth: 2, wide: 12, long: 0 };
+        assert!(oval.settle().is_empty());
+        let made = bricks(oval);
+        let ends = |axis: usize| {
+            let low = made.iter().map(|b| b.min[axis]).min().unwrap();
+            let high = made.iter().map(|b| b.min[axis] + b.ext[axis] as i32).max().unwrap();
+            (low, high)
+        };
+        assert_eq!(
+            (ends(0), ends(1)),
+            ((-34, 34), (-22, 22)),
+            "18 to 22 round, and 12 more along x"
+        );
+        let area = std::f64::consts::PI * (34.0 * 22.0 - 30.0 * 18.0) * 2.0;
+        assert!((volume(&made) / area - 1.0).abs() < 0.06, "{} against {area}", volume(&made));
+        let set: std::collections::HashSet<Brick> = made.iter().copied().collect();
+        for brick in &made {
+            let across = Brick {
+                min: [-brick.min[0] - brick.ext[0] as i32, brick.min[1], brick.min[2]],
+                shape: moved(brick.shape, |c| c ^ 1),
+                ..*brick
+            };
+            let upright = Brick {
+                min: [brick.min[0], -brick.min[1] - brick.ext[1] as i32, brick.min[2]],
+                shape: moved(brick.shape, |c| c ^ 2),
+                ..*brick
+            };
+            assert!(set.contains(&across) && set.contains(&upright), "{brick:?} has no image");
+        }
+        // Squeezed further than it has radius, it still reaches a cell.
+        let mut thin = Circle { wide: -500, ..Circle::default() };
+        thin.settle();
+        assert_eq!(thin.radius + thin.wide, 1);
     }
 }

@@ -33,6 +33,9 @@ pub const UNPAINTED: [u8; 4] = [214, 208, 196, 255];
 pub enum Kind {
     /// A whole number of microbricks, from `min` to `max`.
     Whole { min: i64, max: i64 },
+    /// A whole number that the panel does not show: it is set by dragging
+    /// a dot on the form, and kept in saves like any other.
+    Unseen { min: i64, max: i64 },
     /// One of a list of words.
     Choice(&'static [&'static str]),
     /// On or off.
@@ -43,7 +46,7 @@ impl Kind {
     /// The nearest value this kind allows.
     pub fn clamp(self, value: i64) -> i64 {
         match self {
-            Kind::Whole { min, max } => value.clamp(min, max),
+            Kind::Whole { min, max } | Kind::Unseen { min, max } => value.clamp(min, max),
             Kind::Choice(words) => value.clamp(0, words.len() as i64 - 1),
             Kind::Flag => (value != 0) as i64,
         }
@@ -84,6 +87,10 @@ pub struct Handle {
     /// that a wall laid against it stays against it. Otherwise the form
     /// stays where it stands and grows about its origin.
     pub anchored: bool,
+    /// What the dot changes while Shift is held, in place of its own
+    /// setting: each of these settings, by its own gain. They are the
+    /// settings that together resize the form evenly, with no stretch.
+    pub even: &'static [(usize, i64)],
 }
 
 /// Declares a form: its struct, with one whole-number field per setting, and

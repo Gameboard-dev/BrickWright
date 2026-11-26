@@ -8,7 +8,8 @@
 //!    the selected form's grid, and every form on it, by any angle;
 //! 2. an arrow, shown while its key is held: moves that grid along one of
 //!    the world's axes;
-//! 3. a white dot of the selected form: moves one side of it;
+//! 3. a white dot of the selected form: moves one side of it, or with
+//!    Shift resizes the form evenly;
 //! 4. a form: moves it on its grid, along the ground, or up and down with
 //!    Shift;
 //! 5. nothing.
@@ -174,8 +175,9 @@ enum Drag {
     /// A grid by a ring, about one axis of the world through `centre`.
     /// `middle` is that centre on the grid, and `from` the angle of the press.
     Ring { was: Grid, middle: Vec3, centre: Vec3, axis: usize, from: f32, begun: bool },
-    /// A side of a form by its white dot.
-    Side { handle: Handle, from: f32, was: Placed, stand: Stand, begun: bool },
+    /// A side of a form by its white dot. `even` is whether Shift was held
+    /// at the press, which resizes the form evenly.
+    Side { handle: Handle, even: bool, from: f32, was: Placed, stand: Stand, begun: bool },
 }
 
 #[derive(Default)]
@@ -428,13 +430,19 @@ impl Viewport {
                 let to = (*centre - turn * *middle).to_array();
                 change(editor, begun, Command::MoveGrid { grid: was.id, at: to });
             }
-            Drag::Side { handle, from, was, stand, begun } => {
+            Drag::Side { handle, even, from, was, stand, begun } => {
                 let (dot, outward) = stand.side(was, *handle);
                 let cells = (view.along(at, dot, outward) - *from).round() as i64;
-                let setting = was.form.settings()[handle.setting];
-                let value = setting.kind.clamp(was.form.get(handle.setting) + handle.gain * cells);
+                // The dot's own setting, or with Shift the settings that
+                // resize the form evenly: each by its own gain. They are
+                // set together, so the form is settled once.
+                let own = [(handle.setting, handle.gain)];
+                let mut form = was.form;
+                for &(setting, gain) in if *even { handle.even } else { &own } {
+                    form.set(setting, was.form.get(setting) + gain * cells);
+                }
                 let id = was.id;
-                change(editor, begun, Command::Set { id, key: setting.key.to_string(), value });
+                change(editor, begun, Command::Shape { id, form });
                 if handle.anchored {
                     // The opposite side stays where it was: the form is
                     // moved by however far that side would have gone.
@@ -508,7 +516,7 @@ fn press(
             let (dot, outward) = stand.side(&placed, handle);
             if on_screen(dot).is_some_and(|p| (p - at).length() <= REACH) {
                 let from = view.along(at, dot, outward);
-                return Drag::Side { handle, from, was: placed, stand, begun: false };
+                return Drag::Side { handle, even: shift, from, was: placed, stand, begun: false };
             }
         }
     }
@@ -940,11 +948,62 @@ mod tests {
             };
             let grew = handle.setting;
             assert_eq!(after.form.get(grew), before.form.get(grew) + 5, "that size grew by 5");
+            let others = (0..3).filter(|i| *i != grew);
+            assert!(
+                others.clone().all(|i| after.form.get(i) == before.form.get(i)),
+                "and no other"
+            );
             assert_eq!(ends(&after).1, ends(&before).1 + 5, "the side dragged moved");
             assert_eq!(ends(&after).0, ends(&before).0, "the opposite side stayed");
             rig.editor.apply(Command::Undo).unwrap();
             assert_eq!(rig.cube(), before, "the whole drag is one step");
         }
+    }
+
+    #[test]
+    fn with_shift_a_dot_resizes_the_form_evenly() {
+        let mut rig = Rig::new();
+        let before = rig.cube();
+        let handle = before.handles().into_iter().find(|h| h.axis == 0 && h.high).unwrap();
+        let (dot, outward) = rig.stand().side(&before, handle);
+        let (from, to) = (rig.at(dot), rig.at(dot + outward * 4.0));
+        rig.drag(from, to, true);
+        let after = rig.cube();
+        assert_eq!([0, 1, 2].map(|i| after.form.get(i)), [21, 21, 21], "every size grew by 4");
+        rig.editor.apply(Command::Undo).unwrap();
+        assert_eq!(rig.cube(), before, "the whole drag is one step");
+    }
+
+    #[test]
+    fn a_circle_is_stretched_by_its_side_dots_and_grown_evenly_with_shift() {
+        let mut rig = Rig::new();
+        rig.editor = Editor::new(Document::of(Form::new("circle").unwrap()), Vec::new());
+        let circle = |rig: &Rig| {
+            let form = rig.cube().form;
+            [0, 1, 2, 3, 4].map(|i| form.get(i))
+        };
+        assert_eq!(circle(&rig), [24, 4, 4, 0, 0]);
+        // The dot on its high x side, pulled 6 outward: longer along x.
+        let pull = |rig: &mut Rig, axis: usize, by: f32, shift: bool| {
+            let placed = rig.cube();
+            let handle = placed.handles().into_iter().find(|h| h.axis == axis && h.high).unwrap();
+            let (dot, outward) = rig.stand().side(&placed, handle);
+            let (from, to) = (rig.at(dot), rig.at(dot + outward * by));
+            rig.drag(from, to, shift);
+        };
+        pull(&mut rig, 0, 6.0, false);
+        assert_eq!(
+            circle(&rig),
+            [24, 4, 4, 6, 0],
+            "stretched along x; thickness and depth as they were"
+        );
+        let (low, high) = rig.cube().bounds();
+        assert_eq!((low[0], high[0], low[1], high[1]), (-32, 32, -26, 26));
+        // With Shift, the same dot grows it evenly: the radius, not the stretch.
+        pull(&mut rig, 0, 5.0, true);
+        assert_eq!(circle(&rig), [29, 4, 4, 6, 0]);
+        pull(&mut rig, 2, 3.0, false);
+        assert_eq!(circle(&rig), [29, 4, 7, 6, 0], "the top's dot is the depth");
     }
 
     #[test]

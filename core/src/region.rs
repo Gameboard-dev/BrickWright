@@ -12,6 +12,8 @@ pub enum Region {
     Rect { low: [f64; 2], high: [f64; 2] },
     /// A disc.
     Disc { centre: [f64; 2], radius: f64 },
+    /// A disc stretched along the axes: an ellipse with these half-widths.
+    Oval { centre: [f64; 2], radii: [f64; 2] },
     /// The room under a curve and above the ground line `y = 0`. The curve
     /// is points from left to right, straight between them; outside its
     /// first and last points there is nothing.
@@ -42,6 +44,10 @@ impl Region {
             Region::Disc { centre, radius } => {
                 let (x, y) = (p[0] - centre[0], p[1] - centre[1]);
                 x * x + y * y - radius * radius
+            }
+            Region::Oval { centre, radii } => {
+                let (x, y) = ((p[0] - centre[0]) / radii[0], (p[1] - centre[1]) / radii[1]);
+                x * x + y * y - 1.0
             }
             Region::Under { curve } => {
                 // The stretch of the curve over the point is found by
@@ -94,6 +100,10 @@ impl Region {
             Region::Disc { centre, radius } => {
                 ([centre[0] - radius, centre[1] - radius], [centre[0] + radius, centre[1] + radius])
             }
+            Region::Oval { centre, radii } => (
+                [centre[0] - radii[0], centre[1] - radii[1]],
+                [centre[0] + radii[0], centre[1] + radii[1]],
+            ),
             Region::Under { curve } => {
                 let ends = |axis: usize| curve.iter().map(move |p| p[axis]);
                 let least = |axis| ends(axis).fold(f64::INFINITY, f64::min);
@@ -129,6 +139,10 @@ mod tests {
         assert!(!ring.holds([1.0, 2.0]), "the hole");
         assert!(!ring.holds([6.1, 2.0]));
         assert_eq!(ring.bounds(), ([-4, -3], [6, 7]));
+
+        let oval = Region::Oval { centre: [0.0, 0.0], radii: [6.0, 2.0] };
+        assert!(oval.holds([6.0, 0.0]) && oval.holds([0.0, 2.0]) && !oval.holds([5.0, 1.5]));
+        assert_eq!(oval.bounds(), ([-6, -2], [6, 2]));
 
         // A roof: up to 4 at the middle, down to 0 at 2 either side.
         let roof = Region::Under { curve: vec![[-2.0, 0.0], [0.0, 4.0], [2.0, 0.0]] };

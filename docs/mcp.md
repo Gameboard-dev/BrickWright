@@ -41,23 +41,12 @@ The tools are declared in [app/mcp/tools.json](../app/mcp/tools.json). The list 
 
 A call does everything it was asked or nothing. If one setting of several is wrong, none is changed, and the answer says which was wrong and what it should be. One call is one step of undo.
 
-Where a setting cannot be built as asked, the answer carries the same note the panel shows. For example, adding a cube 4 by 3 with walls 2 thick answers:
+Where a setting cannot be built as asked, the answer carries the same note the panel shows. For example, adding a pointed arch 40 wide and 12 high answers:
 
 ```
-Added form 2. Note: Wall thickness 2 leaves no room inside this cube, so it was
-built solid and Wall thickness was set to 0. Set Wall thickness to 1 or less, or
-make the cube larger.
+Added form 2. Note: A pointed arch cannot be lower than half its span, so Rise 12
+was built as 20 and Rise was set to 20. Set Rise to 20 or more, make Span smaller,
+or choose another Kind.
 ```
-
-In hidden mode nobody moves the camera, so each screenshot is fitted to take in every form.
-
-## Who may call it
-
-The server listens on 127.0.0.1 only, so other computers cannot reach it. A web page open in a browser on the same computer could still try to post to it. A request is therefore refused unless:
-
-- it names this computer as its host (`127.0.0.1` or `localhost`);
-- it carries no web origin, or a local one;
-- its body is `application/json`, which a page cannot send to another origin without asking first;
-- its body is at most 1 MB.
 
 The tools take no file paths and run no commands. Every argument is checked against a list of allowed keys before anything is changed.

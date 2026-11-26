@@ -23,22 +23,32 @@
     },
     "circle": {
       "name": "Circle",
-      "help": "A flat band round a circle, lying on the ground: a ring. A band thick enough to reach the centre is a disc. Turn it to stand it upright.",
+      "help": "A flat band round a circle, lying on the ground: a ring. A band thick enough to reach the centre is a disc. Drag the dots on its sides to stretch it into an oval, and turn it to stand it upright.",
       "settings": {
         "radius": {
           "label": "Radius",
           "unit": "microbricks",
-          "help": "The radius of the circle the band follows."
+          "help": "The radius of the circle the band follows. Changing it grows the circle evenly, and keeps any stretch it has."
         },
         "thickness": {
           "label": "Thickness",
           "unit": "microbricks",
-          "help": "How wide the band is in the circle's plane. Half of it lies inside the circle, rounded down, and the rest outside. At twice the radius or more the hole closes and the circle is a disc."
+          "help": "How wide the band is in the circle's plane. Half of it lies inside the circle, rounded down, and the rest outside. Where it reaches the centre the hole closes and the circle is a disc. It does not change when the circle is stretched or resized."
         },
         "depth": {
           "label": "Depth",
           "unit": "microbricks",
           "help": "How deep the band is: its height as it lies flat."
+        },
+        "wide": {
+          "label": "Stretch along X",
+          "unit": "microbricks",
+          "help": "How much further than its radius the circle reaches along x: less than nothing where it is squeezed. In the editor it is set by dragging the dots on the circle's x sides."
+        },
+        "long": {
+          "label": "Stretch along Y",
+          "unit": "microbricks",
+          "help": "How much further than its radius the circle reaches along y. In the editor it is set by dragging the dots on the circle's y sides."
         }
       }
     },
@@ -64,7 +74,7 @@
         "thickness": {
           "label": "Thickness",
           "unit": "microbricks",
-          "help": "The width of the band, outward from the opening. It is this wide at the feet and at the crown."
+          "help": "The width of the band, outward from the opening. It is this wide at the feet and at the crown, and does not change when the opening is resized."
         },
         "depth": {
           "label": "Depth",
@@ -183,7 +193,7 @@
     "drag_dot": {
       "name": "Resize a form",
       "how": "Drag a white dot",
-      "help": "Moves that side of the selected form. The opposite side stays where it is."
+      "help": "Moves that side of the selected form: a cube's side, a circle's stretch, an arch's span or rise."
     },
     "fly_fast": {
       "name": "Fly faster",
@@ -213,6 +223,11 @@
     "console": {
       "name": "Open the console",
       "help": "Opens a line over the foot of the view to type a command on, such as /mirror x or /flip z. /help lists the commands."
+    },
+    "drag_dot_shift": {
+      "name": "Resize a form evenly",
+      "how": "Shift + drag a white dot",
+      "help": "Resizes the form without stretching it. A cube grows along all three axes. A circle or an arch grows in its own plane, and its thickness and depth stay as they are."
     }
   },
   "console": {

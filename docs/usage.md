@@ -17,14 +17,14 @@ All sizes and places are in microbricks.
 | `--size <w>x<h>` | The size of the window, or of hidden pictures, in pixels. Default 1600x900. |
 | `--view <turn>,<tilt>,<distance>` | Where the camera starts: degrees round the scene, degrees above the ground, and the distance, where 1 just fits the scene in. Default 35,30,1. |
 | `--copy` | Puts the scene on the clipboard as a prefab, to paste in Brickadia with Ctrl+V. The panel's Copy button does the same. |
-| `--save-world <name>` | Saves the scene as a Brickadia world of that name, its lowest brick on the game's ground. The panel's Save as World button does the same. |
+| `--save-world <name>` | Saves the scene as a Brickadia world of that name. The editor's ground is the game's ground. The panel's Save as World button does the same. |
 | `--replace` | With `--save-world`: writes over a world of that name. |
 | `--claude` | Starts the MCP server, so that an AI model such as Claude can drive the editor: add and change forms, look at pictures of it, and close it. It listens on this computer only, at `http://127.0.0.1:<port>/mcp`. |
 | `--port <n>` | The port `--claude` listens on. Default 7878. 0 takes any free port, and the port taken is printed. |
 | `--hidden` | Opens no window. Needs `--screenshot`, `--bench`, `--copy`, `--save-world` or `--claude`. |
 | `--screenshot <file>` | With `--hidden`: draws one frame and writes it as a PNG. |
 | `--panel` | With `--screenshot`: shows the panel over the scene, as the window does. Without it the picture is the scene alone. |
-| `--show <what>` | With `--screenshot`: draws what the window shows only on request over the selected form. Any of `rulers`, `arrows` (as with the arrows key held), `rings` (as with the gyroscope key held) `controls` (the Controls menu), `prompt` (the prompt that asks which grid a new form goes on) and `console` (the line commands are typed on), with commas between. The last three need `--panel`. |
+| `--show <what>` | With `--screenshot`: draws what the window shows only on request over the selected form. Any of `rulers`, `arrows` (as with the arrows key held), `rings` (as with the gyroscope key held) `controls` (the Controls menu), `console` (the line commands are typed on) and `grid` (the grid on the ground), with commas between. The Controls menu and the console need `--panel`. |
 | `--bench <frames>` | With `--hidden`: draws that many frames while turning the camera once round the scene, and prints how long a frame takes. |
 | `--no-vsync` | Draws as fast as the card can, not at the screen's rate. For measuring frame times in the window. |
 | `--spin` | Turns the camera steadily, so that frames are drawn without input. For measuring frame times. |
@@ -39,13 +39,12 @@ A cube, a circle or an arch is a form to edit. A form is written as its name, th
 |---|---|
 | `cube` | A cube 17 microbricks each way. |
 | `cube:17x4x9` | A cube of that size along x, y and z. |
-| `cube:17x4x9:2` | The same, hollow, with walls 2 thick. |
 | `circle` | A ring of radius 24, lying flat. |
 | `circle:24x4x4` | A ring of that radius, thickness and depth. |
-| `circle:24x4x4:x` | The same standing upright, facing x (or `y`). |
+| `circle:24x4x4x14x0` | The same stretched 14 further along x, and 0 along y: an oval. |
 | `arch` | A round arch 40 wide and 30 high. |
 | `arch:pointed:40x40x4x6` | An arch of that kind, span, rise, thickness and depth. The kinds are `round`, `pointed`, `triangular`, `elliptical`, `catenary` and `parabolic`. |
-| `arch:round:40x30x4x6:x:1` | The same facing x (or `y`), and filled (`1`) or open (`0`). |
+| `arch:round:40x30x4x6:1` | The same filled (`1`) or open (`0`). |
 | `synthetic` | A generated landscape. |
 | `shapes` | Every brick shape in every pose, to compare with the game. |
 | `<path>` | A raw brick file (`.bwraw`). |
@@ -68,15 +67,16 @@ Changed keys are kept in `controls.json` in the program's own folder (`%LOCALAPP
 | Click a form | Selects it. A click on nothing selects nothing. |
 | Drag a form | Moves it on its grid, along the ground, by whole microbricks, and selects it. With Shift held as the drag starts, it moves up and down. |
 | Hold M | Shows three arrows on the selected form's grid: red for x, green for y, blue for z. Drag an arrow to move the grid, and every form on it, along that axis. |
-| Hold R | Shows the gyroscope on the selected form's grid: three rings in the same colours. Drag a ring to turn the grid, and every form on it, about that axis by any angle. |
-| X, Y, Z | Turns the selected form a quarter turn on its grid, about the grid's x, y or z. |
-| Drag a white dot | Moves that side of the selected form. The opposite side stays where it is. |
+| Tap R | Turns the selected form a quarter turn on its grid, clockwise seen from above. With Shift, the other way. |
+| Hold R | Shows a cube at the form's middle: point at a face and let go, and the form is turned so that its top faces that way. Also shows the gyroscope on the form's grid, three rings in red, green and blue: drag one to turn the grid, and every form on it, about that axis by any angle. |
+| Drag a white dot | Moves that side of the selected form: a cube's side, a circle's stretch, an arch's span or rise. |
+| Shift + drag a white dot | Resizes the form evenly, with no stretch. A circle's and an arch's thickness and depth stay as they are. |
 | Right drag | Turns the camera where it stands. Dragged far enough up or down, it goes right over. |
 | Middle drag | Slides the camera sideways and up and down. What was under the pointer stays under it. |
 | Wheel | Moves nearer to what the pointer is on, or farther from it. |
 | W A S D, Q E | Fly: forward, left, back, right, down, up. Forward is the way the camera looks. |
 | Shift, with a fly key | Flies four times as fast. |
 | F | Fit view: puts the camera back where it takes in every form. |
-| / | Opens the console, a line to type a command on: `/mirror x`, `/flip z`, `/help` for the list. |
+| / | Opens the console, a line to type a command on: `/mirror x`, `/flip z`, `/grid 2`, `/help` for the list. |
 | Ctrl+Z, Ctrl+Y | Undo and redo. |
 | Delete | Removes the selected form. |

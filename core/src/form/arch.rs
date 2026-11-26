@@ -29,7 +29,7 @@ form! {
         /// The opening's height at its crown.
         rise: Kind::Whole { min: 1, max: LONGEST as i64 } => 30,
         /// The band's width, outward from the opening.
-        thickness: Kind::Whole { min: 1, max: LONGEST as i64 / 2 } => 4,
+        thickness: Kind::Whole { min: 1, max: LONGEST as i64 } => 4,
         /// The arch's depth, across its plane.
         depth: Kind::Whole { min: 1, max: LONGEST as i64 } => 6,
         /// Whether the opening is walled up, which makes the arch a solid.
@@ -144,15 +144,20 @@ impl Arch {
         vec![Note { key: "arch.pointed_low", values: vec![("asked", asked), ("least", least)] }]
     }
 
-    /// A dot on one side for the span, on the top for the rise and on the
-    /// face for the depth.
+    /// A dot on each side for the span, on the top for the rise and on
+    /// each face for the depth. With Shift, a dot of the span or the rise
+    /// changes both, by as much each way: the opening grows evenly, and
+    /// the band's thickness and the arch's depth stay as they are.
     pub fn handles(&self) -> Vec<Handle> {
-        // The arch grows about its middle, so the span changes by twice as
-        // far as one side moves.
-        let span = Handle { setting: 1, axis: 0, high: true, gain: 2, anchored: false };
-        let rise = Handle { setting: 2, axis: 2, high: true, gain: 1, anchored: false };
-        let depth = Handle { setting: 4, axis: 1, high: true, gain: 1, anchored: true };
-        vec![span, rise, depth]
+        // The arch grows about its middle, so the span changes by twice
+        // as far as one side moves.
+        const EVEN: &[(usize, i64)] = &[(1, 2), (2, 1)];
+        let span =
+            |high| Handle { setting: 1, axis: 0, high, gain: 2, anchored: false, even: EVEN };
+        let rise = Handle { setting: 2, axis: 2, high: true, gain: 1, anchored: false, even: EVEN };
+        let depth =
+            |high| Handle { setting: 4, axis: 1, high, gain: 1, anchored: true, even: &[(4, 1)] };
+        vec![span(false), span(true), rise, depth(false), depth(true)]
     }
 
     /// The arch's slab: its feet on the ground, its depth centred.

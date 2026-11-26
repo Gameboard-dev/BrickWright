@@ -198,7 +198,9 @@ fn form(parts: &[&str]) -> Option<Result<Form, String>> {
             Some(value) if setting.kind.clamp(value) == value => form.set(i, value),
             _ => {
                 let allowed = match setting.kind {
-                    Kind::Whole { min, max } => format!("a whole number from {min} to {max}"),
+                    Kind::Whole { min, max } | Kind::Unseen { min, max } => {
+                        format!("a whole number from {min} to {max}")
+                    }
                     Kind::Choice(words) => format!("one of {}", words.join(", ")),
                     Kind::Flag => "0 or 1".into(),
                 };
@@ -287,7 +289,7 @@ mod tests {
         assert_eq!(scene("--scene cube"), Scene::Form(Form::Cube(Cube::default())));
         let sized = Cube { width: 17, depth: 4, height: 9 };
         assert_eq!(scene("--scene cube:17x4x9"), Scene::Form(Form::Cube(sized)));
-        let ring = Circle { radius: 30, thickness: 5, depth: 6 };
+        let ring = Circle { radius: 30, thickness: 5, depth: 6, ..Circle::default() };
         assert_eq!(scene("--scene circle:30x5x6"), Scene::Form(Form::Circle(ring)));
         let arch = brickwright_core::form::Arch { kind: 1, span: 30, ..Default::default() };
         assert_eq!(scene("--scene arch:pointed:30"), Scene::Form(Form::Arch(arch)));

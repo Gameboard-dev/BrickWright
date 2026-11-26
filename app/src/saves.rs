@@ -40,7 +40,7 @@ pub const MOST_BYTES: u64 = 8 << 20;
 /// A setting's value as JSON: a number, a choice's word, or true and false.
 fn value_out(kind: Kind, value: i64) -> Value {
     match kind {
-        Kind::Whole { .. } => json!(value),
+        Kind::Whole { .. } | Kind::Unseen { .. } => json!(value),
         Kind::Choice(words) => json!(words[value as usize]),
         Kind::Flag => json!(value != 0),
     }
@@ -49,7 +49,9 @@ fn value_out(kind: Kind, value: i64) -> Value {
 /// A setting's value from JSON, or what it should have been.
 pub fn value_in(kind: Kind, value: &Value) -> Result<i64, String> {
     let found = match kind {
-        Kind::Whole { min, max } => value.as_i64().filter(|v| (min..=max).contains(v)),
+        Kind::Whole { min, max } | Kind::Unseen { min, max } => {
+            value.as_i64().filter(|v| (min..=max).contains(v))
+        }
         Kind::Choice(words) => value
             .as_str()
             .and_then(|word| words.iter().position(|w| *w == word))
@@ -57,7 +59,9 @@ pub fn value_in(kind: Kind, value: &Value) -> Result<i64, String> {
         Kind::Flag => value.as_bool().map(i64::from),
     };
     found.ok_or_else(|| match kind {
-        Kind::Whole { min, max } => format!("a whole number from {min} to {max}"),
+        Kind::Whole { min, max } | Kind::Unseen { min, max } => {
+            format!("a whole number from {min} to {max}")
+        }
         Kind::Choice(words) => format!("one of \"{}\"", words.join("\", \"")),
         Kind::Flag => "true or false".into(),
     })
@@ -374,7 +378,7 @@ mod tests {
         let level = document.add_grid([3.0, 4.0, 5.0], brickwright_core::document::UPRIGHT);
         let leaning = document.add_grid([0.5, -7.25, 90.0], [0.0, 0.6, 0.0, 0.8]);
         let cube = Form::Cube(Cube { width: 40, depth: 30, height: 12 });
-        let circle = Form::Circle(Circle { radius: 30, thickness: 5, depth: 6 });
+        let circle = Form::Circle(Circle { radius: 30, thickness: 5, depth: 6, wide: 9, long: -4 });
         let arch = Form::Arch(brickwright_core::form::Arch { kind: 1, ..Default::default() });
         document.add(cube, level, [5, -6, 7], [1, 2, 3, 128]);
         let (turned, _) = document.add(circle, leaning, [0, 0, 0], [9, 9, 9, 255]).unwrap();
