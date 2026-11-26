@@ -1,5 +1,6 @@
-//! Rulers along a form: one for each direction it has any size in, with a
-//! tick per microbrick and the distance written at regular ticks.
+//! Rulers along a form or a brick: one on each of the twelve edges of its
+//! box, with a tick per microbrick and the distance written at regular
+//! ticks.
 //!
 //! Their lines are marks: the card draws them over the scene and leaves
 //! out what is behind a brick. Their numbers need text, so they are drawn
@@ -10,6 +11,8 @@ use brickwright_render::{line, Mark};
 
 const LINE: [u8; 3] = [236, 236, 242];
 const SHADE: [u8; 3] = [20, 22, 26];
+/// How far off its edge a ruler stands, in microbricks.
+const OFF: f32 = 0.03;
 
 /// Draws the rulers of a form whose box runs from `low` to `high` in its own
 /// frame. `world` gives where a point of that frame is in the world, and
@@ -17,9 +20,10 @@ const SHADE: [u8; 3] = [20, 22, 26];
 /// nothing if the point is hidden behind a brick: the numbers go through
 /// it. `scale` is how many pixels a point of the screen is.
 ///
-/// The two level rulers lie on the floor of the box, one microbrick out from
-/// its low x and low y sides, and the upright one stands at the corner where
-/// they meet, so all three read from the same zero.
+/// A ruler lies along each edge of the box, from the edge's one end to its
+/// other, and reads from the low end. It stands off the edge by only
+/// [`OFF`], enough that the card draws it and does not take it for hidden
+/// behind the face it lies on. Its ticks point out of the box.
 #[allow(clippy::too_many_arguments)]
 pub fn draw(
     painter: &egui::Painter,
@@ -35,16 +39,26 @@ pub fn draw(
         egui::Color32::from_rgb(SHADE[0], SHADE[1], SHADE[2]),
         egui::Color32::from_rgb(LINE[0], LINE[1], LINE[2]),
     );
-    let corner = Vec3::new(low[0] as f32 - 1.0, low[1] as f32 - 1.0, low[2] as f32);
     let axes = [Vec3::X, Vec3::Y, Vec3::Z];
-    // Each ruler: where its zero is, and which way its ticks point.
-    let rulers = [
-        (Vec3::new(low[0] as f32, corner.y, corner.z), -Vec3::Y),
-        (Vec3::new(corner.x, low[1] as f32, corner.z), -Vec3::X),
-        (corner, -Vec3::X),
-    ];
-    for (axis, (zero, tick)) in rulers.into_iter().enumerate() {
-        let length = high[axis] - low[axis];
+    let (low, high) = (low.map(|v| v as f32), high.map(|v| v as f32));
+    // The four edges along an axis: each at the low or the high side of
+    // the box along the two other axes, and a little out from both.
+    let edges = |axis: usize| {
+        let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+        [(false, false), (true, false), (false, true), (true, true)].map(move |sides| {
+            let out = |a: usize, high: bool| axes[a] * if high { 1.0 } else { -1.0 };
+            let (out_u, out_v) = (out(u, sides.0), out(v, sides.1));
+            let mut zero = Vec3::from(low);
+            zero[u] = if sides.0 { high[u] } else { low[u] };
+            zero[v] = if sides.1 { high[v] } else { low[v] };
+            // Ticks point level where they can: out along x or y.
+            let tick = if u == 2 { out_v } else { out_u };
+            (axis, zero + (out_u + out_v) * OFF, tick)
+        })
+    };
+    let rulers = (0..3).flat_map(edges);
+    for (axis, zero, tick) in rulers {
+        let length = (high[axis] - low[axis]) as i32;
         if length <= 0 {
             continue;
         }

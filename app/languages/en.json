@@ -187,7 +187,7 @@
     "colour": "The colour of the form's bricks: red, green and blue. How far a form is seen through is set with its material.",
     "pick": "Click this, then click any form in the view, to give the selected form that form's colour.",
     "fit": "Puts the camera back where it takes in the selected form, or its whole grid where whole grids are worked on. With no form selected, it takes in everything.",
-    "rulers": "Shows the selected form's size along x, y and z beside it, in microbricks. While it is on, double-click a brick to measure that brick alone; click the form to measure all of it again.",
+    "rulers": "Shows the selected form's size along x, y and z, in microbricks, along every edge of its box. While it is on, double-click a brick to measure that brick alone; click the form to measure all of it again.",
     "world": "Saves everything as a Brickadia world of that name, resting on the game's ground. The file also holds the editor's own record of the forms, which the game passes by: drop the world on this window, or copy it in Explorer and press Ctrl+V here, to open it again as forms.",
     "counts": "How many bricks the forms make, how many of their faces can be seen and are drawn, and how long a frame takes while the view is moving.",
     "select": "Selects this form, to change its settings and to show its dots. The Multi-select button selects several.",
