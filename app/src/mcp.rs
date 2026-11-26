@@ -435,7 +435,7 @@ fn changes(editor: &Editor, id: u32, arguments: &Value) -> Result<Vec<Command>, 
 /// through these tools sees no picture, so it is told what a person sees.
 ///
 /// A setting that was not named is one asked to stay as it was in
-/// `before`: changing a triangular arch's span can move its rise.
+/// `before`: widening a pointed arch can raise it.
 fn settled(editor: &Editor, id: u32, before: Form, arguments: &Value) -> String {
     let Some(placed) = editor.document.get(id) else {
         return String::new();
@@ -576,17 +576,11 @@ mod tests {
         assert_eq!(settings["rise"], json!(20), "the setting is what was built");
         assert_eq!(settings["kind"], json!("pointed"), "a choice is given as its word");
 
-        // A triangular arch's rise is passed over where no wedge of its
-        // slope fits the band, and a setting that was not named is said
-        // too: here the span is changed, and the rise moves.
-        let made =
-            json!({"form": "arch", "settings": {"kind": "triangular", "span": 44, "rise": 36}});
-        let said = tool(&mut editor, "add_form", made).unwrap();
-        assert!(said.contains("rise was asked or left as 36 and was built as 33"), "{said}");
-        assert!(said.contains("cannot be further along than the Thickness"), "why, too: {said}");
+        // A setting that was not named is said too: here the span is
+        // changed, and the rise moves.
         let said =
-            tool(&mut editor, "update_form", json!({"id": 1, "settings": {"span": 46}})).unwrap();
-        assert!(said.contains("rise was asked or left as 33 and was built as 23"), "{said}");
+            tool(&mut editor, "update_form", json!({"id": 0, "settings": {"span": 60}})).unwrap();
+        assert!(said.contains("rise was asked or left as 20 and was built as 30"), "{said}");
     }
 
     #[test]

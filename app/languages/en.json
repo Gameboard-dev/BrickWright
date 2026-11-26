@@ -61,7 +61,7 @@
         "kind": {
           "label": "Kind",
           "unit": "",
-          "help": "The curve of the opening's head. Round is an arc of a circle, and a half circle on straight legs where the rise is more than half the span. Pointed is two arcs that meet at a point. Triangular has two straight sides, each laid as one wedge repeated; its thickness is measured along the ground at its feet. Elliptical is half an ellipse. Catenary is the shape of a hanging chain, upside down. Parabolic is a parabola."
+          "help": "The curve of the opening's head. Round is an arc of a circle, and a half circle on straight legs where the rise is more than half the span. Pointed is two arcs that meet at a point. Elliptical is half an ellipse. Catenary is the shape of a hanging chain, upside down. Parabolic is a parabola."
         },
         "span": {
           "label": "Span",
@@ -72,7 +72,7 @@
           "label": "Rise",
           "unit": "microbricks",
           "help": "The opening's height at its crown, above the top of the legs: above the ground where there are no legs.",
-          "limit": "A pointed arch is two arcs that meet at a point, and they cannot meet lower than half the span. A rise lower than that is raised to half the span, rounded up. To have the rise asked for, make the span at most twice the rise, or choose another kind. A triangular arch's sides rise in whole steps: the fewest whole microbricks along and up that keep the slope of half the span and the rise. Each side is one wedge of that step repeated, and the wedge must fit in the band, so a step cannot be further along than the Thickness. A rise whose step is longer is moved to the nearest rise whose step fits. To have the rise asked for, make the band thicker, or choose a span whose half shares a larger divisor with the rise."
+          "limit": "A pointed arch is two arcs that meet at a point, and they cannot meet lower than half the span. A rise lower than that is raised to half the span, rounded up. To have the rise asked for, make the span at most twice the rise, or choose another kind."
         },
         "legs": {
           "label": "Legs",
@@ -82,8 +82,7 @@
         "thickness": {
           "label": "Thickness",
           "unit": "microbricks",
-          "help": "The width of the band, outward from the opening. It is this wide at the feet and at the crown, and does not change when the opening is resized.",
-          "limit": "A triangular arch's sides rise in whole steps: the fewest whole microbricks along and up that keep the slope of the span and the rise. Its band is one wedge repeated only if it is a whole number of those steps thick, so a thickness between is moved to the nearest whole number of steps. To have the thickness asked for, choose a span and a rise whose step along the ground divides it."
+          "help": "The width of the band, outward from the opening. It is this wide at the feet and at the crown, and does not change when the opening is resized."
         },
         "depth": {
           "label": "Depth",

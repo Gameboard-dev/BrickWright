@@ -43,7 +43,7 @@ A cube, a circle, an arch or a pyramid is a form to edit. A form is written as i
 | `circle:24x4x4` | A ring of that radius, thickness and depth. |
 | `circle:24x4x4x14x0` | The same stretched 14 further along x, and 0 along y: an oval. |
 | `arch` | A round arch 40 wide and 30 high. |
-| `arch:pointed:40x40x0x4x6` | An arch of that kind, span, rise, length of legs, thickness and depth. The kinds are `round`, `pointed`, `triangular`, `elliptical`, `catenary` and `parabolic`. |
+| `arch:pointed:40x40x0x4x6` | An arch of that kind, span, rise, length of legs, thickness and depth. The kinds are `round`, `pointed`, `elliptical`, `catenary` and `parabolic`. |
 | `arch:round:40x30x10x4x6:1` | The same filled (`1`) or open (`0`). |
 | `pyramid` | A pyramid 24 by 24 at its base and 16 high. |
 | `pyramid:25x17x12` | A pyramid of that base and height. |
