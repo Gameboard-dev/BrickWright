@@ -29,8 +29,9 @@
 //!    one wedge 6 by 3. They are joined wherever the region is all of the
 //!    larger wedge, so the outline does not move and a wedge never reaches
 //!    through a thin band. An edge left whole in step 3 is laid the same
-//!    way, as wedges of its own slope, or as thin ramps along it where the
-//!    region is too thin to hold those.
+//!    way, as wedges of its own slope. Where the region is too thin to
+//!    hold those, the edge is made of the two nearest gentler slopes, one
+//!    after the other, bowed the way the outline bends there.
 //! 5. The loops are filled again: the wedges, and the whole cells between
 //!    them as rectangles, the largest first. Where the region is its own
 //!    mirror image, the rectangles are laid out as their own mirror image.
@@ -445,28 +446,25 @@ impl Rows {
 }
 
 /// A straight sloped stretch of a loop: where it starts, one step of its
-/// slope, and how many steps it is.
+/// slope, how many steps it is, and which way the loop bends at its ends:
+/// -1 if to the right at both, as round a notch or a hole, and 1 if not.
 struct Edge {
     a: Point,
     unit: [i64; 2],
     count: i64,
+    turn: i64,
 }
 
 impl Edge {
-    fn of(a: Point, b: Point) -> Edge {
+    fn of(a: Point, b: Point, turn: i64) -> Edge {
         let d = sub(b, a);
         let count = crate::gcd(d[0], d[1]);
-        Edge { a, unit: [d[0] / count, d[1] / count], count }
+        Edge { a, unit: [d[0] / count, d[1] / count], count, turn }
     }
 
     /// The point `k` steps along.
     fn at(&self, k: i64) -> Point {
         [self.a[0] + (self.unit[0] * k) as i32, self.a[1] + (self.unit[1] * k) as i32]
-    }
-
-    /// The whole edge as one step.
-    fn whole(&self) -> [i64; 2] {
-        [self.unit[0] * self.count, self.unit[1] * self.count]
     }
 
     /// Whether a step is one cell thick: a ramp, which fits wherever the
@@ -475,15 +473,54 @@ impl Edge {
         self.unit[0].abs() == 1 || self.unit[1].abs() == 1
     }
 
-    /// The points between the edge's wedges at its plainest: each step a
-    /// ramp, or where a step is thicker than a cell, thin ramps along the
-    /// edge in its place.
-    fn plain(&self) -> Vec<Point> {
-        if self.thin() {
-            (1..self.count).map(|k| self.at(k)).collect()
-        } else {
-            ramps(self.a, self.whole())
-        }
+    /// The cells of the steps from step `k`, each step's box on its own.
+    fn cells(&self, k: i64, steps: i64) -> impl Iterator<Item = Point> + '_ {
+        (k..k + steps).flat_map(|k| cells(self.at(k), self.at(k + 1)))
+    }
+
+    /// Whether `steps` steps from step `k` can be one wedge of edge `id`:
+    /// no longer than the game's longest brick, in no cell another edge
+    /// has, and all region (see [`Rows::agrees`]).
+    fn fits(&self, id: usize, rows: &Rows, owner: &HashMap<Point, usize>, k: i64, steps: i64) -> bool {
+        let (from, to) = (self.at(k), self.at(k + steps));
+        let most = crate::merge::LONGEST as i64;
+        sub(to, from).iter().all(|side| side.abs() <= most)
+            && cells(from, to).all(|cell| owner.get(&cell).is_none_or(|other| *other == id))
+            && rows.agrees(from, sub(to, from))
+    }
+
+    /// The edge as two gentler slopes: the points where they meet and
+    /// part. Used where a step is thicker than a cell and the region is
+    /// too thin to hold a wedge of it.
+    ///
+    /// The two slopes are the nearest either side of the edge's own that
+    /// are made of smaller numbers: 3 along and 4 up is 2 and 3, then 1
+    /// and 1. A step of each together is a step of the edge, so the ends
+    /// do not move, and no other lattice point lies between them and the
+    /// edge, so nothing nearer the edge can be laid.
+    /// https://en.wikipedia.org/wiki/Stern%E2%80%93Brocot_tree
+    ///
+    /// The steeper or the shallower goes first: whichever bends the way
+    /// the loop bends at the edge's ends, as a curve would. A short edge
+    /// is all of one and then all of the other. That stands further from
+    /// a longer edge, so from where it would be a cell out, each step is
+    /// parted on its own.
+    fn parted(&self) -> Vec<Point> {
+        let [p, q] = self.unit.map(i64::abs);
+        // The one `a` under `p` with `a q - b p = 1`.
+        let a = (1..p).find(|a| a * q % p == 1).expect("the unit has no common factor");
+        let signed = |along: i64, up: i64| [along * self.unit[0].signum(), up * self.unit[1].signum()];
+        let (one, other) = (signed(a, a * q / p), signed(p - a, q - a * q / p));
+        let first = if cross(one, other).signum() == self.turn { one } else { other };
+        let together = if self.count * self.count < p * p + q * q { self.count } else { 1 };
+        (0..self.count / together)
+            .flat_map(|group| {
+                let from = self.at(group * together);
+                let meet = [0, 1].map(|k| from[k] + (first[k] * together) as i32);
+                [from, meet]
+            })
+            .skip(1)
+            .collect()
     }
 }
 
@@ -505,51 +542,64 @@ fn cells(a: Point, b: Point) -> impl Iterator<Item = Point> {
 /// one wedge where the region is all of that wedge and no other edge has
 /// any of its cells. So nothing moves, and a wedge never reaches through a
 /// thin band into the wedges of its other side.
+///
+/// A step thicker than a cell is not a ramp, and may not fit: in a thin
+/// band, the wedges of the band's two sides can want the same cells. Such
+/// an edge is made of two gentler slopes instead (see [`Edge::parted`]),
+/// and those of gentler ones again if they do not fit either, down to
+/// ramps, which always do.
 fn joined(loops: &[Vec<Point>]) -> Option<Vec<Vec<Point>>> {
-    // The corners alone: the points between ramps on one line are what
-    // is being decided here.
-    let corners = |ring: &Vec<Point>| -> Vec<Point> {
-        let bend = bends_of(ring);
-        (0..ring.len()).filter(|&i| bend[i] != 0).map(|i| ring[i]).collect()
-    };
-    let mut loops: Vec<Vec<Point>> = loops.iter().map(corners).collect();
-    let rows = Rows::of(&loops)?;
-    // The sloped edges, each with its loop and the place in it of its end.
-    let mut edges: Vec<(Edge, usize, usize)> = Vec::new();
-    for (ring, points) in loops.iter().enumerate() {
-        for (i, &a) in points.iter().enumerate() {
-            let b = points[(i + 1) % points.len()];
-            if a[0] != b[0] && a[1] != b[1] {
-                edges.push((Edge::of(a, b), ring, i + 1));
+    let mut loops = loops.to_vec();
+    let (rows, edges, mut owner) = loop {
+        // The corners alone: the points between ramps on one line are
+        // what is being decided here.
+        for ring in &mut loops {
+            let bend = bends_of(ring);
+            *ring = (0..ring.len()).filter(|&i| bend[i] != 0).map(|i| ring[i]).collect();
+        }
+        let rows = Rows::of(&loops)?;
+        // The sloped edges, each with its loop and the place in it of its
+        // end.
+        let mut edges: Vec<(Edge, usize, usize)> = Vec::new();
+        for (ring, points) in loops.iter().enumerate() {
+            let (n, bend) = (points.len(), bends_of(points));
+            for (i, &a) in points.iter().enumerate() {
+                let b = points[(i + 1) % n];
+                if a[0] != b[0] && a[1] != b[1] {
+                    let turn = if bend[i] < 0 && bend[(i + 1) % n] < 0 { -1 } else { 1 };
+                    edges.push((Edge::of(a, b, turn), ring, i + 1));
+                }
             }
         }
-    }
-    // Which edge has each cell, with every edge laid plainly.
-    let mut owner: HashMap<Point, usize> = HashMap::new();
-    for (id, (edge, ..)) in edges.iter().enumerate() {
-        let mut from = edge.a;
-        for to in edge.plain().into_iter().chain([edge.at(edge.count)]) {
-            owner.extend(cells(from, to).map(|cell| (cell, id)));
-            from = to;
+        // Which edge has each cell, with every step a wedge of its own.
+        // A cell two edges want is neither's, so that both sides of a
+        // band are treated alike.
+        let mut owner: HashMap<Point, usize> = HashMap::new();
+        for (id, (edge, ..)) in edges.iter().enumerate() {
+            for cell in edge.cells(0, edge.count) {
+                owner.entry(cell).and_modify(|other| *other = usize::MAX).or_insert(id);
+            }
         }
-    }
+        let too_thick = |(id, (edge, ..)): &(usize, &(Edge, usize, usize))| {
+            !edge.thin() && !(0..edge.count).all(|k| edge.fits(*id, &rows, &owner, k, 1))
+        };
+        let thick: Vec<usize> = edges.iter().enumerate().filter(too_thick).map(|(id, _)| id).collect();
+        // Only the thickest are parted at a time: with those out of the
+        // way, the thinner wedges they were in the way of may fit.
+        let size = |id: &usize| (edges[*id].0.unit[0] * edges[*id].0.unit[1]).abs();
+        let Some(most) = thick.iter().map(size).max() else {
+            break (rows, edges, owner);
+        };
+        // The last edges first, so that the places of the earlier ones
+        // stay good as points go in.
+        for id in thick.into_iter().rev().filter(|id| size(id) == most) {
+            let (edge, ring, at) = &edges[id];
+            loops[*ring].splice(at..at, edge.parted());
+        }
+    };
     let mut cuts: Vec<Vec<Point>> = Vec::with_capacity(edges.len());
     for (id, (edge, ..)) in edges.iter().enumerate() {
-        // Whether `steps` steps from step `k` can be one wedge.
-        let fits = |owner: &HashMap<Point, usize>, k: i64, steps: i64| {
-            let (from, to) = (edge.at(k), edge.at(k + steps));
-            // A wedge is a brick, and no brick is longer than the game's
-            // longest.
-            let most = crate::merge::LONGEST as i64;
-            sub(to, from).iter().all(|side| side.abs() <= most)
-                && cells(from, to).all(|cell| owner.get(&cell).is_none_or(|other| *other == id))
-                && rows.agrees(from, sub(to, from))
-        };
-        // Steps thicker than a cell are wedges only if every one fits.
-        if !edge.thin() && !(0..edge.count).all(|k| fits(&owner, k, 1)) {
-            cuts.push(edge.plain());
-            continue;
-        }
+        let fits = |owner: &HashMap<Point, usize>, k: i64, steps: i64| edge.fits(id, &rows, owner, k, steps);
         // From both ends at once, so that an edge is cut the same way
         // whichever way it is walked, and a shape that is its own mirror
         // image is cut as one. The steps from `low` to `high` are still
@@ -576,8 +626,6 @@ fn joined(loops: &[Vec<Point>]) -> Option<Vec<Vec<Point>>> {
         let between = ends.into_iter().map(|k| edge.at(k)).collect();
         cuts.push(between);
     }
-    // The last edges first, so that the places of the earlier ones stay
-    // good as points go in.
     for ((_, ring, at), between) in edges.iter().zip(cuts).rev() {
         loops[*ring].splice(at..at, between);
     }
@@ -592,36 +640,6 @@ fn bends_of(points: &[Point]) -> Vec<i64> {
         .map(|i| {
             let (a, b, c) = (points[(i + m - 1) % m], points[i], points[(i + 1) % m]);
             cross(sub(b, a), sub(c, b)).signum()
-        })
-        .collect()
-}
-
-/// An edge from `a` along `d` that no wedges of its own slope can make, as
-/// ramps one cell thick: the points between them. Each point is the
-/// lattice point nearest the edge on its row, which keeps the edge straight
-/// to within half a cell. Where two are as near, the one on the region's
-/// side is taken, which is the same choice whichever way the edge is
-/// walked.
-fn ramps(a: Point, d: [i64; 2]) -> Vec<Point> {
-    let (major, minor) = if d[0].abs() >= d[1].abs() { (0, 1) } else { (1, 0) };
-    let (steps, length) = (d[minor].abs(), d[major].abs());
-    // The point `along` cells along the edge's long way after `k` ramps.
-    let point = |k: i64, along: i64| {
-        let mut at = a;
-        at[major] += (d[major].signum() * along) as i32;
-        at[minor] += (d[minor].signum() * k) as i32;
-        at
-    };
-    (1..steps)
-        .map(|k| {
-            let (whole, rest) = (k * length / steps, k * length % steps);
-            let low = point(k, whole);
-            let on_the_left = cross(d, sub(low, a)) > 0;
-            if 2 * rest < steps || (2 * rest == steps && on_the_left) {
-                low
-            } else {
-                point(k, whole + 1)
-            }
         })
         .collect()
 }

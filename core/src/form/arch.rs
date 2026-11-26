@@ -137,16 +137,27 @@ impl Arch {
     /// arcs would not reach each other, so it is built at that height.
     ///
     /// A triangular arch's sides rise in steps (see [`Arch::step`]), and
-    /// its band is the same wedge repeated only if it is a whole number of
-    /// steps thick. A thickness between is built as the nearest whole
-    /// number of steps. A band thinner than one step cannot be made of
-    /// steps at all: it is built as asked, with sides as near the
-    /// opening's angle as the lattice allows.
+    /// each side is one wedge repeated: a step along and a step up. The
+    /// wedge must fit in the band, so a step is no further along than the
+    /// band is thick. A rise whose step is longer is built as the nearest
+    /// rise whose step is not: with half the span 22 and a thickness of 4,
+    /// a step can be 1 or 2 along, which are the rises that are a multiple
+    /// of 11. The band is then a whole number of steps thick: a thickness
+    /// between is built as the nearest that is.
     pub fn settle(&mut self) {
-        let step = self.step()[0] as i64;
         match self.kind {
             POINTED => self.rise = self.rise.max((self.span + 1) / 2),
-            TRIANGULAR if step <= self.thickness => {
+            TRIANGULAR => {
+                let run = self.span / 2;
+                // A step `along` needs a rise that is a multiple of this.
+                let nearest = |along: i64| {
+                    let each = run / along;
+                    ((self.rise + each / 2) / each).clamp(1, LONGEST as i64 / each) * each
+                };
+                let fits = (1..=self.thickness.min(run)).filter(|along| run % along == 0);
+                let rise = fits.map(nearest).min_by_key(|rise| (rise - self.rise).abs());
+                self.rise = rise.expect("a step of 1 always fits");
+                let step = self.step()[0] as i64;
                 self.thickness = (self.thickness + step / 2) / step * step;
             }
             _ => {}
@@ -238,9 +249,9 @@ impl Arch {
     /// lattice points, and each side is then wedges of one slope end to
     /// end.
     ///
-    /// The band is its thickness wide along the ground at each foot. Where
-    /// that is a whole number of steps (see [`Arch::settle`]), its sides
-    /// are the opening's sides moved out by those steps: the same angle,
+    /// The band is its thickness wide along the ground at each foot, which
+    /// is a whole number of steps (see [`Arch::settle`]). Its sides are
+    /// the opening's sides moved out by those steps: the same angle,
     /// through lattice points all the way, so the same wedge repeated. An
     /// odd span has a crown one microbrick wide, so that both sides still
     /// run between lattice points.
@@ -252,13 +263,7 @@ impl Arch {
         let crown = |height: i32| [[left + run, legs + height], [right - run, legs + height]];
         let [along, up] = self.step();
         // The band's crown: as many steps up as its feet are steps out.
-        // Where its thickness is no whole number of steps, the height that
-        // keeps its sides nearest the opening's angle.
-        let above = if thick % along == 0 {
-            thick / along * up
-        } else {
-            (thick as f64 * rise as f64 / run as f64).round() as i32
-        };
+        let above = thick / along * up;
         let [crown_left, crown_right] = crown(rise + above);
         let mut corners = vec![[left - thick, 0]];
         if self.filled == 0 {
@@ -488,13 +493,61 @@ mod tests {
             assert_eq!(low as i64, -(span / 2) - made.thickness, "span {span}, rise {rise}");
             assert!(bricks.iter().all(|b| b.min[2] >= 0));
         }
-        // A band thinner than one step is built as asked.
-        let mut thin =
-            Arch { kind: TRIANGULAR, span: 40, rise: 29, thickness: 4, ..Arch::default() };
-        thin.settle();
-        assert_eq!((thin.thickness, thin.rise), (4, 29), "nothing is changed");
-        let low = build(&thin.solid([0; 4])).iter().map(|b| b.min[0]).min().unwrap();
-        assert_eq!(low, -24);
+        // A rise whose step would be wider than the band is passed over:
+        // the nearest whose wedge fits is built.
+        for (span, rise, thickness, built) in [(40, 29, 4, 30), (44, 36, 4, 33), (46, 30, 4, 23)] {
+            let mut made = Arch { kind: TRIANGULAR, span, rise, thickness, ..Arch::default() };
+            made.settle();
+            assert_eq!((made.rise, made.thickness), (built, thickness), "span {span}, rise {rise}");
+            assert!(made.step()[0] as i64 <= thickness);
+            let mut again = made.clone();
+            again.settle();
+            assert_eq!(again.rise, made.rise, "what was built is kept");
+        }
+    }
+
+    /// How many times the arch's outline changes between bending left and
+    /// bending right, walked once round.
+    fn changes(made: &Arch) -> Option<usize> {
+        let loops = crate::taut::outlines(&crate::solid::pieces(&made.slabs([0; 4])[0].region))?;
+        let [ring] = &loops[..] else { return None };
+        let n = ring.len();
+        let bend: Vec<i64> = (0..n)
+            .map(|k| {
+                let (a, b, c) = (ring[k], ring[(k + 1) % n], ring[(k + 2) % n]);
+                ((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])).signum() as i64
+            })
+            .collect();
+        Some((0..n).filter(|&k| bend[k] != bend[(k + 1) % n]).count())
+    }
+
+    /// Both sides of a band bend one way from foot to foot: its outline
+    /// bends left round the outside and the feet, and right round the
+    /// opening, and changes between the two only twice. A side whose slope
+    /// goes shallow and then steep again changes it more often.
+    #[test]
+    fn a_curved_arch_bends_one_way_along_each_side() {
+        let sizes = [
+            (40, 30, 4),
+            (44, 37, 4),
+            (46, 40, 4),
+            (44, 36, 4),
+            (80, 40, 6),
+            (30, 60, 3),
+            (120, 60, 8),
+            (200, 100, 10),
+            (60, 90, 5),
+            (41, 33, 4),
+            (100, 140, 6),
+        ];
+        for kind in (0..KINDS.len() as i64).filter(|kind| *kind != TRIANGULAR) {
+            for (span, rise, thickness) in sizes {
+                let mut made = Arch { span, rise, thickness, ..arch(kind) };
+                made.settle();
+                let name = format!("{} {span} by {rise}, {thickness} thick", KINDS[kind as usize]);
+                assert_eq!(changes(&made), Some(2), "{name}");
+            }
+        }
     }
 
     #[test]
