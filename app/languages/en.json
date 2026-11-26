@@ -96,6 +96,46 @@
         }
       }
     },
+    "sphere": {
+      "name": "Sphere",
+      "help": "A ball, or a dome: its upper half standing on the ground. Sizes that differ make it longer one way than another. It is built of flat facets with no steps, and can be hollow.",
+      "settings": {
+        "kind": {
+          "label": "Kind",
+          "unit": "",
+          "help": "Sphere is the whole ball. Dome is its upper half, with a flat foot on the ground."
+        },
+        "width": {
+          "label": "Size along X",
+          "unit": "microbricks",
+          "help": "How far across it is along x.",
+          "limit": "A hollow one needs room for its wall and a space inside, so it is at least 24 across each way: a smaller size is raised to that."
+        },
+        "depth": {
+          "label": "Size along Y",
+          "unit": "microbricks",
+          "help": "How far across it is along y.",
+          "limit": "A hollow one needs room for its wall and a space inside, so it is at least 24 across each way: a smaller size is raised to that."
+        },
+        "height": {
+          "label": "Height",
+          "unit": "microbricks",
+          "help": "How high it is: a sphere from its lowest point to its highest, a dome from the ground to its top.",
+          "limit": "A hollow one needs room for its wall and a space inside, so a sphere is at least 24 high and a dome at least 12: a lower one is raised to that."
+        },
+        "hollow": {
+          "label": "Hollow",
+          "unit": "",
+          "help": "Only its surface: a wall round a space. A dome is open underneath."
+        },
+        "thickness": {
+          "label": "Thickness",
+          "unit": "microbricks",
+          "help": "How thick a hollow one's wall is, where it is narrowest. Where its sizes differ, the wall is thicker the same way the solid is longer. A thin wall on a large solid is built of many more, smaller bricks.",
+          "limit": "The wall is a whole number of the layers the solid is cut into, at least 3 of them, with at least 3 left for the space inside. A thickness between two such is built as the nearer, and one thinner or thicker than those allow as the thinnest or thickest that can be."
+        }
+      }
+    },
     "pyramid": {
       "name": "Pyramid",
       "help": "Slopes from a base on the ground up to an apex: on a rectangle, a circle or a triangle. It can be hollow.",

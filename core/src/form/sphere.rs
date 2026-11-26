@@ -1,0 +1,502 @@
+//! The sphere and the dome: a ball, or its upper half standing on the
+//! ground. With sizes that differ it is an ellipsoid.
+//!
+//! It is built by the numbered cuts of [`crate::numbered`], whole, with no
+//! steps. A sphere is `x² + y² + z² <= r²`: a sum of one term for each
+//! axis. Each axis is cut at distances from the middle numbered 0 to `K`,
+//! with cut `i` where its term is `i / K` of `r²`, which is at
+//! `r sqrt(i / K)`. A corner of the cuts' boxes is then in the sphere
+//! where its three numbers add up to `K` or less, and one whose numbers
+//! add up to `K` is on the sphere itself. So every corner of the surface
+//! is on the true sphere, as nearly as the lattice has a place for it,
+//! and the bricks between are flat facets: a corner of a box, or a box
+//! less a corner.
+//!
+//! The lower half of a sphere is its upper half's mirror image.
+
+use super::{form, Handle, Kind};
+use crate::merge::{merge, LONGEST};
+use crate::numbered::{self, mirrored, Cut};
+use crate::solid::Solid;
+
+const KINDS: &[&str] = &["sphere", "dome"];
+const DOME: i64 = 1;
+
+const SIZE: Kind = Kind::Whole { min: 2, max: LONGEST as i64 };
+
+form! {
+    /// A sphere, or a dome: its upper half.
+    Sphere, "sphere" {
+        /// Whether it is whole or its upper half.
+        kind: Kind::Choice(KINDS) => 0,
+        /// Its size along x, in microbricks.
+        width: SIZE => 32,
+        /// Its size along y.
+        depth: SIZE => 32,
+        /// Its height: a dome's from the ground to its top.
+        height: SIZE => 32,
+        /// Whether it is only its surface. A dome is open underneath.
+        hollow: Kind::Flag => 0,
+        /// How thick a hollow one's wall is where it is narrowest.
+        thickness: Kind::Whole { min: 1, max: LONGEST as i64 } => 4,
+    }
+}
+
+/// The fewest numbers a hollow one's wall is thick: fewer, and a box the
+/// hollow cuts through is not whole in the solid, and holds no one brick.
+/// The space inside is as many numbers across at least, so that it is
+/// round too.
+const WALL: usize = 3;
+/// The least radius a hollow one can have: room for a wall and a space of
+/// that many numbers each, at two microbricks a number.
+const HOLLOW_RADIUS: i64 = 4 * WALL as i64;
+/// How far from where it belongs a cut may be put, in microbricks: each
+/// is tried in turn until the cuts can be laid.
+const SLACKS: [f64; 4] = [1.0, 2.0, 4.0, 8.0];
+
+/// The cuts along one axis as distances from the middle, numbered from 0,
+/// or `None` if the lattice has no room for `count` of them.
+///
+/// `first` is the nearest a cut can be to the middle: nothing where the
+/// middle is on a lattice plane, half a microbrick where it is in the
+/// middle of a cell. Cut `i` belongs where its distance over `radius`,
+/// squared, is `first_u + i * step_u`. The last cut is the solid's own
+/// `side`, where its size puts it.
+///
+/// The cuts are the lattice places nearest those, by least total squared
+/// distance and none more than `slack` away, among those whose gaps never
+/// grow going outward, which keeps the solid convex. A large solid needs
+/// more slack: its gaps change by less than a microbrick over many cuts,
+/// and whole gaps that never grow cannot follow that closely. Rounding each cut on its own gives gaps like 2, 1, 2,
+/// 1: a surface that folds in and out along every ring. So they are chosen
+/// together, by an exact search from the outside in over the few lattice
+/// places near each ideal one. The state is a cut and the gap outside it.
+/// https://en.wikipedia.org/wiki/Dynamic_programming
+fn cuts(
+    radius: f64,
+    side: f64,
+    first: f64,
+    count: usize,
+    first_u: f64,
+    step_u: f64,
+    slack: f64,
+) -> Option<Vec<f64>> {
+    let ideal = |i: usize| radius * (first_u + i as f64 * step_u).max(0.0).sqrt();
+    let choices = |i: usize| -> Vec<f64> {
+        let near = first + (ideal(i) - first).round();
+        match i {
+            0 => vec![first],
+            _ if i == count => vec![side],
+            _ => (-slack as i64..=slack as i64)
+                .map(|by| near + by as f64)
+                .filter(|t| *t > first && (t - ideal(i)).abs() <= slack)
+                .collect(),
+        }
+    };
+    // For each cut, its states: the cut, the gap outside it, the cost so
+    // far, and which state of the cut outside it this came from.
+    let mut states: Vec<Vec<(f64, f64, f64, usize)>> = vec![Vec::new(); count + 1];
+    states[count] =
+        choices(count).into_iter().map(|t| (t, 1.0, (t - ideal(count)).powi(2), 0)).collect();
+    for i in (0..count).rev() {
+        let mut found: Vec<(f64, f64, f64, usize)> = Vec::new();
+        for t in choices(i) {
+            for (from, &(outer, gap, cost, _)) in states[i + 1].iter().enumerate() {
+                if outer - t < gap {
+                    continue;
+                }
+                let state = (t, outer - t, cost + (t - ideal(i)).powi(2), from);
+                match found.iter_mut().find(|s| s.0 == state.0 && s.1 == state.1) {
+                    Some(s) if s.2 > state.2 => *s = state,
+                    Some(_) => {}
+                    None => found.push(state),
+                }
+            }
+        }
+        states[i] = found;
+    }
+    let mut at = (0..states[0].len()).min_by(|a, b| states[0][*a].2.total_cmp(&states[0][*b].2))?;
+    let mut cuts = Vec::with_capacity(count + 1);
+    for level in &states {
+        cuts.push(level[at].0);
+        at = level[at].3;
+    }
+    Some(cuts)
+}
+
+/// How much further out than the true surface the corners may be aimed,
+/// in microbricks. Corners on the surface itself make a solid that lies
+/// inside it everywhere else. Aiming a little outside shares the
+/// difference between the two sides. Each is tried and the closest kept.
+const SWELLS: [f64; 3] = [0.0, 0.15, 0.3];
+
+/// How many columns each way [`mismatch`] measures at.
+const COLUMNS: usize = 40;
+
+/// How far the solid that cuts make is from the true one: the mean
+/// distance between their surfaces measured up z, over an eighth of the
+/// solid seen from above.
+///
+/// The faceted solid is where the numbers of a point's three distances add
+/// up to `count` or less, a distance between two cuts having a number
+/// between theirs. So its height over a point is found directly: nothing
+/// has to be built to score a choice of cuts, and many can be tried.
+fn mismatch(cuts: &[Vec<f64>; 3], count: usize, radii: [f64; 3]) -> f64 {
+    // The number of a distance along an axis: nothing across the flat
+    // middle, and past the last cut, outside whatever the other axes say.
+    let number = |k: usize, far: f64| {
+        let line = &cuts[k];
+        match line.partition_point(|cut| *cut <= far) {
+            0 => 0.0,
+            i if i <= count => (i - 1) as f64 + (far - line[i - 1]) / (line[i] - line[i - 1]),
+            _ if far <= line[count] => count as f64,
+            _ => 4.0 * count as f64,
+        }
+    };
+    // How far up z a number reaches: the cuts read back from number to
+    // distance.
+    let reach = |level: f64| {
+        let i = (level.floor() as usize).min(count);
+        match cuts[2].get(i + 1) {
+            Some(next) => cuts[2][i] + (level - i as f64) * (next - cuts[2][i]),
+            None => cuts[2][count],
+        }
+    };
+    let (mut off, mut columns) = (0.0, 0.0);
+    for i in 0..COLUMNS * COLUMNS {
+        let at = |k: usize, column: usize| (column as f64 + 0.5) / COLUMNS as f64 * radii[k];
+        let (x, y) = (at(0, i % COLUMNS), at(1, i / COLUMNS));
+        let flat = number(0, x) + number(1, y);
+        let round = (x / radii[0]).powi(2) + (y / radii[1]).powi(2);
+        let truly = radii[2] * (1.0 - round).max(0.0).sqrt();
+        let built = if flat > count as f64 { 0.0 } else { reach(count as f64 - flat) };
+        if truly > 0.0 || built > 0.0 {
+            columns += 1.0;
+            off += (truly - built).abs();
+        }
+    }
+    off / f64::max(columns, 1.0)
+}
+
+impl Sphere {
+    /// Holds the settings to what can be built. A hollow one too small
+    /// for a wall and a space inside is made large enough. Its wall is a
+    /// whole number of the solid's numbers thick (see [`Sphere::wall`]),
+    /// so a thickness between two of those is built as the nearer.
+    pub fn settle(&mut self) {
+        if self.hollow == 0 {
+            return;
+        }
+        let across = 2 * HOLLOW_RADIUS;
+        let high = if self.kind == DOME { HOLLOW_RADIUS } else { across };
+        self.width = self.width.max(across);
+        self.depth = self.depth.max(across);
+        self.height = self.height.max(high);
+        // What is built is shown only if asking for that builds the same:
+        // the numbers a solid is cut into depend on the thickness too.
+        let built = Sphere { thickness: self.built_thickness(), ..*self };
+        if built.numbers() == self.numbers() {
+            *self = built;
+        }
+    }
+
+    /// It has no stretch to take away.
+    pub fn unstretched(&self) -> Option<Sphere> {
+        None
+    }
+
+    /// A dot on each side and one on the top. Each moves its own side and
+    /// leaves the opposite side where it is. With Shift, all three sizes
+    /// are made the dot's own, and it grows about its middle.
+    pub fn handles(&self) -> Vec<Handle> {
+        const EVEN: &[(usize, i64)] = &[(1, 2), (2, 2), (3, 2)];
+        const OTHERS: [&[usize]; 3] = [&[2, 3], &[1, 3], &[1, 2]];
+        let side = |axis: usize, high| Handle {
+            even: EVEN,
+            alike: OTHERS[axis],
+            ..Handle::new(axis + 1, axis, high)
+        };
+        vec![side(0, false), side(0, true), side(1, false), side(1, true), side(2, true)]
+    }
+
+    /// Its radii, and how far its middle is from a lattice plane along
+    /// each axis: half a microbrick where its size is odd. A dome's foot
+    /// is its middle, on the ground.
+    fn radii(&self) -> ([f64; 3], [f64; 3]) {
+        let dome = self.kind == DOME;
+        let sizes = [self.width, self.depth, if dome { 2 * self.height } else { self.height }];
+        (sizes.map(|size| size as f64 / 2.0), sizes.map(|size| (size % 2) as f64 / 2.0))
+    }
+
+    /// Its least radius: where a hollow one's wall is narrowest.
+    fn least(&self) -> f64 {
+        self.radii().0.into_iter().fold(f64::INFINITY, f64::min)
+    }
+
+    /// The share of the numbers that a wall of this thickness is: the
+    /// space inside is the same solid smaller, and a solid `1 - t / r` as
+    /// large has that squared of the numbers.
+    fn wall_share(&self) -> f64 {
+        1.0 - (1.0 - self.thickness as f64 / self.least()).max(0.0).powi(2)
+    }
+
+    /// How many numbers the solid is best cut into.
+    ///
+    /// More numbers are finer facets and more bricks. A facet stands off
+    /// the true surface by about the radius over eight times the numbers,
+    /// so a larger solid needs more of them, but not in proportion: twice
+    /// the square root of the least radius, which grows evenly as a side
+    /// is dragged. A hollow one needs enough that its wall is [`WALL`] of
+    /// them, which for a thin wall is many more. A small one has no room
+    /// for so many, since cuts cannot be nearer than a microbrick: there
+    /// it is half the least radius.
+    fn wanted(&self) -> usize {
+        let least = self.least();
+        let smooth = 2.0 * least.sqrt();
+        let thin = if self.hollow != 0 { WALL as f64 / self.wall_share() } else { 0.0 };
+        (smooth.max(thin).min(least / 2.0).round() as usize).max(1)
+    }
+
+    /// How many numbers the solid is cut into, and how many of them a
+    /// hollow one's wall is thick: the nearest whole number to its
+    /// thickness, with at least [`WALL`] in the wall and in the space.
+    fn numbers(&self) -> (usize, Option<usize>) {
+        let count = self.outward().0;
+        let hollow = self.hollow != 0 && count >= 2 * WALL;
+        let wall =
+            || ((count as f64 * self.wall_share()).round() as usize).clamp(WALL, count - WALL);
+        (count, hollow.then(wall))
+    }
+
+    /// How thick the wall is built, in microbricks, where it is
+    /// narrowest.
+    fn built_thickness(&self) -> i64 {
+        let (count, wall) = self.numbers();
+        let inside = 1.0 - wall.unwrap_or(count) as f64 / count as f64;
+        ((self.least() * (1.0 - inside.sqrt())).round() as i64).max(1)
+    }
+
+    /// The cuts of each axis outward from its middle, with how many
+    /// numbers they have.
+    ///
+    /// The lattice suits some numbers better than others at each size, so
+    /// one fewer and one more than are wanted (see [`Sphere::wanted`]) are
+    /// tried too. The cuts are the closest to the true solid (see
+    /// [`mismatch`]) of those aimed at each of [`SWELLS`], improved a cut
+    /// at a time: each cut is tried a microbrick in and a microbrick out,
+    /// wherever that leaves the gaps in order, and the best such move
+    /// made until none helps. The search in [`cuts`] places cuts by their
+    /// distance from where they belong; this places them by what that
+    /// does to the solid, which is the thing wanted.
+    /// https://en.wikipedia.org/wiki/Hill_climbing
+    ///
+    /// The last answer is kept, since a form is asked for its cuts more
+    /// than once as it is settled and built.
+    fn outward(&self) -> (usize, [Vec<Cut>; 3]) {
+        thread_local! {
+            static LAST: std::cell::RefCell<Option<(Sphere, (usize, [Vec<Cut>; 3]))>> =
+                const { std::cell::RefCell::new(None) };
+        }
+        // The thickness only matters through the numbers wanted, and the
+        // colour of nothing: the key is what the cuts depend on.
+        let key = Sphere { thickness: self.wanted() as i64, ..*self };
+        let kept = |last: &Option<(Sphere, (usize, [Vec<Cut>; 3]))>| {
+            last.as_ref().filter(|(known, _)| *known == key).map(|(_, cuts)| cuts.clone())
+        };
+        LAST.with_borrow(kept).unwrap_or_else(|| {
+            let found = self.search();
+            LAST.set(Some((key, found.clone())));
+            found
+        })
+    }
+
+    /// The search [`Sphere::outward`] keeps the answer of.
+    fn search(&self) -> (usize, [Vec<Cut>; 3]) {
+        let (radii, first) = self.radii();
+        let made = |count: usize, swell: f64| -> Option<[Vec<f64>; 3]> {
+            let aimed = radii.map(|radius| radius + swell);
+            let first_u: [f64; 3] = std::array::from_fn(|k| (first[k] / aimed[k]).powi(2));
+            let step_u = (1.0 - first_u.iter().sum::<f64>()) / count as f64;
+            let axis = |k: usize| {
+                let cuts =
+                    |slack| cuts(aimed[k], radii[k], first[k], count, first_u[k], step_u, slack);
+                SLACKS.into_iter().find_map(cuts)
+            };
+            Some([axis(0)?, axis(1)?, axis(2)?])
+        };
+        let scored = |count: usize, cuts: [Vec<f64>; 3]| (mismatch(&cuts, count, radii), cuts);
+        let closest = |count: usize| {
+            let aimed =
+                SWELLS.into_iter().filter_map(|swell| Some(scored(count, made(count, swell)?)));
+            Some((count, aimed.min_by(|a, b| a.0.total_cmp(&b.0))?))
+        };
+        let wanted = self.wanted();
+        let fewest = if self.hollow != 0 { 2 * WALL } else { 1 };
+        let (count, (mut score, mut cuts)) = (wanted.saturating_sub(1)..=wanted + 1)
+            .filter(|count| *count >= fewest)
+            .filter_map(closest)
+            .min_by(|a, b| a.1 .0.total_cmp(&b.1 .0))
+            .or_else(|| closest(1))
+            .expect("one number always has room");
+        // Axes that are alike keep the same cuts, so that a sphere stays
+        // the same seen along each of them.
+        let alike = |a: usize, b: usize| radii[a] == radii[b];
+        loop {
+            let mut better: Option<(f64, [Vec<f64>; 3])> = None;
+            for axis in (0..3).filter(|a| (0..*a).all(|b| !alike(*a, b))) {
+                for (i, step) in (1..count).flat_map(|i| [(i, -1.0), (i, 1.0)]) {
+                    let mut moved = cuts.clone();
+                    (0..3).filter(|k| alike(axis, *k)).for_each(|k| moved[k][i] += step);
+                    let gaps: Vec<f64> = moved[axis].windows(2).map(|w| w[1] - w[0]).collect();
+                    if gaps.iter().any(|gap| *gap < 1.0) || gaps.windows(2).any(|g| g[1] > g[0]) {
+                        continue;
+                    }
+                    let now = mismatch(&moved, count, radii);
+                    if now < better.as_ref().map_or(score, |b| b.0) - 1e-9 {
+                        better = Some((now, moved));
+                    }
+                }
+            }
+            match better {
+                Some(found) => (score, cuts) = found,
+                None => break,
+            }
+        }
+        let outward = |k: usize| -> Vec<Cut> {
+            cuts[k].iter().enumerate().map(|(i, t)| ((t - first[k]) as i32, i as i32)).collect()
+        };
+        (count, [outward(0), outward(1), outward(2)])
+    }
+
+    /// Its solid: bricks, as the numbered cuts give them.
+    pub fn solid(&self, colour: [u8; 4]) -> Solid {
+        let (count, [x, y, z]) = self.outward();
+        let (xs, ys) = (mirrored(self.width, &x), mirrored(self.depth, &y));
+        let wall = self.numbers().1.map(|wall| wall as i32);
+        let over = |n: [i32; 3]| n[0] + n[1] + n[2] - count as i32;
+        let half = |zs: &[Cut]| numbered::bricks([&xs, &ys, zs], over, wall, colour);
+        if self.kind == DOME {
+            return Solid { bricks: half(&z), ..Solid::default() };
+        }
+        // The upper half stands on the middle, or a microbrick above it
+        // where the height is odd, with a strip a microbrick high between
+        // the halves.
+        let (middle, odd) = ((self.height / 2) as i32, (self.height % 2) as i32);
+        let raised: Vec<Cut> = z.iter().map(|&(far, n)| (middle + odd + far, n)).collect();
+        let mut bricks = half(&raised);
+        let lower: Vec<_> = bricks.iter().map(|b| b.across(2, self.height as i32)).collect();
+        bricks.extend(lower);
+        if odd == 1 {
+            bricks.extend(half(&[(middle, 0), (middle + 1, 0)]));
+        }
+        Solid { bricks: merge(bricks), ..Solid::default() }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::Form;
+    use super::*;
+    use crate::Brick;
+
+    fn sphere(width: i64, depth: i64, height: i64) -> Sphere {
+        Sphere { width, depth, height, ..Sphere::default() }
+    }
+
+    fn volume(bricks: &[Brick]) -> f64 {
+        bricks.iter().map(Brick::volume6).sum::<i64>() as f64 / 6.0
+    }
+
+    /// It fills its box, and has the volume of the true solid to within a
+    /// few parts in a hundred.
+    #[test]
+    fn it_is_as_large_as_asked_and_nearly_the_volume_of_a_true_one() {
+        for (width, depth, height) in
+            [(32, 32, 32), (33, 33, 33), (64, 64, 64), (48, 32, 24), (21, 40, 17)]
+        {
+            let made = sphere(width, depth, height);
+            let (low, high) = Form::Sphere(made).bounds();
+            let (half, deep) = ((width / 2) as i32, (depth / 2) as i32);
+            assert_eq!(low, [-half, -deep, 0], "{width} by {depth} by {height}");
+            assert_eq!(high, [width as i32 - half, depth as i32 - deep, height as i32]);
+            let truly = std::f64::consts::PI / 6.0 * (width * depth * height) as f64;
+            let share = volume(&made.solid([0; 4]).bricks) / truly;
+            assert!((0.92..=1.06).contains(&share), "{width} by {depth} by {height}: {share}");
+        }
+        // The largest the game's bricks allow is cut too.
+        let (count, _) = sphere(4000, 4000, 4000).outward();
+        assert!(count > 80, "{count}");
+    }
+
+    /// Every brick's mirror image in each of the three planes through the
+    /// middle is in it too, and a dome is the upper half of the sphere
+    /// twice as high.
+    #[test]
+    fn it_is_its_own_mirror_image_and_a_dome_is_its_upper_half() {
+        for (width, depth, height) in [(32, 32, 32), (33, 31, 27), (48, 32, 24)] {
+            let made = sphere(width, depth, height);
+            let bricks = made.solid([0; 4]).bricks;
+            // Along x and y the middle is half a microbrick over where the
+            // size is odd.
+            for (axis, twice) in [(0, width % 2), (1, depth % 2), (2, height)] {
+                let mirrored = crate::merge::merge(
+                    bricks.iter().map(|b| b.across(axis, twice as i32)).collect(),
+                );
+                let key = |b: &Brick| (b.min, b.ext, b.shape);
+                let (mut a, mut b): (Vec<_>, Vec<_>) =
+                    (bricks.iter().map(key).collect(), mirrored.iter().map(key).collect());
+                a.sort();
+                b.sort();
+                assert_eq!(a, b, "{width} by {depth} by {height}, axis {axis}");
+            }
+        }
+        let dome = Sphere { kind: DOME, height: 16, ..Sphere::default() };
+        let whole = volume(&sphere(32, 32, 32).solid([0; 4]).bricks);
+        assert_eq!(volume(&dome.solid([0; 4]).bricks) * 2.0, whole);
+    }
+
+    /// Hollow, it is a wall round a space: under two thirds of the solid,
+    /// with nothing at its middle, and a dome is open underneath. One too
+    /// small for a wall is made large enough.
+    #[test]
+    fn a_hollow_one_is_a_wall_round_a_space() {
+        let holds = |bricks: &[Brick], p: [i32; 3]| {
+            bricks.iter().any(|b| (0..3).all(|a| b.min[a] <= p[a] && p[a] < b.max()[a]))
+        };
+        let mut hollow = Sphere { hollow: 1, ..sphere(40, 40, 40) };
+        hollow.settle();
+        assert_eq!(hollow.width, 40, "large enough as it is");
+        let (shell, solid) = (hollow.solid([0; 4]).bricks, sphere(40, 40, 40).solid([0; 4]).bricks);
+        assert!(volume(&shell) < 0.67 * volume(&solid));
+        assert!(holds(&shell, [0, 0, 39]) && !holds(&shell, [0, 0, 20]));
+        let mut dome = Sphere { kind: DOME, hollow: 1, ..sphere(40, 40, 20) };
+        dome.settle();
+        let shell = dome.solid([0; 4]).bricks;
+        assert!(holds(&shell, [0, 0, 19]) && !holds(&shell, [0, 0, 0]), "open underneath");
+        let mut small = Sphere { hollow: 1, ..sphere(6, 6, 6) };
+        small.settle();
+        assert_eq!((small.width, small.depth, small.height), (24, 24, 24));
+        // A thicker wall is more of the solid, and the thickness shown is
+        // one that builds what is shown.
+        let shell = |thickness: i64| {
+            let mut made = Sphere { hollow: 1, thickness, ..sphere(120, 120, 120) };
+            made.settle();
+            let mut again = made;
+            again.settle();
+            assert_eq!(again, made, "thickness {thickness}");
+            (made.thickness, volume(&made.solid([0; 4]).bricks))
+        };
+        let (thin, thick) = (shell(4), shell(20));
+        assert!((3..=6).contains(&thin.0) && (18..=22).contains(&thick.0), "{thin:?} {thick:?}");
+        let truly =
+            |t: f64| std::f64::consts::PI * 4.0 / 3.0 * (60f64.powi(3) - (60.0 - t).powi(3));
+        for (thickness, volume) in [thin, thick] {
+            let share = volume / truly(thickness as f64);
+            // The thickness shown is a whole number, and what is built is
+            // within half a microbrick of it.
+            assert!((0.85..=1.15).contains(&share), "thickness {thickness}: {share}");
+        }
+        let (shell, solid) = (small.solid([0; 4]).bricks, sphere(24, 24, 24).solid([0; 4]).bricks);
+        assert!(volume(&shell) < 0.85 * volume(&solid));
+    }
+}
