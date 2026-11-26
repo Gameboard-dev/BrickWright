@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 /// Where the prefab file is written: `clipboard/brickwright-build.brz` in
 /// the program's own folder (see [`crate::places::data`]).
-fn prefab_path() -> Result<PathBuf, String> {
+pub fn prefab_path() -> Result<PathBuf, String> {
     let data = crate::places::data()
         .ok_or("the folder for the prefab file is not known: the system names no home folder.")?;
     Ok(data.join("clipboard").join("brickwright-build.brz"))
@@ -22,9 +22,7 @@ pub fn copy(build: &Build) -> Result<String, String> {
     if build.is_empty() {
         return Err("there are no bricks to copy.".into());
     }
-    let bytes = super::prefab(build)?
-        .to_brz_vec()
-        .map_err(|e| format!("the prefab could not be made ({e})."))?;
+    let bytes = super::prefab_bytes(build)?;
     let path = prefab_path()?;
     let failed = |e: std::io::Error| {
         format!("the prefab file {} could not be written ({e}). Check that the folder can be written to.", path.display())
@@ -40,6 +38,22 @@ pub fn copy(build: &Build) -> Result<String, String> {
         path.display(),
         bytes.len()
     ))
+}
+
+/// The first file on the clipboard that the editor opens, if files were
+/// copied there, as Explorer's Copy puts them.
+#[cfg(windows)]
+pub fn file() -> Option<PathBuf> {
+    use clipboard_win::{formats, Clipboard, Getter};
+    let _open = Clipboard::new_attempts(10).ok()?;
+    let mut files: Vec<String> = Vec::new();
+    formats::FileList.read_clipboard(&mut files).ok()?;
+    files.into_iter().map(PathBuf::from).find(|file| super::open::takes(file))
+}
+
+#[cfg(not(windows))]
+pub fn file() -> Option<PathBuf> {
+    None
 }
 
 /// Puts a file on the clipboard as Explorer's Copy does (the file-list

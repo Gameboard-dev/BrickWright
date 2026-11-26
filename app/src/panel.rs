@@ -18,12 +18,13 @@ const LIST: f32 = 180.0;
 
 /// What the panel remembers between frames.
 pub struct Panel {
-    /// The name in the save box, and in the world box. A web page has
-    /// neither: it writes no files.
-    #[cfg(not(target_arch = "wasm32"))]
-    save_name: String,
+    /// The name in the world box. A web page has none: it writes no files.
     #[cfg(not(target_arch = "wasm32"))]
     world_name: String,
+    /// The bricks the last file opened had that were left out, by the
+    /// game's name for them with how many of each, and how many stood on
+    /// grids of their own: shown until dismissed.
+    left_out: Option<(Vec<(String, usize)>, usize)>,
     #[cfg(not(target_arch = "wasm32"))]
     replace: bool,
     /// Whether the selected form's sizes are drawn beside it.
@@ -57,8 +58,7 @@ pub struct Panel {
 impl Default for Panel {
     fn default() -> Panel {
         Panel {
-            #[cfg(not(target_arch = "wasm32"))]
-            save_name: String::new(),
+            left_out: None,
             #[cfg(not(target_arch = "wasm32"))]
             world_name: String::new(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -82,7 +82,7 @@ impl Default for Panel {
 impl Panel {
     /// Whether a window of the panel's is open and has the keys.
     pub fn busy(&self) -> bool {
-        self.controls || self.console.is_open()
+        self.controls || self.console.is_open() || self.left_out.is_some()
     }
 
     /// Adds a form where the panel's choice says: on the selected form's
@@ -118,6 +118,27 @@ impl Panel {
         if !words.is_empty() {
             let corner = view.left_bottom() + egui::vec2(14.0, -14.0);
             ui::hint(ctx, egui::Align2::LEFT_BOTTOM, corner, words);
+        }
+        // What a file opened had that the editor could not take.
+        if let Some((kinds, apart)) = &self.left_out {
+            let mut open = true;
+            ui::window(ctx, "Bricks left out", [460.0, 320.0], &mut open, |ui| {
+                let count: usize = kinds.iter().map(|kind| kind.1).sum();
+                if count > 0 {
+                    ui.label(text::panel("left_out").replace("{count}", &count.to_string()));
+                    egui::ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
+                        for (name, bricks) in kinds {
+                            ui.monospace(format!("{bricks:>8}  {name}"));
+                        }
+                    });
+                }
+                if *apart > 0 {
+                    ui.label(text::panel("left_apart").replace("{count}", &apart.to_string()));
+                }
+            });
+            if !open {
+                self.left_out = None;
+            }
         }
         match self.console.show(ctx, view, editor, controls) {
             Some(Done::Said(line)) => self.status = format!("Done: {line}"),
@@ -477,47 +498,39 @@ impl Panel {
         }
     }
 
-    /// Saves, Copy and Save as World.
+    /// Opens a prefab or a world: its forms are added if Brickwright wrote
+    /// it, and otherwise its bricks, as bricks that stand with the forms.
+    /// What was left out is kept to be shown (see [`Panel::commands`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn open(&mut self, editor: &mut Editor, path: &std::path::Path) {
+        let opened = match crate::export::open::file(path) {
+            Ok(opened) => opened,
+            Err(why) => return self.status = format!("Not done: {why}"),
+        };
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        self.status = match opened.document {
+            Some(document) => {
+                let forms = document.forms().len();
+                self.apply(editor, Command::Insert(document), true);
+                format!("Opened {name}: {forms} forms.")
+            }
+            None => {
+                let bricks = opened.bricks.len();
+                editor.backdrop.extend(opened.bricks);
+                format!("Opened {name}: {bricks} bricks. It was not made here, so they are bricks and not forms.")
+            }
+        };
+        if !opened.left_out.is_empty() || opened.apart > 0 {
+            self.left_out = Some((opened.left_out, opened.apart));
+        }
+    }
+
+    /// Save as World.
     #[cfg(not(target_arch = "wasm32"))]
     fn files(&mut self, ui: &mut egui::Ui, editor: &mut Editor) {
-        use crate::{export, saves};
+        use crate::export;
         let said =
             |done: Result<String, String>| done.unwrap_or_else(|why| format!("Not done: {why}"));
-        ui.strong("Save").on_hover_text(text::panel("save"));
-        match saves::folder() {
-            Err(why) => {
-                ui.label(why);
-            }
-            Ok(folder) => {
-                ui.horizontal(|ui| {
-                    ui.add(
-                        egui::TextEdit::singleline(&mut self.save_name)
-                            .hint_text("name")
-                            .desired_width(120.0),
-                    )
-                    .on_hover_text(text::panel("save_name"));
-                    if ui.button("Save").on_hover_text(text::panel("save")).clicked() {
-                        self.status = said(saves::save(&editor.document, &folder, &self.save_name));
-                    }
-                    if ui.button("Open").on_hover_text(text::panel("open")).clicked() {
-                        match saves::open(&folder, &self.save_name) {
-                            Ok(document) => {
-                                self.apply(editor, Command::Open(document), true);
-                                self.status = format!("Opened {}.", self.save_name);
-                            }
-                            Err(why) => self.status = format!("Not done: {why}"),
-                        }
-                    }
-                });
-                for name in saves::list(&folder) {
-                    if ui.small_button(&name).on_hover_text(text::panel("saved")).clicked() {
-                        self.save_name = name;
-                    }
-                }
-                ui.small(folder.display().to_string()).on_hover_text(text::panel("save_folder"));
-            }
-        }
-        ui.separator();
         ui.strong("To Brickadia").on_hover_text(text::panel("to_brickadia"));
         ui.horizontal(|ui| {
             ui.add(

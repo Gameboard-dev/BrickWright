@@ -92,7 +92,8 @@ impl Stage {
     /// be given.
     fn refresh(&mut self, editor: &Editor) -> Vec<Change> {
         let mut changes = Vec::new();
-        if self.backdrop.is_none() {
+        // The backdrop is given once, and again if a file opened added to it.
+        if self.backdrop.is_none_or(|(bricks, _)| bricks != editor.backdrop.len()) {
             self.backdrop = Some((editor.backdrop.len(), 0));
             changes.push(Change::Backdrop);
         }

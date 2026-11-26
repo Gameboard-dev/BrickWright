@@ -364,6 +364,12 @@ impl ApplicationHandler<Wake> for App {
             WindowEvent::CloseRequested => return event_loop.exit(),
             WindowEvent::RedrawRequested => return self.draw(event_loop),
             WindowEvent::Resized(size) => live.resize(*size),
+            // A prefab or a world dropped on the window is opened.
+            #[cfg(not(target_arch = "wasm32"))]
+            WindowEvent::DroppedFile(file) if crate::export::open::takes(file) => {
+                let shell = &mut live.shell;
+                shell.panel.open(&mut shell.editor, file);
+            }
             _ => {}
         }
         // Every other event goes to egui, which the panel and the view both

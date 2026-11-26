@@ -137,17 +137,12 @@
     "pick": "Click this, then click any form in the view, to give the selected form that form's colour.",
     "fit": "Puts the camera back where it takes in the selected form, or its whole grid where whole grids are worked on. With no form selected, it takes in everything.",
     "rulers": "Shows the selected form's size along x, y and z beside it, in microbricks.",
-    "save": "Saves the forms, not the bricks: a save is small, and opening it builds the bricks again. Saves are kept in the folder shown below.",
-    "world": "Saves every form as a Brickadia world of this name. The editor's ground is the game's ground: a form lifted off it here is as far off it there. If anything is below the ground, the whole build is raised until nothing is.",
+    "world": "Saves everything as a Brickadia world of that name, resting on the game's ground. The file also holds the editor's own record of the forms, which the game passes by: drop the world on this window, or copy it in Explorer and press Ctrl+V here, to open it again as forms.",
     "counts": "How many bricks the forms make, how many of their faces can be seen and are drawn, and how long a frame takes while the view is moving.",
     "undo": "Takes back the last change to the forms and grids.",
     "redo": "Makes again the change the last undo took back.",
     "select": "Selects this form, to change its settings and to show its dots. In the view, Shift and a click selects a form with those already selected, or lets it go, and Shift and a drag draws a rectangle that selects every form in it.",
     "remove": "Removes this form. A grid left with no form goes with it.",
-    "save_name": "The name of the save to write or to open.",
-    "open": "Opens the save of this name in place of the forms there now. Undo brings them back.",
-    "saved": "A save in the folder. Click to put its name in the box.",
-    "save_folder": "The folder saves are kept in. Set the environment variable BRICKWRIGHT_SAVES to use another.",
     "to_brickadia": "The two ways to get the forms into the game: a prefab on the clipboard, or a world file.",
     "world_name": "The name of the world to save.",
     "replace": "Lets Save as World write over a world of the same name. Without it, the save is refused if the name is taken.",
@@ -176,7 +171,9 @@
     "work_whole": "Clicking a form selects its whole grid. Dragging moves the grid, with everything on it, anywhere over the ground. Holding the arrows key shows arrows that move it along one axis of the world. Holding the turning key shows the rings, which turn it by any angle.",
     "fold": "Folds every grid's list of forms away, or opens them all. Each grid's own arrow folds its list alone.",
     "material": "What the form's bricks are made of in the game, from the game's own list. Plastic is the usual one and is not seen through. Glass is seen through by as much as its Transparency. The editor's view draws every material alike for now.",
-    "transparency": "How far glass is seen through in the game: 0 is not at all and 10 is wholly clear. The editor's view does not show it yet."
+    "transparency": "How far glass is seen through in the game: 0 is not at all and 10 is wholly clear. The editor's view does not show it yet.",
+    "left_out": "{count} bricks of this file are kinds the editor has no shape for, and were left out. They are listed by the game's own name for them, with how many of each.",
+    "left_apart": "{count} bricks stand on grids of their own in this file, such as a vehicle's or a part of a build at an angle. Those are not read yet, and were left out."
   },
   "controls": {
     "forward": {
@@ -225,11 +222,11 @@
     },
     "copy": {
       "name": "Copy",
-      "help": "Copies the selected forms, to paste in the editor. Where whole grids are worked on, each selected grid is copied whole. They are put on the clipboard as a prefab as well, to paste in Brickadia with Ctrl+V."
+      "help": "Copies the selected forms, to paste in the editor. Where whole grids are worked on, each selected grid is copied whole. They are put on the clipboard as a prefab as well, to paste in Brickadia with Ctrl+V. The prefab holds the editor's own record of the forms, so it is a save too."
     },
     "paste": {
       "name": "Paste",
-      "help": "Adds what was copied beside where it was copied from, and selects it. Forms go on the grid they came from. A whole grid becomes a new grid."
+      "help": "Adds what was copied beside where it was copied from, and selects it. Forms go on the grid they came from. A whole grid becomes a new grid. If a prefab (.brz) or a world (.brdb) was copied in Explorer, that file is opened instead."
     },
     "fit": {
       "name": "Fit view",

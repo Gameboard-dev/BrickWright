@@ -116,6 +116,9 @@ pub enum Command {
     },
     /// What was copied is added beside where it was copied from.
     Paste,
+    /// Another document's grids and forms are added to this one, where
+    /// they stand: a file opened.
+    Insert(Document),
     Undo,
     Redo,
     /// Another document in place of this one: a save opened.
@@ -128,6 +131,9 @@ pub enum Command {
 pub struct Build {
     pub bricks: Vec<Brick>,
     pub turned: Vec<Turned>,
+    /// The forms it was built from, as a save's text: what the editor
+    /// opens the file by. Empty for bricks that came from no forms.
+    pub record: String,
 }
 
 /// A turned grid in a [`Build`]: its bricks as they stand on it, and how
@@ -176,7 +182,7 @@ impl Turned {
 impl Build {
     /// A build of bricks on the world's grid alone.
     pub fn of(bricks: Vec<Brick>) -> Build {
-        Build { bricks, turned: Vec::new() }
+        Build { bricks, ..Build::default() }
     }
 
     /// How many bricks it has in all.
@@ -309,7 +315,8 @@ impl Editor {
         // A grid with no bricks, as a form of parts alone leaves its own,
         // is not a grid of the game's.
         let turned = grids.chain(parts).filter(|turned| !turned.bricks.is_empty()).collect();
-        Build { bricks, turned }.merged()
+        let record = crate::saves::to_json(document).to_string();
+        Build { bricks, turned, record }.merged()
     }
 
     /// Carries out a command as one step of undo. Returns the id of a form
@@ -391,9 +398,17 @@ impl Editor {
                 self.copied = (grids.map(|grid| (*grid, of(grid))).collect(), whole);
                 return Ok(None);
             }
-            Command::Paste => {
-                let (copied, whole) = self.copied.clone();
-                // Beside what was copied, along x, with a gap.
+            command @ (Command::Paste | Command::Insert(_)) => {
+                // A document comes in whole, grid by grid, where it stands.
+                // What was copied goes beside where it was copied from.
+                let (copied, whole, beside) = match command {
+                    Command::Insert(other) => {
+                        let on = |grid: &Grid| other.on_grid(grid.id).copied().collect();
+                        (other.grids().iter().map(|grid| (*grid, on(grid))).collect(), true, 0)
+                    }
+                    _ => (self.copied.0.clone(), self.copied.1, 1),
+                };
+                // Along x, with a gap.
                 let ends = copied.iter().flat_map(|(_, forms)| forms).map(|placed| {
                     let (low, high) = placed.bounds();
                     (low[0] + placed.at[0], high[0] + placed.at[0])
@@ -401,7 +416,7 @@ impl Editor {
                 let Some((low, high)) = ends.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1))) else {
                     return Ok(None);
                 };
-                let along = high - low + GAP;
+                let along = (high - low + GAP) * beside;
                 let mut pasted = BTreeSet::new();
                 for (grid, forms) in copied {
                     // Forms go on the grid they came from, if it is still

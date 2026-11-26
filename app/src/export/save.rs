@@ -152,7 +152,13 @@ pub fn save(build: &Build, folder: &Path, name: &str, replace: bool) -> Result<S
     // that is there, not replace it.
     let mut part = Part(folder.join(format!("{stem}.brdb.part")), false);
     let _ = std::fs::remove_file(&part.0);
-    world.write_brdb(&part.0).map_err(|e| failed("writing the world", &part.0, e.to_string()))?;
+    let written = brdb::Brdb::new(&part.0)
+        .map_err(|e| e.to_string())
+        .and_then(|file| {
+            let entries = super::entries(&world, &build.record)?;
+            file.write_pending("Brickwright", entries).map_err(|e| e.to_string())
+        });
+    written.map_err(|e| failed("writing the world", &part.0, e))?;
     if !replace && path.exists() {
         return Err(taken());
     }

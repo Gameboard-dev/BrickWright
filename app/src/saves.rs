@@ -1,7 +1,9 @@
-//! A document as text, and saves on disk.
+//! A document as text: a save.
 //!
 //! A save holds the grids and the forms on them, and nothing else: bricks
-//! are built again when it is opened. It is JSON, written and read through
+//! are built again when it is opened. It has no file of its own. It is
+//! kept inside the game's files that the editor writes, a prefab or a
+//! world, as an entry the game passes by (see `crate::export::RECORD`). It is JSON, written and read through
 //! the settings tables, so a new form or setting is saved with no code here.
 //! The same text is what the MCP tools give for the workspace.
 //!
@@ -313,73 +315,6 @@ pub fn keys<'a>(
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
-pub use files::*;
-
-/// Saves as files. A web page has none.
-#[cfg(not(target_arch = "wasm32"))]
-mod files {
-    use super::*;
-    use std::path::{Path, PathBuf};
-
-    /// The environment variable that names the folder saves are kept in.
-    pub const FOLDER_VARIABLE: &str = "BRICKWRIGHT_SAVES";
-
-    /// The folder saves are kept in: the one [`FOLDER_VARIABLE`] names, or
-    /// `saves` in the program's own folder (see [`crate::places::data`]).
-    pub fn folder() -> Result<PathBuf, String> {
-        let set = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
-        set(FOLDER_VARIABLE)
-            .or_else(|| crate::places::data().map(|data| data.join("saves")))
-            .ok_or_else(|| format!("the folder for saves is not known. Set the environment variable {FOLDER_VARIABLE} to a folder."))
-    }
-
-    fn path(folder: &Path, name: &str) -> PathBuf {
-        folder.join(format!("{}.json", crate::export::save::file_stem(name)))
-    }
-
-    /// Writes the document as the save `name` in `folder`, over any save of
-    /// that name. Written beside its place first and then moved, so a save
-    /// that fails does not harm the one there. Returns what to tell the user.
-    pub fn save(document: &Document, folder: &Path, name: &str) -> Result<String, String> {
-        let path = path(folder, name);
-        let failed = |e: std::io::Error| {
-            format!("the save {} could not be written ({e}). Check that the folder can be written to, or set {FOLDER_VARIABLE} to another.", path.display())
-        };
-        std::fs::create_dir_all(folder).map_err(failed)?;
-        let part = path.with_extension("json.part");
-        let text = serde_json::to_string_pretty(&to_json(document)).expect("a document is JSON");
-        std::fs::write(&part, text).and_then(|()| std::fs::rename(&part, &path)).map_err(failed)?;
-        Ok(format!("Saved {} forms as {}.", document.forms().len(), path.display()))
-    }
-
-    /// Reads the save `name` from `folder`.
-    pub fn open(folder: &Path, name: &str) -> Result<Document, String> {
-        let path = path(folder, name);
-        let failed =
-            |why: String| format!("the save {} could not be opened: {why}.", path.display());
-        let length = std::fs::metadata(&path).map_err(|e| failed(e.to_string()))?.len();
-        if length > MOST_BYTES {
-            return Err(failed(format!(
-                "it is {length} bytes, more than the {MOST_BYTES} a save may be"
-            )));
-        }
-        let text = std::fs::read_to_string(&path).map_err(|e| failed(e.to_string()))?;
-        from_text(&text).map_err(failed)
-    }
-
-    /// The names of the saves in `folder`, in order.
-    pub fn list(folder: &Path) -> Vec<String> {
-        let Ok(entries) = std::fs::read_dir(folder) else { return Vec::new() };
-        let mut names: Vec<String> = entries
-            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
-            .filter_map(|name| name.strip_suffix(".json").map(String::from))
-            .collect();
-        names.sort();
-        names
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -465,20 +400,5 @@ mod tests {
         for bad in ["d6d0c4ff", "#d6d0c4f", "#gggggg", "#ééé", ""] {
             assert_eq!(colour_in(bad), None, "{bad}");
         }
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    #[test]
-    fn a_save_is_written_listed_and_opened() {
-        let folder =
-            std::env::temp_dir().join(format!("brickwright-test-saves-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        assert!(list(&folder).is_empty());
-        save(&sample(), &folder, "my: hall").unwrap();
-        save(&Document::default(), &folder, "empty").unwrap();
-        assert_eq!(list(&folder), ["empty", "my hall"]);
-        assert_eq!(open(&folder, "my: hall"), Ok(sample()));
-        assert!(open(&folder, "no such").unwrap_err().contains("no such.json"));
-        let _ = std::fs::remove_dir_all(&folder);
     }
 }

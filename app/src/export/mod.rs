@@ -11,10 +11,12 @@
 //! start at z = 0 rests on it.
 
 pub mod clipboard;
+pub mod open;
 pub mod save;
 
 use crate::editor::Build;
 use brdb::assets::materials::{GLASS, GLOW, HOLOGRAM, METALLIC, PLASTIC, TRANSLUCENT_PLASTIC};
+use brdb::pending::BrPendingFs;
 use brdb::{BString, BrickSize, BrickType, Direction, Entity, Position, Rotation, World};
 use brickwright_core::shape::{shape, Kind, ORIENTATIONS};
 use brickwright_core::Brick;
@@ -22,6 +24,37 @@ use brickwright_core::Brick;
 /// The most bricks the game reads in one chunk of one grid. A chunk is a
 /// cube 1,024 microbricks on a side.
 pub const MOST_IN_A_CHUNK: usize = 1_000_000;
+
+/// Where Brickwright's own record of a build is kept inside the game's
+/// file: the forms it was built from, as a save's text (see
+/// [`crate::saves`]). The game reads the entries it knows and passes this
+/// one by. Brickwright opens it in place of the bricks (see [`open`]), so
+/// one file is both the build for the game and the save for the editor.
+pub const RECORD: &str = "Brickwright/Forms.json";
+
+/// A world as the entries of the game's file, with the build's record
+/// among them if it has one.
+fn entries(world: &World, record: &str) -> Result<BrPendingFs, String> {
+    let failed = |e: brdb::BrError| format!("the file could not be made ({e}).");
+    let mut entries = world.to_unsaved().and_then(|unsaved| unsaved.to_pending()).map_err(failed)?;
+    if !record.is_empty() {
+        let (folder, name) = RECORD.split_once('/').expect("a folder and a name");
+        let file = BrPendingFs::File(Some(record.as_bytes().to_vec()));
+        let folder = (folder.to_string(), BrPendingFs::Folder(Some(vec![(name.to_string(), file)])));
+        entries.patch(BrPendingFs::Root(vec![folder])).map_err(|e| failed(e.into()))?;
+    }
+    Ok(entries)
+}
+
+/// The build as the bytes of a prefab file, with its record.
+pub fn prefab_bytes(build: &Build) -> Result<Vec<u8>, String> {
+    let failed = |e: String| format!("the prefab could not be made ({e}).");
+    let archive = entries(&prefab(build)?, &build.record)?;
+    let archive = archive.to_brz_data(Some(3)).map_err(|e| failed(e.to_string()))?;
+    let mut bytes = Vec::new();
+    archive.write(&mut bytes, Some(3)).map_err(|e| failed(e.to_string()))?;
+    Ok(bytes)
+}
 
 /// The game's brick for each kind of shape.
 fn asset(kind: Kind) -> &'static str {
@@ -342,7 +375,7 @@ mod tests {
         let turned =
             Turned { at: [10.0, -20.25, 5.0], turn: quarter, foot: 5.0, bricks: bricks.clone() };
         let world = game_world(
-            &Build { bricks: Vec::new(), turned: vec![turned] },
+            &Build { turned: vec![turned], ..Build::default() },
             6,
             MOST_IN_A_CHUNK,
             false,

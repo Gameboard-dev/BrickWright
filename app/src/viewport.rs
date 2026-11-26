@@ -539,7 +539,16 @@ impl Viewport {
                     }
                     continue;
                 }
-                (Action::Paste, _) => Command::Paste,
+                // A prefab or a world copied in Explorer is opened. With
+                // none there, what was copied here is pasted.
+                (Action::Paste, _) => {
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if let Some(file) = crate::export::clipboard::file().filter(|file| !own(file)) {
+                        panel.open(editor, &file);
+                        continue;
+                    }
+                    Command::Paste
+                }
                 (Action::Fit, _) => {
                     panel.fit = true;
                     continue;
@@ -863,6 +872,14 @@ fn press(
         }
         None => Drag::Empty { moved: 0.0 },
     }
+}
+
+/// Whether a file on the clipboard is the prefab this editor put there by
+/// its own Copy: then what was copied is pasted as forms, beside where it
+/// was copied from, and the file is not opened over them.
+#[cfg(not(target_arch = "wasm32"))]
+fn own(file: &std::path::Path) -> bool {
+    crate::export::clipboard::prefab_path().is_ok_and(|ours| ours == file)
 }
 
 /// A click in the view: on a form, selects it, or takes its colour for the

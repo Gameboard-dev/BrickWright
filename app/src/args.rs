@@ -277,7 +277,7 @@ mod tests {
         for argument in arguments {
             assert!(USAGE.contains(&format!("`{argument}")), "{argument} is not in docs/usage.md");
         }
-        for variable in [crate::saves::FOLDER_VARIABLE, crate::export::save::FOLDER_VARIABLE] {
+        for variable in [crate::export::save::FOLDER_VARIABLE] {
             assert!(USAGE.contains(variable), "{variable} is not in docs/usage.md");
         }
     }
