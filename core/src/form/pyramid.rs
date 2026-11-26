@@ -177,21 +177,32 @@ impl Pyramid {
         let half = (self.width.min(self.depth) / 2).max(1);
         let each = (self.height + half - 1) / half;
         let (count, over) = (self.height / each, self.height % each);
+        // Where a circle begins: the lowest from the ground.
+        let begins = |level: i64| if level == 0 { 0 } else { over + level * each };
+        // Its radii: whole microbricks from the middle, so that every
+        // circle is laid alike in all its quarters. The top is never
+        // nothing.
+        let radii_of = |level: i64| -> [f64; 2] {
+            let share = 1.0 - begins(level) as f64 / self.height as f64;
+            std::array::from_fn(|a| ((size[a] / 2) as f64 * share).round().max(1.0) + centre[a])
+        };
         let level = |level: i64| {
-            // Where the circle begins and ends: the lowest from the ground.
-            let from = if level == 0 { 0 } else { over + level * each };
-            let to = over + (level + 1) * each;
-            let share = 1.0 - from as f64 / self.height as f64;
-            // Whole microbricks from the middle, so that every circle is
-            // laid alike in all its quarters. The top is never nothing.
-            let radii: [f64; 2] = std::array::from_fn(|a| {
-                ((size[a] / 2) as f64 * share).round().max(1.0) + centre[a]
-            });
+            let (from, to) = (begins(level), over + (level + 1) * each);
+            let radii = radii_of(level);
             let disc = |less: f64| Region::Oval { centre, radii: radii.map(|r| r - less) };
             // Hollow, a circle is a ring while there is room inside it.
-            let ring = self.hollow != 0 && radii[0].min(radii[1]) - WALL >= 1.0;
+            // The ring reaches in under the circle above by a microbrick,
+            // however much narrower that one is: a wall no thicker than
+            // [`WALL`] would leave a gap round the foot of a low, wide
+            // cone, whose circles step in by more than that.
+            let above = radii_of((level + 1).min(count - 1));
+            let step = (radii[0] - above[0]).max(radii[1] - above[1]);
+            let wall = WALL.max(step + 1.0);
+            // The topmost circle is whole: it is the cone's lid.
+            let ring =
+                self.hollow != 0 && level + 1 < count && radii[0].min(radii[1]) - wall >= 1.0;
             let region = match ring {
-                true => Region::Less(Box::new(disc(0.0)), Box::new(disc(WALL))),
+                true => Region::Less(Box::new(disc(0.0)), Box::new(disc(wall))),
                 // The rule for circles lays one this small as a square.
                 // Among the round levels under it that reads as a mistake,
                 // so it is given its corners here: its box with a
@@ -545,6 +556,19 @@ mod tests {
                 let sloped = made.iter().filter(at).any(|b| b.shape != 0xff);
                 assert!(sloped, "{name}: level {level} is a rectangle");
             }
+        }
+        // Hollow, no gap shows between one circle and the next: seen from
+        // above, every cell from the outside in to the top is covered.
+        for (width, height) in [(86, 47), (48, 32), (200, 6), (61, 9)] {
+            let mut hollow = Pyramid { hollow: 1, ..cone(width, width, height) };
+            hollow.settle();
+            let built = bricks(hollow);
+            let covered = |x: i32| {
+                let over = |b: &&Brick| b.min[0] <= x && x < b.max()[0] && b.min[1] <= 0 && 0 < b.max()[1];
+                built.iter().any(|b| over(&b))
+            };
+            let reach = hollow.width as i32 / 2;
+            assert!((-reach + 1..reach - 1).all(covered), "{width} by {height}: a gap");
         }
         // Hollow, it is open underneath: nothing stands on its middle.
         let mut hollow = Pyramid { hollow: 1, ..cone(48, 48, 32) };
