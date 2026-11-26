@@ -1,4 +1,5 @@
-//! The arch: a band over an opening, standing upright.
+//! The arch: a band over an opening, standing upright with its span along
+//! x. It is turned to face another way as any form is.
 //!
 //! The opening is the room under a curve: its span along the ground and its
 //! rise at the crown. The band is the room under the same kind of curve set
@@ -9,7 +10,7 @@
 use super::{form, Handle, Kind, Note};
 use crate::merge::LONGEST;
 use crate::region::Region;
-use crate::solid::{plane_axes, Slab};
+use crate::solid::Slab;
 
 const KINDS: &[&str] = &["round", "pointed", "triangular", "elliptical", "catenary", "parabolic"];
 const ROUND: i64 = 0;
@@ -31,8 +32,6 @@ form! {
         thickness: Kind::Whole { min: 1, max: LONGEST as i64 / 2 } => 4,
         /// The arch's depth, across its plane.
         depth: Kind::Whole { min: 1, max: LONGEST as i64 } => 6,
-        /// The axis the arch faces: it stands in the plane across it.
-        facing: Kind::Choice(&["x", "y"]) => 1,
         /// Whether the opening is walled up, which makes the arch a solid.
         filled: Kind::Flag => 0,
     }
@@ -148,13 +147,11 @@ impl Arch {
     /// A dot on one side for the span, on the top for the rise and on the
     /// face for the depth.
     pub fn handles(&self) -> Vec<Handle> {
-        let facing = self.facing as usize;
         // The arch grows about its middle, so the span changes by twice as
         // far as one side moves.
-        let span =
-            Handle { setting: 1, axis: plane_axes(facing).0, high: true, gain: 2, anchored: false };
+        let span = Handle { setting: 1, axis: 0, high: true, gain: 2, anchored: false };
         let rise = Handle { setting: 2, axis: 2, high: true, gain: 1, anchored: false };
-        let depth = Handle { setting: 4, axis: facing, high: true, gain: 1, anchored: true };
+        let depth = Handle { setting: 4, axis: 1, high: true, gain: 1, anchored: true };
         vec![span, rise, depth]
     }
 
@@ -177,13 +174,7 @@ impl Arch {
             Region::Less(Box::new(whole), Box::new(under(0.0)))
         };
         let from = -(self.depth as i32 / 2);
-        vec![Slab {
-            region,
-            axis: self.facing as usize,
-            from,
-            to: from + self.depth as i32,
-            colour,
-        }]
+        vec![Slab { region, axis: 1, from, to: from + self.depth as i32, colour }]
     }
 }
 

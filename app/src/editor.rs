@@ -7,7 +7,7 @@
 
 use brickwright_core::document::{Document, Placed, Turn, UPRIGHT};
 use brickwright_core::form::{Form, Note, UNPAINTED};
-use brickwright_core::shape::{compose, quarter};
+use brickwright_core::shape::compose;
 use brickwright_core::Brick;
 use std::collections::BTreeMap;
 
@@ -38,15 +38,22 @@ pub enum Command {
         key: String,
         value: i64,
     },
+    /// Several settings of a form at once: the form as it is to be. It is
+    /// settled once, so a note about one setting is not lost to the next.
+    Shape {
+        id: u32,
+        form: Form,
+    },
     /// A form's place on its grid.
     Move {
         id: u32,
         at: [i32; 3],
     },
-    /// A form turned a quarter turn on its grid, about the grid's x, y or z.
-    Quarter {
+    /// A form turned on its grid by `by`, one of the game's 24
+    /// orientations, about the middle of its box.
+    Turn {
         id: u32,
-        axis: usize,
+        by: u8,
     },
     /// A form's orientation on its grid: one of the game's 24.
     Orient {
@@ -268,6 +275,10 @@ impl Editor {
                 self.notes.remove(&id);
                 self.selected = self.selected.filter(|selected| *selected != id);
             }
+            Command::Shape { id, form } => {
+                let notes = self.document.change(id, |placed| placed.form = form);
+                self.notes.insert(id, notes.ok_or_else(|| missing(id))?);
+            }
             Command::Set { id, key, value } => {
                 let form = self.document.get(id).ok_or_else(|| missing(id))?.form;
                 let index = form.index(&key).ok_or_else(|| {
@@ -284,14 +295,14 @@ impl Editor {
             Command::Move { id, at } => {
                 self.document.change(id, |placed| placed.at = at).ok_or_else(|| missing(id))?;
             }
-            Command::Quarter { id, axis } => {
+            Command::Turn { id, by } => {
                 // A form turns about the middle of its box, not about its
                 // origin, so it stays where it stands. The middle can fall
                 // on half a microbrick; the form is then set half a
                 // microbrick low, which keeps it on the grid's lattice.
                 let turn = |placed: &mut Placed| {
                     let (low, high) = placed.bounds();
-                    placed.quarter = compose(placed.quarter, quarter(axis));
+                    placed.quarter = compose(placed.quarter, by);
                     let (new_low, new_high) = placed.bounds();
                     for a in 0..3 {
                         placed.at[a] += (low[a] + high[a] - new_low[a] - new_high[a]).div_euclid(2);
@@ -351,6 +362,7 @@ impl Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use brickwright_core::shape::quarter;
 
     /// Adds a form: on a grid of its own, or on `grid`.
     fn add(editor: &mut Editor, form: &str, grid: Option<u32>) -> u32 {
@@ -412,18 +424,16 @@ mod tests {
     #[test]
     fn what_cannot_be_built_is_set_right_and_noted_until_it_can() {
         let mut editor = Editor::default();
-        let cube = add(&mut editor, "cube", None);
-        for (key, value) in [("width", 4), ("depth", 3), ("wall", 2)] {
-            editor.apply(set(cube, key, value)).unwrap();
+        // A pointed arch cannot be lower than half its span of 40.
+        let arch = add(&mut editor, "arch", None);
+        for (key, value) in [("rise", 12), ("kind", 1)] {
+            editor.apply(set(arch, key, value)).unwrap();
         }
-        assert_eq!(
-            editor.document.get(cube).unwrap().form.get(3),
-            0,
-            "the setting shows what was built"
-        );
-        assert_eq!(editor.notes[&cube].len(), 1);
-        editor.apply(set(cube, "wall", 1)).unwrap();
-        assert!(editor.notes[&cube].is_empty(), "the note goes when the setting can be built");
+        let rise = |editor: &Editor| editor.document.get(arch).unwrap().form.get(2);
+        assert_eq!(rise(&editor), 20, "the setting shows what was built");
+        assert_eq!(editor.notes[&arch].len(), 1);
+        editor.apply(set(arch, "rise", 25)).unwrap();
+        assert!(editor.notes[&arch].is_empty(), "the note goes when the setting can be built");
     }
 
     #[test]
@@ -487,7 +497,7 @@ mod tests {
         let mut editor = Editor::default();
         let cube = add(&mut editor, "cube", None);
         editor.apply(set(cube, "width", 6)).unwrap();
-        editor.apply(Command::Quarter { id: cube, axis: 2 }).unwrap();
+        editor.apply(Command::Turn { id: cube, by: quarter(2) }).unwrap();
         let before = *editor.document.get(cube).unwrap();
         editor.apply(Command::Undo).unwrap();
         editor.apply(Command::Redo).unwrap();
@@ -499,7 +509,7 @@ mod tests {
         let middle = |a: usize| placed.bounds().0[a] + placed.bounds().1[a] + 2 * placed.at[a];
         assert!((0..2).all(|a| middle(a).abs() <= 1), "{placed:?}");
         for _ in 0..3 {
-            editor.apply(Command::Quarter { id: cube, axis: 2 }).unwrap();
+            editor.apply(Command::Turn { id: cube, by: quarter(2) }).unwrap();
         }
         assert_eq!(editor.document.get(cube).unwrap().quarter, brickwright_core::shape::UPRIGHT);
         editor.apply(Command::Orient { id: cube, quarter: 250 }).unwrap();
@@ -519,7 +529,7 @@ mod tests {
             set(cube, "radius", 3),
             Command::Move { id: 99, at: [0; 3] },
             Command::Paint { id: 99, colour: [0; 4] },
-            Command::Quarter { id: 99, axis: 0 },
+            Command::Turn { id: 99, by: 2 },
             Command::Fold { id: 99, flip: 1, mirror: 0 },
             Command::MoveGrid { grid: 99, at: [0.0; 3] },
             Command::TurnGrid { grid: 99, turn: UPRIGHT },

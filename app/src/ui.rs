@@ -1,8 +1,8 @@
 //! The pieces every part of the editor's interface is made of.
 //!
-//! The panel, the controls menu and the prompts all draw with these, so
+//! The panel, the controls menu and the console all draw with these, so
 //! the look is decided once: a window's frame, its title and its close
-//! button, bold and small text, and the two weights of a choice's buttons.
+//! button, the console's frame, and bold and small text.
 
 use egui::{Color32, RichText};
 
@@ -28,19 +28,6 @@ pub fn bold_button(ui: &mut egui::Ui, word: &str) -> egui::Response {
     response
 }
 
-/// One button of a choice. The usual answer is a filled button; another
-/// answer is a paler one, so that it is plainly not the one to press
-/// without thinking.
-pub fn choice(ui: &mut egui::Ui, word: &str, usual: bool) -> egui::Response {
-    let (fill, ink) = if usual {
-        (ui.visuals().selection.bg_fill, Color32::WHITE)
-    } else {
-        (Color32::from_white_alpha(18), Color32::from_gray(170))
-    };
-    let button = egui::Button::new(RichText::new(word).size(14.0).color(ink)).fill(fill);
-    ui.add(button.min_size(egui::vec2(104.0, 28.0)))
-}
-
 /// The frame of the console: black that the view shows through, so that
 /// what a command does is seen behind the line it was typed on.
 pub fn console_frame() -> egui::Frame {
@@ -48,23 +35,14 @@ pub fn console_frame() -> egui::Frame {
     egui::Frame::new().fill(Color32::from_black_alpha(77)).corner_radius(8).inner_margin(10)
 }
 
-/// Where a window stands.
-pub enum Place {
-    /// In the middle of the view, of this size, and held there.
-    Held([f32; 2]),
-    /// In the middle of the view to begin with, as small as what is in it,
-    /// and dragged wherever it is wanted.
-    Loose,
-}
-
-/// A window over the view: translucent black with rounded corners, its
-/// title at the top left and an X at the top right. `open` is set false
+/// A window in the middle of the view, of a size: translucent black with
+/// rounded corners, its title at the top left and an X at the top right. `open` is set false
 /// when the X is pressed; whoever shows the window stops showing it then,
 /// so a closed window is not laid out at all.
 pub fn window(
     ctx: &egui::Context,
     title: &str,
-    place: Place,
+    size: [f32; 2],
     open: &mut bool,
     body: impl FnOnce(&mut egui::Ui),
 ) {
@@ -77,15 +55,9 @@ pub fn window(
         // Open at once and gone at once.
         .fade_in(false)
         .fade_out(false)
+        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+        .fixed_size(size)
         .frame(frame);
-    let window = match place {
-        Place::Held(size) => {
-            window.anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO).fixed_size(size)
-        }
-        Place::Loose => {
-            window.pivot(egui::Align2::CENTER_CENTER).default_pos(ctx.viewport_rect().center())
-        }
-    };
     window.show(ctx, |ui| {
         ui.horizontal(|ui| {
             ui.label(RichText::new(title).size(20.0).strong());

@@ -2,7 +2,7 @@
   "forms": {
     "cube": {
       "name": "Cube",
-      "help": "A box of whole microbricks, solid or hollow. A solid cube is a single brick.",
+      "help": "A box of whole microbricks. It is a single brick.",
       "settings": {
         "width": {
           "label": "Size along X",
@@ -18,17 +18,12 @@
           "label": "Size along Z",
           "unit": "microbricks",
           "help": "How tall the cube is. Its foot stays where it is and its top moves."
-        },
-        "wall": {
-          "label": "Wall thickness",
-          "unit": "microbricks",
-          "help": "0 is a solid cube. Anything more makes the cube hollow, with walls this thick on all six sides. If one of the cube's lengths is too short to leave room between two walls, the cube is open through that length instead, which gives a frame."
         }
       }
     },
     "circle": {
       "name": "Circle",
-      "help": "A flat band round a circle: a ring, lying on the ground or standing upright. A band thick enough to reach the centre is a disc.",
+      "help": "A flat band round a circle, lying on the ground: a ring. A band thick enough to reach the centre is a disc. Turn it to stand it upright.",
       "settings": {
         "radius": {
           "label": "Radius",
@@ -43,18 +38,13 @@
         "depth": {
           "label": "Depth",
           "unit": "microbricks",
-          "help": "How deep the band is across the circle's plane: its height when it lies flat."
-        },
-        "facing": {
-          "label": "Facing",
-          "unit": "",
-          "help": "The axis the circle faces. Z lies flat on the ground. X and Y stand it upright."
+          "help": "How deep the band is: its height as it lies flat."
         }
       }
     },
     "arch": {
       "name": "Arch",
-      "help": "A band over an opening, standing upright: a doorway, a window head or a bridge. Filled, it is a solid of the same outline.",
+      "help": "A band over an opening, standing upright with its span along x: a doorway, a window head or a bridge. Filled, it is a solid of the same outline. Turn it to face another way.",
       "settings": {
         "kind": {
           "label": "Kind",
@@ -81,11 +71,6 @@
           "unit": "microbricks",
           "help": "How deep the arch is, front to back."
         },
-        "facing": {
-          "label": "Facing",
-          "unit": "",
-          "help": "The axis the arch faces. Facing Y, its span runs along x; facing X, along y."
-        },
         "filled": {
           "label": "Filled",
           "unit": "",
@@ -95,7 +80,6 @@
     }
   },
   "notes": {
-    "cube.no_room": "Wall thickness {asked} leaves no room inside this cube, so it was built solid and Wall thickness was set to 0. Set Wall thickness to {most} or less, or make the cube larger.",
     "arch.pointed_low": "A pointed arch cannot be lower than half its span, so Rise {asked} was built as {least} and Rise was set to {least}. Set Rise to {least} or more, make Span smaller, or choose another Kind."
   },
   "panel": {
@@ -133,9 +117,8 @@
     "grid_place": "Where the grid stands in the world, in microbricks. A level grid keeps to whole microbricks. A turned grid can stand anywhere. Hold the arrows key in the view to move it along one axis.",
     "own_grid": "Moves this form onto a new grid of its own, exactly where it stands, so that it can be moved and turned apart from the forms it shared a grid with.",
     "level": "Takes away the grid's turn, so that its forms lie along the world's grid again. The grid moves to the nearest whole microbrick.",
-    "quarter": "Turns the form a quarter turn on its grid, about the grid's x, y or z, around the middle of the form. A form can only turn on its grid by quarter turns. To turn it by any other angle, turn its grid: hold the gyroscope key in the view and drag a ring.",
-    "add": "Adds this form and selects it. With a form selected, you are asked whether it goes on that form's grid or on a new one.",
-    "add_where": "Which grid should it go on?",
+    "add": "Adds this form and selects it. It goes where New forms go on says.",
+    "add_where": "Where a form you add is put: on the selected form's grid, or on a new grid of its own. With no form selected, a new form always gets a new grid.",
     "close": "Closes this and changes nothing."
   },
   "controls": {
@@ -168,20 +151,8 @@
       "help": "While held, three arrows stand on the selected form's grid: red, green and blue for x, y and z. Drag one to move the grid, and every form on it, along that axis. A level grid moves by whole microbricks and a turned grid by any distance."
     },
     "rings": {
-      "name": "Show the gyroscope",
-      "help": "While held, three rings stand round the selected form's grid: red, green and blue for x, y and z. Drag one to turn the grid, and every form on it, about that axis by any angle."
-    },
-    "quarter_x": {
-      "name": "Quarter turn about X",
-      "help": "Turns the selected form a quarter turn on its grid, about the grid's x axis."
-    },
-    "quarter_y": {
-      "name": "Quarter turn about Y",
-      "help": "Turns the selected form a quarter turn on its grid, about the grid's y axis."
-    },
-    "quarter_z": {
-      "name": "Quarter turn about Z",
-      "help": "Turns the selected form a quarter turn on its grid, about the grid's upright z axis."
+      "name": "Turn",
+      "help": "Tapped, turns the selected form a quarter turn on its grid, clockwise seen from above; with Shift, anticlockwise. Held, it shows two things. A cube at the form's middle: point at one of its faces and let go, and the form is turned so that its top faces that way. And the gyroscope, three rings round the form's grid, red, green and blue for x, y and z: drag one to turn the grid, and every form on it, about that axis by any angle."
     },
     "undo": {
       "name": "Undo",
@@ -258,5 +229,9 @@
     "remove": "Removes the selected form.",
     "fit": "Puts the camera back where it takes in every form.",
     "help": "Lists the commands."
+  },
+  "turning": {
+    "already": "Top faces {face} already",
+    "let_go": "Top to {face}: let go to turn"
   }
 }

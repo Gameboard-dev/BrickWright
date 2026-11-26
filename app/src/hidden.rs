@@ -27,9 +27,6 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
     if options.show.iter().any(|what| what == "console") {
         shell.panel.console.open();
     }
-    if options.show.iter().any(|what| what == "prompt") {
-        shell.panel.adding = Some("cube");
-    }
     let start = Instant::now();
     shell.camera(&gpu, &mut renderer);
     let (bricks, faces) = shell.stage.counts();

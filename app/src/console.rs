@@ -61,7 +61,10 @@ pub fn parse(line: &str, selected: Option<&Placed>) -> Result<Asked, String> {
         "fit" => Asked::Fit,
         "help" => Asked::Help,
         "remove" => Asked::Change(Command::Remove { id: form()?.id }),
-        "turn" => Asked::Change(Command::Quarter { id: form()?.id, axis }),
+        "turn" => Asked::Change(Command::Turn {
+            id: form()?.id,
+            by: brickwright_core::shape::quarter(axis),
+        }),
         _ => {
             // The axis typed is the grid's. The form keeps which of its
             // own axes it is flipped and mirrored along, so that turning

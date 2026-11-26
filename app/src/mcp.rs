@@ -369,6 +369,8 @@ fn changes(editor: &Editor, id: u32, arguments: &Value) -> Result<Vec<Command>, 
         .form;
     let mut commands = Vec::new();
     if let Some(settings) = arguments.get("settings") {
+        // Every setting asked for is set, then the form is settled once.
+        let mut shaped = form;
         let settings =
             settings.as_object().ok_or("settings should be an object of settings by key.")?;
         for (key, value) in settings {
@@ -382,8 +384,9 @@ fn changes(editor: &Editor, id: u32, arguments: &Value) -> Result<Vec<Command>, 
             })?;
             let value = saves::value_in(form.settings()[index].kind, value)
                 .map_err(|wanted| format!("{key} should be {wanted}."))?;
-            commands.push(Command::Set { id, key: key.clone(), value });
+            shaped.set(index, value);
         }
+        commands.push(Command::Shape { id, form: shaped });
     }
     if let Some(colour) = arguments.get("colour") {
         let colour = colour
@@ -442,7 +445,7 @@ mod tests {
     #[test]
     fn forms_are_added_changed_and_removed_through_the_tools() {
         let mut editor = Editor::default();
-        let said = tool(&mut editor, "add_form", json!({"form": "circle", "at": [5, 0, 0], "colour": "#ff0000", "settings": {"radius": 40, "facing": "x"}})).unwrap();
+        let said = tool(&mut editor, "add_form", json!({"form": "circle", "at": [5, 0, 0], "colour": "#ff0000", "settings": {"radius": 40, "depth": 4}})).unwrap();
         assert_eq!(said, "Added form 0.");
         let workspace: Value =
             serde_json::from_str(&tool(&mut editor, "get_workspace", json!({})).unwrap()).unwrap();
@@ -454,8 +457,8 @@ mod tests {
         );
         assert_eq!(workspace["grids"][0]["at"], json!([5.0, 0.0, 0.0]));
         assert_eq!(
-            (&form["settings"]["radius"], &form["settings"]["facing"]),
-            (&json!(40), &json!("x"))
+            (&form["settings"]["radius"], &form["settings"]["depth"]),
+            (&json!(40), &json!(4))
         );
         assert!(workspace["bricks"].as_u64().unwrap() > 50);
 
@@ -530,18 +533,16 @@ mod tests {
         let said = tool(
             &mut editor,
             "add_form",
-            json!({"form": "cube", "settings": {"width": 4, "depth": 3, "wall": 2}}),
+            json!({"form": "arch", "settings": {"kind": "pointed", "span": 40, "rise": 12}}),
         )
         .unwrap();
-        assert!(said.contains("Note:") && said.contains("to 1 or less"), "{said}");
+        assert!(said.contains("Note:") && said.contains("to 20 or more"), "{said}");
         let workspace: Value =
             serde_json::from_str(&tool(&mut editor, "get_workspace", json!({})).unwrap()).unwrap();
-        assert_eq!(
-            workspace["forms"][0]["settings"]["wall"],
-            json!(0),
-            "the setting is what was built"
-        );
-        assert!(workspace["notes"]["0"][0].as_str().unwrap().contains("Wall thickness"));
+        let settings = &workspace["forms"][0]["settings"];
+        assert_eq!(settings["rise"], json!(20), "the setting is what was built");
+        assert_eq!(settings["kind"], json!("pointed"), "a choice is given as its word");
+        assert!(workspace["notes"]["0"][0].as_str().unwrap().contains("Rise"));
     }
 
     #[test]
@@ -568,7 +569,7 @@ mod tests {
             ("update_grid", json!({"grid": 0, "turn": [0, 0, 0, 0]})),
             ("update_grid", json!({"grid": 0, "at": [0, 0, "up"]})),
             ("update_grid", json!({"at": [0, 0, 1]})),
-            ("update_form", json!({"id": 0, "at": [9, 9, 9], "settings": {"wall": -1}})),
+            ("update_form", json!({"id": 0, "at": [9, 9, 9], "settings": {"width": -1}})),
             ("update_form", json!({"id": 7, "settings": {"width": 3}})),
             ("update_form", json!({"settings": {"width": 3}})),
             ("remove_form", json!({"id": "0; drop"})),

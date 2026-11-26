@@ -222,7 +222,7 @@ mod tests {
         assert_eq!(kinds(stage.refresh(&editor)), ["placed"], "nor does turning its grid");
         editor.apply(Command::MoveGrid { grid: 0, at: [0.5, 0.25, 9.0] }).unwrap();
         assert_eq!(kinds(stage.refresh(&editor)), ["placed"], "nor moving it");
-        editor.apply(Command::Quarter { id: 0, axis: 0 }).unwrap();
+        editor.apply(Command::Turn { id: 0, by: 15 }).unwrap();
         assert_eq!(kinds(stage.refresh(&editor)), ["built"], "a quarter turn turns the bricks");
         editor.apply(Command::Fold { id: 0, flip: 0b100, mirror: 0 }).unwrap();
         assert_eq!(kinds(stage.refresh(&editor)), ["built"], "and so does a flip");

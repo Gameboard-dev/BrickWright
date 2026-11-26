@@ -4,8 +4,8 @@
 //! forms and their handles never disagree about whose drag it is. A press
 //! takes hold of the first of these it finds under it:
 //!
-//! 1. a ring of the gyroscope, shown while its key is held: turns the
-//!    selected form's grid, and every form on it, by any angle;
+//! 1. a ring of the gyroscope, shown while the turning key is held: turns
+//!    the selected form's grid, and every form on it, by any angle;
 //! 2. an arrow, shown while its key is held: moves that grid along one of
 //!    the world's axes;
 //! 3. a white dot of the selected form: moves one side of it;
@@ -26,6 +26,10 @@
 //! dots and the rulers are drawn by egui over the scene, at the screen
 //! places of points of the world. They are few, and always in front.
 //!
+//! The turning key also turns the selected form on its grid, by quarter
+//! turns: a tap about the upright, and a hold by the face of a cube the
+//! cursor chooses (see [`crate::turning`]).
+//!
 //! The keys are those of the controls table (see [`crate::controls`]).
 
 use crate::controls::{Action, Controls};
@@ -33,6 +37,7 @@ use crate::editor::{Command, Editor};
 use crate::fly::Fly;
 use crate::panel::Panel;
 use crate::stage::Stage;
+use crate::turning::{about_upright, along, face_at, standing, up_of, FACES, HOLD};
 use crate::view::View;
 use brickwright_core::document::{Document, Grid, Placed};
 use brickwright_core::form::Handle;
@@ -47,12 +52,20 @@ const CLICK: f32 = 4.0;
 /// from the eye: they stay the same size on the screen at any zoom.
 const ARROW: f32 = 0.13;
 const RING: f32 = 0.10;
+/// Half the side of the cube of faces, measured the same way: inside the
+/// rings.
+const CUBE: f32 = 0.045;
 /// How far off the camera takes the scene to be where the pointer is on
 /// nothing, in microbricks: for sliding and for the wheel.
 const FAR: f32 = 100.0;
 
 const WHITE: egui::Color32 = egui::Color32::from_rgb(245, 245, 245);
 const INK: egui::Color32 = egui::Color32::from_rgb(30, 30, 30);
+/// The cube of faces: the face chosen, the others, and the outline of the
+/// way the form's top faces now.
+const CHOSEN: egui::Color32 = egui::Color32::from_rgba_premultiplied(150, 115, 30, 170);
+const OTHER: egui::Color32 = egui::Color32::from_rgba_premultiplied(40, 44, 52, 70);
+const NOW: egui::Color32 = egui::Color32::from_rgb(90, 170, 255);
 /// Red for x, green for y, blue for z.
 const AXIS: [egui::Color32; 3] = [
     egui::Color32::from_rgb(225, 65, 55),
@@ -99,6 +112,23 @@ impl Stand {
         at[handle.axis] = if handle.high { high[handle.axis] } else { low[handle.axis] };
         let outward = AXES[handle.axis] * if handle.high { 1.0 } else { -1.0 };
         (self.point(at), self.turn * outward)
+    }
+}
+
+impl Stand {
+    /// The middle of the form's box in the world, and half the side of the
+    /// cube of faces drawn there: a size that stays the same on the screen.
+    fn cube(&self, placed: &Placed, view: &View) -> (Vec3, f32) {
+        let (low, high) = placed.bounds();
+        let middle = self.point((vec3(low) + vec3(high)) / 2.0);
+        (middle, CUBE * (middle - view.eye).length())
+    }
+
+    /// Which way of the form's grid the cursor's ray chooses on that cube.
+    fn face(&self, placed: &Placed, view: &View, ray: Vec3) -> usize {
+        let (middle, half) = self.cube(placed, view);
+        let back = self.turn.inverse();
+        face_at(back * (view.eye - middle), back * ray, half)
     }
 }
 
@@ -151,6 +181,10 @@ enum Drag {
 #[derive(Default)]
 pub struct Viewport {
     drag: Drag,
+    /// When the turning key went down, while it is down, and whether a
+    /// ring has been dragged since: a hold that turned the grid by a ring
+    /// does not also turn the form when the key is let go.
+    turning: Option<(f64, bool)>,
     /// How far off the scene was under the pointer when the middle button
     /// went down: a slide keeps that point under the pointer.
     depth: f32,
@@ -227,7 +261,35 @@ impl Viewport {
         // Keys typed into a box of the panel are not the view's.
         let keys = keys && !ctx.egui_wants_keyboard_input();
         let held = |action: Action| keys && ctx.input(|input| controls.held(input, action));
-        let (arrows, rings) = (held(Action::Arrows), held(Action::Rings));
+        let arrows = held(Action::Arrows);
+        // The turning key: a tap is a quarter turn, and a hold shows the
+        // gyroscope and the cube of faces (see `crate::turning`).
+        let (now, shift) = ctx.input(|input| (input.time, input.modifiers.shift));
+        let ray = at.map(|at| view.ray(at));
+        let (since, ring_dragged) = match (held(Action::Rings), self.turning) {
+            (true, None) => *self.turning.insert((now, false)),
+            (true, Some(turning)) => turning,
+            (false, Some((since, ring_dragged))) => {
+                self.turning = None;
+                let turn = match (selected(editor), now - since < HOLD, ray) {
+                    // A tap: clockwise seen from above, or the other way
+                    // with Shift.
+                    (Some((placed, ..)), true, _) => Some((placed.id, about_upright(!shift))),
+                    (Some((placed, _, stand)), false, Some(ray)) if !ring_dragged => {
+                        let face = stand.face(&placed, &view, ray);
+                        Some((placed.id, standing(up_of(placed.quarter), face)))
+                    }
+                    _ => None,
+                };
+                if let Some((id, by)) = turn {
+                    // Not refused: the form is there, and any turn is one.
+                    let _ = editor.apply(Command::Turn { id, by });
+                }
+                (now, false)
+            }
+            (false, None) => (now, false),
+        };
+        let rings = self.turning.is_some() && now - since >= HOLD;
         let flying = keys && self.keys(ctx, editor, fly, panel, controls, seconds);
         // How far off the scene is under the pointer, and the way to it.
         let under = |at: Vec2| {
@@ -253,8 +315,10 @@ impl Viewport {
         }
 
         if let (true, Some(at)) = (pointer.primary_pressed() && over_view, at) {
-            let shift = ctx.input(|input| input.modifiers.shift);
             self.drag = press(editor, stage, &view, at, shift, arrows, rings);
+            if let (Drag::Ring { .. }, Some(turning)) = (self.drag, &mut self.turning) {
+                turning.1 = true;
+            }
         }
         if let (true, Some(at)) = (pointer.primary_down(), at) {
             let delta = pointer.delta();
@@ -275,6 +339,9 @@ impl Viewport {
         // Over the view and not over the panel.
         let painter = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(rect);
         draw(&painter, &view, editor, panel.rulers, arrows, rings);
+        if let (true, false, Some(ray)) = (rings, ring_dragged, ray) {
+            faces(&painter, &view, editor, ray);
+        }
         flying
     }
 
@@ -296,16 +363,7 @@ impl Viewport {
             let wish = held.fold([0.0; 3], |sum, (_, way)| [0, 1, 2].map(|a| sum[a] + way[a]));
             // Shift is the faster of its two speeds, as in the game.
             flying = fly.fly(wish, input.modifiers.shift, seconds);
-            let once = [
-                Action::Undo,
-                Action::Redo,
-                Action::Remove,
-                Action::Fit,
-                Action::Console,
-                Action::QuarterX,
-                Action::QuarterY,
-                Action::QuarterZ,
-            ];
+            let once = [Action::Undo, Action::Redo, Action::Remove, Action::Fit, Action::Console];
             once.into_iter().filter(|action| controls.pressed(input, *action)).collect()
         });
         for action in pressed {
@@ -314,9 +372,6 @@ impl Viewport {
                 (Action::Undo, _) => Command::Undo,
                 (Action::Redo, _) => Command::Redo,
                 (Action::Remove, Some(id)) => Command::Remove { id },
-                (Action::QuarterX, Some(id)) => Command::Quarter { id, axis: 0 },
-                (Action::QuarterY, Some(id)) => Command::Quarter { id, axis: 1 },
-                (Action::QuarterZ, Some(id)) => Command::Quarter { id, axis: 2 },
                 (Action::Fit, _) => {
                     panel.fit = true;
                     continue;
@@ -543,6 +598,47 @@ fn draw(
     }
 }
 
+/// The cube of faces, drawn at the selected form's middle while the
+/// turning key is held: a face for each of the six ways the form's top may
+/// face in its grid, the one the cursor chooses lit and named, the one it
+/// faces now outlined.
+fn faces(painter: &egui::Painter, view: &View, editor: &Editor, ray: Vec3) {
+    let Some((placed, _, stand)) = selected(editor) else { return };
+    let (middle, half) = stand.cube(&placed, view);
+    let (chosen, now) = (stand.face(&placed, view, ray), up_of(placed.quarter));
+    // A face's middle and its four corners, in the world.
+    let face = |f: usize| {
+        let (n, u, v) = (along(f), Vec3::AXES[(f / 2 + 1) % 3], Vec3::AXES[(f / 2 + 2) % 3]);
+        let at = |a: f32, b: f32| middle + stand.turn * ((n + u * a + v * b) * half);
+        (at(0.0, 0.0), [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)].map(|(a, b)| at(a, b)))
+    };
+    let point = |world: Vec3| view.on_screen(world).map(|p| egui::pos2(p.x, p.y));
+    // The far faces first, so that the near ones are painted over them.
+    let mut order: Vec<usize> = (0..6).collect();
+    order.sort_by(|a, b| {
+        let far = |f: &usize| (face(*f).0 - view.eye).length_squared();
+        far(b).total_cmp(&far(a))
+    });
+    for f in order {
+        let Some(corners) = face(f).1.iter().map(|c| point(*c)).collect::<Option<Vec<_>>>() else {
+            continue;
+        };
+        let fill = if f == chosen { CHOSEN } else { OTHER };
+        let stroke =
+            if f == now { egui::Stroke::new(2.5, NOW) } else { egui::Stroke::new(1.0, WHITE) };
+        painter.add(egui::Shape::convex_polygon(corners, fill, stroke));
+    }
+    if let Some(at) = point(face(chosen).0) {
+        let key = if chosen == now { "already" } else { "let_go" };
+        let said = crate::text::turning(key).replace("{face}", FACES[chosen]);
+        // A dark copy under the light one reads against bricks and sky alike.
+        let font = egui::FontId::proportional(14.0);
+        let above = egui::Align2::CENTER_BOTTOM;
+        painter.text(at + egui::vec2(1.0, 1.0), above, &said, font.clone(), INK);
+        painter.text(at, above, said, font, WHITE);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -559,6 +655,8 @@ mod tests {
         fly: Fly,
         panel: Panel,
         controls: Controls,
+        /// The time egui is told, which each frame moves on.
+        clock: f64,
     }
 
     impl Rig {
@@ -572,6 +670,7 @@ mod tests {
                 fly,
                 panel: Panel::default(),
                 controls: Controls::default(),
+                clock: 0.0,
             }
         }
 
@@ -594,9 +693,12 @@ mod tests {
         fn frame_with(&mut self, mut events: Vec<egui::Event>, modifiers: egui::Modifiers) -> bool {
             let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, SIZE);
             events.insert(0, egui::Event::ModifiersChanged(modifiers));
-            let input = egui::RawInput { screen_rect: Some(rect), events, ..Default::default() };
+            self.clock += 0.016;
+            let time = Some(self.clock);
+            let input =
+                egui::RawInput { screen_rect: Some(rect), events, time, ..Default::default() };
             let stage = Stage::built(&self.editor);
-            let Rig { context, viewport, editor, fly, panel, controls } = self;
+            let Rig { context, viewport, editor, fly, panel, controls, .. } = self;
             let mut flying = false;
             let _ = context.run_ui(input, |ui| {
                 flying =
@@ -615,6 +717,14 @@ mod tests {
                 modifiers: Default::default(),
             };
             self.frame(vec![event], false)
+        }
+
+        /// Lets a third of a second go by: long enough that a key held
+        /// is a hold and not a tap.
+        fn wait(&mut self) {
+            for _ in 0..20 {
+                self.frame(Vec::new(), false);
+            }
         }
 
         /// Presses at `from`, moves to `to` in steps, and lets go.
@@ -771,6 +881,7 @@ mod tests {
         rig.editor.apply(Command::Undo).unwrap();
 
         rig.key(egui::Key::R, true);
+        rig.wait();
         rig.drag(from, to, false);
         let wanted = Quat::from_rotation_z(37f32.to_radians());
         let turned = Quat::from_array(rig.grid().turn);
@@ -800,6 +911,7 @@ mod tests {
         let (from, to) = (rig.at(on_ring(30.0)), rig.at(on_ring(80.0)));
         let before = rig.editor.document.forms().to_vec();
         rig.key(egui::Key::R, true);
+        rig.wait();
         rig.drag(from, to, false);
         assert!(!rig.grid().is_level());
         assert_eq!(rig.editor.document.forms(), before, "no form moved on the grid");
@@ -813,7 +925,7 @@ mod tests {
         // follow the turn.
         for quarter in [false, true] {
             if quarter {
-                rig.editor.apply(Command::Quarter { id: 0, axis: 2 }).unwrap();
+                rig.editor.apply(Command::Turn { id: 0, by: about_upright(false) }).unwrap();
             }
             let before = rig.cube();
             // The dot on the cube's high x side, pulled 5 microbricks outward.
@@ -931,7 +1043,7 @@ mod tests {
     }
 
     #[test]
-    fn keys_turn_the_form_by_quarters_and_do_nothing_while_the_menu_reads_them() {
+    fn a_tap_of_the_turning_key_is_a_quarter_turn_about_the_upright() {
         let mut rig = Rig::new();
         rig.editor.apply(Command::Set { id: 0, key: "width".into(), value: 6 }).unwrap();
         let wide = |rig: &Rig| {
@@ -939,15 +1051,63 @@ mod tests {
             [0, 1, 2].map(|a| high[a] - low[a])
         };
         assert_eq!(wide(&rig), [6, 17, 17]);
-        rig.key(egui::Key::Z, true);
-        rig.key(egui::Key::Z, false);
+        rig.key(egui::Key::R, true);
+        rig.key(egui::Key::R, false);
         assert_eq!(wide(&rig), [17, 6, 17], "a quarter turn about z");
+        assert_eq!(rig.cube().quarter, about_upright(true), "clockwise seen from above");
         assert!(rig.grid().is_level(), "the form turned on its grid; the grid did not turn");
-        // With the keys off, as while the controls menu is open, nothing.
+        // With Shift, the other way: back where it was.
+        rig.frame_with(vec![key(egui::Key::R, true)], shift());
+        rig.frame_with(vec![key(egui::Key::R, false)], shift());
+        assert_eq!(rig.cube().quarter, brickwright_core::shape::UPRIGHT);
+        rig.editor.apply(Command::Undo).unwrap();
+        assert_eq!(rig.cube().quarter, about_upright(true), "each tap is a step of undo");
+    }
+
+    fn key(key: egui::Key, pressed: bool) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Default::default(),
+        }
+    }
+
+    fn shift() -> egui::Modifiers {
+        egui::Modifiers { shift: true, ..Default::default() }
+    }
+
+    #[test]
+    fn held_the_turning_key_stands_the_form_the_way_the_cursor_chooses() {
+        let mut rig = Rig::new();
+        // The cursor to the +x side of the form's middle, off the cube.
+        let (low, high) = rig.cube().bounds();
+        let middle = rig.stand().point((vec3(low) + vec3(high)) / 2.0);
+        let beside = rig.at(middle + Vec3::X * 40.0);
+        rig.frame(vec![egui::Event::PointerMoved(beside)], false);
+        rig.key(egui::Key::R, true);
+        rig.wait();
+        assert_eq!(rig.cube().quarter, brickwright_core::shape::UPRIGHT, "nothing until let go");
+        rig.key(egui::Key::R, false);
+        assert_eq!(up_of(rig.cube().quarter), 0, "its top faces +x");
+        // Held again with the cursor above it: stood up again.
+        let above = rig.at(middle + Vec3::Z * 40.0);
+        rig.frame(vec![egui::Event::PointerMoved(above)], false);
+        rig.key(egui::Key::R, true);
+        rig.wait();
+        rig.key(egui::Key::R, false);
+        assert_eq!(up_of(rig.cube().quarter), 4, "its top faces up");
+    }
+
+    #[test]
+    fn keys_do_nothing_while_a_menu_reads_them() {
+        let mut rig = Rig::new();
+        rig.editor.apply(Command::Move { id: 0, at: [3, 0, 0] }).unwrap();
         let before = rig.cube();
         let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, SIZE);
         let press = egui::Event::Key {
-            key: egui::Key::X,
+            key: egui::Key::Delete,
             physical_key: None,
             pressed: true,
             repeat: false,
@@ -956,7 +1116,7 @@ mod tests {
         let input =
             egui::RawInput { screen_rect: Some(rect), events: vec![press], ..Default::default() };
         let stage = Stage::built(&rig.editor);
-        let Rig { context, viewport, editor, fly, panel, controls } = &mut rig;
+        let Rig { context, viewport, editor, fly, panel, controls, .. } = &mut rig;
         let _ = context.run_ui(input, |ui| {
             viewport.show(ui.ctx(), rect, editor, &stage, fly, panel, controls, false, 0.016);
         });

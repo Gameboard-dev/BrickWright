@@ -98,10 +98,8 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
             "--show" => {
                 let text = value("what to show, such as rulers,arrows")?;
                 for what in text.split(',') {
-                    if !["rulers", "arrows", "rings", "controls", "prompt", "console"]
-                        .contains(&what)
-                    {
-                        return Err(format!("--show {what}: give any of rulers, arrows, rings, controls, prompt and console, with commas between."));
+                    if !["rulers", "arrows", "rings", "controls", "console"].contains(&what) {
+                        return Err(format!("--show {what}: give any of rulers, arrows, rings, controls and console, with commas between."));
                     }
                     options.show.push(what.to_string());
                 }
@@ -286,10 +284,12 @@ mod tests {
         let scene = |line: &str| parsed(line).unwrap().unwrap().scene;
         use brickwright_core::form::{Circle, Cube};
         assert_eq!(scene("--scene cube"), Scene::Form(Form::Cube(Cube::default())));
-        let hollow = Cube { width: 17, depth: 4, height: 9, wall: 2 };
-        assert_eq!(scene("--scene cube:17x4x9:2"), Scene::Form(Form::Cube(hollow)));
-        let standing = Circle { radius: 30, thickness: 5, depth: 6, facing: 0 };
-        assert_eq!(scene("--scene circle:30x5x6:x"), Scene::Form(Form::Circle(standing)));
+        let sized = Cube { width: 17, depth: 4, height: 9 };
+        assert_eq!(scene("--scene cube:17x4x9"), Scene::Form(Form::Cube(sized)));
+        let ring = Circle { radius: 30, thickness: 5, depth: 6 };
+        assert_eq!(scene("--scene circle:30x5x6"), Scene::Form(Form::Circle(ring)));
+        let arch = brickwright_core::form::Arch { kind: 1, span: 30, ..Default::default() };
+        assert_eq!(scene("--scene arch:pointed:30"), Scene::Form(Form::Arch(arch)));
         assert_eq!(scene("--scene circle.bwraw"), Scene::File("circle.bwraw".into()));
 
         let options =
@@ -315,7 +315,7 @@ mod tests {
             "--colour red",
             "--scene cube:1x2x3x4x5",
             "--scene cube:0x2x3",
-            "--scene circle:24x4x4:w",
+            "--scene arch:gothic",
             "--replace",
             "--port 70000",
             "--show everything",

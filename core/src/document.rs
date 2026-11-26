@@ -356,7 +356,7 @@ mod tests {
     use crate::shape::quarter;
 
     fn cube(width: i64, depth: i64, height: i64) -> Form {
-        Form::Cube(Cube { width, depth, height, wall: 0 })
+        Form::Cube(Cube { width, depth, height })
     }
 
     const QUARTER_Z: Turn =
@@ -381,7 +381,8 @@ mod tests {
 
     #[test]
     fn a_change_is_settled_and_held_to_what_a_form_may_be() {
-        let mut document = Document::of(cube(4, 3, 9));
+        // A pointed arch, which cannot be lower than half its span.
+        let mut document = Document::of(Form::new("arch").unwrap());
         let id = document.forms()[0].id;
         let notes = document
             .change(id, |placed| {
@@ -389,8 +390,8 @@ mod tests {
                 placed.id = 77;
                 placed.grid = 12345;
                 placed.quarter = 200;
-                if let Form::Cube(cube) = &mut placed.form {
-                    cube.wall = 2;
+                if let Form::Arch(arch) = &mut placed.form {
+                    (arch.kind, arch.rise) = (1, 3);
                 }
             })
             .unwrap();
@@ -398,7 +399,7 @@ mod tests {
         assert_eq!(placed.at, [REACH, 5, -REACH]);
         assert_eq!(placed.grid, 0, "nor put it on a grid that is not there");
         assert!(placed.quarter < 24);
-        assert_eq!(notes.len(), 1, "no room for walls of 2: built solid, and said");
+        assert_eq!(notes.len(), 1, "too low to be pointed: raised, and said");
         assert!(document.change(999, |_| ()).is_none());
     }
 

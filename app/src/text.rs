@@ -51,6 +51,11 @@ pub fn control(key: &str, what: &str) -> String {
     at(&["controls", key, what])
 }
 
+/// What the cube of faces says, by key.
+pub fn turning(key: &str) -> String {
+    at(&["turning", key])
+}
+
 /// The console's words, by key: what a command does, or why a line was
 /// not carried out.
 pub fn console(key: &str) -> String {
@@ -89,8 +94,9 @@ mod tests {
 
     #[test]
     fn a_note_says_the_issue_and_which_setting_to_change() {
-        let said = note(&Note { key: "cube.no_room", values: vec![("asked", 9), ("most", 3)] });
-        assert!(said.contains("Wall thickness 9") && said.contains("to 3 or less"), "{said}");
+        let said =
+            note(&Note { key: "arch.pointed_low", values: vec![("asked", 9), ("least", 20)] });
+        assert!(said.contains("Rise 9") && said.contains("to 20 or more"), "{said}");
         assert!(!said.contains('{'), "every number is filled in: {said}");
         // A note with no words shows its key, not nothing.
         assert_eq!(note(&Note { key: "no.such", values: vec![] }), "notes.no.such");

@@ -12,7 +12,7 @@
 //!   {"id": 0, "grid": 0, "form": "cube", "at": [0, 0, 0], "quarter": 16,
 //!    "flip": [false, false, false], "mirror": [false, false, false],
 //!    "colour": "#d6d0c4ff",
-//!    "settings": {"width": 17, "depth": 17, "height": 17, "wall": 0}}]}
+//!    "settings": {"width": 17, "depth": 17, "height": 17}}]}
 //! ```
 //!
 //! A grid's `at` is where it stands in the world and its `turn` is a
@@ -373,11 +373,13 @@ mod tests {
         let mut document = Document::default();
         let level = document.add_grid([3.0, 4.0, 5.0], brickwright_core::document::UPRIGHT);
         let leaning = document.add_grid([0.5, -7.25, 90.0], [0.0, 0.6, 0.0, 0.8]);
-        let cube = Form::Cube(Cube { width: 40, depth: 30, height: 12, wall: 2 });
-        let circle = Form::Circle(Circle { radius: 30, thickness: 5, depth: 6, facing: 0 });
+        let cube = Form::Cube(Cube { width: 40, depth: 30, height: 12 });
+        let circle = Form::Circle(Circle { radius: 30, thickness: 5, depth: 6 });
+        let arch = Form::Arch(brickwright_core::form::Arch { kind: 1, ..Default::default() });
         document.add(cube, level, [5, -6, 7], [1, 2, 3, 128]);
         let (turned, _) = document.add(circle, leaning, [0, 0, 0], [9, 9, 9, 255]).unwrap();
         document.add(cube, leaning, [80, 0, 0], [9, 9, 9, 255]);
+        document.add(arch, level, [0, 90, 0], [9, 9, 9, 255]);
         document.change(turned, |placed| {
             (placed.quarter, placed.flip, placed.mirror) = (2, 0b101, 0b010)
         });
@@ -388,7 +390,7 @@ mod tests {
     fn a_document_reads_back_as_written() {
         let text = to_json(&sample()).to_string();
         assert_eq!(from_text(&text), Ok(sample()));
-        assert!(text.contains("\"facing\":\"x\""), "a choice is saved as its word: {text}");
+        assert!(text.contains("\"kind\":\"pointed\""), "a choice is saved as its word: {text}");
         assert!(text.contains("[0.5,-7.25,90.0]") && text.contains("[0.0,0.6,0.0,0.8]"), "{text}");
         assert_eq!(from_text(&to_json(&Document::default()).to_string()), Ok(Document::default()));
     }
@@ -418,7 +420,7 @@ mod tests {
             form(r##"{"form": "cube", "settings": {"width": "wide"}}"##),
             form(r##"{"form": "cube", "settings": {"width": 99999999}}"##),
             form(r##"{"form": "cube", "settings": {"radius": 3}}"##),
-            form(r##"{"form": "circle", "settings": {"facing": "w"}}"##),
+            form(r##"{"form": "arch", "settings": {"kind": "gothic"}}"##),
             form(r##"{"form": "cube", "at": [1, 2]}"##),
             form(r##"{"form": "cube", "at": [1, 2, 99999999999]}"##),
             form(r##"{"form": "cube", "colour": "red; rm -rf"}"##),

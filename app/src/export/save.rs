@@ -182,9 +182,9 @@ mod tests {
     #[test]
     fn a_world_is_saved_resting_on_the_ground_and_not_written_over_unasked() {
         let folder = scratch("save");
-        // A standing circle sunk 7 cells: its lowest cell is at z = -7.
+        // An arch sunk 7 cells: its lowest cell is at z = -7.
         let mut bricks = Form::Circle(Circle::default()).bricks(UNPAINTED);
-        let standing = Form::Circle(Circle { facing: 0, ..Circle::default() }).bricks(UNPAINTED);
+        let standing = Form::new("arch").unwrap().bricks(UNPAINTED);
         bricks.extend(
             standing.into_iter().map(|b| Brick { min: [b.min[0], b.min[1], b.min[2] - 7], ..b }),
         );

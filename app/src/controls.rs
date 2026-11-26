@@ -27,9 +27,6 @@ pub enum Action {
     Down,
     Arrows,
     Rings,
-    QuarterX,
-    QuarterY,
-    QuarterZ,
     Undo,
     Redo,
     Remove,
@@ -68,7 +65,7 @@ const fn row(action: Action, key: &'static str, held: bool, usual: Bind) -> Row 
 }
 
 /// The rows, in the order of the menu.
-const ROWS: [Row; 16] = [
+const ROWS: [Row; 13] = [
     row(Action::Forward, "forward", true, plain(Key::W)),
     row(Action::Back, "back", true, plain(Key::S)),
     row(Action::Left, "left", true, plain(Key::A)),
@@ -77,9 +74,6 @@ const ROWS: [Row; 16] = [
     row(Action::Down, "down", true, plain(Key::Q)),
     row(Action::Arrows, "arrows", true, plain(Key::M)),
     row(Action::Rings, "rings", true, plain(Key::R)),
-    row(Action::QuarterX, "quarter_x", false, plain(Key::X)),
-    row(Action::QuarterY, "quarter_y", false, plain(Key::Y)),
-    row(Action::QuarterZ, "quarter_z", false, plain(Key::Z)),
     row(Action::Undo, "undo", false, ctrl(Key::Z)),
     row(Action::Redo, "redo", false, ctrl(Key::Y)),
     row(Action::Remove, "remove", false, plain(Key::Delete)),
@@ -246,7 +240,7 @@ impl Controls {
         }
 
         let size = [470.0, 460.0];
-        ui::window(ctx, &text::panel("controls_title"), ui::Place::Held(size), open, |ui| {
+        ui::window(ctx, &text::panel("controls_title"), size, open, |ui| {
             {
                 // A scrollbar that is always there and takes its own room,
                 // not one that floats over the keys and shows on hover.

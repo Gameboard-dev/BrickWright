@@ -31,8 +31,9 @@ pub struct Panel {
     pub fit: bool,
     /// Whether the controls menu is open.
     pub controls: bool,
-    /// The form being added, while the prompt asks which grid it goes on.
-    pub adding: Option<&'static str>,
+    /// Whether a new form goes on a new grid of its own. Otherwise it
+    /// goes on the selected form's grid.
+    new_grid: bool,
     /// The line commands are typed on.
     pub console: Console,
     /// The last thing done, or why it could not be done.
@@ -42,13 +43,14 @@ pub struct Panel {
 impl Panel {
     /// Whether a window of the panel's is open and has the keys.
     pub fn busy(&self) -> bool {
-        self.controls || self.adding.is_some() || self.console.is_open()
+        self.controls || self.console.is_open()
     }
 
-    /// Adds a form: on the selected form's grid, or on a new grid of its
-    /// own.
-    fn add(&mut self, editor: &mut Editor, form: &str, same_grid: bool) {
-        let grid = editor.selected().filter(|_| same_grid).map(|placed| placed.grid);
+    /// Adds a form where the panel's choice says: on the selected form's
+    /// grid, or on a new grid of its own. With no form selected there is
+    /// only a new grid to put it on.
+    fn add(&mut self, editor: &mut Editor, form: &str) {
+        let grid = editor.selected().filter(|_| !self.new_grid).map(|placed| placed.grid);
         // A new grid stands beside the forms already there, so that it is
         // seen. On a grid, the editor sets the form down clear of the others.
         let beside = [editor.document.forms().len() as i32 * 30, 0, 0];
@@ -63,35 +65,6 @@ impl Panel {
             Some(Done::Said(line)) => self.status = format!("Done: {line}"),
             Some(Done::Fit) => self.fit = true,
             None => {}
-        }
-    }
-
-    /// The prompt that asks which grid a new form goes on: the selected
-    /// form's, which is the usual answer, or a new one. Closed by its X or
-    /// by Escape, nothing is added.
-    pub fn prompt(&mut self, ctx: &egui::Context, editor: &mut Editor) {
-        let Some(form) = self.adding else { return };
-        let mut open = !ctx.input(|input| input.key_pressed(egui::Key::Escape));
-        let mut answer = None;
-        let title = format!("Add {}", text::form_name(form));
-        ui::window(ctx, &title, ui::Place::Loose, &mut open, |ui| {
-            ui.label(ui::small(text::panel("add_where")));
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                for (word, tip, same_grid) in
-                    [("Same Grid", "this_grid", true), ("New Grid", "new_grid", false)]
-                {
-                    if ui::choice(ui, word, same_grid).on_hover_text(text::panel(tip)).clicked() {
-                        answer = Some(same_grid);
-                    }
-                }
-            });
-        });
-        if let Some(same_grid) = answer {
-            self.add(editor, form, same_grid);
-        }
-        if answer.is_some() || !open {
-            self.adding = None;
         }
     }
 
@@ -126,14 +99,23 @@ impl Panel {
             for key in Form::KEYS {
                 let help = format!("{} {}", text::form_help(key), text::panel("add"));
                 if ui.button(text::form_name(key)).on_hover_text(help).clicked() {
-                    // With a form selected there is a choice to make: its
-                    // grid, or a new one. With none, there is only a new one.
-                    match editor.selected() {
-                        Some(_) => self.adding = Some(key),
-                        None => self.add(editor, key, false),
-                    }
+                    self.add(editor, key);
                 }
             }
+        });
+        ui.horizontal(|ui| {
+            ui.label("New forms go on").on_hover_text(text::panel("add_where"));
+            let words = |new_grid: bool| if new_grid { "A new grid" } else { "The same grid" };
+            egui::ComboBox::from_id_salt("new forms go on")
+                .selected_text(words(self.new_grid))
+                .show_ui(ui, |ui| {
+                    for (new_grid, tip) in [(false, "this_grid"), (true, "new_grid")] {
+                        ui.selectable_value(&mut self.new_grid, new_grid, words(new_grid))
+                            .on_hover_text(text::panel(tip));
+                    }
+                })
+                .response
+                .on_hover_text(text::panel("add_where"));
         });
         ui.horizontal(|ui| {
             // Each button's help names its key, as the controls have it now.
@@ -172,14 +154,6 @@ impl Panel {
         if let Some(placed) = editor.selected().copied() {
             self.settings(ui, editor, placed.id, placed.form);
             self.place_and_colour(ui, editor, placed.id, placed.at, placed.colour);
-            ui.horizontal(|ui| {
-                ui.label("Quarter turn").on_hover_text(text::panel("quarter"));
-                for (axis, name) in ["X", "Y", "Z"].into_iter().enumerate() {
-                    if ui.button(name).on_hover_text(text::panel("quarter")).clicked() {
-                        self.apply(editor, Command::Quarter { id: placed.id, axis }, true);
-                    }
-                }
-            });
             for note in editor.notes.get(&placed.id).into_iter().flatten() {
                 ui.colored_label(egui::Color32::from_rgb(230, 180, 60), text::note(note));
             }

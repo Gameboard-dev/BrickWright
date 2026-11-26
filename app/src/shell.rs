@@ -113,8 +113,11 @@ impl Shell {
         };
         let mut events: Vec<egui::Event> = self.held.iter().map(key).collect();
         // egui lays a panel out over two frames: the first measures it.
-        for _ in 0..3 {
+        for frame in 0..3 {
             let input = egui::RawInput {
+                // A second between frames, so that a key shown as held has
+                // been held long enough to be a hold and not a tap.
+                time: Some(frame as f64),
                 screen_rect: Some(egui::Rect::from_min_size(
                     egui::Pos2::ZERO,
                     egui::vec2(size.0 as f32, size.1 as f32),
@@ -178,8 +181,8 @@ impl Shell {
             });
             // What the panel leaves of the window is the view.
             let rest = ui.available_rect_before_wrap();
-            // While the controls menu or a prompt is open the keys are its
-            // own: the next one pressed may be a control's new key.
+            // While the controls menu or the console is open the keys are
+            // its own: the next one pressed may be a control's new key.
             let keys = !shown.busy();
             let seconds = seconds.min(0.1);
             flying =
@@ -187,7 +190,6 @@ impl Shell {
             if shown.controls {
                 controls.show(ui.ctx(), &mut shown.controls);
             }
-            shown.prompt(ui.ctx(), editor);
             shown.commands(ui.ctx(), rest, editor);
         });
         // What the panel changed is shown in this same frame.

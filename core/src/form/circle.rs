@@ -1,9 +1,9 @@
-//! The circle: a flat band round a circle, lying or standing.
+//! The circle: a flat band round a circle, lying on the ground. It is stood
+//! upright by turning it, as any form is.
 
 use super::{form, Handle, Kind, Note};
 use crate::merge::LONGEST;
 use crate::region::Region;
-use crate::solid::plane_axes;
 use crate::solid::Slab;
 
 form! {
@@ -17,8 +17,6 @@ form! {
         thickness: Kind::Whole { min: 1, max: LONGEST as i64 / 2 } => 4,
         /// The band's depth across the plane.
         depth: Kind::Whole { min: 1, max: LONGEST as i64 } => 4,
-        /// The axis the circle faces: z lies flat, x and y stand upright.
-        facing: Kind::Choice(&["x", "y", "z"]) => 2,
     }
 }
 
@@ -30,14 +28,10 @@ impl Circle {
 
     /// A dot on the rim for the radius, and one on the face for the depth.
     pub fn handles(&self) -> Vec<Handle> {
-        let facing = self.facing as usize;
-        // The rim's dot is on the side of the first axis of the circle's
-        // plane; the circle grows about its centre.
-        let radius =
-            Handle { setting: 0, axis: plane_axes(facing).0, high: true, gain: 1, anchored: false };
-        // Lying flat, the depth rises from the ground. Standing, it is
-        // centred, so each side moves half as far as the depth changes.
-        let depth = Handle { setting: 2, axis: facing, high: true, gain: 1, anchored: true };
+        // The rim's dot is on the high x side; the circle grows about its
+        // centre. The depth rises from the ground.
+        let radius = Handle { setting: 0, axis: 0, high: true, gain: 1, anchored: false };
+        let depth = Handle { setting: 2, axis: 2, high: true, gain: 1, anchored: true };
         vec![radius, depth]
     }
 
@@ -51,18 +45,14 @@ impl Circle {
         // sides and make the band a cell too wide.
         let inner = (self.radius - self.thickness / 2) as f64;
         let outer = inner + self.thickness as f64;
-        let (axis, depth) = (self.facing as usize, self.depth as i32);
-        // Lying flat, its depth rises from the ground. Standing, its depth
-        // is centred and its lowest point is on the ground.
-        let (centre, from) =
-            if axis == 2 { ([0.0, 0.0], 0) } else { ([0.0, outer.ceil()], -(depth / 2)) };
+        let centre = [0.0, 0.0];
         let disc = |radius| Region::Disc { centre, radius };
         let region = if inner > 0.0 {
             Region::Less(Box::new(disc(outer)), Box::new(disc(inner)))
         } else {
             disc(outer)
         };
-        vec![Slab { region, axis, from, to: from + depth, colour }]
+        vec![Slab { region, axis: 2, from: 0, to: self.depth as i32, colour }]
     }
 }
 
@@ -85,7 +75,7 @@ mod tests {
     #[test]
     fn a_band_has_the_area_of_its_ring() {
         for (radius, thickness) in [(24, 4), (60, 7), (11, 3), (100, 2)] {
-            let circle = Circle { radius, thickness, depth: 3, facing: 2 };
+            let circle = Circle { radius, thickness, depth: 3 };
             let inner = (radius - thickness / 2) as f64;
             let outer = inner + thickness as f64;
             let ring = std::f64::consts::PI * (outer.powi(2) - inner.powi(2)) * 3.0;
@@ -100,23 +90,16 @@ mod tests {
     }
 
     #[test]
-    fn a_thick_band_is_a_disc_and_a_standing_one_rests_on_the_ground() {
-        let disc = bricks(Circle { radius: 6, thickness: 12, depth: 2, facing: 2 });
+    fn a_thick_band_is_a_disc() {
+        let disc = bricks(Circle { radius: 6, thickness: 12, depth: 2 });
         let area = std::f64::consts::PI * 144.0 * 2.0;
         assert!((volume(&disc) / area - 1.0).abs() < 0.03);
-
-        for facing in [0, 1] {
-            let standing = bricks(Circle { radius: 20, thickness: 5, depth: 6, facing });
-            let low = standing.iter().map(|b| b.min[2]).min().unwrap();
-            assert_eq!(low, 0, "facing {facing}");
-            let facing = facing as usize;
-            assert!(standing.iter().all(|b| (b.min[facing], b.ext[facing]) == (-3, 6)));
-        }
+        assert!(disc.iter().all(|b| (b.min[2], b.ext[2]) == (0, 2)), "it lies on the ground");
     }
 
     #[test]
     fn each_layer_of_a_band_is_one_set_of_bricks_as_deep_as_the_band() {
-        let made = bricks(Circle { radius: 30, thickness: 4, depth: 9, facing: 2 });
+        let made = bricks(Circle { radius: 30, thickness: 4, depth: 9 });
         assert!(made.iter().all(|b| (b.min[2], b.ext[2]) == (0, 9)));
         // Far fewer bricks than cells: runs of whole cells are joined.
         let cells: f64 = volume(&made) / 9.0;
@@ -134,7 +117,7 @@ mod tests {
     #[test]
     fn a_circle_is_laid_out_with_its_own_symmetry() {
         for (radius, thickness) in [(24, 4), (30, 4), (30, 60), (61, 7), (100, 2), (17, 9)] {
-            let made = bricks(Circle { radius, thickness, depth: 2, facing: 2 });
+            let made = bricks(Circle { radius, thickness, depth: 2 });
             let set: std::collections::HashSet<Brick> = made.iter().copied().collect();
             for brick in &made {
                 let across = Brick {
