@@ -95,7 +95,7 @@
         "kind": {
           "label": "Base",
           "unit": "",
-          "help": "The shape of the base. Square is a rectangle, built exactly of the game's corner bricks. Cone is round, and is fitted with flat faces whose corners are on the cone: it holds a little less than a true cone, and a low wide cone has a coarser outline than a Circle of the same size."
+          "help": "The shape of the base. Square is a rectangle, built exactly of the game's corner bricks. Cone is round, and is fitted: it is cut into upright slices, each laid with long ramps up its slope, so its sides read as ribs and it holds a little more than a true cone."
         },
         "width": {
           "label": "Size along X",
