@@ -101,12 +101,11 @@ pub struct Handle {
     /// The settings that Shift first makes the same as the dot's own: a
     /// pyramid's base is made square before it grows.
     pub alike: &'static [usize],
-    /// The side the dot stands off, where that is not the side it moves:
-    /// an axis, and whether its high side. The dot is then beside the end
-    /// of that side nearest the side it moves. The dots of an arch's legs
-    /// stand beside its feet and not under them, where the ground would
-    /// hide them.
-    pub stands: Option<(usize, bool)>,
+    /// Where on its side the dot stands, if not at the middle: towards an
+    /// end of the side along another axis, the high end or the low, and
+    /// this many half microbricks in from it. An arch has a dot under
+    /// the middle of each leg.
+    pub aside: Option<(usize, bool, i64)>,
 }
 
 impl Handle {
@@ -120,7 +119,7 @@ impl Handle {
             anchored: true,
             even: &[],
             alike: &[],
-            stands: None,
+            aside: None,
         }
     }
 }

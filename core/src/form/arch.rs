@@ -207,12 +207,15 @@ impl Arch {
         };
         let span = |high| Handle { gain: 2, ..grows(1, 0, high) };
         let depth = |high| Handle { even: &[(5, 2)], ..Handle::new(5, 1, high) };
-        // Beside the foot of each leg. Either dot is the length of both
+        // Under the middle of each leg. Either dot is the length of both
         // legs, and the crown stays where it is: pulled down, the legs are
         // longer. They are never shorter than nothing, which is the arch
         // with its curve from the ground.
-        let leg =
-            |high| Handle { even: &[(3, 1)], stands: Some((0, high)), ..Handle::new(3, 2, false) };
+        let leg = |high| Handle {
+            even: &[(3, 1)],
+            aside: Some((0, high, self.thickness)),
+            ..Handle::new(3, 2, false)
+        };
         let (rise, depths, legs) = (grows(2, 2, true), [false, true].map(depth), [false, true].map(leg));
         [vec![span(false), span(true), rise], depths.to_vec(), legs.to_vec()].concat()
     }

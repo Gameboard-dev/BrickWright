@@ -57,6 +57,9 @@ const POINTS: f64 = 4.0;
 /// More makes the sides smoother and of fewer, deeper bricks, and moves
 /// them further from the true surface.
 const ALIKE: f64 = 0.5;
+/// A level of a cone with a radius less than this is given its corners,
+/// and not laid by the rule for circles.
+const SMALL: f64 = 3.0;
 /// The wall of a hollow pyramid on a circle or a triangle, in microbricks.
 const WALL: f64 = 2.0;
 /// The least a hollow pyramid on a circle or a triangle can be across,
@@ -192,6 +195,20 @@ impl Pyramid {
             let ring = self.hollow != 0 && radii[0].min(radii[1]) - WALL >= 1.0;
             let region = match ring {
                 true => Region::Less(Box::new(disc(0.0)), Box::new(disc(WALL))),
+                // The rule for circles lays one this small as a square.
+                // Among the round levels under it that reads as a mistake,
+                // so it is given its corners here: its box with a
+                // microbrick cut off each.
+                false if radii[0].min(radii[1]) < SMALL => {
+                    let [[x, y], [u, v]] =
+                        [-1.0, 1.0].map(|way| [0, 1].map(|a| (centre[a] + way * radii[a]) as i32));
+                    let mut corners = vec![
+                        [x + 1, y], [u - 1, y], [u, y + 1], [u, v - 1],
+                        [u - 1, v], [x + 1, v], [x, v - 1], [x, y + 1],
+                    ];
+                    corners.dedup();
+                    Region::Polygon(corners)
+                }
                 false => disc(0.0),
             };
             Slab { region, axis: 2, from: level as i32, to: level as i32 + 1, colour }
@@ -506,6 +523,12 @@ mod tests {
                 made.iter().map(|b| b.max()[axis]).max().unwrap() - low
             };
             assert_eq!([0, 1, 2].map(ends), [width as i32, depth as i32, height as i32], "{name}");
+            // No level is a bare rectangle: each has its corners cut.
+            for level in 0..height as i32 {
+                let at = |b: &&Brick| b.min[2] <= level && b.max()[2] > level;
+                let sloped = made.iter().filter(at).any(|b| b.shape != 0xff);
+                assert!(sloped, "{name}: level {level} is a rectangle");
+            }
         }
         // Hollow, it is open underneath: nothing stands on its middle.
         let mut hollow = Pyramid { hollow: 1, ..cone(48, 48, 32) };

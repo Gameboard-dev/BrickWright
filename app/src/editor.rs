@@ -18,6 +18,9 @@ const MOST_UNDO: usize = 200;
 /// The gap left between a new form and the forms already on its grid, in
 /// microbricks.
 const GAP: i32 = 4;
+/// How far above the ground a new form with dots under its feet is set
+/// down, in microbricks: room for the dots to be seen and taken hold of.
+const LIFT: i32 = 8;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
@@ -249,17 +252,21 @@ impl Editor {
                 let made = Form::new(&form).ok_or_else(|| {
                     format!("{form} is not a form. The forms are: {}.", Form::KEYS.join(", "))
                 })?;
+                // A form with dots under its feet is set down above the
+                // ground, which would hide them.
+                let under = made.handles().iter().any(|dot| dot.aside.is_some());
+                let lift = if under && at.is_none() { LIFT } else { 0 };
                 let (grid, at) = match grid {
                     Some(grid) => {
                         let bounds =
                             self.document.grid_bounds(grid).ok_or_else(|| no_grid(grid))?;
                         // Beside what is on the grid, along x, with a gap.
-                        let clear = [bounds.1[0] + GAP - made.bounds().0[0], 0, 0];
+                        let clear = [bounds.1[0] + GAP - made.bounds().0[0], 0, lift];
                         (grid, at.unwrap_or(clear))
                     }
                     None => {
                         let at = at.unwrap_or([0; 3]).map(|v| v as f32);
-                        (self.document.add_grid(at, UPRIGHT), [0; 3])
+                        (self.document.add_grid(at, UPRIGHT), [0, 0, lift])
                     }
                 };
                 let full = "the document is full. Remove a form before adding another.";

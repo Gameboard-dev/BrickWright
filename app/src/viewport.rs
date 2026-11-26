@@ -119,8 +119,9 @@ impl Stand {
         let (low, high) = (vec3(low), vec3(high));
         let mut at = (low + high) / 2.0;
         at[handle.axis] = if handle.high { high[handle.axis] } else { low[handle.axis] };
-        if let Some((axis, end)) = handle.stands {
-            at[axis] = if end { high[axis] } else { low[axis] };
+        if let Some((axis, end, halves)) = handle.aside {
+            let inset = halves as f32 / 2.0;
+            at[axis] = if end { high[axis] - inset } else { low[axis] + inset };
         }
         let outward = AXES[handle.axis] * if handle.high { 1.0 } else { -1.0 };
         (self.point(at), self.turn * outward)
@@ -147,15 +148,9 @@ impl Stand {
 
     /// Where a handle's dot is: off the middle of its side, clear of the
     /// form, so that it is not half sunk in it nor mistaken for part of it.
-    /// A dot that stands off another side than it moves is clear of that
-    /// side, and as far back from the end it moves.
     fn dot(&self, view: &View, placed: &Placed, handle: Handle) -> Vec3 {
         let (on_side, outward) = self.side(placed, handle);
-        let off = match handle.stands {
-            Some((axis, high)) => self.turn * AXES[axis] * if high { 1.0 } else { -1.0 } - outward,
-            None => outward,
-        };
-        on_side + off * DOT_OFF * view.span(on_side)
+        on_side + outward * DOT_OFF * view.span(on_side)
     }
 
     /// The handle whose dot is under a point of the screen, if it can be
@@ -1382,17 +1377,17 @@ mod tests {
     }
 
     #[test]
-    fn a_dot_beside_either_foot_of_an_arch_is_the_length_of_both_legs() {
+    fn a_dot_under_either_leg_of_an_arch_is_the_length_of_both_legs() {
         let mut rig = Rig::new();
-        rig.editor = Editor::new(Document::of(Form::new("arch").unwrap()), Vec::new());
+        rig.editor = Editor::default();
+        rig.editor.apply(Command::Add { form: "arch".into(), grid: None, at: None }).unwrap();
+        assert!(rig.cube().at[2] > 0, "set down above the ground, which would hide the dots");
+        // Seen from low down: from above, each leg hides the dot under it.
+        rig.fly = Fly::framing(Vec3::new(-25.0, -5.0, 0.0), Vec3::new(25.0, 5.0, 45.0), [35.0, -15.0, 1.0]);
         let top = |rig: &Rig| rig.cube().at[2] + rig.cube().bounds().1[2];
         let crown = top(&rig);
-        // One beside each foot, for the one setting. The far one is behind
-        // the arch from here, so the near one is pulled.
-        let feet = rig.cube().handles().into_iter().filter(|h| h.stands.is_some());
-        assert_eq!(feet.map(|h| h.setting).collect::<Vec<_>>(), [3, 3]);
-        for (by, legs) in [(5.0, 5), (3.0, 8), (-20.0, 0)] {
-            rig.pull(|h| h.stands == Some((0, true)), by, false);
+        for (high, by, legs) in [(true, 5.0, 5), (false, 3.0, 8), (true, -20.0, 0)] {
+            rig.pull(|h| h.aside.is_some_and(|(_, end, _)| end == high), by, false);
             assert_eq!(rig.settings::<4>()[3], legs, "pulled down, longer; never less than none");
             assert_eq!(top(&rig), crown, "the crown stays where it is");
         }

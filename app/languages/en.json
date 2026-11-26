@@ -74,7 +74,7 @@
         "legs": {
           "label": "Legs",
           "unit": "microbricks",
-          "help": "How long the straight legs under the arch are. At 0 the arch's curve begins at the ground. The Rise is measured from the top of the legs. A dot beside each foot sets this too: either one changes both legs, and dragging it down makes them longer."
+          "help": "How long the straight legs under the arch are. At 0 the arch's curve begins at the ground. The Rise is measured from the top of the legs. A dot under each leg sets this too: either one changes both legs, and dragging it down makes them longer. A new arch is set down a little above the ground, so that the ground does not hide these dots."
         },
         "thickness": {
           "label": "Thickness",
