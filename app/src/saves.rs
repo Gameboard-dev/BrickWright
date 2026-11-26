@@ -112,6 +112,7 @@ pub fn to_json(document: &Document) -> Value {
                 "flip": axes_out(placed.flip),
                 "mirror": axes_out(placed.mirror),
                 "colour": colour_out(placed.colour),
+                "material": placed.material,
                 "settings": settings,
             })
         })
@@ -179,7 +180,10 @@ pub fn from_text(text: &str) -> Result<Document, String> {
         let entry = keys(
             entry,
             &what,
-            &["id", "grid", "form", "at", "quarter", "flip", "mirror", "colour", "settings"],
+            &[
+                "id", "grid", "form", "at", "quarter", "flip", "mirror", "colour", "material",
+                "settings",
+            ],
         )?;
         let key = entry.get("form").and_then(Value::as_str).unwrap_or("");
         let mut form = Form::new(key).ok_or_else(|| {
@@ -236,8 +240,16 @@ pub fn from_text(text: &str) -> Result<Document, String> {
             }
         }
         let [flip, mirror] = folds;
+        let material = match entry.get("material") {
+            None => 0,
+            Some(value) => value
+                .as_u64()
+                .and_then(|material| u8::try_from(material).ok())
+                .ok_or_else(|| format!("{what}'s material should be a whole number from 0"))?,
+        };
         document.change(id, |placed| {
-            (placed.quarter, placed.flip, placed.mirror) = (quarter, flip, mirror)
+            (placed.quarter, placed.flip, placed.mirror, placed.material) =
+                (quarter, flip, mirror, material)
         });
     }
     if let Some((id, _)) = grids.iter().find(|(_, made)| !used.contains(made)) {

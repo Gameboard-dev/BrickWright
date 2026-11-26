@@ -14,7 +14,7 @@ pub mod clipboard;
 pub mod save;
 
 use crate::editor::Build;
-use brdb::assets::materials::{GLASS, PLASTIC};
+use brdb::assets::materials::{GLASS, GLOW, HOLOGRAM, METALLIC, PLASTIC, TRANSLUCENT_PLASTIC};
 use brdb::{BString, BrickSize, BrickType, Direction, Entity, Position, Rotation, World};
 use brickwright_core::shape::{shape, Kind, ORIENTATIONS};
 use brickwright_core::Brick;
@@ -38,11 +38,43 @@ fn asset(kind: Kind) -> &'static str {
     }
 }
 
-/// The game's glass has an intensity from 0 to 10: 0 is not seen through
-/// and 10 is wholly clear. A colour's alpha is 255 for not seen through,
-/// so the intensity is the alpha's distance from 255 in tenths, rounded.
-fn glass_intensity(alpha: u8) -> u8 {
-    (((255 - alpha as u32) * 10 + 127) / 255) as u8
+/// The game's materials, as `brdb` names them. A brick's material is its
+/// place here, so plastic is first: what a brick is unless told otherwise.
+pub const MATERIALS: [&BString; 6] =
+    [&PLASTIC, &GLASS, &TRANSLUCENT_PLASTIC, &GLOW, &METALLIC, &HOLOGRAM];
+
+/// A material's name as the panel shows it, from the game's own name for
+/// it: `BMC_TranslucentPlastic` is "Translucent Plastic".
+pub fn material_name(material: &BString) -> String {
+    let name: &str = material.as_ref();
+    let mut words = String::new();
+    for letter in name.trim_start_matches("BMC_").chars() {
+        if letter.is_uppercase() && !words.is_empty() {
+            words.push(' ');
+        }
+        words.push(letter);
+    }
+    words
+}
+
+/// Whether a material is seen through by as much as its transparency
+/// says. The others take no transparency.
+pub fn seen_through(material: u8) -> bool {
+    MATERIALS.get(material as usize).is_some_and(|material| **material == GLASS)
+}
+
+/// The most transparent a material can be: the game's intensity runs from
+/// 0, not seen through, to this, wholly clear.
+pub const CLEAREST: u8 = 10;
+
+/// A colour's alpha is 255 for not seen through, so the game's intensity
+/// is the alpha's distance from 255 in tenths, rounded, and back.
+pub fn transparency(alpha: u8) -> u8 {
+    (((255 - alpha as u32) * CLEAREST as u32 + 127) / 255) as u8
+}
+
+pub fn alpha(transparency: u8) -> u8 {
+    255 - ((transparency.min(CLEAREST) as u32 * 255 + 5) / CLEAREST as u32) as u8
 }
 
 /// One brick as the game's, `raise` units higher.
@@ -55,6 +87,9 @@ fn game_brick(brick: &Brick, raise: i32) -> Result<brdb::Brick, String> {
     let size = ORIENTATIONS[shape.orientation as usize].local_size(brick.ext);
     let centre: [i32; 3] = std::array::from_fn(|a| 2 * brick.min[a] + brick.ext[a] as i32);
     let [r, g, b, alpha] = brick.colour;
+    let material = MATERIALS.get(brick.material as usize).ok_or_else(|| {
+        format!("the brick at {:?} has a material the game has not", brick.min)
+    })?;
     Ok(brdb::Brick {
         asset: BrickType::Procedural {
             asset: BString::str(asset(shape.kind)),
@@ -74,8 +109,9 @@ fn game_brick(brick: &Brick, raise: i32) -> Result<brdb::Brick, String> {
         rotation: [Rotation::Deg0, Rotation::Deg90, Rotation::Deg180, Rotation::Deg270]
             [shape.orientation as usize % 4],
         color: (r, g, b).into(),
-        material: if alpha < 255 { GLASS } else { PLASTIC },
-        material_intensity: if alpha < 255 { glass_intensity(alpha) } else { 5 },
+        material: (*material).clone(),
+        // The game's own intensity for a material that takes none.
+        material_intensity: if seen_through(brick.material) { transparency(alpha) } else { 5 },
         ..Default::default()
     })
 }
@@ -249,20 +285,26 @@ mod tests {
         assert_eq!(size.z, 10, "its length is along the wedge's own z");
     }
 
+    /// A brick is of its material, and only glass is seen through: by as
+    /// much as its alpha says, in the game's tenths.
     #[test]
-    fn glass_is_written_by_its_alpha() {
-        let brick = |alpha| Brick {
-            min: [0; 3],
-            ext: [1; 3],
-            shape: 0xff,
-            material: 0,
-            colour: [1, 2, 3, alpha],
+    fn a_brick_is_written_in_its_material() {
+        let made = |material, alpha| {
+            let brick =
+                Brick { min: [0; 3], ext: [1; 3], shape: 0xff, material, colour: [1, 2, 3, alpha] };
+            game_brick(&brick, 0).map(|made| (made.material, made.material_intensity))
         };
-        let made = |alpha| game_brick(&brick(alpha), 0).unwrap();
-        assert_eq!((made(255).material, made(255).material_intensity), (PLASTIC, 5));
-        assert_eq!((made(128).material, made(128).material_intensity), (GLASS, 5));
-        assert_eq!(made(0).material_intensity, 10);
-        assert_eq!(made(254).material, GLASS);
+        let glass = MATERIALS.iter().position(|material| **material == GLASS).unwrap() as u8;
+        assert_eq!(made(0, 255).unwrap(), (PLASTIC, 5));
+        assert_eq!(made(0, 10).unwrap(), (PLASTIC, 5), "plastic is not seen through");
+        assert_eq!(made(glass, 128).unwrap(), (GLASS, 5));
+        assert_eq!(made(glass, 0).unwrap(), (GLASS, CLEAREST));
+        assert!(made(MATERIALS.len() as u8, 255).is_err(), "no such material");
+        // Every transparency comes back as it was set.
+        assert!((0..=CLEAREST).all(|clear| transparency(alpha(clear)) == clear));
+        assert!(seen_through(glass) && !seen_through(0));
+        let names: Vec<String> = MATERIALS.iter().map(|material| material_name(material)).collect();
+        assert_eq!(names[..3], ["Plastic", "Glass", "Translucent Plastic"]);
     }
 
     #[test]

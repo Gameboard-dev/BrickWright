@@ -76,6 +76,11 @@ pub enum Command {
         id: u32,
         colour: [u8; 4],
     },
+    /// A form's material, as its place in the list export has of them.
+    Material {
+        id: u32,
+        material: u8,
+    },
     /// A grid's place in the world.
     MoveGrid {
         grid: u32,
@@ -399,6 +404,11 @@ impl Editor {
             Command::Paint { id, colour } => {
                 self.document
                     .change(id, |placed| placed.colour = colour)
+                    .ok_or_else(|| missing(id))?;
+            }
+            Command::Material { id, material } => {
+                self.document
+                    .change(id, |placed| placed.material = material)
                     .ok_or_else(|| missing(id))?;
             }
             Command::MoveGrid { grid, at } => {

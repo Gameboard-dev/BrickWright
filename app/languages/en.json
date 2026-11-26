@@ -134,7 +134,7 @@
   },
   "panel": {
     "place": "Where the form stands on its grid, in whole microbricks along the grid's own x, y and z. You can also drag the form in the view: along the ground, or up and down with Shift held.",
-    "colour": "The colour of every brick of this form. Opacity below 100% makes the bricks glass in the game.",
+    "colour": "The colour of the form's bricks: red, green and blue. How far a form is seen through is set with its material.",
     "pick": "Click this, then click any form in the view, to give the selected form that form's colour.",
     "fit": "Puts the camera back where it takes in the selected form, or its whole grid where whole grids are worked on. With no form selected, it takes in everything.",
     "rulers": "Shows the selected form's size along x, y and z beside it, in microbricks.",
@@ -176,7 +176,9 @@
     "work_on": "What the view's keys and the mouse act on. Within a grid: the selected form, which keeps to its grid's whole microbricks and quarter turns. Whole grids: the selected form's grid with everything on it, which can stand anywhere at any angle.",
     "work_within": "Clicking a form selects it. Dragging moves it on its grid by whole microbricks. Holding the arrows key shows arrows along the grid's axes that move it the same way. A tap of the turning key is a quarter turn, and holding it shows the box whose faces stand the form another way. The blue dots resize it.",
     "work_whole": "Clicking a form selects its whole grid. Dragging moves the grid, with everything on it, anywhere over the ground. Holding the arrows key shows arrows that move it along one axis of the world. Holding the turning key shows the rings, which turn it by any angle.",
-    "fold": "Folds every grid's list of forms away, or opens them all. Each grid's own arrow folds its list alone."
+    "fold": "Folds every grid's list of forms away, or opens them all. Each grid's own arrow folds its list alone.",
+    "material": "What the form's bricks are made of in the game, from the game's own list. Plastic is the usual one and is not seen through. Glass is seen through by as much as its Transparency. The editor's view draws every material alike for now.",
+    "transparency": "How far glass is seen through in the game: 0 is not at all and 10 is wholly clear. The editor's view does not show it yet."
   },
   "controls": {
     "forward": {

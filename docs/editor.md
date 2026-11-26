@@ -130,7 +130,7 @@ Changed keys are written to `controls.json` in the program's own folder. That fi
 
 ## Colour
 
-The colour button sets the colour of every brick of the form. An opacity below 100% makes the bricks glass in the game. **Pick from a form** takes the colour of the next form you click and gives it to the selected one.
+The colour button sets the colour of every brick of the form: red, green and blue. **Material** is what the bricks are made of in the game, chosen from the game's own list, which the editor takes from the `brdb` crate and does not keep a copy of. Plastic is the usual one. With Glass chosen, a **Transparency** slider appears: 0 is not seen through and 10 is wholly clear, as in the game. The editor's view draws every material alike for now. **Pick from a form** takes the colour of the next form you click and gives it to the selected one.
 
 ## Saves
 

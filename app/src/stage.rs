@@ -107,7 +107,7 @@ impl Stage {
             // What a form's bricks are made from. Its places are not part
             // of it: they are in the matrix.
             let made = |placed: &Placed| {
-                (placed.form, placed.colour, placed.quarter, placed.flip, placed.mirror)
+                (placed.form, placed.colour, placed.material, placed.quarter, placed.flip, placed.mirror)
             };
             match self.shown.get_mut(&placed.id) {
                 Some(shown) if shown.placed == *placed && shown.grid == grid => {}

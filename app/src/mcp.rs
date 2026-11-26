@@ -273,7 +273,7 @@ fn workspace(editor: &Editor) -> Value {
 }
 
 fn add(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
-    keys(arguments, &["form", "grid", "at", "quarter", "flip", "mirror", "colour", "settings"])?;
+    keys(arguments, &["form", "grid", "at", "quarter", "flip", "mirror", "colour", "material", "settings"])?;
     let form = arguments["form"].as_str().ok_or("form should be the kind of form, as a word.")?;
     let at = match arguments.get("at") {
         None => None,
@@ -298,7 +298,7 @@ fn add(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
 }
 
 fn update(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
-    keys(arguments, &["id", "at", "quarter", "flip", "mirror", "own_grid", "colour", "settings"])?;
+    keys(arguments, &["id", "at", "quarter", "flip", "mirror", "own_grid", "colour", "material", "settings"])?;
     let id = id(arguments)?;
     let mut commands = changes(editor, id, arguments)?;
     if let Some(at) = arguments.get("at") {
@@ -394,6 +394,16 @@ fn changes(editor: &Editor, id: u32, arguments: &Value) -> Result<Vec<Command>, 
             .and_then(saves::colour_in)
             .ok_or("colour should be written as #rrggbb or #rrggbbaa.")?;
         commands.push(Command::Paint { id, colour });
+    }
+    if let Some(material) = arguments.get("material") {
+        use crate::export::{material_name, MATERIALS};
+        let known = |material: &u64| (*material as usize) < MATERIALS.len();
+        let material = material.as_u64().filter(known).ok_or_else(|| {
+            let list: Vec<String> =
+                MATERIALS.iter().enumerate().map(|(i, m)| format!("{i} {}", material_name(m))).collect();
+            format!("material should be one of these numbers: {}.", list.join(", "))
+        })?;
+        commands.push(Command::Material { id, material: material as u8 });
     }
     if let Some(quarter) = arguments.get("quarter") {
         let quarter = saves::quarter(quarter)

@@ -17,9 +17,11 @@ pub struct Brick {
     pub ext: [u16; 3],
     /// Which corners of the box the shape keeps (see [`crate::shape`]).
     pub shape: Mask,
-    /// The game's material. Not used yet; export gives it meaning.
+    /// The game's material, as its place in the list export has of them.
+    /// 0 is plastic.
     pub material: u8,
-    /// Red, green, blue, alpha. An alpha below 255 is glass.
+    /// Red, green, blue, alpha. The alpha is how far a material that is
+    /// seen through is: 255 is not at all.
     pub colour: [u8; 4],
 }
 

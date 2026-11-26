@@ -125,6 +125,8 @@ pub struct Placed {
     /// image.
     pub mirror: u8,
     pub colour: [u8; 4],
+    /// The game's material for its bricks (see [`Brick::material`]).
+    pub material: u8,
 }
 
 impl Placed {
@@ -132,17 +134,24 @@ impl Placed {
     /// but not yet moved to `at`. The renderer moves a form by a matrix, so
     /// moving one builds nothing.
     pub fn bricks(&self) -> Vec<Brick> {
-        let bricks = crate::solid::build(&self.solid());
+        let bricks = self.built(&self.solid());
         if self.quarter == UNTURNED {
             return bricks;
         }
         bricks.iter().map(|brick| brick.turned(self.quarter)).collect()
     }
 
+    /// A solid's bricks, of the form's material.
+    fn built(&self, solid: &Solid) -> Vec<Brick> {
+        let mut bricks = crate::solid::build(solid);
+        bricks.iter_mut().for_each(|brick| brick.material = self.material);
+        bricks
+    }
+
     /// The form's parts that stand on grids of their own: each one's frame
     /// in the form's, as the form is turned, and its bricks in that frame.
     pub fn parts(&self) -> Vec<(Frame, Vec<Brick>)> {
-        let built = |part: Part| (part.frame.turned(self.quarter), crate::solid::build(&part.solid));
+        let built = |part: Part| (part.frame.turned(self.quarter), self.built(&part.solid));
         self.solid().parts.into_iter().map(built).collect()
     }
 
@@ -268,6 +277,7 @@ impl Document {
             flip: 0,
             mirror: 0,
             colour,
+            material: 0,
         });
         Some((id, notes))
     }

@@ -421,17 +421,60 @@ impl Panel {
         });
         ui.horizontal(|ui| {
             ui.label("Colour").on_hover_text(text::panel("colour"));
-            let mut picked = colour;
-            let response = ui
-                .color_edit_button_srgba_unmultiplied(&mut picked)
-                .on_hover_text(text::panel("colour"));
-            if picked != colour {
+            // Red, green and blue alone: how far a form is seen through is
+            // its material's, as in the game.
+            let [r, g, b, alpha] = colour;
+            let mut picked = [r, g, b];
+            let response =
+                ui.color_edit_button_srgb(&mut picked).on_hover_text(text::panel("colour"));
+            if picked != [r, g, b] {
                 // The colour window stays open while it is used: its changes
                 // are one step from when it opened.
-                self.apply(editor, Command::Paint { id, colour: picked }, response.clicked());
+                let colour = [picked[0], picked[1], picked[2], alpha];
+                self.apply(editor, Command::Paint { id, colour }, response.clicked());
             }
             ui.toggle_value(&mut self.picking, "Pick").on_hover_text(text::panel("pick"));
         });
+        #[cfg(not(target_arch = "wasm32"))]
+        self.material(ui, editor, id, colour);
+    }
+
+    /// The form's material, from the game's own list, and how far it is
+    /// seen through where the material is one that is.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn material(&mut self, ui: &mut egui::Ui, editor: &mut Editor, id: u32, colour: [u8; 4]) {
+        use crate::export::{alpha, material_name, seen_through, transparency, CLEAREST, MATERIALS};
+        let Some(was) = editor.document.get(id).map(|placed| placed.material) else { return };
+        let name = |material: u8| MATERIALS.get(material as usize).map_or(String::new(), |m| material_name(m));
+        ui.horizontal(|ui| {
+            ui.label("Material").on_hover_text(text::panel("material"));
+            let mut material = was;
+            egui::ComboBox::from_id_salt((id, "material"))
+                .selected_text(name(was))
+                .show_ui(ui, |ui| {
+                    for choice in 0..MATERIALS.len() as u8 {
+                        ui.selectable_value(&mut material, choice, name(choice));
+                    }
+                })
+                .response
+                .on_hover_text(text::panel("material"));
+            if material != was {
+                self.apply(editor, Command::Material { id, material }, true);
+            }
+        });
+        if seen_through(was) {
+            ui.horizontal(|ui| {
+                ui.label("Transparency").on_hover_text(text::panel("transparency"));
+                let mut clear = transparency(colour[3]);
+                let slider = egui::Slider::new(&mut clear, 0..=CLEAREST);
+                let response = ui.add(slider).on_hover_text(text::panel("transparency"));
+                if response.changed() {
+                    let colour = [colour[0], colour[1], colour[2], alpha(clear)];
+                    let dragging = response.dragged() && !response.drag_started();
+                    self.apply(editor, Command::Paint { id, colour }, !dragging);
+                }
+            });
+        }
     }
 
     /// Saves, Copy and Save as World.

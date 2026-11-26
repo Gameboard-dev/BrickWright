@@ -16,7 +16,8 @@
         "quarter": { "type": "integer", "minimum": 0, "maximum": 23, "description": "How the form is turned on its grid, in quarter turns: one of the game's 24 orientations. 16 is not turned (the default); 17, 18 and 19 are one, two and three quarter turns about the grid's z axis; 15 is a quarter turn about x and 2 about y." },
         "flip": { "type": "array", "items": { "type": "boolean" }, "minItems": 3, "maxItems": 3, "description": "Whether the form is flipped along its own x, y and z: mirrored about the middle of its box, so that an arch flipped along z stands on its crown." },
         "mirror": { "type": "array", "items": { "type": "boolean" }, "minItems": 3, "maxItems": 3, "description": "Whether the form is made its own mirror image along its own x, y and z: its low side is kept and its high side becomes the low side's image." },
-        "colour": { "type": "string", "description": "The colour of its bricks, as #rrggbb or #rrggbbaa. An alpha below ff is glass in the game." },
+        "colour": { "type": "string", "description": "The colour of its bricks, as #rrggbb or #rrggbbaa. The alpha is how far a material that is seen through, such as glass, is seen through: ff is not at all." },
+        "material": { "type": "integer", "description": "What its bricks are made of in the game, as a place in the game's list of materials. 0 is plastic, the usual one. A number that is not in the list is answered with the list." },
         "settings": { "type": "object", "description": "Settings of the form, by key." }
       },
       "required": ["form"],
@@ -36,6 +37,7 @@
         "mirror": { "type": "array", "items": { "type": "boolean" }, "minItems": 3, "maxItems": 3, "description": "Whether the form is made its own mirror image along its own x, y and z: its low side is kept and its high side becomes the low side's image." },
         "own_grid": { "type": "boolean", "description": "True moves the form onto a new grid of its own, where it stands, so that it can be moved and turned apart from the forms it shared a grid with." },
         "colour": { "type": "string" },
+        "material": { "type": "integer" },
         "settings": { "type": "object" }
       },
       "required": ["id"],
