@@ -93,3 +93,22 @@ Two bricks become one only where the solid stays exactly the same. They must hav
 A solid cube of any size is therefore one brick, up to the game's longest brick of 4,000 microbricks.
 
 Fewer bricks are never bought with a changed outline. The check is `digest` in the same file. It samples every cell of every brick at eight points and mixes the results into one number, so two lists of bricks that fill space identically give the same number. The tests compare it before and after joining.
+
+## Large forms: the work follows the edge
+
+A circle of radius 2000 covers twelve million cells, and nearly all of them are far from its edge. Three things keep the work in proportion to the edge instead of the area ([core/src/quantise.rs](../core/src/quantise.rs)).
+
+First, a region can say how far a point is from its edge, or less (`Region::far` in [core/src/region.rs](../core/src/region.rs)). A point 300 microbricks inside a disc answers for the next 299 points along its line, so they are not asked about. A region that cannot say, such as the room under an arch's curve, answers nothing and every point is asked as before.
+
+Second, the search for ramps starts only where the sides along a line change from out to in, which is where the edge crosses the line.
+
+Third, the cells whose four neighbours are all whole are kept apart from the cells along the edge. The outline is found from the cells along the edge alone, and the rest is filled by rectangles afterwards.
+
+The pieces that come out are the same, piece for piece, as when every cell is asked about; a test compares the two. Measured on one processor core, release build:
+
+| Circle | Before | After |
+|---|---|---|
+| Radius 1000, thickness 200 | 594 ms | 170 ms |
+| Radius 2000, thickness 400 | 2300 ms | 285 ms |
+| Radius 2000, thickness 4 | 437 ms (after the first of the three steps) | 258 ms |
+| Radius 2000, filled | not measured | 309 ms |

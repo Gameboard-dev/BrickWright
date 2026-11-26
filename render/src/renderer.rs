@@ -23,13 +23,13 @@ use wgpu::util::DeviceExt;
 const SKY: wgpu::Color = wgpu::Color { r: 0.42, g: 0.60, b: 0.85, a: 1.0 };
 
 /// A line or a dot drawn over the scene, a number of pixels wide whatever
-/// its distance: a ruler's line, a dot to drag. The card finds what of it
-/// is behind a brick (see `shaders/marks.wgsl`). The numbers are the
+/// its distance: a ruler's line, a dot to drag. What of it is behind a
+/// brick is not drawn, which the card finds (see `shaders/marks.wgsl`). The numbers are the
 /// shader's `Mark`, in its order.
 pub type Mark = [f32; 12];
 
 /// A line from `from` to `to` in the world, `width` pixels wide, of a
-/// colour as a screen shows it. It is not drawn where a brick is in front.
+/// colour as a screen shows it.
 pub fn line(from: Vec3, to: Vec3, width: f32, colour: [u8; 3]) -> Mark {
     // The picture is worked out in linear light.
     // https://en.wikipedia.org/wiki/SRGB#Transfer_function_(%22gamma%22)
@@ -38,7 +38,7 @@ pub fn line(from: Vec3, to: Vec3, width: f32, colour: [u8; 3]) -> Mark {
 }
 
 /// A dot at a point of the world, `width` pixels across, shaded as a ball
-/// that is seen through a little. Behind a brick it is drawn dark.
+/// that is seen through a little.
 pub fn ball(at: Vec3, width: f32, colour: [u8; 3], opaque: f32) -> Mark {
     let mut mark = line(at, at, width, colour);
     (mark[7], mark[11]) = (1.0, opaque);
@@ -393,10 +393,8 @@ impl Renderer {
             });
             pass.set_bind_group(0, &self.fixed.globals_group, &[]);
             pass.set_vertex_buffer(0, buffer.slice(..));
-            for pipeline in &self.fixed.marks {
-                pass.set_pipeline(pipeline);
-                pass.draw(0..4, 0..marks.len() as u32);
-            }
+            pass.set_pipeline(&self.fixed.marks);
+            pass.draw(0..4, 0..marks.len() as u32);
         }
         drawn
     }

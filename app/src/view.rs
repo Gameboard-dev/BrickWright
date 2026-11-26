@@ -32,6 +32,16 @@ impl View {
         })
     }
 
+    /// How many microbricks one point of the screen is across at a place
+    /// in the world: what is drawn a set size on the screen is that many
+    /// times this in the world there.
+    pub fn span(&self, world: Vec3) -> f32 {
+        // Up the screen, a microbrick at depth w covers `up / w` of the
+        // half-height, where `up` is how long the matrix's second row is.
+        let up = self.to_clip.row(1).xyz().length();
+        (self.to_clip * world.extend(1.0)).w * 2.0 / (up * self.size.y)
+    }
+
     /// The direction a point of the screen looks along, from the eye.
     pub fn ray(&self, screen: Vec2) -> Vec3 {
         let ndc = Vec2::new(screen.x / self.size.x * 2.0 - 1.0, 1.0 - screen.y / self.size.y * 2.0);

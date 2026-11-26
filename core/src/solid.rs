@@ -111,7 +111,7 @@ pub fn pieces(region: &Region) -> Vec<Piece> {
     let (low, high) = region.bounds();
     // Two cells of margin: the quantiser needs to see past every edge.
     let (low, high) = ([low[0] - 2, low[1] - 2], [high[0] + 2, high[1] + 2]);
-    quantise(low, high, |p| region.holds(p))
+    quantise(low, high, |p| region.holds(p), |p| region.far(p))
 }
 
 /// A solid seen across a plane: the plane across which coordinate `axis`

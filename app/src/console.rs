@@ -3,9 +3,10 @@
 //!
 //! It is for things done now and then, which would otherwise each need a
 //! button: `/mirror x` makes the selected form its own mirror image along
-//! x, `/flip z` stands it on its head. A command is a word and, for most,
-//! an axis. The words are the rows of [`COMMANDS`]; what each does is in
-//! `languages/en.json` under `console`, which `/help` lists.
+//! x, `/grid 2` draws a grid on the ground. What has a key or a button of
+//! its own is not a command too. The words are the rows of [`COMMANDS`];
+//! what each does is in `languages/en.json` under `console`, which `/help`
+//! lists.
 
 use crate::controls::{Action, Controls};
 use crate::editor::{Command, Editor};
@@ -24,17 +25,8 @@ enum Takes {
 }
 
 /// The commands: each word, and what follows it.
-const COMMANDS: [(&str, Takes); 9] = [
-    ("mirror", Takes::Axis),
-    ("flip", Takes::Axis),
-    ("turn", Takes::Axis),
-    ("grid", Takes::Size),
-    ("undo", Takes::Nothing),
-    ("redo", Takes::Nothing),
-    ("remove", Takes::Nothing),
-    ("fit", Takes::Nothing),
-    ("help", Takes::Nothing),
-];
+const COMMANDS: [(&str, Takes); 3] =
+    [("mirror", Takes::Axis), ("grid", Takes::Size), ("help", Takes::Nothing)];
 
 /// The largest cell the ground's grid may have, in microbricks.
 const LARGEST_CELL: u32 = 1000;
@@ -44,8 +36,6 @@ const LARGEST_CELL: u32 = 1000;
 pub enum Asked {
     /// A change to the forms.
     Change(Command),
-    /// The camera put back where it takes in every form.
-    Fit,
     /// The ground's grid: shown with cells of this size, or with no size,
     /// shown if it was hidden and hidden if it was shown.
     Grid(Option<u32>),
@@ -82,34 +72,19 @@ pub fn parse(line: &str, selected: Option<&Placed>) -> Result<Asked, String> {
             }
         }
     };
-    let form = || selected.ok_or_else(|| text::console("no_form").replace("{word}", name));
-    Ok(match name {
-        "undo" => Asked::Change(Command::Undo),
-        "redo" => Asked::Change(Command::Redo),
-        "fit" => Asked::Fit,
-        "help" => Asked::Help,
-        "remove" => Asked::Change(Command::Remove { id: form()?.id }),
-        "turn" => Asked::Change(Command::Turn {
-            id: form()?.id,
-            by: brickwright_core::shape::quarter(axis),
-        }),
-        _ => {
-            // The axis typed is the grid's. The form keeps which of its
-            // own axes it is flipped and mirrored along, so that turning
-            // it afterwards turns the whole of it.
-            let placed = form()?;
-            let along = ORIENTATIONS[placed.quarter as usize % 24].axis[axis] as usize;
-            let own = 1 << along;
-            if name == "mirror" && !placed.mirrors(along) {
-                return Err(text::console("no_mirror").replace("{form}", placed.form.key()));
-            }
-            let (flip, mirror) = match name {
-                "flip" => (placed.flip ^ own, placed.mirror),
-                _ => (placed.flip, placed.mirror ^ own),
-            };
-            Asked::Change(Command::Fold { id: placed.id, flip, mirror })
-        }
-    })
+    if name == "help" {
+        return Ok(Asked::Help);
+    }
+    // The axis typed is the grid's. The form keeps which of its own axes
+    // it is mirrored along, so that turning it afterwards turns the whole
+    // of it.
+    let placed = selected.ok_or_else(|| text::console("no_form").replace("{word}", name))?;
+    let along = ORIENTATIONS[placed.quarter as usize % 24].axis[axis] as usize;
+    if !placed.mirrors(along) {
+        return Err(text::console("no_mirror").replace("{form}", placed.form.key()));
+    }
+    let mirror = placed.mirror ^ 1 << along;
+    Ok(Asked::Change(Command::Fold { id: placed.id, flip: placed.flip, mirror }))
 }
 
 /// What a command carried out leaves for whoever shows the console.
@@ -118,8 +93,6 @@ pub enum Done {
     Said(String),
     /// The ground's grid is to be shown or hidden (see [`Asked::Grid`]).
     Grid(Option<u32>),
-    /// The camera is to be fitted.
-    Fit,
 }
 
 /// How many lines of what was typed and answered the console keeps.
@@ -213,7 +186,6 @@ impl Console {
             Ok(Asked::Change(command)) => {
                 editor.apply(command).map(|_| Done::Said(self.line.clone()))
             }
-            Ok(Asked::Fit) => Ok(Done::Fit),
             Ok(Asked::Grid(size)) => Ok(Done::Grid(size)),
             Ok(Asked::Help) => Err(help()),
             Err(why) => Err(why),
@@ -272,38 +244,36 @@ mod tests {
     }
 
     #[test]
-    fn flip_and_mirror_are_toggled_along_the_grids_axes() {
+    fn mirror_is_toggled_along_the_grids_axes() {
         let mut editor = arch();
         let run = |editor: &mut Editor, line: &str| match parse(line, editor.selected()) {
             Ok(Asked::Change(command)) => editor.apply(command).map(|_| ()),
             other => panic!("{line}: {other:?}"),
         };
-        run(&mut editor, "/flip z").unwrap();
         run(&mut editor, " mirror X ").unwrap();
-        let placed = *editor.selected().unwrap();
-        assert_eq!((placed.flip, placed.mirror), (0b100, 0b001));
-        run(&mut editor, "/flip z").unwrap();
-        assert_eq!(editor.selected().unwrap().flip, 0, "typed again, it is taken back");
+        assert_eq!(editor.selected().unwrap().mirror, 0b001);
+        run(&mut editor, "/mirror x").unwrap();
+        assert_eq!(editor.selected().unwrap().mirror, 0, "typed again, it is taken back");
         // Turned a quarter about z, the grid's x is the form's own y.
-        run(&mut editor, "/turn z").unwrap();
-        run(&mut editor, "/flip x").unwrap();
-        assert_eq!(editor.selected().unwrap().flip, 0b010);
+        let id = editor.selected().unwrap().id;
+        editor.apply(Command::Turn { id, by: brickwright_core::shape::quarter(2) }).unwrap();
+        run(&mut editor, "/mirror x").unwrap();
+        assert_eq!(editor.selected().unwrap().mirror, 0b010);
         editor.apply(Command::Undo).unwrap();
-        assert_eq!(editor.selected().unwrap().flip, 0, "one line is one step of undo");
+        assert_eq!(editor.selected().unwrap().mirror, 0, "one line is one step of undo");
     }
 
     #[test]
     fn a_line_that_cannot_be_carried_out_says_what_to_type() {
         let editor = arch();
         let wrong =
-            ["/mirror", "/mirror w", "/flip x y", "/undo x", "/dance", "", "/", "/calc.exe; rm"];
+            ["/mirror", "/mirror w", "/mirror x y", "/help x", "/flip z", "", "/", "/calc.exe; rm"];
         for line in wrong {
             let said = parse(line, editor.selected()).expect_err(line);
             assert!(said.len() > 20 && !said.contains('{'), "{line}: {said}");
         }
-        let said = parse("/flip x", None).unwrap_err();
+        let said = parse("/mirror x", None).unwrap_err();
         assert!(said.contains("Select"), "{said}");
-        assert_eq!(parse("/fit", None), Ok(Asked::Fit));
         // The grid: shown or hidden, or shown with cells of a size.
         assert_eq!(parse("/grid", None), Ok(Asked::Grid(None)));
         assert_eq!(parse("/grid 2", None), Ok(Asked::Grid(Some(2))));

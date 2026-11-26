@@ -92,6 +92,6 @@ A mark is a line between two points of the scene that is a set number of pixels 
 
 Marks are drawn after the bricks, in the same pass. For every pixel of a mark the card compares the mark's depth with the depth of the brick already drawn there, which is the comparison that hides one brick behind another. So what is behind a brick is found a pixel at a time and costs nothing per brick. An earlier version cast a ray from the eye at every brick for each microbrick of a ruler, which grew with the size of the scene.
 
-The marks are drawn twice. The first time keeps the pixels in front of every brick. The second time keeps only the pixels of balls that are behind a brick and draws them dark, so a dot behind its form is still seen and is seen to be behind. A mark is brought half a microbrick towards the eye before the comparison, because it lies on a face of its form and must not be hidden by that face.
+A mark is brought half a microbrick towards the eye before the comparison, because a ruler lies along a face of its form and must not be hidden by that face. A dot is placed off its face by its own radius, so that the whole ball shows.
 
 The rulers' numbers are text, which the panel's painter draws. Each number is tested with one ray, and there are a few dozen at most.

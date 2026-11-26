@@ -103,7 +103,6 @@ impl Panel {
         }
         match self.console.show(ctx, view, editor, controls) {
             Some(Done::Said(line)) => self.status = format!("Done: {line}"),
-            Some(Done::Fit) => self.fit = true,
             // With a size, shown at that size. With none, shown if it was
             // hidden and hidden if it was shown, at the size it had: ten
             // microbricks to begin with.

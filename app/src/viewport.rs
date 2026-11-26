@@ -60,11 +60,11 @@ const CASE: f32 = 0.5;
 /// nothing, in microbricks: for sliding and for the wheel.
 const FAR: f32 = 100.0;
 
-/// A dot on a form: its radius in points of the screen, its colour, and
-/// how opaque it is.
+/// A dot on a form: its radius in points of the screen, and its colour
+/// and how opaque it is, first as it stands and then with the pointer
+/// over it.
 const DOT: f32 = 6.75;
-const DOT_COLOUR: [u8; 3] = [245, 245, 245];
-const DOT_OPAQUE: f32 = 0.8;
+const DOT_LOOKS: [([u8; 3], f32); 2] = [([60, 130, 255], 0.8), ([150, 200, 255], 1.0)];
 const WHITE: egui::Color32 = egui::Color32::from_rgb(245, 245, 245);
 const INK: egui::Color32 = egui::Color32::from_rgb(30, 30, 30);
 /// The cube of faces: the face chosen, the others, and the outline of the
@@ -140,9 +140,24 @@ impl Stand {
         face_at(back * (view.eye - middle), back * ray, half)
     }
 
-    /// Whether a point of the world is hidden from the eye by a brick: a
-    /// dot behind the form is not drawn over the front of it, nor taken
-    /// hold of through it.
+    /// Where a handle's dot is: off the middle of its side by its own
+    /// radius, so that it rests on the form and is not half sunk in it.
+    fn dot(&self, view: &View, placed: &Placed, handle: Handle) -> Vec3 {
+        let (on_side, outward) = self.side(placed, handle);
+        on_side + outward * DOT * view.span(on_side)
+    }
+
+    /// The handle whose dot is under a point of the screen, if it can be
+    /// seen there: a dot behind the form is not taken hold of through it.
+    fn dot_under(&self, view: &View, stage: &Stage, placed: &Placed, at: Vec2) -> Option<Handle> {
+        placed.handles().into_iter().find(|&handle| {
+            let dot = self.dot(view, placed, handle);
+            let near = view.on_screen(dot).is_some_and(|p| (p - at).length() <= REACH);
+            near && !Stand::hidden(view, stage, dot)
+        })
+    }
+
+    /// Whether a point of the world is hidden from the eye by a brick.
     fn hidden(view: &View, stage: &Stage, at: Vec3) -> bool {
         let (ray, far) = ((at - view.eye).normalize(), (at - view.eye).length());
         // A dot sits on the form's own face, so a brick must be clearly
@@ -363,7 +378,21 @@ impl Viewport {
         let painter = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(rect);
         self.marks.clear();
         let scale = ctx.pixels_per_point();
-        draw(&painter, &mut self.marks, scale, &view, editor, stage, panel.rulers, arrows, rings);
+        // The dot the pointer is over, or the one being dragged: it is
+        // lit, and the pointer shows that it can be taken hold of.
+        let lit = match (self.drag, at) {
+            (Drag::Side { handle, .. }, _) => Some(handle),
+            (Drag::Nothing, Some(at)) if over_view => selected(editor)
+                .and_then(|(placed, _, stand)| stand.dot_under(&view, stage, &placed, at)),
+            _ => None,
+        };
+        if lit.is_some() {
+            let held = matches!(self.drag, Drag::Side { .. });
+            let icon = if held { egui::CursorIcon::Grabbing } else { egui::CursorIcon::Grab };
+            ctx.set_cursor_icon(icon);
+        }
+        let rulers = panel.rulers;
+        draw(&painter, &mut self.marks, scale, lit, &view, editor, stage, rulers, arrows, rings);
         if rings && !ring_dragged {
             faces(&painter, &view, editor, ray);
         }
@@ -486,9 +515,15 @@ impl Viewport {
                 // resize the form evenly: each by its own gain. They are
                 // set together, so the form is settled once.
                 let own = [(handle.setting, handle.gain)];
-                let mut form = was.form;
-                for &(setting, gain) in if shift { handle.even } else { &own } {
-                    form.set(setting, was.form.get(setting) + gain * cells);
+                let changed = if shift { handle.even } else { &own };
+                // A dot whose own setting is not among those is a stretch:
+                // resized evenly, the form is first as it is unstretched,
+                // so a stretched circle becomes a circle and then grows.
+                let stretch = changed.iter().all(|(setting, _)| *setting != handle.setting);
+                let from = was.form.unstretched().filter(|_| stretch).unwrap_or(was.form);
+                let mut form = from;
+                for &(setting, gain) in changed {
+                    form.set(setting, from.get(setting) + gain * cells);
                 }
                 let id = was.id;
                 change(editor, begun, Command::Shape { id, form });
@@ -571,13 +606,10 @@ fn press(
                 }
             }
         }
-        for handle in placed.handles() {
+        if let Some(handle) = stand.dot_under(view, stage, &placed, at) {
             let (dot, outward) = stand.side(&placed, handle);
-            let near = on_screen(dot).is_some_and(|p| (p - at).length() <= REACH);
-            if near && !Stand::hidden(view, stage, dot) {
-                let from = view.along(at, dot, outward);
-                return Drag::Side { handle, from, was: placed, stand, begun: false };
-            }
+            let from = view.along(at, dot, outward);
+            return Drag::Side { handle, from, was: placed, stand, begun: false };
         }
     }
     let ray = view.ray(at);
@@ -625,6 +657,7 @@ fn draw(
     painter: &egui::Painter,
     marks: &mut Vec<Mark>,
     scale: f32,
+    lit: Option<Handle>,
     view: &View,
     editor: &Editor,
     stage: &Stage,
@@ -645,9 +678,11 @@ fn draw(
         };
         crate::ruler::draw(painter, marks, scale, world, place, seen, low, high);
     }
-    // The dots: balls the card draws, dark where the form is in front.
+    // The dots: balls the card draws, and hides where the form is in
+    // front. The one under the pointer is lit.
     for handle in placed.handles() {
-        marks.push(ball(stand.side(&placed, handle).0, 2.0 * DOT * scale, DOT_COLOUR, DOT_OPAQUE));
+        let (colour, opaque) = DOT_LOOKS[(Some(handle) == lit) as usize];
+        marks.push(ball(stand.dot(view, &placed, handle), 2.0 * DOT * scale, colour, opaque));
     }
     let Some((_, centre)) = hub(&editor.document, &grid) else { return };
     let size = (centre - view.eye).length();
@@ -1118,15 +1153,16 @@ mod tests {
         );
         let (low, high) = rig.cube().bounds();
         assert_eq!((low[0], high[0], low[1], high[1]), (-32, 32, -26, 26));
-        // With Shift, the same dot grows it evenly: the radius, not the stretch.
+        // With Shift, the same dot makes it a circle again, of its longer
+        // side, and grows that evenly: the radius, with no stretch left.
         pull(&mut rig, 0, 5.0, true);
-        assert_eq!(circle(&rig), [29, 4, 4, 6, 0]);
+        assert_eq!(circle(&rig), [35, 4, 4, 0, 0]);
         pull(&mut rig, 2, 3.0, false);
-        assert_eq!(circle(&rig), [29, 4, 7, 6, 0], "the top's dot is the depth");
+        assert_eq!(circle(&rig), [35, 4, 7, 0, 0], "the top's dot is the depth");
         assert_eq!(rig.cube().at[2], 0, "its foot stays on the ground");
         // With Shift, the foot goes down as far as the top goes up.
         pull(&mut rig, 2, 2.0, true);
-        assert_eq!(circle(&rig), [29, 4, 11, 6, 0]);
+        assert_eq!(circle(&rig), [35, 4, 11, 0, 0]);
         assert_eq!(rig.cube().at[2], -2);
     }
 

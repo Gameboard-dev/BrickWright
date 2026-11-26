@@ -49,27 +49,94 @@ const WHOLE: u8 = 0xf;
 /// `inside` is asked about points of the plane, in microbricks. The box must
 /// reach at least one cell past the region on every side, so that every edge
 /// is seen whole.
-pub fn quantise(low: [i32; 2], high: [i32; 2], inside: impl Fn([f64; 2]) -> bool) -> Vec<Piece> {
-    crate::taut::taut(lay(low, high, &inside), &inside)
+///
+/// `far` says how far a point is from the region's edge, or less: every
+/// point nearer than that is in the region or out of it as the point is.
+/// It lets the cells far from every edge go unasked, which is nearly all
+/// of them in a large form. Nothing may be answered where it is not known.
+pub fn quantise(
+    low: [i32; 2],
+    high: [i32; 2],
+    inside: impl Fn([f64; 2]) -> bool,
+    far: impl Fn([f64; 2]) -> f64,
+) -> Vec<Piece> {
+    crate::taut::taut(laid(low, high, &inside, far), &inside)
+}
+
+/// A region laid on the lattice (steps 1 to 3), kept in two parts so that
+/// the work after this follows the region's edge and not its area.
+#[derive(Default)]
+pub(crate) struct Laid {
+    /// The cells along the edge: whole cells, wedges and ramps.
+    pub pieces: Vec<Piece>,
+    /// Where `pieces` meet the cells within: each such side as the edge of
+    /// the cell within, walked with that cell on the left. An outline made
+    /// of `pieces` and these is the region's outline.
+    pub seams: Vec<([i32; 2], [i32; 2])>,
+    /// The cells within, whose neighbours are all whole: a piece for each
+    /// run of them along a row.
+    pub within: Vec<Piece>,
+}
+
+impl Laid {
+    /// Every piece of the region.
+    pub fn all(mut self) -> Vec<Piece> {
+        self.pieces.append(&mut self.within);
+        self.pieces
+    }
+}
+
+impl From<Vec<Piece>> for Laid {
+    fn from(pieces: Vec<Piece>) -> Laid {
+        Laid { pieces, ..Laid::default() }
+    }
+}
+
+/// Asks `inside` at `count` points a microbrick apart along a line, and
+/// adds the answers to `out`. A point `far` from the edge answers for the
+/// points after it that are nearer to it than that.
+fn sample(
+    count: usize,
+    point: impl Fn(usize) -> [f64; 2],
+    inside: &impl Fn([f64; 2]) -> bool,
+    far: &impl Fn([f64; 2]) -> f64,
+    out: &mut Vec<bool>,
+) {
+    let mut k = 0;
+    while k < count {
+        let p = point(k);
+        // A hair less, so that rounding never answers for a point on the edge.
+        let alike = ((far(p) - 1e-6).ceil().max(1.0) as usize).min(count - k);
+        out.extend(std::iter::repeat_n(inside(p), alike));
+        k += alike;
+    }
+}
+
+/// Steps 1 to 3 with nothing skipped: every piece of the region.
+#[cfg(test)]
+pub(crate) fn lay(low: [i32; 2], high: [i32; 2], inside: impl Fn([f64; 2]) -> bool) -> Vec<Piece> {
+    laid(low, high, &inside, |_| 0.0).all()
 }
 
 /// Steps 1 to 3: the region as whole cells, wedges and ramps, each crossing
 /// of its edge moved to the nearest lattice point.
-pub(crate) fn lay(low: [i32; 2], high: [i32; 2], inside: impl Fn([f64; 2]) -> bool) -> Vec<Piece> {
+fn laid(
+    low: [i32; 2],
+    high: [i32; 2],
+    inside: &impl Fn([f64; 2]) -> bool,
+    far: impl Fn([f64; 2]) -> f64,
+) -> Laid {
     let (nu, nv) = ((high[0] - low[0]).max(0) as usize, (high[1] - low[1]).max(0) as usize);
-    let at = |x: f64, y: f64| inside([low[0] as f64 + x, low[1] as f64 + y]);
-    let sides = Sides {
-        nu,
-        nv,
-        along_u: (0..=nv)
-            .flat_map(|j| (0..nu).map(move |k| (k, j)))
-            .map(|(k, j)| at(k as f64 + 0.5, j as f64))
-            .collect(),
-        along_v: (0..=nu)
-            .flat_map(|i| (0..nv).map(move |k| (i, k)))
-            .map(|(i, k)| at(i as f64, k as f64 + 0.5))
-            .collect(),
-    };
+    let at = |x: f64, y: f64| [low[0] as f64 + x, low[1] as f64 + y];
+    let mut sides =
+        Sides { nu, nv, along_u: Vec::with_capacity(nu * (nv + 1)), along_v: Vec::new() };
+    sides.along_v.reserve(nv * (nu + 1));
+    for j in 0..=nv {
+        sample(nu, |k| at(k as f64 + 0.5, j as f64), inside, &far, &mut sides.along_u);
+    }
+    for i in 0..=nu {
+        sample(nv, |k| at(i as f64, k as f64 + 0.5), inside, &far, &mut sides.along_v);
+    }
     // A cell that two ramps would both take is in neither: it keeps the
     // shape its own sides give it.
     let found = sides.ramps();
@@ -85,18 +152,61 @@ pub(crate) fn lay(low: [i32; 2], high: [i32; 2], inside: impl Fn([f64; 2]) -> bo
             pieces.push(ramp);
         }
     }
+    // Each cell's shape. Most cells of a large form are whole or empty, and
+    // are known from two or four of their sides without the rules for
+    // wedges.
+    let mut shapes = vec![0u8; nu * nv];
     for y in 0..nv {
         for x in 0..nu {
-            let corners = sides.cell(x, y);
-            if !taken[x + nu * y] && corners != 0 {
-                pieces.push(Piece { low: [x as i32, y as i32], ext: [1, 1], corners });
+            let (below, above) = (sides.u(x, y), sides.u(x, y + 1));
+            shapes[x + nu * y] = match (below, above) {
+                (true, true) => WHOLE,
+                (false, false) if !(sides.v(x, y) && sides.v(x + 1, y)) => 0,
+                _ => sides.cell(x, y),
+            };
+        }
+    }
+    let whole = |c: usize| !taken[c] && shapes[c] == WHOLE;
+    // A cell is within if it and the four cells beside it are whole. The
+    // box's outermost cells are outside the region, so never within.
+    let mut within = vec![false; nu * nv];
+    for y in 1..nv.saturating_sub(1) {
+        for c in nu * y + 1..nu * (y + 1) - 1 {
+            within[c] = whole(c) && whole(c - 1) && whole(c + 1) && whole(c - nu) && whole(c + nu);
+        }
+    }
+    let (mut seams, mut runs) = (Vec::new(), Vec::<Piece>::new());
+    for y in 0..nv {
+        for x in 0..nu {
+            let c = x + nu * y;
+            let low = [x as i32, y as i32];
+            if !within[c] {
+                if !taken[c] && shapes[c] != 0 {
+                    pieces.push(Piece { low, ext: [1, 1], corners: shapes[c] });
+                }
+                continue;
+            }
+            // One more cell of the run along this row, or a new run.
+            match runs.last_mut().filter(|run| x > 0 && within[c - 1] && run.low[1] == low[1]) {
+                Some(run) => run.ext[0] += 1,
+                None => runs.push(Piece { low, ext: [1, 1], corners: WHOLE }),
+            }
+            // Its sides that face cells not within, anticlockwise from
+            // the side below.
+            let corner = |n: usize| [low[0] + [0, 1, 1, 0][n % 4], low[1] + [0, 0, 1, 1][n % 4]];
+            for (side, beside) in [c - nu, c + 1, c + nu, c - 1].into_iter().enumerate() {
+                if !within[beside] {
+                    seams.push((corner(side), corner(side + 1)));
+                }
             }
         }
     }
-    for piece in &mut pieces {
-        piece.low = [piece.low[0] + low[0], piece.low[1] + low[1]];
+    let moved = |p: [i32; 2]| [p[0] + low[0], p[1] + low[1]];
+    for piece in pieces.iter_mut().chain(&mut runs) {
+        piece.low = moved(piece.low);
     }
-    pieces
+    let seams = seams.into_iter().map(|(a, b)| (moved(a), moved(b))).collect();
+    Laid { pieces, seams, within: runs }
 }
 
 impl Piece {
@@ -219,9 +329,21 @@ impl Sides {
     /// Step 3: every ramp of the region, in all eight directions.
     fn ramps(&self) -> Vec<Piece> {
         let mut found = Vec::new();
+        if self.nu == 0 || self.nv == 0 {
+            return found;
+        }
+        // Where the sides along each line change: a ramp begins only
+        // there, so the search walks the region's edge and not its area.
+        let changes = |sides: &[bool], length: usize| -> Vec<Vec<u32>> {
+            let of = |line: &[bool]| -> Vec<u32> {
+                (1..length).filter(|&k| line[k - 1] != line[k]).map(|k| k as u32).collect()
+            };
+            sides.chunks(length).map(of).collect()
+        };
+        let changes = [changes(&self.along_u, self.nu), changes(&self.along_v, self.nv)];
         for turn in 0..8u8 {
             let turn = Turn { across: turn & 1 != 0, flip_a: turn & 2 != 0, flip_b: turn & 4 != 0 };
-            self.ramps_turned(turn, &mut found);
+            self.ramps_turned(turn, &changes[turn.across as usize], &mut found);
         }
         found
     }
@@ -263,16 +385,27 @@ impl Sides {
     /// to its right. So the line `j` enters the region at `a`; the line
     /// `j + 1` is out of it over the run and enters it at `b`; and across
     /// the row, the lines from `a` to `b` go from out to in exactly once.
-    fn ramps_turned(&self, t: Turn, found: &mut Vec<Piece>) {
+    ///
+    /// `changes` is, for each line along the rows before turning, the
+    /// places where its sides change.
+    fn ramps_turned(&self, t: Turn, changes: &[Vec<u32>], found: &mut Vec<Piece>) {
         let (na, nb) = self.dims(t);
         for j in 0..nb {
-            let mut a = 1;
-            while a + 1 < na {
-                let starts = !self.row_side(t, a - 1, j)
+            let line = &changes[if t.flip_b { nb - j } else { j }];
+            // The first place a ramp may begin: after the last one found.
+            let mut next = 1;
+            for n in 0..line.len() {
+                // The changes in the order the turned row is walked, each
+                // as its place in the turned row.
+                let a = match t.flip_a {
+                    true => na - line[line.len() - 1 - n] as usize,
+                    false => line[n] as usize,
+                };
+                let starts = a >= next
+                    && a + 1 < na
                     && self.row_side(t, a, j)
                     && !self.row_side(t, a, j + 1);
                 if !starts {
-                    a += 1;
                     continue;
                 }
                 let mut b = a + 1;
@@ -289,7 +422,7 @@ impl Sides {
                 if ramp {
                     found.push(self.placed(t, a, b, j));
                 }
-                a = b;
+                next = b;
             }
         }
     }
@@ -366,7 +499,52 @@ mod tests {
 
     fn laid(region: &Region) -> Vec<Piece> {
         let (low, high) = region.bounds();
-        quantise([low[0] - 2, low[1] - 2], [high[0] + 2, high[1] + 2], |p| region.holds(p))
+        quantise(
+            [low[0] - 2, low[1] - 2],
+            [high[0] + 2, high[1] + 2],
+            |p| region.holds(p),
+            |p| region.far(p),
+        )
+    }
+
+    /// Skipping the cells far from the edge changes nothing: the same
+    /// pieces come out as when every cell is asked about.
+    #[test]
+    fn skipping_far_cells_changes_no_piece() {
+        let disc = |radius: f64| Region::Disc { centre: [0.5, 0.0], radius };
+        let oval = Region::Oval { centre: [0.0, 0.5], radii: [41.5, 17.0] };
+        let ring = Region::Less(Box::new(disc(60.0)), Box::new(disc(57.0)));
+        let frame = Region::Less(
+            Box::new(Region::Rect { low: [-30.0, -9.0], high: [31.0, 20.0] }),
+            Box::new(oval.clone()),
+        );
+        let folded =
+            Region::Across { region: Box::new(ring.clone()), axis: 0, twice: 7, both: true };
+        for region in [disc(3.0), disc(90.5), oval, ring, frame, folded] {
+            let (low, high) = region.bounds();
+            let (low, high) = ([low[0] - 2, low[1] - 2], [high[0] + 2, high[1] + 2]);
+            let slow = quantise(low, high, |p| region.holds(p), |_| 0.0);
+            let fast = quantise(low, high, |p| region.holds(p), |p| region.far(p));
+            assert_eq!(fast, slow, "{region:?}");
+        }
+    }
+
+    #[test]
+    #[ignore = "a measurement, not a check: run with --ignored --nocapture"]
+    fn how_long_large_circles_take() {
+        for (radius, thickness) in
+            [(1000.0, 200.0), (2000.0, 4.0), (2000.0, 400.0), (2000.0, 2000.0)]
+        {
+            let disc = |radius: f64| Box::new(Region::Disc { centre: [0.0, 0.0], radius });
+            let region = Region::Less(disc(radius), disc(radius - thickness));
+            let begun = std::time::Instant::now();
+            let pieces = laid(&region);
+            eprintln!(
+                "radius {radius} thickness {thickness}: {} pieces in {:?}",
+                pieces.len(),
+                begun.elapsed()
+            );
+        }
     }
 
     /// Whether the pieces hold the point `p`.

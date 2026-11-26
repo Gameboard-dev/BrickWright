@@ -100,6 +100,36 @@ impl Region {
         }
     }
 
+    /// How far a point is from the region's edge, or less: every point
+    /// nearer the point than this is in the region or out of it as the
+    /// point is. Nothing where that is not worked out. It lets a large
+    /// region be laid without asking about each cell far from its edge.
+    pub fn far(&self, p: [f64; 2]) -> f64 {
+        match self {
+            Region::Rect { .. } => self.side(p).abs(),
+            Region::Disc { centre, radius } => {
+                ((p[0] - centre[0]).hypot(p[1] - centre[1]) - radius).abs()
+            }
+            // Shrunk by its half-widths an ellipse is the unit circle, and
+            // no two points come out further apart than they were divided
+            // by the lesser half-width.
+            Region::Oval { centre, radii } => {
+                let (x, y) = ((p[0] - centre[0]) / radii[0], (p[1] - centre[1]) / radii[1]);
+                (x.hypot(y) - 1.0).abs() * radii[0].min(radii[1])
+            }
+            // Its edge is edges of the two.
+            Region::Less(whole, hole) => whole.far(p).min(hole.far(p)),
+            // A point and its image are as far from an edge and its image.
+            Region::Across { region, axis, twice, both } => {
+                let image = *twice as f64 - p[*axis];
+                let mut from = p;
+                from[*axis] = if *both { image.min(p[*axis]) } else { image };
+                region.far(from)
+            }
+            Region::Under { .. } | Region::Polygon(_) => 0.0,
+        }
+    }
+
     /// Whether a point is in the region. A point on the region's outer edge
     /// is in. A point on the edge of a hole is in the hole, and so out: a
     /// slot one cell wide then has nothing of the region on either of its

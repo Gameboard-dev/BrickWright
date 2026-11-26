@@ -71,29 +71,24 @@ The arrows and the gyroscope are drawn only while their key is held, so the view
 - **Hold M** to show three arrows on the selected form's grid: red for x, green for y and blue for z. Drag an arrow to move the grid along that axis, with every form on it. A level grid moves by whole microbricks. A turned grid moves by any distance.
 - **Tap R** to turn the selected form a quarter turn on its grid, clockwise seen from above. With Shift it turns the other way.
 - **Hold R** and two things show. The first is a box round the form, which the form shows through, with a face for each of the six ways the form's top can face. Point at a face and let go of R, and the form is turned so that its top faces that way: this is how a circle is stood upright or an arch laid on its back. The second is the gyroscope, three rings in red, green and blue. Drag a ring to turn the grid about that axis by any angle, with every form on it. The grid turns about the middle of what is on it.
-- **The white dots** on the sides of the selected form resize it. Each dot is drawn as a small ball that is seen through a little. A dot behind the form is drawn dark, so that it is seen to be behind, and cannot be taken hold of through the form. A cube has one on each of its six sides, and each moves its own side by whole microbricks while the opposite side stays where it is, so a floor laid against a wall stays against it. A circle has one on each of its four sides, which stretches it into an oval along that axis, and one on its top for its depth. An arch has dots for its span, its rise and its depth.
-- **Shift and a white dot** resize the form evenly about its middle, with no stretch: each side moves out as far as the one opposite it, and the foot as far as the top. A cube grows along all three axes. A circle's side dot grows its radius and its top dot its depth, upward and downward alike; an arch's span and rise grow together. A circle's and an arch's thickness stay as they are: that is set in the panel. Shift is read all through the drag, so it can be pressed or let go part-way. A stretched circle has a **Make round** button in the panel, which makes it as wide both ways as its longer side.
+- **The blue dots** on the sides of the selected form resize it. Each dot is drawn as a small blue ball that is seen through a little, resting on its side of the form. A dot behind the form is hidden, and cannot be taken hold of through the form. With the pointer over a dot, the dot lights up and the pointer becomes a hand. A cube has one on each of its six sides, and each moves its own side by whole microbricks while the opposite side stays where it is, so a floor laid against a wall stays against it. A circle has one on each of its four sides, which stretches it into an oval along that axis, and one on its top for its depth. An arch has dots for its span, its rise and its depth.
+- **Shift and a blue dot** resize the form evenly about its middle, with no stretch: each side moves out as far as the one opposite it, and the foot as far as the top. A cube grows along all three axes. A circle's side dot grows its radius and its top dot its depth, upward and downward alike; an arch's span and rise grow together. A circle's and an arch's thickness stay as they are: that is set in the panel. Shift is read all through the drag, so it can be pressed or let go part-way. A stretched circle has a **Make round** button in the panel, which makes it as wide both ways as its longer side.
 
 A whole drag is one step of undo.
 
 Which dots a form has is also declared by the form, beside its table.
 
-## The console: mirror, flip and other commands
+## The console: mirror and the ground's grid
 
 Some things are done now and then and would otherwise each need a button. They are typed instead. Press the key under Escape (`` ` ``) in the view and the console opens at the top left of the view: a line to type on, with what was typed and answered above it. Every command begins with `/`, which is typed for you. Enter carries the line out, and the console stays open for the next. The same key closes it, and so does Escape. A command that cannot be carried out is answered with what to type instead.
 
 | Command | What it does |
 |---|---|
 | `/mirror x` | Makes the selected form its own mirror image along that axis of its grid (`x`, `y` or `z`). The low side is kept and the high side becomes its image. Typed again, it is taken back. |
-| `/flip z` | Flips the selected form along that axis, about the middle of its box: an arch flipped along z stands on its crown. Typed again, it is taken back. |
-| `/turn z` | Turns the selected form a quarter turn on its grid, about that axis. |
 | `/grid`, `/grid 2` | Shows a grid on the ground, or hides it. With a number, its cells are that many microbricks across. Every tenth line is heavier. |
-| `/undo`, `/redo` | Step back and forward through the changes. |
-| `/remove` | Removes the selected form. |
-| `/fit` | Puts the camera back where it takes in every form. |
 | `/help` | Lists the commands. |
 
-A small example: select an arch and type `/flip z`. The arch turns upside down in the same box, so its place and its dots stay where they were. Type `/mirror z` on an upright arch instead, and its lower half is kept and copied upward, which gives the two sides of an hourglass.
+A small example: select an upright arch and type `/mirror z`. Its lower half is kept and copied upward, which gives the two sides of an hourglass. Turning, undo, redo, removing and fitting the view have keys and buttons of their own, so they are not commands.
 
 Mirroring and flipping are done to the form's exact outline, before it is laid on the grid, so a mirrored form is laid out with the same care as any other, and its bricks are its own mirror image. A form remembers its flips and mirrors along its own axes, so turning it afterwards turns the whole of it.
 

@@ -253,12 +253,12 @@
     },
     "console": {
       "name": "Open or close the console",
-      "help": "Opens a console at the top left of the view to type commands in, such as /mirror x, /flip z or /grid 2, and closes it again. /help lists the commands. The usual key is the one under Escape."
+      "help": "Opens a console at the top left of the view to type commands in, such as /mirror x or /grid 2, and closes it again. /help lists the commands. The usual key is the one under Escape."
     },
     "drag_dot_shift": {
       "name": "Resize a form evenly",
-      "how": "Shift + drag a white dot",
-      "help": "Resizes the form without stretching it. A cube grows along all three axes. A circle or an arch grows in its own plane, and its thickness and depth stay as they are."
+      "how": "Shift + drag a blue dot",
+      "help": "Resizes the form without stretching it. A cube grows along all three axes. A circle or an arch grows in its own plane, and its thickness and depth stay as they are. A stretched circle becomes a circle again, of its longest side."
     }
   },
   "console": {
@@ -268,16 +268,10 @@
     "alone": "/{word} takes nothing after it. Type /{word} alone.",
     "no_form": "/{word} acts on the selected form, and none is selected. Select a form by clicking it, then type /{word} again.",
     "mirror": "Makes the selected form its own mirror image along that axis of its grid. The low side is kept and the high side becomes its image. Typed again, it is taken back.",
-    "flip": "Flips the selected form along that axis of its grid, about the middle of its box: an arch flipped along z stands on its crown. Typed again, it is taken back.",
-    "turn": "Turns the selected form a quarter turn on its grid, about that axis.",
-    "undo": "Takes back the last change.",
-    "redo": "Makes again the change the last undo took back.",
-    "remove": "Removes the selected form.",
-    "fit": "Puts the camera back where it takes in every form.",
     "help": "Lists the commands.",
     "grid": "Shows a grid on the ground, or hides it. With a size, such as /grid 2, the grid's cells are that many microbricks across; every tenth line is heavier.",
     "size": "/{word} takes nothing after it, or one whole number from 1 to 1000: the size of the grid's cells in microbricks. For example, /{word} 2.",
-    "no_mirror": "A {form} cannot be mirrored along that axis: it is made of bricks that the mirror would have to cut in two. Use /flip to turn it over instead, or mirror it along another axis."
+    "no_mirror": "A {form} cannot be mirrored along that axis: it is made of bricks that the mirror would have to cut in two. Hold the turning key to stand it another way instead, or mirror it along another axis."
   },
   "turning": {
     "already": "Top faces {face} already",

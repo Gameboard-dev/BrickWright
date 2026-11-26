@@ -33,9 +33,9 @@ pub(crate) struct Pipelines {
     pub shadow_group: wgpu::BindGroup,
     /// Draws the ground plane.
     pub ground: wgpu::RenderPipeline,
-    /// Draw the marks: first what is in front of every brick, then the
-    /// balls behind one (see `shaders/marks.wgsl`).
-    pub marks: [wgpu::RenderPipeline; 2],
+    /// Draws the marks: lines and dots over the scene (see
+    /// `shaders/marks.wgsl`).
+    pub marks: wgpu::RenderPipeline,
 }
 
 /// How many numbers the frame's globals are (see `Globals` in
@@ -215,49 +215,45 @@ impl Pipelines {
             bind_group_layouts: &[Some(&globals_layout)],
             immediate_size: 0,
         });
-        let front = ("mark_fragment", wgpu::CompareFunction::Greater);
-        let behind = ("mark_fragment_behind", wgpu::CompareFunction::Less);
-        let marks = [front, behind].map(|(fragment, compare)| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("marks"),
-                layout: Some(&marks_layout),
-                vertex: wgpu::VertexState {
-                    module: &marks_shader,
-                    entry_point: Some("mark_vertex"),
-                    compilation_options: Default::default(),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: MARK_BYTES,
-                        step_mode: wgpu::VertexStepMode::Instance,
-                        attributes: &wgpu::vertex_attr_array![
-                            0 => Float32x4, 1 => Float32x4, 2 => Float32x4
-                        ],
-                    })],
-                },
-                primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleStrip,
-                    ..Default::default()
-                },
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: DEPTH,
-                    depth_write_enabled: Some(false),
-                    depth_compare: Some(compare),
-                    stencil: Default::default(),
-                    bias: Default::default(),
-                }),
-                multisample: wgpu::MultisampleState { count: SAMPLES, ..Default::default() },
-                fragment: Some(wgpu::FragmentState {
-                    module: &marks_shader,
-                    entry_point: Some(fragment),
-                    compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format,
-                        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
+        let marks = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("marks"),
+            layout: Some(&marks_layout),
+            vertex: wgpu::VertexState {
+                module: &marks_shader,
+                entry_point: Some("mark_vertex"),
+                compilation_options: Default::default(),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: MARK_BYTES,
+                    step_mode: wgpu::VertexStepMode::Instance,
+                    attributes: &wgpu::vertex_attr_array![
+                        0 => Float32x4, 1 => Float32x4, 2 => Float32x4
+                    ],
+                })],
+            },
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleStrip,
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH,
+                depth_write_enabled: Some(false),
+                depth_compare: Some(wgpu::CompareFunction::Greater),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: wgpu::MultisampleState { count: SAMPLES, ..Default::default() },
+            fragment: Some(wgpu::FragmentState {
+                module: &marks_shader,
+                entry_point: Some("mark_fragment"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            multiview_mask: None,
+            cache: None,
         });
 
         let globals = device.create_buffer(&wgpu::BufferDescriptor {

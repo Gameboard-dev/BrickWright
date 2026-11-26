@@ -41,7 +41,7 @@
 //! cleanly (an outline that touches itself, or a band so thin that two ramps
 //! want one cell), the pieces are returned as they came.
 
-use crate::quantise::Piece;
+use crate::quantise::{Laid, Piece};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 type Point = [i32; 2];
@@ -52,12 +52,13 @@ type Inside<'a> = &'a dyn Fn([f64; 2]) -> bool;
 /// The pieces with their outlines pulled taut, or as they were where that
 /// cannot be done cleanly. `inside` is the true region, which is asked
 /// where a long edge might be a curve or might be straight.
-pub fn taut(pieces: Vec<Piece>, inside: Inside) -> Vec<Piece> {
-    let smoothed = outlines(&pieces).and_then(|loops| {
+pub(crate) fn taut(laid: impl Into<Laid>, inside: Inside) -> Vec<Piece> {
+    let laid = laid.into();
+    let smoothed = outlines_of(&laid.pieces, &laid.seams).and_then(|loops| {
         let loops: Vec<Vec<Point>> = loops.iter().map(|ring| smooth(ring, inside)).collect();
         fill(&joined(&loops)?)
     });
-    smoothed.unwrap_or(pieces)
+    smoothed.unwrap_or_else(|| laid.all())
 }
 
 /// The pieces of a region whose outline is already on the lattice: loops
@@ -80,8 +81,16 @@ fn cross(a: [i64; 2], b: [i64; 2]) -> i64 {
 /// of each: the edges of every piece, less the edges two pieces share,
 /// joined end to end, with the points along straight stretches left out.
 /// `None` if an outline touches itself.
+#[cfg(test)]
 pub(crate) fn outlines(pieces: &[Piece]) -> Option<Vec<Vec<Point>>> {
-    let mut edges: HashSet<(Point, Point)> = HashSet::new();
+    outlines_of(pieces, &[])
+}
+
+/// The same, of pieces that are the rim of a larger region: `seams` are
+/// the edges of what lies within the rim (see [`Laid`]), which cancel the
+/// rim's inner edges and leave the region's own outline.
+fn outlines_of(pieces: &[Piece], seams: &[(Point, Point)]) -> Option<Vec<Vec<Point>>> {
+    let mut edges: HashSet<(Point, Point)> = seams.iter().copied().collect();
     for piece in pieces {
         // The box's corners anticlockwise, keeping those the piece holds.
         let ring: Vec<Point> = [0u8, 1, 3, 2]
