@@ -13,7 +13,6 @@ use brickwright_core::document::Placed;
 use brickwright_core::form::{Form, Kind};
 
 /// What the panel remembers between frames.
-#[derive(Default)]
 pub struct Panel {
     /// The name in the save box, and in the world box. A web page has
     /// neither: it writes no files.
@@ -36,8 +35,33 @@ pub struct Panel {
     new_grid: bool,
     /// The line commands are typed on.
     pub console: Console,
+    /// The size of the cells of the grid drawn on the ground, in
+    /// microbricks, and whether it is shown.
+    pub grid: (u32, bool),
     /// The last thing done, or why it could not be done.
     pub status: String,
+}
+
+impl Default for Panel {
+    fn default() -> Panel {
+        Panel {
+            #[cfg(not(target_arch = "wasm32"))]
+            save_name: String::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            world_name: String::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            replace: false,
+            rulers: false,
+            picking: false,
+            fit: false,
+            status: String::new(),
+            controls: false,
+            new_grid: false,
+            console: Console::default(),
+            // Ten microbricks to a cell, and not shown until asked for.
+            grid: (10, false),
+        }
+    }
 }
 
 impl Panel {
@@ -64,6 +88,11 @@ impl Panel {
         match self.console.show(ctx, view, editor) {
             Some(Done::Said(line)) => self.status = format!("Done: {line}"),
             Some(Done::Fit) => self.fit = true,
+            // With a size, shown at that size. With none, shown if it was
+            // hidden and hidden if it was shown, at the size it had: ten
+            // microbricks to begin with.
+            Some(Done::Grid(Some(size))) => self.grid = (size, true),
+            Some(Done::Grid(None)) => self.grid = (self.grid.0.max(1), !self.grid.1),
             None => {}
         }
     }

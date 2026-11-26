@@ -64,7 +64,9 @@ impl Sun {
         let centre = (low + high) / 2.0;
         let radius = (high - low).length() / 2.0 + 1.0;
         let view = look_at_mat4(centre + self.to_sun * radius, centre, Vec3::Z);
-        proj::orthographic(-radius, radius, -radius, radius, 0.0, 2.0 * radius) * view
+        // Deep enough to reach the ground behind the lowest brick, where
+        // that brick's shadow falls.
+        proj::orthographic(-radius, radius, -radius, radius, 0.0, 4.0 * radius) * view
     }
 }
 

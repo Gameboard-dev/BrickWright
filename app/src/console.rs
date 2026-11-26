@@ -11,17 +11,31 @@ use crate::{text, ui};
 use brickwright_core::document::Placed;
 use brickwright_core::shape::ORIENTATIONS;
 
-/// The commands: each word, and whether an axis follows it.
-const COMMANDS: [(&str, bool); 8] = [
-    ("mirror", true),
-    ("flip", true),
-    ("turn", true),
-    ("undo", false),
-    ("redo", false),
-    ("remove", false),
-    ("fit", false),
-    ("help", false),
+/// What follows a command's word.
+#[derive(Clone, Copy, PartialEq)]
+enum Takes {
+    Nothing,
+    /// One of x, y and z.
+    Axis,
+    /// A size in microbricks, or nothing.
+    Size,
+}
+
+/// The commands: each word, and what follows it.
+const COMMANDS: [(&str, Takes); 9] = [
+    ("mirror", Takes::Axis),
+    ("flip", Takes::Axis),
+    ("turn", Takes::Axis),
+    ("grid", Takes::Size),
+    ("undo", Takes::Nothing),
+    ("redo", Takes::Nothing),
+    ("remove", Takes::Nothing),
+    ("fit", Takes::Nothing),
+    ("help", Takes::Nothing),
 ];
+
+/// The largest cell the ground's grid may have, in microbricks.
+const LARGEST_CELL: u32 = 1000;
 
 /// What a line asks for.
 #[derive(Debug, PartialEq)]
@@ -30,6 +44,9 @@ pub enum Asked {
     Change(Command),
     /// The camera put back where it takes in every form.
     Fit,
+    /// The ground's grid: shown with cells of this size, or with no size,
+    /// shown if it was hidden and hidden if it was shown.
+    Grid(Option<u32>),
     /// The list of commands.
     Help,
 }
@@ -40,20 +57,29 @@ pub fn parse(line: &str, selected: Option<&Placed>) -> Result<Asked, String> {
     let mut words = line.trim().trim_start_matches('/').split_whitespace();
     let word = words.next().unwrap_or("").to_ascii_lowercase();
     let known = COMMANDS.iter().find(|(name, _)| *name == word);
-    let Some(&(name, takes_axis)) = known else {
+    let Some(&(name, takes)) = known else {
         return Err(text::console("unknown").replace("{word}", &word));
     };
-    let axis = match (takes_axis, words.next().map(str::to_ascii_lowercase).as_deref()) {
-        (false, None) => 0,
-        (true, Some("x")) => 0,
-        (true, Some("y")) => 1,
-        (true, Some("z")) => 2,
-        (true, _) => return Err(text::console("axis").replace("{word}", name)),
-        (false, Some(_)) => return Err(text::console("alone").replace("{word}", name)),
+    let wrong = |key: &str| Err(text::console(key).replace("{word}", name));
+    let (after, more) = (words.next().map(str::to_ascii_lowercase), words.next().is_some());
+    let axis = match (takes, after.as_deref()) {
+        _ if more && takes != Takes::Nothing => {
+            return wrong(if takes == Takes::Axis { "axis" } else { "size" })
+        }
+        (Takes::Nothing, None) => 0,
+        (Takes::Nothing, Some(_)) => return wrong("alone"),
+        (Takes::Axis, Some("x")) => 0,
+        (Takes::Axis, Some("y")) => 1,
+        (Takes::Axis, Some("z")) => 2,
+        (Takes::Axis, _) => return wrong("axis"),
+        (Takes::Size, None) => return Ok(Asked::Grid(None)),
+        (Takes::Size, Some(size)) => {
+            return match size.parse::<u32>() {
+                Ok(size) if (1..=LARGEST_CELL).contains(&size) => Ok(Asked::Grid(Some(size))),
+                _ => wrong("size"),
+            }
+        }
     };
-    if words.next().is_some() {
-        return Err(text::console("axis").replace("{word}", name));
-    }
     let form = || selected.ok_or_else(|| text::console("no_form").replace("{word}", name));
     Ok(match name {
         "undo" => Asked::Change(Command::Undo),
@@ -84,6 +110,8 @@ pub fn parse(line: &str, selected: Option<&Placed>) -> Result<Asked, String> {
 pub enum Done {
     /// A sentence for the panel's status line.
     Said(String),
+    /// The ground's grid is to be shown or hidden (see [`Asked::Grid`]).
+    Grid(Option<u32>),
     /// The camera is to be fitted.
     Fit,
 }
@@ -161,6 +189,7 @@ impl Console {
                 editor.apply(command).map(|_| Done::Said(self.line.clone()))
             }
             Ok(Asked::Fit) => Ok(Done::Fit),
+            Ok(Asked::Grid(size)) => Ok(Done::Grid(size)),
             Ok(Asked::Help) => Err(help()),
             Err(why) => Err(why),
         };
@@ -180,9 +209,13 @@ impl Console {
 
 /// Every command with what it does, a line each.
 fn help() -> String {
-    let line = |(name, takes_axis): &(&str, bool)| {
-        let axis = if *takes_axis { " x|y|z" } else { "" };
-        format!("/{name}{axis}: {}", text::console(name))
+    let line = |(name, takes): &(&str, Takes)| {
+        let after = match takes {
+            Takes::Nothing => "",
+            Takes::Axis => " x|y|z",
+            Takes::Size => " [size]",
+        };
+        format!("/{name}{after}: {}", text::console(name))
     };
     COMMANDS.iter().map(line).collect::<Vec<_>>().join("\n")
 }
@@ -200,9 +233,9 @@ mod tests {
     #[test]
     fn every_command_has_its_help_and_is_understood() {
         let editor = arch();
-        for (name, takes_axis) in COMMANDS {
+        for (name, takes) in COMMANDS {
             assert!(!text::console(name).starts_with("console."), "{name} has no help");
-            let line = if takes_axis { format!("/{name} y") } else { format!("/{name}") };
+            let line = if takes == Takes::Axis { format!("/{name} y") } else { format!("/{name}") };
             assert!(parse(&line, editor.selected()).is_ok(), "{line}");
         }
         assert!(help().lines().count() == COMMANDS.len() && help().contains("/mirror x|y|z"));
@@ -241,5 +274,12 @@ mod tests {
         let said = parse("/flip x", None).unwrap_err();
         assert!(said.contains("Select"), "{said}");
         assert_eq!(parse("/fit", None), Ok(Asked::Fit));
+        // The grid: shown or hidden, or shown with cells of a size.
+        assert_eq!(parse("/grid", None), Ok(Asked::Grid(None)));
+        assert_eq!(parse("/grid 2", None), Ok(Asked::Grid(Some(2))));
+        for line in ["/grid 0", "/grid -3", "/grid two", "/grid 2 2", "/grid 99999"] {
+            let said = parse(line, None).expect_err(line);
+            assert!(said.contains("1 to 1000"), "{line}: {said}");
+        }
     }
 }

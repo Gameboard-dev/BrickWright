@@ -61,11 +61,12 @@ pub fn file_stem(name: &str) -> String {
     stem.into()
 }
 
-/// How far to raise the build, in the game's units, so that its lowest
-/// brick rests on the game's ground: two units for each microbrick that the
-/// lowest foot is below zero, or above it. A turned form's lowest corner
-/// may fall between units; it is raised to the unit above, so that nothing
-/// is below the ground.
+/// How far to raise the build, in the game's units, so that none of it is
+/// under the game's ground: two units for each microbrick that its lowest
+/// foot is below the editor's ground, and nothing if it is on the ground or
+/// above it. A form lifted off the ground in the editor is as far off it in
+/// the game. A turned form's lowest corner may fall between units; it is
+/// raised to the unit above.
 pub fn on_ground(build: &Build) -> i32 {
     let upright = build.bricks.iter().map(|b| b.min[2] as f32);
     let lowest =
@@ -73,7 +74,7 @@ pub fn on_ground(build: &Build) -> i32 {
     // Less a hair, so that a corner a rounding error above a whole unit is
     // not raised a unit more.
     if lowest.is_finite() {
-        (-2.0 * lowest - 1e-4).ceil() as i32
+        ((-2.0 * lowest - 1e-4).ceil() as i32).max(0)
     } else {
         0
     }
@@ -191,6 +192,9 @@ mod tests {
         let count_written = bricks.len();
         let bricks = Build::of(bricks);
         assert_eq!(on_ground(&bricks), 14);
+        // Lifted off the ground, it stays lifted.
+        let lift = |b: &Brick| Brick { min: [b.min[0], b.min[1], b.min[2] + 30], ..*b };
+        assert_eq!(on_ground(&Build::of(bricks.bricks.iter().map(lift).collect())), 0);
         let leaning =
             crate::editor::Turned { at: [0.0; 3], turn: [0.0; 4], foot: -9.3, bricks: Vec::new() };
         let with_leaning = Build { turned: vec![leaning], ..bricks.clone() };

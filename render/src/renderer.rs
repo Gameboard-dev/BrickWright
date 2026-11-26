@@ -11,7 +11,7 @@
 //! tile, the sides that face away.
 
 use crate::camera::out_of_view;
-use crate::pipelines::{Pipelines, DEPTH, SAMPLES, TILE_BYTES};
+use crate::pipelines::{Pipelines, DEPTH, GLOBALS, SAMPLES, TILE_BYTES};
 use crate::tiles::{tiles, GROUPS};
 use crate::{Camera, Gpu, Sun};
 use brickwright_core::Brick;
@@ -76,6 +76,11 @@ pub struct Renderer {
     /// Set when the sets changed: the slots and the shadow map are remade
     /// at the next frame.
     stale: bool,
+    /// Whether the ground is drawn: the level plane z = 0.
+    pub ground: bool,
+    /// The size of the cells of the grid drawn on the ground, in
+    /// microbricks. Zero draws none.
+    pub grid: f32,
 }
 
 impl Renderer {
@@ -91,6 +96,8 @@ impl Renderer {
             sun: Sun::default(),
             skip_unseen: true,
             stale: true,
+            ground: true,
+            grid: 0.0,
         }
     }
 
@@ -249,10 +256,16 @@ impl Renderer {
         }
         let (low, high) = self.bounds().unwrap_or((Vec3::ZERO, Vec3::ONE));
         let view_proj = camera.view_proj(size.0 as f32 / size.1.max(1) as f32);
-        let mut globals = [0f32; 36];
+        // The ground under the bricks is shadowed too, so the shadow map
+        // takes it in.
+        let low = low.min(Vec3::new(low.x, low.y, 0.0));
+        let mut globals = [0f32; GLOBALS];
         globals[..16].copy_from_slice(&view_proj.to_cols_array());
         globals[16..32].copy_from_slice(&self.sun.proj(low, high).to_cols_array());
         globals[32..35].copy_from_slice(&self.sun.to_sun.to_array());
+        globals[36..52].copy_from_slice(&view_proj.inverse().to_cols_array());
+        globals[52..55].copy_from_slice(&camera.eye.to_array());
+        globals[56] = self.grid;
         gpu.queue.write_buffer(&self.fixed.globals, 0, bytemuck::cast_slice(&globals));
 
         let depth_pass = |view, clear| wgpu::RenderPassDepthStencilAttachment {
@@ -320,7 +333,7 @@ impl Renderer {
         });
         pass.set_pipeline(&self.fixed.lit);
         pass.set_bind_group(2, &self.fixed.shadow_group, &[]);
-        self.draw_tiles(&mut pass, |set, tile| {
+        let drawn = self.draw_tiles(&mut pass, |set, tile| {
             if !self.skip_unseen {
                 return u8::MAX;
             }
@@ -332,7 +345,16 @@ impl Renderer {
             // from above its low edge.
             let eye = set.model.inverse().transform_point3(camera.eye);
             facing([0, 1, 2].map(|a| (eye[a] < tile.high[a], eye[a] > tile.low[a])))
-        })
+        });
+        if self.ground {
+            // After the bricks, so that it is worked out only where no
+            // brick is in front of it.
+            pass.set_pipeline(&self.fixed.ground);
+            pass.set_bind_group(0, &self.fixed.globals_group, &[]);
+            pass.set_bind_group(2, &self.fixed.shadow_group, &[]);
+            pass.draw(0..3, 0..1);
+        }
+        drawn
     }
 }
 

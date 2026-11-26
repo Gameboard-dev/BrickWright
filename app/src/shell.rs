@@ -163,6 +163,8 @@ impl Shell {
                 if self.frame_ms == 0.0 { ms } else { self.frame_ms * 0.95 + ms * 0.05 };
         }
         self.camera(gpu, renderer);
+        let (cell, shown) = self.panel.grid;
+        renderer.grid = if shown { cell as f32 } else { 0.0 };
         let fly = self.fly.as_mut().expect("made above");
         if !panel {
             let drawn = renderer.draw(gpu, encoder, target, size, &fly.camera());

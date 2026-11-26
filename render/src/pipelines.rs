@@ -28,15 +28,29 @@ pub(crate) struct Pipelines {
     pub tile_layout: wgpu::BindGroupLayout,
     pub shadow_view: wgpu::TextureView,
     pub shadow_group: wgpu::BindGroup,
+    /// Draws the ground plane.
+    pub ground: wgpu::RenderPipeline,
 }
+
+/// How many numbers the frame's globals are (see `Globals` in
+/// `shaders/common.wgsl`), and their size on the card.
+pub const GLOBALS: usize = 60;
+const GLOBALS_BYTES: u64 = 4 * GLOBALS as u64;
 
 impl Pipelines {
     pub fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Pipelines {
         let device = &gpu.device;
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("brick"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("shaders/brick.wgsl").into()),
-        });
+        // Each shader is its own file, with the file of what they share put
+        // before it: WGSL has no way for one file to name another.
+        let module = |label, source: &str| {
+            let whole = concat!(include_str!("shaders/common.wgsl"), "\n").to_string() + source;
+            device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some(label),
+                source: wgpu::ShaderSource::Wgsl(whole.into()),
+            })
+        };
+        let shader = module("brick", include_str!("shaders/brick.wgsl"));
+        let ground_shader = module("ground", include_str!("shaders/ground.wgsl"));
         let uniform = |binding, visibility, has_dynamic_offset| wgpu::BindGroupLayoutEntry {
             binding,
             visibility,
@@ -150,9 +164,45 @@ impl Pipelines {
             1,
         );
 
+        // The ground: one triangle over the screen, with no instances and
+        // no tile. It is tested against the bricks' depths and writes its
+        // own.
+        let ground_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("ground"),
+            bind_group_layouts: &[Some(&globals_layout), None, Some(&shadow_layout)],
+            immediate_size: 0,
+        });
+        let ground = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("ground"),
+            layout: Some(&ground_layout),
+            vertex: wgpu::VertexState {
+                module: &ground_shader,
+                entry_point: Some("ground_vertex"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: Default::default(),
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::Greater),
+                stencil: Default::default(),
+                bias: Default::default(),
+            }),
+            multisample: wgpu::MultisampleState { count: SAMPLES, ..Default::default() },
+            fragment: Some(wgpu::FragmentState {
+                module: &ground_shader,
+                entry_point: Some("ground_fragment"),
+                compilation_options: Default::default(),
+                targets: &[Some(format.into())],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+
         let globals = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("globals"),
-            size: 144,
+            size: GLOBALS_BYTES,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
@@ -203,6 +253,7 @@ impl Pipelines {
             format,
             lit,
             shadow,
+            ground,
             globals,
             globals_group,
             tile_layout,

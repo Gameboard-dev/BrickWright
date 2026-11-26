@@ -9,23 +9,16 @@
 //   y: size x in bits 0-15, size y in bits 16-31
 //   z: size z in bits 0-15
 //   w: colour, red in the low byte, sRGB
-
-struct Globals {
-    view_proj: mat4x4<f32>,
-    sun_proj: mat4x4<f32>,
-    // the direction towards the sun
-    to_sun: vec4<f32>,
-}
+//
+// `common.wgsl` is put before this file: the globals, the lights and the
+// shadow map.
 
 struct Tile {
     // the tile's cells to the world: the grid's own matrix and the tile's place in it
     model: mat4x4<f32>,
 }
 
-@group(0) @binding(0) var<uniform> globals: Globals;
 @group(1) @binding(0) var<uniform> tile: Tile;
-@group(2) @binding(0) var shadow_map: texture_depth_2d;
-@group(2) @binding(1) var shadow_sampler: sampler_comparison;
 
 fn corner(face: vec4<u32>, vertex: u32) -> vec3<f32> {
     let which = (face.x >> (18u + 3u * vertex)) & 7u;
@@ -80,35 +73,10 @@ fn lit_vertex(@builtin(vertex_index) vertex: u32, @location(0) face: vec4<u32>) 
     return out;
 }
 
-// How much of the sun reaches a point: 1 in the open, 0 in shadow, between
-// at a shadow's edge (the sampler compares four texels and blends).
-fn sunlight(at: vec3<f32>, normal: vec3<f32>) -> f32 {
-    // Stepping off the face along its normal keeps a face from shadowing
-    // itself where the map's texels are coarser than the screen's.
-    let p = globals.sun_proj * vec4<f32>(at + normal * 0.6, 1.0);
-    let uv = vec2<f32>(p.x, -p.y) * 0.5 + 0.5;
-    return textureSampleCompareLevel(shadow_map, shadow_sampler, uv, p.z - 0.0005);
-}
-
-// The lights, as the old editor had them: a warm sun that casts shadows, a
-// weak blue light from the other side so that faces turned from the sun
-// still differ from one another, and a little light from everywhere so that
-// nothing is black. Each is a colour times a strength, in linear light.
-const SUN = vec3<f32>(2.6, 2.44, 2.2);
-const FILL = vec3<f32>(0.33, 0.38, 0.55);
-const TO_FILL = vec3<f32>(-0.754, 0.538, 0.377);
-const AMBIENT = 0.32;
 // The dark line round every face, which shows where one brick ends and the
 // next begins: how dark, and how wide in pixels.
 const LINE_SHADE = 0.28;
 const LINE_WIDTH = 1.3;
-
-// Brings light of any strength into the 0 to 1 a screen shows, keeping
-// contrast in the middle and rolling off the bright end.
-// https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/
-fn tone_map(c: vec3<f32>) -> vec3<f32> {
-    return saturate((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14));
-}
 
 @fragment
 fn lit_fragment(in: Lit) -> @location(0) vec4<f32> {
