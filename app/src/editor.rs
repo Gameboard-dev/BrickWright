@@ -506,7 +506,8 @@ mod tests {
         let own = editor.document.get(second).unwrap().grid;
         assert_ne!(grid, own);
         editor.apply(Command::TurnGrid { grid: own, turn: [0.0, 0.0, 0.1, 0.995] }).unwrap();
-        assert_eq!(editor.build().turned.len(), 12);
+        // Twelve parts, and the turned grid itself, which holds the lid.
+        assert_eq!(editor.build().turned.len(), 13);
     }
 
     #[test]
