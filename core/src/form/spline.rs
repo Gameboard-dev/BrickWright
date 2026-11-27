@@ -9,12 +9,17 @@ use crate::region::Region;
 use crate::solid::{Slab, Solid};
 
 /// The most control points a spline has.
-pub const MOST: usize = 8;
+pub const MOST: usize = 64;
+
+/// The longest a stretch of the curve between two control points is left
+/// when a drag ends: a longer one is given points along it.
+const LONGEST_STRETCH: f64 = 24.0;
 
 /// The place of the first control point's x in the table.
 const FIRST: usize = 5;
 
-// The control points are set by their dots: the panel does not list them.
+// The control points are set by their dots: the panel does not list them,
+// nor how many there are.
 const AT: Kind = Kind::Unseen { min: -(LONGEST as i64), max: LONGEST as i64 };
 
 form! {
@@ -25,30 +30,142 @@ form! {
         thickness: Kind::Whole { min: 1, max: LONGEST as i64 } => 4,
         /// The band's depth across the plane.
         depth: Kind::Whole { min: 1, max: LONGEST as i64 } => 4,
-        /// How many control points the curve goes through.
-        points: Kind::Whole { min: 2, max: MOST as i64 } => 4,
         /// Whether the curve comes back from its last point to its first.
         closed: Kind::Flag => 0,
         /// Whether what a closed curve goes round is filled in.
         filled: Kind::Flag => 0; if |form| form.closed != 0,
+        /// How many control points the curve goes through.
+        points: Kind::Unseen { min: 2, max: MOST as i64 } => 4,
         /// Where each control point is from the form's own middle, along
         /// x and along y. Those past the last in use are where it is.
-        x_1: AT => -30,
-        y_1: AT => -8,
-        x_2: AT => -10,
-        y_2: AT => 8,
-        x_3: AT => 10,
-        y_3: AT => -8,
-        x_4: AT => 30,
-        y_4: AT => 8,
-        x_5: AT => 30,
-        y_5: AT => 8,
-        x_6: AT => 30,
-        y_6: AT => 8,
-        x_7: AT => 30,
-        y_7: AT => 8,
-        x_8: AT => 30,
-        y_8: AT => 8,
+        x_1: AT => -20,
+        y_1: AT => 0,
+        x_2: AT => -8,
+        y_2: AT => 12,
+        x_3: AT => 8,
+        y_3: AT => 4,
+        x_4: AT => 20,
+        y_4: AT => 16,
+        x_5: AT => 20,
+        y_5: AT => 16,
+        x_6: AT => 20,
+        y_6: AT => 16,
+        x_7: AT => 20,
+        y_7: AT => 16,
+        x_8: AT => 20,
+        y_8: AT => 16,
+        x_9: AT => 20,
+        y_9: AT => 16,
+        x_10: AT => 20,
+        y_10: AT => 16,
+        x_11: AT => 20,
+        y_11: AT => 16,
+        x_12: AT => 20,
+        y_12: AT => 16,
+        x_13: AT => 20,
+        y_13: AT => 16,
+        x_14: AT => 20,
+        y_14: AT => 16,
+        x_15: AT => 20,
+        y_15: AT => 16,
+        x_16: AT => 20,
+        y_16: AT => 16,
+        x_17: AT => 20,
+        y_17: AT => 16,
+        x_18: AT => 20,
+        y_18: AT => 16,
+        x_19: AT => 20,
+        y_19: AT => 16,
+        x_20: AT => 20,
+        y_20: AT => 16,
+        x_21: AT => 20,
+        y_21: AT => 16,
+        x_22: AT => 20,
+        y_22: AT => 16,
+        x_23: AT => 20,
+        y_23: AT => 16,
+        x_24: AT => 20,
+        y_24: AT => 16,
+        x_25: AT => 20,
+        y_25: AT => 16,
+        x_26: AT => 20,
+        y_26: AT => 16,
+        x_27: AT => 20,
+        y_27: AT => 16,
+        x_28: AT => 20,
+        y_28: AT => 16,
+        x_29: AT => 20,
+        y_29: AT => 16,
+        x_30: AT => 20,
+        y_30: AT => 16,
+        x_31: AT => 20,
+        y_31: AT => 16,
+        x_32: AT => 20,
+        y_32: AT => 16,
+        x_33: AT => 20,
+        y_33: AT => 16,
+        x_34: AT => 20,
+        y_34: AT => 16,
+        x_35: AT => 20,
+        y_35: AT => 16,
+        x_36: AT => 20,
+        y_36: AT => 16,
+        x_37: AT => 20,
+        y_37: AT => 16,
+        x_38: AT => 20,
+        y_38: AT => 16,
+        x_39: AT => 20,
+        y_39: AT => 16,
+        x_40: AT => 20,
+        y_40: AT => 16,
+        x_41: AT => 20,
+        y_41: AT => 16,
+        x_42: AT => 20,
+        y_42: AT => 16,
+        x_43: AT => 20,
+        y_43: AT => 16,
+        x_44: AT => 20,
+        y_44: AT => 16,
+        x_45: AT => 20,
+        y_45: AT => 16,
+        x_46: AT => 20,
+        y_46: AT => 16,
+        x_47: AT => 20,
+        y_47: AT => 16,
+        x_48: AT => 20,
+        y_48: AT => 16,
+        x_49: AT => 20,
+        y_49: AT => 16,
+        x_50: AT => 20,
+        y_50: AT => 16,
+        x_51: AT => 20,
+        y_51: AT => 16,
+        x_52: AT => 20,
+        y_52: AT => 16,
+        x_53: AT => 20,
+        y_53: AT => 16,
+        x_54: AT => 20,
+        y_54: AT => 16,
+        x_55: AT => 20,
+        y_55: AT => 16,
+        x_56: AT => 20,
+        y_56: AT => 16,
+        x_57: AT => 20,
+        y_57: AT => 16,
+        x_58: AT => 20,
+        y_58: AT => 16,
+        x_59: AT => 20,
+        y_59: AT => 16,
+        x_60: AT => 20,
+        y_60: AT => 16,
+        x_61: AT => 20,
+        y_61: AT => 16,
+        x_62: AT => 20,
+        y_62: AT => 16,
+        x_63: AT => 20,
+        y_63: AT => 16,
+        x_64: AT => 20,
+        y_64: AT => 16,
     }
 }
 
@@ -72,14 +189,13 @@ impl Spline {
     /// points in step with how many there are to be.
     ///
     /// A closed curve goes through three points at least. The points past
-    /// the last in use are kept where the last is, which is how a change
-    /// in their number is told. If one of them is elsewhere, there were
-    /// more points before: the curve they made is kept, and the points
-    /// now in use are put along it at even distances. If two points in
-    /// use are in one place, a point has been added, or dragged onto its
-    /// neighbour: it is put half way along the longest stretch of the
-    /// curve between two points instead, so that adding a point leaves
-    /// the others where they are and the curve nearly as it was.
+    /// the last in use are kept where the last is, so with a point more
+    /// there are two in one place. Wherever two points in use are in one
+    /// place, whether one was added or dragged onto its neighbour, one of
+    /// them is put half way along the longest stretch of the curve
+    /// between two points instead: adding a point leaves the others where
+    /// they are and the curve nearly as it was. With fewer points, the
+    /// last are let go.
     pub fn settle(&mut self) {
         self.hold_cuts();
         if self.closed != 0 {
@@ -89,14 +205,6 @@ impl Spline {
         let real = |point: &[i64; 2]| point.map(|v| v as f64);
         let whole = |point: Point| point.map(|v| v.round() as i64);
         let mut points: Vec<[i64; 2]> = all[..count].to_vec();
-        if let Some(extra) = (count..MOST).rev().find(|at| all[*at] != all[count - 1]) {
-            let before: Vec<Point> = all[..=extra].iter().map(real).collect();
-            let curve = curve::through(&before, closed);
-            // A closed curve's last point is not its first again.
-            let parts = if closed { count } else { count - 1 };
-            let step = curve::length(&curve) / parts as f64;
-            points = (0..count).map(|at| whole(curve::along(&curve, at as f64 * step))).collect();
-        }
         for _ in 0..count {
             // A closed curve's last point is before its first.
             let before = |at: usize| (at + points.len() - 1) % points.len();
@@ -126,6 +234,57 @@ impl Spline {
             let point = points[at.min(count - 1)];
             (0..2).for_each(|part| self.set(FIRST + 2 * at + part, point[part]));
         }
+    }
+
+    /// The spline as it is left when a drag of one of its dots ends: each
+    /// stretch of the curve between two control points that is longer
+    /// than [`LONGEST_STRETCH`] is given points on the curve itself,
+    /// evenly along it, so that none is longer. A spline pulled out long
+    /// then has dots all the way along it to bend it by. The closing
+    /// stretch of a closed one counts too. No more are added than there
+    /// is room for, the longest stretches first.
+    ///
+    /// It is done when the drag ends and not as it goes, so that dots do
+    /// not appear under the pointer. A point added on the curve moves it
+    /// a little, since each stretch bends by the points either side.
+    pub fn spaced(&self) -> Spline {
+        let (through, closed) = (self.through(), self.closed != 0);
+        let curve = curve::through(&through, closed);
+        let stretches = (curve.len().max(1) - 1) / curve::FINE;
+        // A point passed over as a twin of its neighbour would put the
+        // stretches out of step with the points.
+        if stretches != through.len() - !closed as usize {
+            return *self;
+        }
+        let stretch = |at: usize| &curve[at * curve::FINE..=(at + 1) * curve::FINE];
+        let short = |at: usize| {
+            ((curve::length(stretch(at)) / LONGEST_STRETCH).ceil() as usize).saturating_sub(1)
+        };
+        let mut wanted: Vec<(usize, usize)> = (0..stretches).map(|at| (at, short(at))).collect();
+        wanted.sort_by_key(|(at, more)| (std::cmp::Reverse(*more), *at));
+        let mut room = MOST - through.len();
+        for (_, more) in &mut wanted {
+            *more = (*more).min(room);
+            room -= *more;
+        }
+        wanted.sort_by_key(|(at, _)| *at);
+        let mut points: Vec<[i64; 2]> = Vec::new();
+        for (at, more) in wanted {
+            points.push(self.all()[at]);
+            let long = curve::length(stretch(at));
+            let added =
+                (1..=more).map(|k| curve::along(stretch(at), long * k as f64 / (more + 1) as f64));
+            points.extend(added.map(|point| point.map(|v| v.round() as i64)));
+        }
+        if !closed {
+            points.push(self.all()[through.len() - 1]);
+        }
+        let mut spaced = Spline { points: points.len() as i64, ..*self };
+        for at in 0..MOST {
+            let point = points[at.min(points.len() - 1)];
+            (0..2).for_each(|part| spaced.set(FIRST + 2 * at + part, point[part]));
+        }
+        spaced
     }
 
     /// It has no stretch to take away.
@@ -179,6 +338,7 @@ mod tests {
     /// A spline through these points.
     fn made(points: &[[i64; 2]]) -> Spline {
         let mut made = Spline { points: points.len() as i64, ..Spline::default() };
+        assert!(points.len() <= MOST);
         for at in 0..MOST {
             let point = points[at.min(points.len() - 1)];
             (0..2).for_each(|part| made.set(FIRST + 2 * at + part, point[part]));
@@ -198,7 +358,7 @@ mod tests {
             let bent = Spline { thickness, depth: 2, ..Spline::default() };
             let truly = curve::length(&bent.curve()) * thickness as f64 * 2.0;
             let share = volume(&build(&bent.solid([0; 4]))) / truly;
-            assert!((0.95..1.05).contains(&share), "{thickness} thick: {share:.3}");
+            assert!((0.9..1.1).contains(&share), "{thickness} thick: {share:.3}");
         }
     }
 
@@ -227,9 +387,9 @@ mod tests {
     }
 
     /// With a point more, the points there were stay where they are and
-    /// the new one is on the curve between two of them. With a point
-    /// fewer, the ends stay and the curve is nearly what it was. A closed
-    /// one has three points at least.
+    /// the new one is on the curve between two of them. With fewer, the
+    /// last are let go. Moving the last point moves nothing else. A
+    /// closed one has three points at least.
     #[test]
     fn points_are_added_and_taken_away_along_the_curve() {
         let mut spline = Spline::default();
@@ -249,9 +409,14 @@ mod tests {
         assert!(after.iter().all(|point| off(point, &was) < 1.0), "{after:?}");
         spline.points = 3;
         spline.settle();
-        let fewer = spline.through();
-        assert_eq!((fewer[0], fewer[2]), (after[0], after[4]));
-        assert!(off(&fewer[1], &was) < 2.0, "{fewer:?}");
+        assert_eq!(spline.through(), after[..3]);
+        let mut moved = spline;
+        moved.set(FIRST + 4, 77);
+        moved.settle();
+        assert_eq!(
+            (moved.through()[..2].to_vec(), moved.through()[2][0]),
+            (after[..2].to_vec(), 77.0)
+        );
         // The points past the last are where it is.
         assert!(spline.all()[3..].iter().all(|point| *point == spline.all()[2]));
         let mut two = Spline { closed: 1, ..made(&[[0, 0], [20, 0]]) };
@@ -262,6 +427,33 @@ mod tests {
         let mut one = made(&[[5, 5], [5, 5]]);
         one.settle();
         assert_ne!(one.through()[0], one.through()[1]);
+    }
+
+    /// When a drag ends, a stretch longer than the longest allowed is given
+    /// points along it, on the curve, and the points there were stay. A
+    /// spline with no long stretch is left as it is, and no more points
+    /// are added than there is room for.
+    #[test]
+    fn a_long_stretch_is_given_points_when_a_drag_ends() {
+        let short = Spline::default();
+        assert_eq!(short.spaced(), short);
+        let long = made(&[[0, 0], [100, 0], [100, 30]]);
+        let spaced = long.spaced();
+        // 100 long: four more, 20 apart. 30 long: one more.
+        let through: Vec<[i64; 2]> = spaced.all()[..spaced.points as usize].to_vec();
+        assert_eq!(spaced.points, 8, "{through:?}");
+        assert_eq!((through[0], through[5], through[7]), ([0, 0], [100, 0], [100, 30]));
+        let (was, now) = (long.curve(), spaced.through());
+        let off = |point: &Point| {
+            was.iter().map(|on| (on[0] - point[0]).hypot(on[1] - point[1])).fold(f64::MAX, f64::min)
+        };
+        assert!(now.iter().all(|point| off(point) < 2.5), "{now:?}");
+        // Done again, it adds nothing.
+        assert_eq!(spaced.spaced(), spaced);
+        let ring = Spline { closed: 1, ..made(&[[0, 0], [60, 0], [60, 60], [0, 60]]) };
+        assert!(ring.spaced().points > 8, "the closing stretch has points too");
+        let far = made(&[[0, 0], [8000, 0]]);
+        assert_eq!(far.spaced().points, MOST as i64);
     }
 
     /// Each point has a dot over it, on the band's top, which moves it

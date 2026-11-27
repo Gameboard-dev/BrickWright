@@ -150,6 +150,17 @@ impl Handle {
     }
 }
 
+impl Form {
+    /// The form as it is left when a drag of one of its dots ends: a
+    /// spline is given points along its long stretches then.
+    pub fn rested(&self) -> Form {
+        match self {
+            Form::Spline(spline) => Form::Spline(spline.spaced()),
+            _ => *self,
+        }
+    }
+}
+
 /// Declares a form: its struct, with one whole-number field per setting, and
 /// its table. Each row is `field: kind => usual value`. A setting that
 /// does something only as the others are set adds `; if` and when that

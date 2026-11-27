@@ -178,12 +178,17 @@ impl Stand {
 
     /// The handle whose dot is under a point of the screen, if it can be
     /// seen there: a dot behind the form is not taken hold of through it.
+    /// Of several dots within reach it is the nearest, so that of a
+    /// spline's dots close together the one pointed at is taken.
     fn dot_under(&self, view: &View, stage: &Stage, placed: &Placed, at: Vec2) -> Option<Handle> {
-        placed.handles().into_iter().find(|&handle| {
-            let dot = self.dot(view, placed, handle);
-            let near = view.on_screen(dot).is_some_and(|p| (p - at).length() <= REACH.max(DOT));
-            near && !Stand::hidden(view, stage, dot)
-        })
+        let off = |handle: &Handle| {
+            let dot = self.dot(view, placed, *handle);
+            let far = view.on_screen(dot).map(|p| (p - at).length())?;
+            (far <= REACH.max(DOT) && !Stand::hidden(view, stage, dot)).then_some(far)
+        };
+        let within =
+            placed.handles().into_iter().filter_map(|handle| Some((off(&handle)?, handle)));
+        within.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, handle)| handle)
     }
 
     /// Whether a point of the world is hidden from the eye by a brick.
@@ -505,6 +510,16 @@ impl Viewport {
                         panel.selecting = false;
                     }
                     _ => {}
+                }
+            }
+            // A dot let go leaves its form as it rests: as part of the
+            // drag's own step.
+            if let Drag::Side { was, mut begun, .. } = self.drag {
+                if let Some(form) = editor.document.get(was.id).map(|placed| placed.form) {
+                    let rested = form.rested();
+                    if rested != form {
+                        change(editor, &mut begun, Command::Shape { id: was.id, form: rested });
+                    }
                 }
             }
             self.drag = Drag::Nothing;
@@ -1329,6 +1344,27 @@ mod tests {
         assert_eq!(rig.grid().at, [0.0; 3], "the form moved on its grid; the grid stood still");
         rig.editor.apply(Command::Undo).unwrap();
         assert_eq!(rig.cube().at, [0, 0, 0], "the whole drag is one step");
+    }
+
+    /// A spline's dot moves its point both ways, and when it is let go a
+    /// stretch pulled out long has been given points: all one step.
+    #[test]
+    fn a_splines_dot_pulled_far_leaves_more_points() {
+        let mut rig = Rig::new();
+        rig.editor = Editor::new(Document::of(Form::new("spline").unwrap()), Vec::new());
+        let id = rig.cube().id;
+        rig.editor.apply(Command::Choose { ids: vec![id], toggle: false }).unwrap();
+        let points = |rig: &Rig| rig.cube().form.get(4);
+        let (before, last) = (rig.cube().form, 5 + 2 * 3);
+        assert_eq!(points(&rig), 4);
+        rig.pull(|h| h.setting == last, 40.0, false);
+        let after = rig.cube().form;
+        // The point pulled is still the last, with new ones before it.
+        let end = after.get(5 + 2 * (points(&rig) as usize - 1));
+        assert!(end > before.get(last) + 30, "{end}");
+        assert!(points(&rig) > 4, "{} points", points(&rig));
+        rig.editor.apply(Command::Undo).unwrap();
+        assert_eq!(rig.cube().form, before);
     }
 
     #[test]
