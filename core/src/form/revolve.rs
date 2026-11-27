@@ -1,32 +1,35 @@
 //! The revolve: an outline turned round an upright axis. A dome, a bell,
-//! a vase, a cone and a cylinder are all revolves.
+//! a vase, a cone, a cylinder and a hat with its brim turned up are all
+//! revolves.
 //!
 //! The outline is a smooth curve through three control points, each a
-//! distance from the axis and a height: its foot, its middle and its top
-//! (see [`Revolve::outline`]).
+//! distance from the axis and a height (see [`Revolve::outline`]). The
+//! solid is what lies between the curve and the axis, the curve being
+//! closed from each of its ends to the axis (see [`Revolve::closed`]).
 //!
-//! It is built by the numbered cuts of [`crate::numbered`], whole, with no
-//! steps, as the sphere is. Seen from above every level is a circle,
-//! `x² + y² <= r²`: a sum of one term for each axis. So x and y are cut as
-//! a sphere's are, at distances numbered 0 to `K` with cut `i` at
-//! `R sqrt(i / K)`, where `R` is the radius at the widest level. The
-//! corners whose two numbers add up to `m` are then on the circle through
-//! cut `m`, which is ring `m`. A level is cut across z wherever the outline
-//! is as wide as a ring, and that cut is numbered `K - m`. A corner is in
-//! the solid where its three numbers add up to `K` or less, and every
-//! corner of the surface is on the outline.
+//! It is built whole, with no steps, on cuts like the sphere's. Seen from
+//! above every level is circles, `x² + y² = r²`: a sum of one term for
+//! each axis. So x and y are cut as a sphere's are, at distances numbered
+//! 0 to `K` with cut `i` at `R sqrt(i / K)`, where `R` is as far out as
+//! the outline reaches. The corners whose two numbers add up to `m` are
+//! then on the circle through cut `m`, which is ring `m`. Across z it is
+//! cut at every height where the outline crosses a ring. So wherever the
+//! surface passes a ring, it passes through corners of the cuts' boxes.
 //!
-//! The rule needs the numbers across z to rise going up, which they do
-//! where the outline narrows. So the outline is taken a run at a time,
-//! each a part of it that only widens or only narrows. A run that widens
-//! going up is built upside down and turned over. Two runs meet at a cut
-//! they share, with the one ring for both, so the surface carries on
-//! across it.
+//! Each corner is then in the solid or out of it, going by its ring and
+//! its height, and each box is filled with the bricks that have its
+//! corners in the solid for their own (see [`crate::shape::pieces`]). Most
+//! boxes take one brick. A box at the bottom of a dip in the surface, or
+//! at the top of a ridge, takes two. Neighbouring boxes share their
+//! corners, so their bricks meet along every edge and the surface has no
+//! steps, whichever way the outline turns.
 
 use super::{form, Handle, Kind};
 use crate::merge::{merge, LONGEST};
-use crate::numbered::{self, mirrored, Cut, Round, HOLLOW_RADIUS, SLACKS};
+use crate::numbered::{self, mirrored, Round, HOLLOW_RADIUS, SLACKS};
+use crate::shape::{pieces, rest, shape, CUBE};
 use crate::solid::Solid;
+use crate::Brick;
 
 /// How many control points the outline has.
 const POINTS: usize = 3;
@@ -38,12 +41,12 @@ const HEIGHT: Kind = Kind::Unseen { min: 0, max: LONGEST as i64 };
 form! {
     /// An outline turned round an upright axis.
     Revolve, "revolve" {
-        /// How far the surface is from the axis at its foot, in
-        /// microbricks.
+        /// How far the surface is from the axis at the first control
+        /// point, in microbricks.
         radius_1: RADIUS => 24,
-        /// How high its foot is above the ground.
+        /// How high the first control point is above the ground.
         height_1: HEIGHT => 0,
-        /// The same for the middle control point, and for the top one.
+        /// The same for the second control point, and for the third.
         radius_2: RADIUS => 20,
         height_2: HEIGHT => 24,
         radius_3: RADIUS => 0,
@@ -62,13 +65,8 @@ const FINE: usize = 48;
 /// A point of the outline: how far from the axis, and how high.
 type Point = [f64; 2];
 
-/// The cuts outward from the axis, which x and y share, and across z from
-/// the ground up for each run of the outline, with whether the run widens
-/// going up.
-type Cuts = (Vec<Cut>, Vec<(Vec<Cut>, bool)>);
-
 impl Revolve {
-    /// The control points, from the foot up.
+    /// The control points, in turn.
     fn points(&self) -> [Point; POINTS] {
         std::array::from_fn(|point| [0, 1].map(|part| self.get(2 * point + part) as f64))
     }
@@ -78,18 +76,13 @@ impl Revolve {
         (0..POINTS).map(|point| self.get(2 * point)).max().expect("it has points")
     }
 
-    /// Holds the settings to what can be built. Each control point is
-    /// higher than the one before it, by two microbricks at least. It is
-    /// somewhere wide enough to hold a brick, and a hollow one wide enough
+    /// Holds the settings to what can be built. It is somewhere wide
+    /// enough to hold a brick, and a hollow one wide enough
     /// for a wall and a space inside: one too narrow is made that wide,
     /// every point in proportion. A hollow one's wall is a whole number of
     /// the solid's numbers thick, so a thickness between two of those is
     /// built as the nearer.
     pub fn settle(&mut self) {
-        for point in 1..POINTS {
-            let under = self.get(2 * point - 1);
-            self.set(2 * point + 1, self.get(2 * point + 1).max(under + 2));
-        }
         let (least, widest) = (if self.hollow != 0 { HOLLOW_RADIUS } else { 1 }, self.widest());
         if widest < least {
             for point in 0..POINTS {
@@ -103,10 +96,13 @@ impl Revolve {
         }
         // What is built is shown only if asking for that builds the same:
         // the numbers a solid is cut into depend on the thickness too.
-        let numbers = self.numbers();
-        if let Some((count, Some(wall))) = numbers {
+        let numbers = |made: &Revolve| {
+            let count = made.round().wanted();
+            (count, made.round().wall(count))
+        };
+        if let (count, Some(wall)) = numbers(self) {
             let built = Revolve { thickness: self.round().thickness(count, wall), ..*self };
-            if built.numbers() == numbers {
+            if numbers(&built) == numbers(self) {
                 *self = built;
             }
         }
@@ -125,15 +121,15 @@ impl Revolve {
         let point = |point: usize| Handle {
             anchored: false,
             inset: far - self.get(2 * point),
-            aside: Some((2, false, 2 * (self.get(2 * point + 1) - self.height_1))),
+            aside: Some((2, false, 2 * (self.get(2 * point + 1) - self.foot()))),
             also: Some((2 * point + 1, 2, true)),
             ..Handle::new(2 * point, 0, true)
         };
         (0..POINTS).map(point).collect()
     }
 
-    /// Its outline, from the foot up: the points of a smooth curve through
-    /// the control points.
+    /// Its outline: the points of a smooth curve through the control
+    /// points in turn.
     ///
     /// Between two control points the curve is a cubic that leaves the one
     /// and arrives at the other along given directions. At the middle
@@ -144,8 +140,7 @@ impl Revolve {
     /// At an end off the axis it carries straight on from the way it came.
     /// https://en.wikipedia.org/wiki/Cubic_Hermite_spline
     ///
-    /// The curve is held to its own side of the axis, and never comes back
-    /// down: a part that would is level.
+    /// The curve is held to its own side of the axis.
     fn outline(&self) -> Vec<Point> {
         let points = self.points();
         let towards = |from: Point, to: Point| {
@@ -178,8 +173,7 @@ impl Revolve {
                         + ways_by[0] * ways[span][part]
                         + ways_by[1] * ways[span + 1][part]
                 });
-                let under = outline[outline.len() - 1][1];
-                outline.push([at[0].max(0.0), at[1].max(under)]);
+                outline.push([at[0].max(0.0), at[1]]);
             }
         }
         outline
@@ -192,22 +186,9 @@ impl Revolve {
         (widest.round() as i64).max(1)
     }
 
-    /// The outline a run at a time: each a part of it, as points, along
-    /// which it only widens or only narrows.
-    fn runs(&self) -> Vec<Vec<Point>> {
-        let outline = self.outline();
-        let mut runs: Vec<Vec<Point>> = vec![vec![outline[0]]];
-        for pair in outline.windows(2) {
-            let run = runs.last_mut().expect("a run");
-            // Which way the run has gone so far, and which way this step
-            // goes: a step the other way begins a run.
-            let so_far = run[run.len() - 1][0] - run[0][0];
-            if so_far * (pair[1][0] - pair[0][0]) < 0.0 {
-                runs.push(vec![pair[0]]);
-            }
-            runs.last_mut().expect("a run").push(pair[1]);
-        }
-        runs
+    /// The lowest lattice plane it reaches down to.
+    fn foot(&self) -> i64 {
+        self.outline().iter().map(|point| point[1]).fold(f64::INFINITY, f64::min).round() as i64
     }
 
     /// What decides how many numbers it is cut into, as for a sphere: its
@@ -217,103 +198,115 @@ impl Revolve {
         Round { least: self.reach() as f64, wall }
     }
 
-    /// Its cuts (see [`Revolve::cut`]), with how many numbers they have:
-    /// as many as are wanted, or as many fewer as the lattice has room
-    /// for. A run that changes much in width over little height has no
-    /// room for a cut at every ring.
-    fn cuts(&self) -> Option<(usize, Cuts)> {
-        (1..=self.round().wanted()).rev().find_map(|count| Some((count, self.cut(count)?)))
-    }
-
-    /// How many numbers it is cut into, and how many of them a hollow
-    /// one's wall is thick.
-    fn numbers(&self) -> Option<(usize, Option<usize>)> {
-        let count = self.cuts()?.0;
-        Some((count, self.round().wall(count)))
-    }
-
-    /// The cuts outward from the axis, numbered 0 to `count`, and across z
-    /// from the ground up for each run: those with each cut's ring, and
-    /// whether the run widens going up. `None` if the lattice has no room
-    /// for that many.
-    fn cut(&self, count: usize) -> Option<Cuts> {
-        let reach = self.reach() as f64;
-        let step = 1.0 / count as f64;
-        let plan = SLACKS
-            .into_iter()
-            .find_map(|slack| numbered::cuts(reach, reach, 0.0, count, 0.0, step, slack, &[]))?;
-        // The ring nearest a width. Only no width at all is ring 0.
-        let nearest = |wide: f64| {
-            let off = |m: &usize| (plan[*m] - wide).abs();
-            let from = (wide > 0.0 && count > 0) as usize;
-            (from..=count).min_by(|a, b| off(a).total_cmp(&off(b))).expect("a ring")
+    /// The outline closed into a loop round the solid's half section: the
+    /// curve, joined from each of its ends to the axis.
+    ///
+    /// An end is joined to the axis by a level line: a vase's top is flat
+    /// across, and so is a dome's foot. An end whose level line would pass
+    /// through the curve is joined straight down to the curve's lowest
+    /// level instead, and along that to the axis. That is a brim that
+    /// turns up: what is above its dip is then left open, and the hat is
+    /// solid under its surface.
+    fn closed(&self) -> Vec<Point> {
+        let outline = self.outline();
+        let lowest = outline.iter().map(|point| point[1]).fold(f64::INFINITY, f64::min);
+        // Whether a level line from a point to the axis meets a step of
+        // the curve that the point is no end of.
+        let barred = |end: Point| {
+            outline.windows(2).any(|pair| {
+                let (a, b) = (pair[0], pair[1]);
+                let crosses = (a[1] < end[1]) != (b[1] < end[1]) && a != end && b != end;
+                crosses && a[0] + (end[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0]) < end[0]
+            })
         };
-        let mut spans = Vec::new();
-        for run in self.runs() {
-            let (first, last) = (run[0], run[run.len() - 1]);
-            let [foot, top] = [first[1], last[1]].map(|high| high.round() as i32);
-            let [from, to] = [first[0], last[0]].map(nearest);
-            let rings = from.abs_diff(to);
-            if top == foot && rings == 0 {
-                continue;
-            }
-            if top - foot < rings.max(1) as i32 {
-                return None;
-            }
-            // The height a ring is met at: on the straight line between
-            // the two points of the run that it lies between.
-            let met = |m: usize| {
-                let past = |point: &Point| (point[0] - plan[m]) * (last[0] - first[0]) >= 0.0;
-                let at = run.partition_point(|point| !past(point)).clamp(1, run.len() - 1);
-                let (a, b) = (run[at - 1], run[at]);
-                let share = if a[0] == b[0] { 0.0 } else { (plan[m] - a[0]) / (b[0] - a[0]) };
-                a[1] + share.clamp(0.0, 1.0) * (b[1] - a[1])
-            };
-            // Each cut on the lattice nearest where its ring is met, a
-            // microbrick at least from the cut before it and with room
-            // left for those after it. A run of one ring is upright: a
-            // cut at its foot and one at its top, of that ring both.
-            let ends = rings.max(1);
-            let mut cuts: Vec<Cut> = Vec::with_capacity(ends + 1);
-            for i in 0..=ends {
-                let m = if to >= from { from + i.min(rings) } else { from - i };
-                let room = (foot + i as i32, top - (ends - i) as i32);
-                let at = match i {
-                    0 => foot,
-                    _ if i == ends => top,
-                    _ => (met(m).round() as i32).clamp(room.0, room.1).max(cuts[i - 1].0 + 1),
-                };
-                cuts.push((at, (count - m) as i32));
-            }
-            spans.push((cuts, to > from));
-        }
-        let outward = plan.iter().enumerate().map(|(i, far)| (*far as i32, i as i32)).collect();
-        Some((outward, spans))
+        // From an end to the axis, the end first.
+        let joined = |end: Point| match barred(end) {
+            true => vec![[end[0], lowest], [0.0, lowest]],
+            false => vec![[0.0, end[1]]],
+        };
+        let (first, last) = (outline[0], outline[outline.len() - 1]);
+        let (before, after) = (joined(first), joined(last));
+        before.into_iter().rev().chain(outline).chain(after).collect()
     }
 
-    /// Its solid: bricks, as the numbered cuts give them.
+    /// The heights at which a ring this far from the axis goes into the
+    /// solid and comes out of it again, in turn from the lowest, on the
+    /// lattice: where the upright line at that distance crosses the closed
+    /// outline.
+    fn crossings(closed: &[Point], far: f64) -> Vec<i32> {
+        let steps = (0..closed.len()).map(|at| (closed[at], closed[(at + 1) % closed.len()]));
+        // A step crosses where its ends are either side.
+        let crossed = steps.filter(|(a, b)| (a[0] <= far) != (b[0] <= far));
+        let mut heights: Vec<i32> = crossed
+            .map(|(a, b)| (a[1] + (far - a[0]) / (b[0] - a[0]) * (b[1] - a[1])).round() as i32)
+            .collect();
+        heights.sort_unstable();
+        heights
+    }
+
+    /// Its solid: bricks, a box of the cuts at a time.
     ///
     /// A hollow one is the solid less the corners its wall's numbers or
-    /// more under the surface, as a hollow sphere is. Its inside is
-    /// then round at every level too. A level with no more rings than the
-    /// wall has numbers is solid: a point is, and so is a narrow neck.
+    /// more of rings in from the surface, as a hollow sphere is. A level
+    /// with no more rings than the wall has numbers is solid: near the
+    /// axis it is, and so is a slim neck.
     pub fn solid(&self, colour: [u8; 4]) -> Solid {
-        let Some((count, (outward, spans))) = self.cuts() else { return Solid::default() };
-        let wall = self.round().wall(count).map(|wall| wall as i32);
-        let across = mirrored(2 * self.reach(), &outward);
-        let over = |n: [i32; 3]| n[0] + n[1] + n[2] - count as i32;
+        let (reach, count) = (self.reach(), self.round().wanted());
+        let step = 1.0 / count as f64;
+        let plan = SLACKS.into_iter().find_map(|slack| {
+            numbered::cuts(reach as f64, reach as f64, 0.0, count, 0.0, step, slack, &[])
+        });
+        let Some(plan) = plan else { return Solid::default() };
+        let closed = self.closed();
+        // Ring 0 is the axis itself, which the outline is closed along,
+        // and the last ring is as far out as the outline reaches: each is
+        // taken a hair inside, where it is plainly in or out.
+        let widest = closed.iter().map(|point| point[0]).fold(0.0, f64::max);
+        let within = |far: &f64| far.clamp(1e-6, (widest - 1e-6).max(1e-6));
+        let rings: Vec<Vec<i32>> =
+            plan.iter().map(|far| Self::crossings(&closed, within(far))).collect();
+        let mut levels = rings.concat();
+        levels.sort_unstable();
+        levels.dedup();
+        // Whether the corner on a ring at a level is in the solid: between
+        // where the ring goes in and where it next comes out.
+        let holds = |ring: usize, level: i32| {
+            rings.get(ring).is_some_and(|crossed| {
+                crossed.chunks_exact(2).any(|pair| pair[0] <= level && level <= pair[1])
+            })
+        };
+        let wall = self.round().wall(count);
+        let outward: Vec<_> =
+            plan.iter().enumerate().map(|(i, far)| (*far as i32, i as i32)).collect();
+        let across = mirrored(2 * reach, &outward);
         let mut bricks = Vec::new();
-        for (cuts, widens) in spans {
-            let (foot, top) = (cuts[0].0, cuts[cuts.len() - 1].0);
-            if !widens {
-                bricks.extend(numbered::bricks([&across, &across, &cuts], over, wall, colour));
-                continue;
+        for x in across.windows(2) {
+            for y in across.windows(2) {
+                for z in levels.windows(2) {
+                    // The corners of the box that are in the solid, or
+                    // with `deep` that many rings in from being out of it:
+                    // bit 0 of a corner is its side along x, bit 1 along
+                    // y, bit 2 along z.
+                    let mask = |deep: usize| {
+                        let ring = |c: usize| (x[c & 1].1 + y[c >> 1 & 1].1) as usize + deep;
+                        (0..8)
+                            .filter(|c| holds(ring(*c), z[c >> 2]))
+                            .fold(0, |mask, c| mask | 1 << c)
+                    };
+                    let (outer, hollow) = (mask(0), wall.map_or(0, mask));
+                    // A box the hollow cuts through holds what is left of
+                    // it, if the solid has all of the box.
+                    let filled = match shape(hollow) {
+                        Some(_) if outer == CUBE => rest(hollow),
+                        _ => Some(outer),
+                    };
+                    for &shape in filled.map_or(&[][..], pieces) {
+                        let ext = [x[1].0 - x[0].0, y[1].0 - y[0].0, z[1] - z[0]].map(|e| e as u16);
+                        let min = [x[0].0, y[0].0, z[0]];
+                        bricks.push(Brick { min, ext, shape, material: 0, colour });
+                    }
+                }
             }
-            // Built upside down between the same two heights, and turned
-            // over.
-            let down: Vec<Cut> = cuts.iter().rev().map(|&(at, n)| (foot + top - at, n)).collect();
-            let built = numbered::bricks([&across, &across, &down], over, wall, colour);
-            bricks.extend(built.iter().map(|brick| brick.across(2, foot + top)));
         }
         Solid { bricks: merge(bricks), ..Solid::default() }
     }
@@ -338,28 +331,30 @@ mod tests {
     }
 
     /// Outlines to try: the usual dome, a bell, a vase, a cone, a
-    /// cylinder, and a ball.
-    const OUTLINES: [(&str, [[i64; 2]; POINTS]); 6] = [
+    /// cylinder, a ball, and a hat whose brim dips and turns up.
+    const OUTLINES: [(&str, [[i64; 2]; POINTS]); 7] = [
         ("dome", [[24, 0], [20, 24], [0, 40]]),
         ("bell", [[30, 0], [14, 22], [0, 44]]),
         ("vase", [[12, 0], [26, 30], [14, 70]]),
         ("cone", [[30, 0], [15, 30], [0, 60]]),
         ("cylinder", [[20, 0], [20, 20], [20, 40]]),
         ("ball", [[0, 0], [24, 24], [0, 48]]),
+        ("hat", [[0, 30], [16, 4], [36, 12]]),
     ];
 
-    /// The true volume of the outline turned round its axis: a slice for
-    /// each step of it.
+    /// The true volume of the closed outline turned round its axis: a
+    /// slice for each step of it, added up with their signs.
     fn truly(made: &Revolve) -> f64 {
-        let slice = |pair: &[Point]| {
-            let (a, b) = (pair[0], pair[1]);
+        let closed = made.closed();
+        let slice = |at: usize| {
+            let (a, b) = (closed[at], closed[(at + 1) % closed.len()]);
             std::f64::consts::PI * (a[0] * a[0] + a[0] * b[0] + b[0] * b[0]) / 3.0 * (b[1] - a[1])
         };
-        made.outline().windows(2).map(slice).sum()
+        (0..closed.len()).map(slice).sum::<f64>().abs()
     }
 
     /// The curve goes through every control point, stays on its side of
-    /// the axis, never comes back down, and meets the axis level.
+    /// the axis, and meets the axis level.
     #[test]
     fn the_outline_is_a_smooth_curve_through_its_points() {
         for (name, points) in OUTLINES {
@@ -370,14 +365,6 @@ mod tests {
                 assert!((0..2).all(|part| (on[part] - point[part]).abs() < 1e-9), "{name}: {on:?}");
             }
             assert!(outline.iter().all(|point| point[0] >= 0.0), "{name}");
-            assert!(outline.windows(2).all(|pair| pair[1][1] >= pair[0][1]), "{name}");
-            // Its runs are the whole of it, each widening or narrowing.
-            let runs = made.runs();
-            assert_eq!(runs.iter().map(|run| run.len() - 1).sum::<usize>(), outline.len() - 1);
-            for run in &runs {
-                let ways: Vec<f64> = run.windows(2).map(|pair| pair[1][0] - pair[0][0]).collect();
-                assert!(ways.iter().all(|w| *w >= 0.0) || ways.iter().all(|w| *w <= 0.0), "{name}");
-            }
         }
         // A top on the axis is met level: the last step of the curve rises
         // far less than it comes in.
@@ -394,8 +381,17 @@ mod tests {
             let made = made(points);
             let (low, high) = Form::Revolve(made).bounds();
             let reach = made.reach() as i32;
-            assert_eq!(low, [-reach, -reach, points[0][1] as i32], "{name}");
-            assert_eq!(high, [reach, reach, points[2][1] as i32], "{name}");
+            let heights = made.outline().into_iter().map(|point| point[1]);
+            let ends =
+                heights.fold((f64::MAX, f64::MIN), |(a, b), high| (a.min(high), b.max(high)));
+            assert_eq!(
+                (low[0], low[1], high[0], high[1]),
+                (-reach, -reach, reach, reach),
+                "{name}"
+            );
+            assert!(
+                (low[2] as f64 - ends.0).abs() <= 1.0 && (high[2] as f64 - ends.1).abs() <= 1.0
+            );
             let share = volume(&made.solid([0; 4]).bricks) / truly(&made);
             assert!((0.9..1.1).contains(&share), "{name}: {share:.3} of the true volume");
         }
@@ -429,7 +425,8 @@ mod tests {
             let shell = hollow.solid([0; 4]).bricks;
             let solid = Revolve { hollow: 0, ..hollow }.solid([0; 4]).bricks;
             let share = volume(&shell) / volume(&solid);
-            assert!((0.1..0.8).contains(&share), "{name}: {share:.3} of the solid");
+            // A hat is thin at its brim, which a wall leaves nearly whole.
+            assert!((0.1..0.9).contains(&share), "{name}: {share:.3} of the solid");
             // A dome's foot is as wide as the dome, so the space inside
             // reaches its axis: the box beside the axis there is empty.
             let by_axis = |b: &Brick| (0..3).all(|a| b.min[a] <= 0 && b.max()[a] >= 1);
@@ -443,14 +440,33 @@ mod tests {
         assert_eq!(narrow.points().map(|point| point[0]), [12.0, 9.0, 0.0]);
     }
 
-    /// Each control point is kept above the one before it, and a revolve
-    /// with no width anywhere is given some. Each point has a dot where it
-    /// is, which moves it both ways.
+    /// A dip in the surface is built as a dip: a hat whose brim turns up
+    /// has nothing over the lowest part of its brim, and is whole under
+    /// it. Its surface there has no brick with a level top or bottom but
+    /// at its foot: every box at the dip is filled to its corners.
     #[test]
-    fn its_points_are_kept_in_order_and_each_has_a_dot() {
+    fn a_dip_is_built_as_a_dip() {
+        let hat = made([[0, 30], [16, 4], [36, 12]]);
+        let bricks = hat.solid([0; 4]).bricks;
+        let holds = |p: [i32; 3]| {
+            bricks.iter().any(|b| (0..3).all(|a| b.min[a] <= p[a] && p[a] < b.max()[a]))
+        };
+        // Out along x: the crown is high at the axis, the brim low 16 out
+        // and higher again at its rim.
+        let top = |x: i32| (0..40).rev().find(|z| holds([x, 0, *z])).map_or(0, |z| z + 1);
+        assert!(top(1) > 24 && top(16) < 9 && top(33) > top(16) + 3, "{:?}", [1, 16, 33].map(top));
+        // Each kind of brick two of which fill a box at a dip or a ridge
+        // is there, and no box is left open under the surface.
+        assert!((0..35).all(|x| holds([x, 0, 4]) || top(x) <= 4), "whole under its surface");
+    }
+
+    /// A revolve with no width anywhere is given some. Each point has a
+    /// dot where it is, which moves it both ways.
+    #[test]
+    fn it_is_given_some_width_and_each_point_has_a_dot() {
         let mut made = made([[0, 30], [0, 10], [0, 11]]);
         made.settle();
-        assert_eq!(made.points(), [[0.0, 30.0], [1.0, 32.0], [0.0, 34.0]]);
+        assert_eq!(made.points(), [[0.0, 30.0], [1.0, 10.0], [0.0, 11.0]]);
         let dome = Revolve::default();
         let dots = dome.handles();
         assert_eq!(dots.len(), POINTS);

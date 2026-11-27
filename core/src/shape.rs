@@ -260,6 +260,48 @@ pub fn shape(mask: Mask) -> Option<&'static Shape> {
     TABLE.get_or_init(table)[mask as usize].as_ref()
 }
 
+/// The bricks that fill a box of which the corners in `mask` are in a
+/// solid, the solid's surface being flat between them.
+///
+/// Where a brick has those corners, it is that brick. Where none has, the
+/// box is at the bottom of a dip or the top of a ridge of the surface, or
+/// a thin sheet of the solid crosses it: two bricks then have the corners
+/// between them, meeting along an edge or a face and nowhere else. Where
+/// the corners are all on one side of the box there is nothing to fill.
+pub fn pieces(mask: Mask) -> &'static [Mask] {
+    static TABLE: OnceLock<Vec<Vec<Mask>>> = OnceLock::new();
+    &TABLE.get_or_init(|| (0..=255).map(filling).collect())[mask as usize]
+}
+
+/// What [`pieces`] keeps for each mask.
+fn filling(mask: Mask) -> Vec<Mask> {
+    // The corners of each side of the box. An inner corner is written as
+    // three corners of one side, which here are corners with nothing
+    // between them.
+    const SIDES: [Mask; 6] = [0x0f, 0xf0, 0x55, 0xaa, 0x33, 0xcc];
+    let flat = |mask: Mask| SIDES.iter().any(|side| mask & side == mask);
+    let hull = |mask: Mask| !flat(mask) && shape(mask).is_some();
+    if flat(mask) {
+        return Vec::new();
+    }
+    if hull(mask) {
+        return vec![mask];
+    }
+    // Whether two shapes have no point inside both: looked for at the
+    // middles of the small cells of a box cut twelve ways each way.
+    let apart = |a: Mask, b: Mask| {
+        let (a, b) = (shape(a).expect("a hull"), shape(b).expect("a hull"));
+        let odd = || (1..12i64).step_by(2);
+        let points = odd().flat_map(|x| odd().flat_map(move |y| odd().map(move |z| [x, y, z])));
+        points.into_iter().all(|p| !(a.holds([12; 3], p) && b.holds([12; 3], p)))
+    };
+    let pairs = (1..=255u8).flat_map(|a| (a + 1..=255).map(move |b| (a, b)));
+    let fit = |&(a, b): &(Mask, Mask)| {
+        a | b == mask && hull(a) && hull(b) && (a & b).count_ones() >= 2 && apart(a, b)
+    };
+    pairs.into_iter().find(fit).map_or(Vec::new(), |(a, b)| vec![a, b])
+}
+
 /// The shape that is its box less the shape of `mask`, where that is a
 /// brick's shape too: a ramp for a ramp, a box less a corner for a corner,
 /// an inner corner for a hip, and each the other way.

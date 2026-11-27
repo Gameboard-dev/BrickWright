@@ -104,48 +104,45 @@
     },
     "revolve": {
       "name": "Revolve",
-      "help": "An outline turned round an upright axis: a dome, a bell, a vase, a cone, a cylinder. Three control points, its foot, its middle and its top, each say how far the surface is from the axis and how high, and a smooth curve goes through them. It is built of flat facets with no steps, and can be hollow.",
+      "help": "An outline turned round an upright axis: a dome, a bell, a vase, a cone, a cylinder, or a hat whose brim dips and turns up. Three control points each say how far the surface is from the axis and how high, and a smooth curve goes through them in turn. Each has a dot on the form: drag it out and in, and up and down. The solid is what lies between the curve and the axis. It is built of flat facets with no steps, and can be hollow.",
       "settings": {
         "radius_1": {
           "label": "Radius 1",
           "unit": "microbricks",
-          "help": "How far the surface is from the axis at its foot. With 0 the curve meets the axis level, so a top on the axis is round and not a point. The control point has a dot on the surface: drag it out and in to change this, and up and down to change its height.",
+          "help": "How far the surface is from the axis at the first control point. Where an end of the curve is on the axis, at 0, the curve meets the axis level, so the surface is round there and not a point.",
           "limit": "A level is as wide as one of the rings the solid is cut into, so it is built as the ring nearest what was asked. The control keeps the number asked for. A hollow one needs room for its wall and a space inside, so its widest radius is at least 12: one narrower has every radius raised in proportion."
         },
         "height_1": {
           "label": "Height 1",
           "unit": "microbricks",
-          "help": "How high the foot control point is above the ground.",
-          "limit": "Each control point is at least 2 above the one before it: one set lower is raised to that."
+          "help": "How high the first control point is above the ground. The points need not rise in turn: one lower than its neighbours makes a dip."
         },
         "radius_2": {
           "label": "Radius 2",
           "unit": "microbricks",
-          "help": "How far the surface is from the axis at its middle control point. The control point has a dot on the surface: drag it out and in to change this, and up and down to change its height.",
+          "help": "How far the surface is from the axis at the second control point. Where an end of the curve is on the axis, at 0, the curve meets the axis level, so the surface is round there and not a point.",
           "limit": "A level is as wide as one of the rings the solid is cut into, so it is built as the ring nearest what was asked. The control keeps the number asked for. A hollow one needs room for its wall and a space inside, so its widest radius is at least 12: one narrower has every radius raised in proportion."
         },
         "height_2": {
           "label": "Height 2",
           "unit": "microbricks",
-          "help": "How high the middle control point is above the ground.",
-          "limit": "Each control point is at least 2 above the one before it: one set lower is raised to that."
+          "help": "How high the second control point is above the ground. The points need not rise in turn: one lower than its neighbours makes a dip."
         },
         "radius_3": {
           "label": "Radius 3",
           "unit": "microbricks",
-          "help": "How far the surface is from the axis at its top. With 0 the curve meets the axis level, so a top on the axis is round and not a point. The control point has a dot on the surface: drag it out and in to change this, and up and down to change its height.",
+          "help": "How far the surface is from the axis at the third control point. Where an end of the curve is on the axis, at 0, the curve meets the axis level, so the surface is round there and not a point.",
           "limit": "A level is as wide as one of the rings the solid is cut into, so it is built as the ring nearest what was asked. The control keeps the number asked for. A hollow one needs room for its wall and a space inside, so its widest radius is at least 12: one narrower has every radius raised in proportion."
         },
         "height_3": {
           "label": "Height 3",
           "unit": "microbricks",
-          "help": "How high the top control point is above the ground.",
-          "limit": "Each control point is at least 2 above the one before it: one set lower is raised to that."
+          "help": "How high the third control point is above the ground. The points need not rise in turn: one lower than its neighbours makes a dip."
         },
         "hollow": {
           "label": "Hollow",
           "unit": "",
-          "help": "Only its surface: a wall round a space, open at its flat ends. A dome is open underneath. Where it is too narrow for a wall and a space, as near a top on the axis or at a slim neck, it is solid."
+          "help": "Only its surface: a wall round a space. Where it is too narrow for a wall and a space, as near the axis or at a slim neck, it is solid."
         },
         "thickness": {
           "label": "Thickness",
