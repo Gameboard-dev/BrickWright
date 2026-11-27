@@ -33,6 +33,10 @@ use std::collections::BTreeMap;
 /// The renderer's set for the backdrop.
 const BACKDROP: u32 = 0;
 
+/// The id of a form that is shown and is not in the document: the one
+/// being carried in from the panel's list. No form of a document has it.
+pub const CARRIED: u32 = (1 << 26) - 2;
+
 /// The renderer's set for a form's own bricks (`body` 0) or for one of
 /// its parts (1 and up): the form's id plus one, with the body above it.
 /// Ids are far under the bit the bodies begin at.
@@ -171,6 +175,10 @@ pub struct Stage {
     /// The forms that glow: those selected together, and those of the
     /// grid pointed at while grids are being looked into.
     pub glowing: Vec<u32>,
+    /// A form shown as if it were in the document, where it would stand
+    /// on a grid: the one being carried in from the panel's list. Its id
+    /// is [`CARRIED`].
+    pub carried: Option<(Placed, Grid)>,
     shown: BTreeMap<u32, Shown>,
     /// The backdrop's bricks and faces, once it has been looked at.
     backdrop: Option<(usize, usize)>,
@@ -236,10 +244,19 @@ impl Stage {
             let was = shown.insert(id, Shown::new(built, grid));
             Change::Built(id, was.map_or(0, |was| 1 + was.parts.len()))
         };
+        // What is to be shown: the document's forms, and the one carried.
+        let grid_of = |placed: &Placed| *editor.document.grid(placed.grid).expect("a form's grid");
+        let staged: Vec<(Placed, Grid)> = editor
+            .document
+            .forms()
+            .iter()
+            .map(|placed| (*placed, grid_of(placed)))
+            .chain(self.carried)
+            .collect();
+        let staged_as = |id: u32| staged.iter().find(|(placed, _)| placed.id == id);
         if let Some(built) = self.finished() {
-            let grid =
-                editor.document.get(built.0.id).and_then(|now| editor.document.grid(now.grid));
-            changes.extend(grid.map(|grid| show(&mut self.shown, built, *grid)));
+            let grid = staged_as(built.0.id).map(|(_, grid)| *grid);
+            changes.extend(grid.map(|grid| show(&mut self.shown, built, grid)));
         }
         // The backdrop is given once, and again if a file opened added to it.
         if self.backdrop.is_none_or(|(bricks, _)| bricks != editor.backdrop.len()) {
@@ -247,13 +264,13 @@ impl Stage {
             changes.push(Change::Backdrop);
         }
         let gone: Vec<u32> =
-            self.shown.keys().copied().filter(|id| editor.document.get(*id).is_none()).collect();
+            self.shown.keys().copied().filter(|id| staged_as(*id).is_none()).collect();
         for id in gone {
             let bodies = self.shown.remove(&id).map_or(0, |shown| 1 + shown.parts.len());
             changes.push(Change::Gone(id, bodies));
         }
-        for placed in editor.document.forms() {
-            let grid = *editor.document.grid(placed.grid).expect("a form's grid is there");
+        for (placed, grid) in &staged {
+            let grid = *grid;
             // What a form's bricks are made from. Its places are not part
             // of it: they are in the matrix.
             let made = |placed: &Placed| {
@@ -536,6 +553,23 @@ mod tests {
         assert_eq!(kinds(stage.refresh(&editor)), ["built"]);
         editor.apply(Command::Remove { id: 0 }).unwrap();
         assert_eq!(kinds(stage.refresh(&editor)), ["gone"]);
+    }
+
+    /// A form carried in is shown with the document's forms, on the grid
+    /// given with it, and is gone once it is carried no more.
+    #[test]
+    fn a_carried_form_is_shown_until_it_is_let_go() {
+        let editor = Editor::default();
+        let document = Document::of(Form::new("cube").unwrap());
+        let (placed, grid) = (document.forms()[0], document.grids()[0]);
+        let carried = (Placed { id: CARRIED, at: [100, 0, 0], ..placed }, grid);
+        let mut stage = Stage { carried: Some(carried), ..Stage::default() };
+        let down = |stage: &Stage| stage.pick(Vec3::new(105.0, 5.0, 500.0), -Vec3::Z);
+        stage.refresh(&editor);
+        assert_eq!(down(&stage).map(|hit| hit.id), Some(CARRIED));
+        stage.carried = None;
+        stage.refresh(&editor);
+        assert!(down(&stage).is_none() && stage.counts() == (0, 0));
     }
 
     #[test]

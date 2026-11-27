@@ -62,7 +62,8 @@ pub struct Panel {
     /// with it in their names are listed.
     search: String,
     /// The form being dragged from the list, and whether it was let go in
-    /// this frame. The view shows where it would stand, and adds it there.
+    /// this frame. The view shows it where it would stand, and adds it
+    /// there.
     pub carried: Option<(&'static str, bool)>,
     /// Whether a new form goes on a new grid of its own. Otherwise it
     /// goes on the selected form's grid.
@@ -142,6 +143,11 @@ impl Panel {
         self.apply(editor, Command::Add { form: form.to_string(), grid, at }, true);
     }
 
+    /// The picture of a form in the list, if it is drawn yet.
+    pub fn thumb(&self, form: &str) -> Option<egui::TextureId> {
+        self.thumbs[Form::KEYS.iter().position(|key| *key == form)?]
+    }
+
     /// The list of forms to add: a box to search it by, and each form's
     /// picture with its name. A click adds the form, and a drag carries it
     /// into the view.
@@ -185,11 +191,8 @@ impl Panel {
                             if thumb.drag_started() {
                                 self.carried = Some((key, false));
                             }
-                            // The picture goes with the pointer until let go.
-                            let carried = self.carried.as_mut().filter(|carried| carried.0 == key);
-                            if let (Some(carried), Some(picture)) = (carried, picture) {
+                            if let Some(carried) = self.carried.as_mut().filter(|c| c.0 == key) {
                                 carried.1 = thumb.drag_stopped();
-                                ui::carried(ui.ctx(), picture);
                             }
                         }
                     });

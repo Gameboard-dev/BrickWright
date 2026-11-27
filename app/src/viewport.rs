@@ -37,7 +37,7 @@ use crate::controls::{Action, Controls};
 use crate::editor::{Command, Editor};
 use crate::fly::Fly;
 use crate::panel::Panel;
-use crate::stage::{Hit, Stage};
+use crate::stage::{Hit, Stage, CARRIED};
 use crate::turning::{about_upright, along, face_at, standing, up_of, FACES, HOLD};
 use crate::view::View;
 use brickwright_core::document::{Document, Grid, Placed, UPRIGHT};
@@ -248,6 +248,10 @@ pub struct Viewport {
     /// The forms for the stage to make glow: those selected together,
     /// and those of the grid pointed at while grids are looked into.
     pub glowing: Vec<u32>,
+    /// The form carried in from the panel's list, as it would be placed
+    /// if let go now, with the grid it would stand on: for the stage to
+    /// show in the frame being made.
+    pub carried: Option<(Placed, Grid)>,
     drag: Drag,
     /// The brick the rulers are along, in place of the whole form: the
     /// one double-clicked while they were on, with the form as it was
@@ -278,19 +282,14 @@ fn frame(grid: Grid, low: [i32; 3], high: [i32; 3]) -> impl Iterator<Item = Mark
     edges.map(move |(a, b)| line(corner(a), corner(b), FRAME, [255; 3]))
 }
 
-/// Where a form let go at a point of the screen would stand: the place to
-/// add it at, and its box there, on the grid given with it. It stands with
-/// its middle under the pointer and its foot on the plane of the grid it
-/// goes `onto`, or on the ground where it gets a grid of its own. Nothing,
-/// if the pointer is not over that plane.
-#[allow(clippy::type_complexity)]
-fn landing(
-    onto: Option<&Grid>,
-    view: &View,
-    form: &str,
-    at: Vec2,
-) -> Option<([i32; 3], Grid, [i32; 3], [i32; 3])> {
-    let (low, high) = Form::new(form)?.bounds();
+/// Where a form let go at a point of the screen would stand: the form as
+/// it would be placed, with its id [`CARRIED`], and the grid it would
+/// stand on. It stands with its middle under the pointer and its foot on
+/// the plane of the grid it goes `onto`, or on the ground where it gets a
+/// grid of its own. Nothing, if the pointer is not over that plane.
+fn landing(onto: Option<&Grid>, view: &View, form: &str, at: Vec2) -> Option<(Placed, Grid)> {
+    let placed = *Document::of(Form::new(form)?).forms().first()?;
+    let (low, high) = placed.bounds();
     // A new grid is level, and where it stands is where the form does.
     let ground = Grid { id: 0, at: [0.0; 3], turn: UPRIGHT };
     let grid = onto.copied().unwrap_or(ground);
@@ -300,8 +299,7 @@ fn landing(
     let middle = (vec3(low) + vec3(high)) / 2.0;
     let place =
         [(on_grid.x - middle.x).round() as i32, (on_grid.y - middle.y).round() as i32, -low[2]];
-    let placed = |corner: [i32; 3]| [0, 1, 2].map(|a| corner[a] + place[a]);
-    Some((place, grid, placed(low), placed(high)))
+    Some((Placed { id: CARRIED, at: place, ..placed }, grid))
 }
 
 /// The points of a ring about `axis` round `centre`, for drawing and for
@@ -492,17 +490,18 @@ impl Viewport {
             self.drag = Drag::Nothing;
         }
 
-        // A form carried from the panel's list: its box is drawn where it
-        // would stand, and it is added there when it is let go. Let go
-        // anywhere else, it is not added.
+        // A form carried from the panel's list is shown where it would
+        // stand, and is added there when it is let go. Not yet over the
+        // view, it is its picture under the pointer. Let go anywhere but
+        // over the view, it is not added.
         if let Some((form, dropped)) = panel.carried {
             let over = at.filter(|at| rect.contains(egui::pos2(at.x, at.y)));
             let onto = panel.onto(editor).and_then(|id| editor.document.grid(id));
-            let landed = over.and_then(|at| landing(onto, &view, form, at));
-            if let Some((place, grid, low, high)) = landed {
-                self.marks.extend(frame(grid, low, high));
-                if dropped {
-                    panel.add(editor, form, Some(place));
+            match over.and_then(|at| landing(onto, &view, form, at)) {
+                Some((placed, _)) if dropped => panel.add(editor, form, Some(placed.at)),
+                Some(landed) => self.carried = Some(landed),
+                None => {
+                    panel.thumb(form).into_iter().for_each(|form| crate::ui::carried(ctx, form))
                 }
             }
             if dropped || !pointer.primary_down() {
@@ -1261,8 +1260,9 @@ mod tests {
 
     /// A form carried from the panel's list and let go over the view is
     /// added with its middle under the pointer: on the selected form's
-    /// grid, or on a grid of its own where none is selected. One that is
-    /// no longer held, and was not let go over the view, is not added.
+    /// grid, or on a grid of its own where none is selected. Until it is
+    /// let go it is shown in that same place and is not added, and one no
+    /// longer held is carried no more.
     #[test]
     fn a_form_let_go_over_the_view_is_added_under_the_pointer() {
         for selected in [true, false] {
@@ -1274,8 +1274,8 @@ mod tests {
             let over = egui::Event::PointerMoved(rig.at(ground));
             rig.panel.carried = Some(("circle", true));
             rig.frame(vec![over.clone()], false);
-            let [_, added] = rig.editor.document.forms() else { panic!("one form added") };
-            let grid = rig.editor.document.grid(added.grid).unwrap();
+            let [_, added] = *rig.editor.document.forms() else { panic!("one form added") };
+            let grid = *rig.editor.document.grid(added.grid).unwrap();
             assert_eq!(grid.id == rig.grid().id, selected);
             let (low, high) = added.bounds();
             let middle = (vec3(low) + vec3(high)) / 2.0 + vec3(added.at);
@@ -1284,8 +1284,12 @@ mod tests {
             assert!((stands - ground).abs().max_element() <= 0.5, "{stands} is not {ground}");
             assert_eq!(rig.panel.carried, None);
 
+            // Carried and not let go, it is shown there and not added.
             rig.panel.carried = Some(("circle", false));
             rig.frame(vec![over], false);
+            let (shown, on) = rig.viewport.carried.expect("shown where it would stand");
+            assert_eq!((shown.id, shown.form, shown.at), (CARRIED, added.form, added.at));
+            assert_eq!((on.at, on.turn), (grid.at, grid.turn));
             assert_eq!((rig.editor.document.forms().len(), rig.panel.carried), (2, None));
         }
     }

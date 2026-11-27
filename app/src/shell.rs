@@ -258,6 +258,7 @@ impl Shell {
         });
         // What the panel changed is shown in this same frame.
         self.stage.glowing = std::mem::take(&mut self.viewport.glowing);
+        self.stage.carried = self.viewport.carried.take();
         self.stage.sync(&self.editor, gpu, renderer);
         let camera = fly.camera();
         if std::mem::take(&mut self.panel.fit) {
