@@ -335,8 +335,8 @@
     "multi_select": "A tool for selecting several forms. Press it, then drag in the view to draw a rectangle: every form whose middle is in it is selected with those already selected, and the tool goes off. While it is on, a click on a form adds it to the selection or lets it go. Within a grid these are single forms, from any grids. For whole grids, a form stands for every form on its grid. Press it again to put it away.",
     "working": "Not done: a file is still being opened or saved. Wait for its bar at the top right to finish, then try again.",
     "building": "Building the form",
-    "cut": "Blocks cut out of the form. Each cut is a box: where it begins and ends along x, y and z, in hundredths of the form's size. From 0 to 100 is the whole form that way. So a cut that is 50 to 100 along z and 0 to 100 along x and y takes off the upper half, and one that is 50 to 100 along both x and y takes out a quarter. Up to four cuts can be made, and what they take out is hidden, not lost.",
-    "cut_add": "Adds a cut. It begins as the upper half of the form: change its numbers to move it, or to make it a quarter or a smaller block.",
+    "cut": "Blocks cut out of the form. Each cut is a box: where it begins and ends along x, y and z, in hundredths of the form's size. A new cut is 0 to 100 every way, which is the whole form and cuts nothing: change a number and what is inside the box is cut out. So 50 to 100 along z takes off the upper half, and 50 to 100 along both x and y takes out a quarter. Up to four cuts can be made, and what they take out is hidden, not lost. A circle and an arch are not cut along their depth, which is a setting of its own.",
+    "cut_add": "Adds a cut. It begins as 0 to 100 every way, which cuts nothing: change its numbers to say what it takes out.",
     "cut_remove": "Takes this cut away: what it hid is back.",
     "cut_share": "A place along this axis, in hundredths of the form's size: 0 is its low side and 100 its high side. A cube, a circle and an arch are cut exactly here. A sphere and a revolve are too, where the lattice has room; a pyramid on a rectangle loses the bricks whose middles are in the block."
   },

@@ -501,10 +501,12 @@ mod tests {
         let two = Sphere { cut_2_x_to: 50, cut_2_y_to: 50, cut_2_z_to: 100, ..less };
         let half = volume(&two.solid([0; 4]).bricks) / volume(&ball.solid([0; 4]).bricks);
         assert!((half - 0.5).abs() < 0.01, "{half}");
-        // A block that is the whole ball is no cut at all.
+        // A block that is the whole ball is a cut not yet set: it is kept,
+        // and cuts nothing.
         let mut all = Sphere { cut_1_x_to: 100, cut_1_y_to: 100, cut_1_z_to: 100, ..ball };
         all.settle();
-        assert_eq!(all, ball);
+        assert_eq!(all.cut_1_z_to, 100);
+        assert_eq!(all.solid([0; 4]).bricks, ball.solid([0; 4]).bricks);
         // Hollow, it is open where it is cut.
         let band = Sphere { hollow: 1, cut_2_x_to: 100, cut_2_y_to: 100, cut_2_z_to: 25, ..dome };
         let on_axis = |b: &Brick| (0..2).all(|a| b.min[a] <= 0 && 0 < b.max()[a]);

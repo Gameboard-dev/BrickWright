@@ -12,7 +12,7 @@ const STRETCH: i64 = LONGEST as i64 / 2;
 form! {
     /// A ring, or a disc where the band reaches the centre. Stretched
     /// along x or y it is an oval.
-    Circle, "circle", cut {
+    Circle, "circle", cut flat 2 {
         /// The radius of the circle the band follows, in microbricks.
         radius: Kind::Whole { min: 1, max: LONGEST as i64 / 2 } => 24,
         /// The band's width in the circle's plane: half of it inside the

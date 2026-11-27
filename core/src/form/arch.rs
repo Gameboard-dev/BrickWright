@@ -21,7 +21,7 @@ const POINTED: i64 = 1;
 
 form! {
     /// A band over an opening, or with `filled` the opening walled up too.
-    Arch, "arch", cut {
+    Arch, "arch", cut flat 1 {
         /// The curve the opening's head follows.
         kind: Kind::Choice(KINDS) => CURVED,
         /// The opening's width along the ground, in microbricks.

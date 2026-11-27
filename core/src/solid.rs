@@ -146,7 +146,8 @@ pub const fn plane_axes(axis: usize) -> (usize, usize) {
 /// the form's size to another, in hundredths. From 0 to 100 is the whole
 /// form that way, so a block that is 50 to 100 along z and the whole form
 /// along x and y is its upper half, and one that is 50 to 100 along x and
-/// y is a quarter of it.
+/// y is a quarter of it. A block that is the whole form along all three
+/// cuts nothing: it is a cut that has been added and not yet set.
 pub type Block = [[i64; 2]; 3];
 
 /// A block as a box of the lattice: the planes it lies between along each
@@ -163,7 +164,9 @@ pub fn holes(low: [i32; 3], high: [i32; 3], blocks: &[Block]) -> Vec<Hole> {
         })
     };
     let open = |hole: &Hole| hole.iter().all(|[from, to]| to > from);
-    blocks.iter().map(hole).filter(open).collect()
+    // A block that is the whole form is one not yet set: it cuts nothing.
+    let set = |block: &&Block| **block != [[0, 100]; 3];
+    blocks.iter().filter(set).map(hole).filter(open).collect()
 }
 
 /// Bricks with what is in the holes cut out of them. A cube is cut

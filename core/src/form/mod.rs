@@ -149,11 +149,14 @@ impl Handle {
 /// A setting the panel folds away with others adds `; in` and the name
 /// of their section: `cut_1_x_from: SHARE => 0; in "cut"`. With `cut`
 /// after the form's key, the table ends with the blocks that are cut out
-/// of it.
+/// of it, and with `cut flat 2` the form says its depth runs along z.
 macro_rules! form {
     // When a setting is used: always, unless its row says when.
     (@used) => { |_| true };
     (@used $used:expr) => { $used };
+    // The axis a form's depth runs along: none, unless the form says.
+    (@depth) => { None };
+    (@depth $depth:literal) => { Some($depth) };
     // The section a setting is folded away in: none, unless its row says.
     (@section) => { None };
     (@section $section:literal) => { Some($section) };
@@ -163,7 +166,7 @@ macro_rules! form {
     // under Cut.
     (
         $(#[$doc:meta])*
-        $name:ident, $key:literal, cut { $($rows:tt)* }
+        $name:ident, $key:literal, cut $(flat $depth:literal)? { $($rows:tt)* }
     ) => {
         $crate::form::form! {
             $(#[$doc])*
@@ -197,6 +200,11 @@ macro_rules! form {
         }
 
         impl $name {
+            /// The axis its depth runs along, if it is a flat outline
+            /// with a depth: a block is not set along that axis, since
+            /// the depth is a setting of its own.
+            pub const DEPTH: Option<usize> = $crate::form::form!(@depth $($depth)?);
+
             /// The place of the first block's first share in the table.
             const CUTS: usize = Self::SETTINGS.len() - 6 * $crate::form::BLOCKS;
 
@@ -208,16 +216,10 @@ macro_rules! form {
                 })
             }
 
-            /// Holds each block to ending no sooner than it begins, and
-            /// takes away one that would cut out the whole form.
+            /// Holds each block to ending no sooner than it begins.
             fn hold_cuts(&mut self) {
                 for at in (Self::CUTS..Self::SETTINGS.len()).step_by(2) {
                     self.set(at + 1, self.get(at + 1).max(self.get(at)));
-                }
-                for (block, cut) in self.blocks().into_iter().enumerate() {
-                    if cut == [[0, 100]; 3] {
-                        (0..6).for_each(|share| self.set(Self::CUTS + 6 * block + share, 0));
-                    }
                 }
             }
         }
@@ -319,6 +321,12 @@ macro_rules! forms {
             /// Whether setting `i` does anything as the others are set.
             pub fn uses(&self, i: usize) -> bool {
                 match self { $( Form::$name(form) => form.uses(i) ),* }
+            }
+
+            /// The axis the form's depth runs along, if it is a flat
+            /// outline with a depth.
+            pub fn depth(&self) -> Option<usize> {
+                match self { $( Form::$name(_) => $name::DEPTH ),* }
             }
 
             /// Sets the form to what it can build: settings it cannot

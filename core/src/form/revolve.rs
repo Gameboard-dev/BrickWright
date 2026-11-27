@@ -26,8 +26,8 @@
 
 use super::{form, Handle, Kind};
 use crate::merge::{merge, LONGEST};
-use crate::numbered::{self, mirrored, Round, SLACKS};
-use crate::shape::pieces;
+use crate::numbered::{self, mirrored, SLACKS};
+use crate::shape::{pieces, CUBE};
 use crate::solid::Solid;
 use crate::Brick;
 
@@ -58,6 +58,12 @@ form! {
         thickness: Kind::Whole { min: 2, max: LONGEST as i64 } => 8; if |form| form.hollow != 0,
     }
 }
+
+/// How many times as many numbers it is cut into as a sphere as wide. The
+/// rings are furthest apart at the axis, where a sphere is nearly level
+/// and needs none; a revolve can be at its narrowest and steepest there,
+/// as at a hat's crown, and wants them closer.
+const FINER: f64 = 3.0;
 
 /// How far clear of the surface a control point's dot stands, in
 /// microbricks.
@@ -219,9 +225,13 @@ impl Revolve {
         (lowest - self.half()).round() as i64
     }
 
-    /// How many numbers it is cut into: as a sphere as wide is.
+    /// How many numbers it is cut into: [`FINER`] times as many as a
+    /// sphere as wide, and no more than half its reach, since cuts cannot
+    /// be nearer than a microbrick and the rings are that near at the rim
+    /// with so many.
     fn count(&self) -> usize {
-        Round { least: self.reach() as f64, wall: None }.wanted()
+        let reach = self.reach() as f64;
+        ((FINER * 2.0 * reach.sqrt()).min(reach / 2.0).round() as usize).max(1)
     }
 
     /// For each ring, at these distances from the axis, the heights at
@@ -232,9 +242,10 @@ impl Revolve {
     /// outline. Near the axis the rings are far apart, and a wall that
     /// climbs steeply between two of them would touch each at a different
     /// height and neither box between: so a ring is also in the wall at
-    /// every height the outline is at while it is between that ring's two
-    /// neighbours. The wall is then whole, and thicker where it is steep
-    /// and the rings are few.
+    /// every height the outline is at while it is between that ring and
+    /// the next one out. The wall is then whole. Its inner side is thicker
+    /// where it is steep and the rings are few, and no more: a crown comes
+    /// to a point on the axis, as a cone does.
     fn walled(&self, outline: &[Point], rings: &[f64]) -> Vec<Vec<i32>> {
         let half = self.half();
         let heights = outline.iter().map(|point| point[1]);
@@ -255,11 +266,10 @@ impl Revolve {
                     .any(|pair| apart([far, z as f64], pair[0], pair[1]) <= half * half)
             };
             let mut within: Vec<bool> = (low..=high).map(near).collect();
-            let inner = if m == 0 { f64::MIN } else { rings[m - 1] };
             let outer = rings.get(m + 1).copied().unwrap_or(f64::MAX);
             for pair in outline.windows(2) {
                 let (a, b) = (pair[0], pair[1]);
-                if a[0].max(b[0]) >= inner && a[0].min(b[0]) <= outer {
+                if a[0].max(b[0]) >= far && a[0].min(b[0]) <= outer {
                     let (from, to) = (a[1].min(b[1]).round() as i32, a[1].max(b[1]).round() as i32);
                     (from..=to).for_each(|z| within[(z - low) as usize] = true);
                 }
@@ -346,13 +356,17 @@ impl Revolve {
         let mut held: Vec<f64> = sides.map(|side| side.abs() as f64).collect();
         held.sort_by(f64::total_cmp);
         held.dedup();
-        let step = 1.0 / count as f64;
-        let plan = |held: &[f64]| {
+        // As many numbers as are wanted, or as many fewer as the lattice
+        // has room for, with a ring held at each of the blocks' sides if
+        // there is room for that too.
+        let plan = |count: usize, held: &[f64]| {
+            let step = 1.0 / count as f64;
             SLACKS.into_iter().find_map(|slack| {
                 numbered::cuts(reach as f64, reach as f64, 0.0, count, 0.0, step, slack, held)
             })
         };
-        let Some(plan) = plan(&held).or_else(|| plan(&[])) else { return Solid::default() };
+        let fits = |count: usize| plan(count, &held).or_else(|| plan(count, &[]));
+        let Some(plan) = (1..=count).rev().find_map(fits) else { return Solid::default() };
         // Ring 0 is the axis itself, which the outline is closed along,
         // and the last ring is as far out as the outline reaches: each is
         // taken a hair inside, where it is plainly in or out.
@@ -366,32 +380,66 @@ impl Revolve {
         levels.extend(holes.iter().flat_map(|hole| hole[2]));
         levels.sort_unstable();
         levels.dedup();
-        // Whether the corner on a ring at a level is in the solid: between
-        // where the ring goes in and where it next comes out.
-        let holds = |ring: usize, level: i32| {
-            rings.get(ring).is_some_and(|crossed| {
-                crossed.chunks(2).any(|pair| pair[0] <= level && level <= pair[pair.len() - 1])
+        // Whether the corner on each ring at each level is in the solid:
+        // between where the ring goes in and where it next comes out.
+        let inside: Vec<Vec<bool>> = rings
+            .iter()
+            .map(|crossed| {
+                let holds = |level: &i32| {
+                    crossed
+                        .chunks(2)
+                        .any(|pair| pair[0] <= *level && *level <= pair[pair.len() - 1])
+                };
+                levels.iter().map(holds).collect()
             })
+            .collect();
+        // The bricks of an upright column of boxes, by the rings of its
+        // four corners: each from one level to another, with its shape.
+        // Whole boxes one on another are one brick. Every column whose
+        // corners are on the same rings is the same, and there are far
+        // fewer kinds of column than columns, so each is worked out once.
+        let column = |corners: [usize; 4]| -> Vec<(i32, i32, u8)> {
+            let mut stack: Vec<(i32, i32, u8)> = Vec::new();
+            for level in 0..levels.len() - 1 {
+                // Bit 0 of a corner is its side along x, bit 1 along y,
+                // bit 2 along z.
+                let holds = |c: &usize| {
+                    inside.get(corners[c & 3]).is_some_and(|ring| ring[level + (c >> 2)])
+                };
+                let mask = (0..8).filter(holds).fold(0, |mask, c| mask | 1 << c);
+                for &shape in pieces(mask) {
+                    match stack.last_mut() {
+                        Some(under)
+                            if shape == CUBE && *under == (under.0, levels[level], CUBE) =>
+                        {
+                            under.1 = levels[level + 1]
+                        }
+                        _ => stack.push((levels[level], levels[level + 1], shape)),
+                    }
+                }
+            }
+            stack
         };
+        let mut columns = std::collections::BTreeMap::new();
         let outward: Vec<_> =
             plan.iter().enumerate().map(|(i, far)| (*far as i32, i as i32)).collect();
         let across = mirrored(2 * reach, &outward);
         let mut bricks = Vec::new();
         for x in across.windows(2) {
             for y in across.windows(2) {
-                for z in levels.windows(2) {
-                    // The corners of the box that are in the solid: bit 0
-                    // of a corner is its side along x, bit 1 along y, bit
-                    // 2 along z.
-                    let ring = |c: usize| (x[c & 1].1 + y[c >> 1 & 1].1) as usize;
-                    let mask = (0..8)
-                        .filter(|c| holds(ring(*c), z[c >> 2]))
-                        .fold(0, |mask, c| mask | 1 << c);
-                    for &shape in pieces(mask) {
-                        let ext = [x[1].0 - x[0].0, y[1].0 - y[0].0, z[1] - z[0]].map(|e| e as u16);
-                        let min = [x[0].0, y[0].0, z[0]];
-                        bricks.push(Brick { min, ext, shape, material: 0, colour });
-                    }
+                let corners: [usize; 4] =
+                    std::array::from_fn(|c| (x[c & 1].1 + y[c >> 1 & 1].1) as usize);
+                let stack: &Vec<(i32, i32, u8)> =
+                    columns.entry(corners).or_insert_with(|| column(corners));
+                for &(from, to, shape) in stack {
+                    let ext = [x[1].0 - x[0].0, y[1].0 - y[0].0, to - from].map(|e| e as u16);
+                    bricks.push(Brick {
+                        min: [x[0].0, y[0].0, from],
+                        ext,
+                        shape,
+                        material: 0,
+                        colour,
+                    });
                 }
             }
         }
@@ -570,5 +618,24 @@ mod tests {
             assert!(far > dome.half() + 1.0 && far < dome.half() + 4.0, "point {point}: {far}");
             assert_eq!(dot.even, &[(0, 1), (2, 1)], "Shift moves the points off the axis");
         }
+    }
+
+    /// A hollow hat has some of its wall over every place from its axis
+    /// to its rim, along x, along y and between them: no hole through it.
+    #[test]
+    fn a_hats_wall_has_no_hole_through_it() {
+        let hat = Revolve::default();
+        let bricks = hat.solid([0; 4]).bricks;
+        let reach = hat.reach() as i32;
+        let over = |x: i32, y: i32| {
+            bricks
+                .iter()
+                .any(|b| b.min[0] <= x && x < b.max()[0] && b.min[1] <= y && y < b.max()[1])
+        };
+        let open: Vec<[i32; 2]> = (0..reach)
+            .flat_map(|x| (0..reach).map(move |y| [x, y]))
+            .filter(|[x, y]| x * x + y * y < (reach - 6) * (reach - 6) && !over(*x, *y))
+            .collect();
+        assert!(open.is_empty(), "{} open: {:?}", open.len(), &open[..open.len().min(12)]);
     }
 }

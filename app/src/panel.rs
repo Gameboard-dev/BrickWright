@@ -525,7 +525,9 @@ impl Panel {
                     ui.label(head);
                 }
                 ui.end_row();
-                for (axis, pair) in ["X", "Y", "Z"].into_iter().zip((at..).step_by(2)) {
+                let axes = ["X", "Y", "Z"].into_iter().zip((at..).step_by(2)).enumerate();
+                // A flat form's depth is a setting of its own, not a cut.
+                for (_, (axis, pair)) in axes.filter(|(axis, _)| form.depth() != Some(*axis)) {
                     ui.label(axis);
                     for share in [pair, pair + 1] {
                         let mut value = form.get(share);
@@ -542,11 +544,11 @@ impl Panel {
                 }
             });
         }
-        // A new block is the upper half: the whole form along x and y,
-        // and from half way up.
+        // A new block is the whole form every way, which cuts nothing
+        // until one of its numbers is changed.
         if let Some(free) = blocks().find(|at| !used(at)) {
             if ui.button("Add cut").on_hover_text(text::panel("cut_add")).clicked() {
-                self.apply(editor, with(free, [0, 100, 0, 100, 50, 100]), true);
+                self.apply(editor, with(free, [0, 100, 0, 100, 0, 100]), true);
             }
         }
     }
