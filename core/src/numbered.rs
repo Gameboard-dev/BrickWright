@@ -43,6 +43,98 @@ pub fn mirrored(size: i64, outward: &[Cut]) -> Vec<Cut> {
     cuts
 }
 
+/// How far from where it belongs a cut may be put, in microbricks: each
+/// is tried in turn until the cuts can be laid.
+pub const SLACKS: [f64; 4] = [1.0, 2.0, 4.0, 8.0];
+
+/// The cuts along one axis of a round solid as distances from the middle,
+/// numbered from 0, or `None` if the lattice has no room for `count` of
+/// them.
+///
+/// `first` is the nearest a cut can be to the middle: nothing where the
+/// middle is on a lattice plane, half a microbrick where it is in the
+/// middle of a cell. Cut `i` belongs where its distance over `radius`,
+/// squared, is `first_u + i * step_u`. The last cut is the solid's own
+/// `side`, where its size puts it. `fixed` are distances between the
+/// first cut and the last that some cut must be at, for a flat face
+/// there: each takes the place of the cut that belongs nearest it, and is
+/// where it must be whatever that does to the gaps. `None` too if two of
+/// them want one cut.
+///
+/// The cuts are the lattice places nearest those, by least total squared
+/// distance and none more than `slack` away, among those whose gaps never
+/// grow going outward, which keeps the solid convex. A large solid needs
+/// more slack: its gaps change by less than a microbrick over many cuts,
+/// and whole gaps that never grow cannot follow that closely. Rounding each cut on its own gives gaps like 2, 1, 2,
+/// 1: a surface that folds in and out along every ring. So they are chosen
+/// together, by an exact search from the outside in over the few lattice
+/// places near each ideal one. The state is a cut and the gap outside it.
+/// https://en.wikipedia.org/wiki/Dynamic_programming
+#[allow(clippy::too_many_arguments)]
+pub fn cuts(
+    radius: f64,
+    side: f64,
+    first: f64,
+    count: usize,
+    first_u: f64,
+    step_u: f64,
+    slack: f64,
+    fixed: &[f64],
+) -> Option<Vec<f64>> {
+    let ideal = |i: usize| radius * (first_u + i as f64 * step_u).max(0.0).sqrt();
+    let mut pinned: Vec<Option<f64>> = vec![None; count + 1];
+    for &at in fixed.iter().filter(|at| first < **at && **at < side) {
+        let off = |i: &usize| (ideal(*i) - at).abs();
+        let nearest = (1..count).min_by(|a, b| off(a).total_cmp(&off(b)))?;
+        if pinned[nearest].is_some_and(|other| other != at) {
+            return None;
+        }
+        pinned[nearest] = Some(at);
+    }
+    let choices = |i: usize| -> Vec<f64> {
+        let near = first + (ideal(i) - first).round();
+        match (i, pinned[i]) {
+            (0, _) => vec![first],
+            (_, Some(at)) => vec![at],
+            _ if i == count => vec![side],
+            _ => (-slack as i64..=slack as i64)
+                .map(|by| near + by as f64)
+                .filter(|t| *t > first && (t - ideal(i)).abs() <= slack)
+                .collect(),
+        }
+    };
+    // For each cut, its states: the cut, the gap outside it, the cost so
+    // far, and which state of the cut outside it this came from.
+    let mut states: Vec<Vec<(f64, f64, f64, usize)>> = vec![Vec::new(); count + 1];
+    states[count] =
+        choices(count).into_iter().map(|t| (t, 1.0, (t - ideal(count)).powi(2), 0)).collect();
+    for i in (0..count).rev() {
+        let mut found: Vec<(f64, f64, f64, usize)> = Vec::new();
+        for t in choices(i) {
+            for (from, &(outer, gap, cost, _)) in states[i + 1].iter().enumerate() {
+                let free = pinned[i].is_none() && pinned[i + 1].is_none();
+                if outer - t < if free { gap } else { 1.0 } {
+                    continue;
+                }
+                let state = (t, outer - t, cost + (t - ideal(i)).powi(2), from);
+                match found.iter_mut().find(|s| s.0 == state.0 && s.1 == state.1) {
+                    Some(s) if s.2 > state.2 => *s = state,
+                    Some(_) => {}
+                    None => found.push(state),
+                }
+            }
+        }
+        states[i] = found;
+    }
+    let mut at = (0..states[0].len()).min_by(|a, b| states[0][*a].2.total_cmp(&states[0][*b].2))?;
+    let mut cuts = Vec::with_capacity(count + 1);
+    for level in &states {
+        cuts.push(level[at].0);
+        at = level[at].3;
+    }
+    Some(cuts)
+}
+
 /// The bricks of the solid that the cuts and a rule make.
 ///
 /// `over` is the rule: how far above the surface a corner with those three

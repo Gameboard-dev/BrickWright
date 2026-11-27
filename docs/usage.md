@@ -33,7 +33,7 @@ All sizes and places are in microbricks.
 
 ## Scenes
 
-A cube, a circle, an arch, a pyramid or an ellipsoid is a form to edit. A form is written as its name, then its settings in the order the panel lists them: numbers joined by `x`, and a word such as `round` or `y` set off by colons. The other three are bricks shown beside the forms, for measuring and testing.
+A cube, a circle, an arch, a pyramid, an ellipsoid or a revolve is a form to edit. A form is written as its name, then its settings in the order the panel lists them: numbers joined by `x`, and a word such as `round` or `y` set off by colons. The other three are bricks shown beside the forms, for measuring and testing.
 
 | `--scene` | What it is |
 |---|---|
@@ -55,6 +55,9 @@ A cube, a circle, an arch, a pyramid or an ellipsoid is a form to edit. A form i
 | `ellipsoid:dome:48x48x48` | A dome: the lower half of a ball 48 across, 24 high. |
 | `ellipsoid:segment:80x80x80x0x4x50x0` | A segment: a sphere 80 across with 50 cut off below and 0 above, which leaves a cap 30 high, 50 above the ball's foot. The 0 and 4 before them are hollow and the wall's thickness. |
 | `ellipsoid:whole:120x120x120x1x6` | A hollow sphere with a wall 6 thick: the last two numbers are 1 for hollow and the wall's thickness. |
+| `revolve` | A pointed dome 48 across and 40 high. |
+| `revolve:onion:64x64x90x70` | A revolve of that kind, size along x and y, height and neck. The kinds are `pointed`, `onion`, `vase` and `frustum`. The neck is how wide the narrow part is, in hundredths of the widest. |
+| `revolve:frustum:64x64x48x0` | A cone: a frustum with no top. With `100` it is a cylinder. |
 | `synthetic` | A generated landscape. |
 | `shapes` | Every brick shape in every pose, to compare with the game. |
 | `<path>` | A raw brick file (`.bwraw`). |

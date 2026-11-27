@@ -19,12 +19,14 @@ pub mod circle;
 pub mod cube;
 pub mod ellipsoid;
 pub mod pyramid;
+pub mod revolve;
 
 pub use arch::Arch;
 pub use circle::Circle;
 pub use cube::Cube;
 pub use ellipsoid::Ellipsoid;
 pub use pyramid::Pyramid;
+pub use revolve::Revolve;
 
 use crate::solid::{build, Solid};
 use crate::Brick;
@@ -107,6 +109,22 @@ impl Handle {
     pub const fn new(setting: usize, axis: usize, high: bool) -> Handle {
         Handle { setting, axis, high, gain: 1, anchored: true, even: &[], alike: &[], aside: None }
     }
+}
+
+/// The dots of a form whose settings 1, 2 and 3 are its sizes along x, y
+/// and z, and which stands on the ground: one on each side and one on the
+/// top. Each moves its own side and leaves the opposite side where it is.
+/// With Shift, all three sizes are made the dot's own, and the form grows
+/// about its middle.
+fn sized_handles() -> Vec<Handle> {
+    const EVEN: &[(usize, i64)] = &[(1, 2), (2, 2), (3, 2)];
+    const OTHERS: [&[usize]; 3] = [&[2, 3], &[1, 3], &[1, 2]];
+    let side = |axis: usize, high| Handle {
+        even: EVEN,
+        alike: OTHERS[axis],
+        ..Handle::new(axis + 1, axis, high)
+    };
+    vec![side(0, false), side(0, true), side(1, false), side(1, true), side(2, true)]
 }
 
 /// Declares a form: its struct, with one whole-number field per setting, and
@@ -218,7 +236,7 @@ macro_rules! forms {
     };
 }
 
-forms!(Cube, Circle, Arch, Pyramid, Ellipsoid);
+forms!(Cube, Circle, Arch, Pyramid, Ellipsoid, Revolve);
 
 /// How many forms' boxes are kept (see [`Form::bounds`]).
 const KEEP: usize = 8;

@@ -96,6 +96,38 @@
         }
       }
     },
+    "revolve": {
+      "name": "Revolve",
+      "help": "An outline turned round an upright axis: a pointed dome, an onion dome, a vase, or a cone with its top cut off. It stands on the ground and is built of flat facets with no steps.",
+      "settings": {
+        "kind": {
+          "label": "Kind",
+          "unit": "",
+          "help": "Which outline is turned. Pointed is a dome whose side is a pointed arch's: the taller it is for its width, the sharper its point, and no taller than half its width it is round. Onion swells from its foot to its widest a third of the way up, then draws in to a point. Vase swells to a belly, draws in to a neck and opens a little to its lip. Frustum is a cone with a straight side and its top cut off flat."
+        },
+        "width": {
+          "label": "Size along X",
+          "unit": "microbricks",
+          "help": "How far across it is along x, where it is widest."
+        },
+        "depth": {
+          "label": "Size along Y",
+          "unit": "microbricks",
+          "help": "How far across it is along y, where it is widest. Different from the size along x, every level is an oval."
+        },
+        "height": {
+          "label": "Height",
+          "unit": "microbricks",
+          "help": "How high it is, from the ground to its top."
+        },
+        "neck": {
+          "label": "Neck",
+          "unit": "%",
+          "help": "How wide its narrow part is, in hundredths of its widest: an onion's foot, a vase's neck, a frustum's top. A frustum with 0 is a cone and with 100 a cylinder. A pointed dome has no narrow part, and this changes nothing on it.",
+          "limit": "A level is as wide as one of the rings the solid is cut into, so the narrow part is built as the ring nearest what was asked. The control keeps the number asked for."
+        }
+      }
+    },
     "ellipsoid": {
       "name": "Ellipsoid",
       "help": "A ball, a dome (its lower half) or a segment (the slice of it between two level cuts). The three sizes are always the whole ball's: a dome and a segment are that ball with parts cut away, and what is left stays where it was. With all three sizes alike it is a sphere, and sizes that differ make it longer one way than another. It is built of flat facets with no steps, and can be hollow.",
