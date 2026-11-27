@@ -577,23 +577,13 @@ mod tests {
         assert!(!band.is_empty() && !band.iter().any(on_axis));
     }
 
-    /// Sliced in half it is a dome: half the sphere, where it was. Sliced
-    /// again it is half of that, until too little would be left.
+    /// With its upper half cut off it is a dome: half the sphere, where
+    /// it was.
     #[test]
-    fn it_is_sliced_in_half_and_in_half_again() {
-        let ball = Form::Sphere(whole(32, 32, 32));
-        let bricks = |form: &Form| volume(&form.solid([0; 4]).bricks);
-        let dome = ball.halved(2, true).unwrap();
-        assert_eq!(dome.get(Sphere::CUTS + 5), 50);
-        assert_eq!(bricks(&dome) * 2.0, bricks(&ball));
-        assert_eq!(dome.bounds(), ([-16, -16, 0], [16, 16, 16]));
-        let quarter = dome.halved(2, true).unwrap();
-        assert_eq!((quarter.get(Sphere::CUTS + 5), quarter.bounds().1[2]), (75, 8));
-        // Each cut of its own side: a wedge of the ball.
-        let wedge = dome.halved(0, false).unwrap();
-        assert_eq!(wedge.bounds(), ([0, -16, 0], [16, 16, 16]));
-        let mut small = ball;
-        let cuts = std::iter::from_fn(|| small.halved(2, true).map(|cut| small = cut)).count();
-        assert_eq!(cuts, 4, "to 2 of its 32, and no further");
+    fn with_its_upper_half_cut_off_it_is_a_dome() {
+        let ball = whole(32, 32, 32);
+        let dome = Sphere { cut_z_high: 50, ..ball };
+        assert_eq!(volume(&dome.solid([0; 4]).bricks) * 2.0, volume(&ball.solid([0; 4]).bricks));
+        assert_eq!(Form::Sphere(dome).bounds(), ([-16, -16, 0], [16, 16, 16]));
     }
 }

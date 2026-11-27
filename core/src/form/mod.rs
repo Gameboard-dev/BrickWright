@@ -358,25 +358,6 @@ impl Form {
         })
     }
 
-    /// The form with half of what is left of it along one of its own axes
-    /// cut off one side: its low side, or its high. Nothing, if it is a
-    /// form that is not cut, or less than two microbricks would be left.
-    pub fn halved(&self, axis: usize, high: bool) -> Option<Form> {
-        let cut = |high: bool| {
-            let side = if high { "high" } else { "low" };
-            self.index(&format!("cut_{}_{side}", ["x", "y", "z"][axis]))
-        };
-        let (at, other) = (cut(high)?, cut(!high)?);
-        let left = 100 - self.get(at) - self.get(other);
-        let (low, top) = self.bounds();
-        (left / 2 > 0 && top[axis] - low[axis] >= 4).then(|| {
-            let mut cut = *self;
-            cut.set(at, self.get(at) + left / 2);
-            cut.settle();
-            cut
-        })
-    }
-
     /// The place of a setting in the table, by key.
     pub fn index(&self, key: &str) -> Option<usize> {
         self.settings().iter().position(|setting| setting.key == key)

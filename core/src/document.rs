@@ -187,7 +187,7 @@ impl Placed {
 
     /// Where a side of the form's own box is once the form is flipped and
     /// turned: the axis of its grid, and whether the high end of it.
-    pub fn side(&self, own: usize, high: bool) -> (usize, bool) {
+    fn side(&self, own: usize, high: bool) -> (usize, bool) {
         let turn = ORIENTATIONS[self.quarter as usize % 24];
         let axis =
             (0..3).find(|&i| turn.axis[i] as usize == own).expect("every axis goes somewhere");

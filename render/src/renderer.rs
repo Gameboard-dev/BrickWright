@@ -62,17 +62,10 @@ struct Tile {
     high: Vec3,
 }
 
-/// A half of a set's space: across which of its axes the plane is, where
-/// along that axis, and whether the half above it or the half below.
-pub type Past = (usize, f32, bool);
-
 struct Set {
     model: Mat4,
     /// How much the set glows white, from 0 to 1.
     glow: f32,
-    /// The part of the set that glows, if not all of it: what is past a
-    /// plane across one of the set's own axes.
-    past: Option<Past>,
     /// Which of two surfaces in one plane is drawn in front: the set of
     /// the higher layer.
     layer: f32,
@@ -172,9 +165,8 @@ impl Renderer {
             .collect();
         let faces = tiles.iter().map(|tile| tile.starts[GROUPS] as usize).sum();
         // A set given bricks again glows as it did.
-        let (glow, past, layer) =
-            self.sets.get(&id).map_or((0.0, None, 0.0), |set| (set.glow, set.past, set.layer));
-        self.sets.insert(id, Set { model, glow, past, layer, tiles });
+        let (glow, layer) = self.sets.get(&id).map_or((0.0, 0.0), |set| (set.glow, set.layer));
+        self.sets.insert(id, Set { model, glow, layer, tiles });
         self.stale = true;
         faces
     }
@@ -190,12 +182,10 @@ impl Renderer {
     }
 
     /// Makes set `id` glow white, by an amount from 0 to 1, or not at all.
-    /// Its colours stay as they are under the glow. With `past`, only that
-    /// half of it glows.
-    pub fn set_glow(&mut self, id: u32, glow: f32, past: Option<Past>) {
-        let changed = |set: &&mut Set| (set.glow, set.past) != (glow, past);
-        if let Some(set) = self.sets.get_mut(&id).filter(changed) {
-            (set.glow, set.past) = (glow, past);
+    /// Its colours stay as they are under the glow.
+    pub fn set_glow(&mut self, id: u32, glow: f32) {
+        if let Some(set) = self.sets.get_mut(&id).filter(|set| set.glow != glow) {
+            set.glow = glow;
             self.stale = true;
         }
     }
@@ -268,13 +258,7 @@ impl Renderer {
             let model = set.model * Mat4::from_translation(tile.origin);
             let at = (slot * self.stride) as usize;
             bytes[at..at + 64].copy_from_slice(bytemuck::cast_slice(&model.to_cols_array()));
-            // The plane a glow is past, as the tile's own cells have it,
-            // and its axis: counted from 1, and negative for the half below.
-            let (plane, half) = set.past.map_or((0.0, 0.0), |(axis, plane, above)| {
-                (plane - tile.origin[axis], (axis + 1) as f32 * if above { 1.0 } else { -1.0 })
-            });
-            let glow = [set.glow, set.layer, plane, half];
-            bytes[at + 64..at + 80].copy_from_slice(bytemuck::cast_slice(&glow));
+            bytes[at + 64..at + 72].copy_from_slice(bytemuck::cast_slice(&[set.glow, set.layer]));
         });
         gpu.queue.write_buffer(&self.slots.as_ref().expect("made above").buffer, 0, &bytes);
     }

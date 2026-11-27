@@ -37,13 +37,13 @@ use crate::controls::{Action, Controls};
 use crate::editor::{Command, Editor};
 use crate::fly::Fly;
 use crate::panel::Panel;
-use crate::stage::{ray_box, Hit, Stage, CARRIED};
+use crate::stage::{Hit, Stage, CARRIED};
 use crate::turning::{about_upright, along, face_at, standing, up_of, FACES, HOLD};
 use crate::view::View;
 use brickwright_core::document::{Document, Grid, Placed, UPRIGHT};
 use brickwright_core::form::{Form, Handle};
 use brickwright_render::glam::{Quat, Vec2, Vec3};
-use brickwright_render::{ball, line, Mark, Past};
+use brickwright_render::{ball, line, Mark};
 
 /// How near a press must be to a dot, an arrow or a ring to take hold of
 /// it, in points.
@@ -267,9 +267,6 @@ pub struct Viewport {
     /// if let go now, with the grid it would stand on: for the stage to
     /// show in the frame being made.
     pub carried: Option<(Placed, Grid)>,
-    /// The form Slice in Half is pointed at, with the half of it that a
-    /// click would cut off: for the stage to make glow.
-    pub halved: Option<(u32, Past)>,
     drag: Drag,
     /// The brick the rulers are along, in place of the whole form: the
     /// one double-clicked while they were on, with the form as it was
@@ -318,36 +315,6 @@ fn landing(onto: Option<&Grid>, view: &View, form: &str, at: Vec2) -> Option<(Pl
     let place =
         [(on_grid.x - middle.x).round() as i32, (on_grid.y - middle.y).round() as i32, -low[2]];
     Some((Placed { id: CARRIED, at: place, ..placed }, grid))
-}
-
-/// What Slice in Half would do where a ray points: the form whose box
-/// the ray enters first, that form with the half on the side entered cut
-/// off, and that half, as a plane across an axis of its box. So the half
-/// pointed at is the one that goes. Only forms that can be cut flat are
-/// looked at, and one too small to cut again is passed over.
-fn half(editor: &Editor, view: &View, ray: Vec3) -> Option<(u32, Form, Past)> {
-    let cut = |placed: &Placed| {
-        let grid = editor.document.grid(placed.grid)?;
-        let (stand, (low, high)) = (Stand::of(grid, placed), placed.bounds());
-        let back = stand.turn.inverse();
-        let (eye, ray) = (back * (view.eye - stand.origin), back * ray);
-        let far = ray_box(eye, ray, vec3(low), vec3(high))?;
-        let side =
-            face_at(eye - (vec3(low) + vec3(high)) / 2.0, ray, (vec3(high) - vec3(low)) / 2.0);
-        let (axis, high) = (side / 2, side % 2 == 0);
-        // The side of the form's own box that is the one entered, as the
-        // form is flipped and turned.
-        let sides = (0..3).flat_map(|own| [(own, false), (own, true)]);
-        let (own, end) =
-            sides.into_iter().find(|&(own, end)| placed.side(own, end) == (axis, high))?;
-        let halved = Placed { form: placed.form.halved(own, end)?, ..*placed };
-        // What is cut off is past the new face, on the side entered.
-        let (low, top) = halved.bounds();
-        let face = if high { top[axis] } else { low[axis] };
-        Some((far, (placed.id, halved.form, (axis, face as f32, high))))
-    };
-    let nearest = editor.document.forms().iter().filter_map(cut).min_by(|a, b| a.0.total_cmp(&b.0));
-    nearest.map(|(_, half)| half)
 }
 
 /// The points of a ring about `axis` round `centre`, for drawing and for
@@ -490,19 +457,7 @@ impl Viewport {
             }
         }
 
-        // With Slice in Half on, the form whose box the pointer is on: the
-        // half on the side pointed at glows, and a click cuts it off. The
-        // tool is for the one cut.
-        let half =
-            ray.filter(|_| panel.halving && over_view).and_then(|ray| half(editor, &view, ray));
-        self.halved = half.map(|(id, _, past)| (id, past));
-        let pressed = pointer.primary_pressed() && over_view;
-        if let (true, true, Some((id, form, _))) = (pressed, panel.halving, half) {
-            // Not refused: the form is there, and the cut is one it can have.
-            let _ = editor.apply(Command::Shape { id, form });
-        }
-        panel.halving &= !pressed;
-        if let (true, Some(at)) = (pressed && half.is_none(), at) {
+        if let (true, Some(at)) = (pointer.primary_pressed() && over_view, at) {
             // A click puts the rulers back along the whole form.
             self.measured = None;
             // With the panel's tool on, a rectangle to select with, before
@@ -1354,34 +1309,6 @@ mod tests {
             assert_eq!((on.at, on.turn), (grid.at, grid.turn));
             assert_eq!((rig.editor.document.forms().len(), rig.panel.carried), (2, None));
         }
-    }
-
-    /// With Slice in Half on, pointing at a side of a form makes the half
-    /// on that side glow, and a click cuts that half off. The tool is
-    /// then off, and one undo brings the half back.
-    #[test]
-    fn slice_in_half_cuts_off_the_half_pointed_at() {
-        let mut rig = Rig::new();
-        rig.editor = Editor::new(Document::of(Form::new("sphere").unwrap()), Vec::new());
-        rig.panel.halving = true;
-        // The top of the ball, which is 32 across and stands on the ground.
-        let top = rig.at(rig.stand().point(Vec3::new(0.0, 0.0, 32.0)));
-        // A frame in which the pointer arrives, and one with it there.
-        rig.frame(vec![egui::Event::PointerMoved(top)], false);
-        rig.frame(Vec::new(), false);
-        assert_eq!(rig.viewport.halved, Some((0, (2, 16.0, true))), "the upper half glows");
-        assert_eq!(rig.cube().bounds().1[2], 32, "and is not cut yet");
-        rig.drag(top, top, false);
-        assert_eq!(rig.cube().bounds(), ([-16, -16, 0], [16, 16, 16]), "the upper half is gone");
-        assert!(!rig.panel.halving, "the tool is for the one cut");
-        rig.editor.apply(Command::Undo).unwrap();
-        assert_eq!(rig.cube().bounds().1[2], 32);
-        // A cube is cut the same way: its upper half, of its 17.
-        let mut rig = Rig::new();
-        rig.panel.halving = true;
-        let top = rig.at(rig.top());
-        rig.drag(top, top, false);
-        assert_eq!((rig.cube().bounds().1[2], rig.panel.halving), (8, false));
     }
 
     #[test]

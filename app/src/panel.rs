@@ -45,9 +45,6 @@ pub struct Panel {
     replace: bool,
     /// Whether the selected form's sizes are drawn beside it.
     pub rulers: bool,
-    /// Whether Slice in Half is on: the next click in the view on a side
-    /// of a sphere cuts off the half of it across from that side.
-    pub halving: bool,
     /// Whether the next click in the view takes a form's colour.
     pub picking: bool,
     /// Set when Fit view is pressed; the frame puts the camera back.
@@ -102,7 +99,6 @@ impl Default for Panel {
             #[cfg(not(target_arch = "wasm32"))]
             replace: false,
             rulers: false,
-            halving: false,
             picking: false,
             fit: false,
             status: String::new(),
@@ -236,16 +232,9 @@ impl Panel {
         ui::tools(ctx, view, |ui| {
             let ruler = ui::tool(ui, "Ruler", self.rulers).on_hover_text(text::panel("rulers"));
             self.rulers ^= ruler.clicked();
-            let half = ui::tool(ui, "Slice in Half", self.halving);
-            self.halving ^= half.on_hover_text(text::panel("half")).clicked();
             let fit = ui::tool(ui, "Reset Camera", false).on_hover_text(text::panel("fit"));
             self.fit |= fit.clicked();
         });
-        if self.halving {
-            let words = egui::RichText::new(text::panel("half_hint")).color(egui::Color32::WHITE);
-            let corner = view.center_bottom() + egui::vec2(0.0, -14.0);
-            ui::hint(ctx, egui::Align2::CENTER_BOTTOM, corner, words);
-        }
         // What a file opened had that the editor could not take.
         if let Some((kinds, apart)) = &self.left_out {
             let mut open = true;

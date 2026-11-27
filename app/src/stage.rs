@@ -27,7 +27,7 @@ use brickwright_core::shape::{shape, Face, CUBE};
 use brickwright_core::solid::Frame;
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat3, Mat4, Quat, Vec3};
-use brickwright_render::{Gpu, Past, Renderer};
+use brickwright_render::{Gpu, Renderer};
 use std::collections::BTreeMap;
 
 /// The renderer's set for the backdrop.
@@ -179,10 +179,6 @@ pub struct Stage {
     /// on a grid: the one being carried in from the panel's list. Its id
     /// is [`CARRIED`].
     pub carried: Option<(Placed, Grid)>,
-    /// A form of which one half glows, and which half: what is past a
-    /// plane across an axis of its box, as the form stands on its grid.
-    /// It is the half that Slice in Half would cut off.
-    pub halved: Option<(u32, Past)>,
     shown: BTreeMap<u32, Shown>,
     /// The backdrop's bricks and faces, once it has been looked at.
     backdrop: Option<(usize, usize)>,
@@ -343,10 +339,8 @@ impl Stage {
         // Every body is told, each frame: the renderer does nothing for
         // one that glows as it did.
         for (id, shown) in &self.shown {
-            let past = self.halved.filter(|(halved, _)| halved == id).map(|(_, past)| past);
-            let glow = if self.glowing.contains(id) || past.is_some() { 1.0 } else { 0.0 };
-            let bodies = 0..1 + shown.parts.len();
-            bodies.for_each(|body| renderer.set_glow(set(*id, body), glow, past));
+            let glow = if self.glowing.contains(id) { 1.0 } else { 0.0 };
+            (0..1 + shown.parts.len()).for_each(|body| renderer.set_glow(set(*id, body), glow));
         }
         !changes.is_empty()
     }
@@ -453,7 +447,7 @@ fn ray_triangle(origin: Vec3, direction: Vec3, [a, b, c]: [Vec3; 3]) -> Option<f
 /// How far along a ray it enters a box, if it does: the slab method, which
 /// narrows the stretch of the ray inside the box one axis at a time.
 /// https://tavianator.com/2011/ray_box.html
-pub fn ray_box(origin: Vec3, direction: Vec3, low: Vec3, high: Vec3) -> Option<f32> {
+fn ray_box(origin: Vec3, direction: Vec3, low: Vec3, high: Vec3) -> Option<f32> {
     let (mut enter, mut leave) = (0.0f32, f32::INFINITY);
     for a in 0..3 {
         let (t0, t1) = ((low[a] - origin[a]) / direction[a], (high[a] - origin[a]) / direction[a]);
