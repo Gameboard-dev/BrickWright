@@ -61,7 +61,7 @@
         "kind": {
           "label": "Kind",
           "unit": "",
-          "help": "The curve of the opening's head. Round is an arc of a circle, and a half circle on straight legs where the rise is more than half the span. Pointed is two arcs that meet at a point. Curved is one curve from foot to foot whose shoulders are as full as Fullness says: a parabola, half an ellipse, or nearly square."
+          "help": "The curve of the opening's head. Round is an arc of a circle, and a half circle on straight legs where the rise is more than half the span. Pointed is two arcs that meet at a point. Curved is one curve from foot to foot whose shoulders are as full as Fullness says: a parabola, half an ellipse, or fuller still."
         },
         "span": {
           "label": "Span",
@@ -97,7 +97,7 @@
         "fullness": {
           "label": "Fullness",
           "unit": "%",
-          "help": "How full the shoulders of a curved arch are. At 0 it is a parabola, lean at the shoulders. At 50 it is half an ellipse. Towards 100 the shoulders fill out to the corners of the opening, until it is nearly square. A low arch shaped like a hanging chain, a catenary, is close to the parabola at 0."
+          "help": "How full the shoulders of a curved arch are. At 0 it is a parabola, lean at the shoulders. At 50 it is half an ellipse. Towards 100 the shoulders fill out further: the sides stand more upright and the head is flatter. A low arch shaped like a hanging chain, a catenary, is close to the parabola at 0."
         }
       }
     },

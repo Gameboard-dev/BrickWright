@@ -39,7 +39,8 @@ form! {
         /// Whether the opening is walled up, which makes the arch a solid.
         filled: Kind::Flag => 0,
         /// How full the shoulders of a curved arch are: from a parabola at
-        /// 0, through half an ellipse at 50, to nearly square at 100.
+        /// 0, through half an ellipse at 50, to upright sides under a
+        /// flatter head at 100.
         fullness: Kind::Whole { min: 0, max: 100 } => 50; if |form| form.kind == CURVED,
     }
 }

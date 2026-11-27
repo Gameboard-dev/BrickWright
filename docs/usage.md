@@ -45,7 +45,7 @@ A cube, a circle, an arch, a pyramid, a sphere or a revolve is a form to edit. A
 | `arch` | A round arch 40 wide and 30 high. |
 | `arch:pointed:40x40x0x4x6` | An arch of that kind, span, rise, length of legs, thickness and depth. The kinds are `round`, `pointed` and `curved`. |
 | `arch:round:40x30x10x4x6:1` | The same filled (`1`) or open (`0`). |
-| `arch:curved:40x30x0x4x6x0x80` | A curved arch with full shoulders: the last number is its fullness, from 0 (a parabola) through 50 (half an ellipse) to 100 (nearly square). The 0 before it is for not filled. |
+| `arch:curved:40x30x0x4x6x0x80` | A curved arch with full shoulders: the last number is its fullness, from 0 (a parabola) through 50 (half an ellipse) to 100 (upright sides under a flatter head). The 0 before it is for not filled. |
 | `pyramid` | A pyramid 24 by 24 at its base and 16 high. |
 | `pyramid:25x17x12` | A pyramid of that base and height. |
 | `pyramid:24x24x16x1` | The same as `pyramid`, hollow: the last number is 1 for hollow and 0 for solid. |
