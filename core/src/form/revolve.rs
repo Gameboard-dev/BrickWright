@@ -399,9 +399,20 @@ impl Revolve {
     ///
     /// The wall is the part of the solid that is within `thick` of the
     /// outline. So the outline is the wall's outer face, a crown comes to
-    /// the point its outline does, and the wall is as thick as asked
+    /// the point its outline does, and the wall is as thick as `asked`
     /// inward from there.
-    fn walled(outline: &[Point], solid: &[i32], far: f64, thick: f64) -> Vec<i32> {
+    ///
+    /// Where the wall is steep it is thicker than asked if it must be.
+    /// A box of the cuts holds one brick, which has one sloped face. A
+    /// thin wall climbing steeply has its outer face and its inner face
+    /// in one box at the same heights, and the bricks that come of that
+    /// are sunk into the wall in a pattern, not smooth. The two faces
+    /// are clear of each other where the wall is as thick, measured
+    /// upright, as its face rises across a box, which is two rings: so by
+    /// each step of the outline it is at least twice what the rings are
+    /// `apart`, by how steep the step is, and a microbrick for rounding.
+    /// A level wall needs nothing more, and an upright one twice the gap.
+    fn walled(outline: &[Point], solid: &[i32], far: f64, asked: f64, apart: f64) -> Vec<i32> {
         let (Some(&low), Some(&high)) = (solid.first(), solid.last()) else { return Vec::new() };
         // Whether each height from the lowest in the solid to the highest
         // is by the outline. Only the heights by a step of the outline can
@@ -410,11 +421,15 @@ impl Revolve {
         let mut near = vec![false; (high - low + 1) as usize];
         for pair in outline.windows(2) {
             let (a, b) = (pair[0], pair[1]);
+            let step = [b[0] - a[0], b[1] - a[1]];
+            let long = step[0] * step[0] + step[1] * step[1];
+            // By this step the wall is as thick as asked, or as thick as
+            // its bricks need: see above.
+            let steep = step[1].abs() / long.sqrt().max(1e-12);
+            let thick = asked.max(2.0 * apart * steep + 1.0);
             if a[0].min(b[0]) - thick > far || far > a[0].max(b[0]) + thick {
                 continue;
             }
-            let step = [b[0] - a[0], b[1] - a[1]];
-            let long = step[0] * step[0] + step[1] * step[1];
             let from = ((a[1].min(b[1]) - thick).floor() as i32).max(low);
             for z in from..=((a[1].max(b[1]) + thick).ceil() as i32).min(high) {
                 let to = [far - a[0], z as f64 - a[1]];
@@ -547,8 +562,7 @@ impl Revolve {
         let radius = |ring: f64| reach as f64 * (ring / rim as f64).sqrt();
         // The runs of a ring, numbered in the finest numbers, where the
         // next ring is `apart` from it. No ring past the rim is in the
-        // solid. A wall is no thinner than its rings are apart: one that
-        // passed between two rings would be no wall.
+        // solid.
         let trace = |ring: f64, apart: f64| -> Vec<i32> {
             if ring > rim as f64 {
                 return Vec::new();
@@ -557,7 +571,7 @@ impl Revolve {
             let solid = Self::crossings(&closed, far);
             let mut runs = match self.hollow {
                 0 => solid,
-                _ => Self::walled(&outline, &solid, far, apart.max(self.thickness as f64)),
+                _ => Self::walled(&outline, &solid, far, self.thickness as f64, apart),
             };
             // A run is a microbrick high at least. Where the solid thins
             // to an edge, as at the rim of a flared foot, its true height
@@ -928,6 +942,40 @@ mod tests {
                 let far = outline.iter().map(|p| (p[0] - at[0]).hypot(p[1] - at[1]));
                 let far = far.fold(f64::MAX, f64::min);
                 assert!(far <= wall.thickness as f64 + 6.0, "{name}: {brick:?} is {far:.1} off");
+            }
+        }
+    }
+
+    /// A thin wall that climbs steeply has a smooth outer face: seen from
+    /// any side at any height, the wall reaches out to within a microbrick
+    /// and a half of its outline. Built as thin as asked, where that is
+    /// thinner than its bricks need, every other brick is sunk into it.
+    #[test]
+    fn a_thin_steep_wall_has_a_smooth_face() {
+        let wall = Revolve { hollow: 1, thickness: 4, ..made([[100, 0], [112, 40], [100, 80]]) };
+        let (bricks, outline) = (wall.solid([0; 4]).bricks, wall.outline());
+        let holds = |p: [f64; 3]| {
+            bricks.iter().any(|b| {
+                let ext = [0, 1, 2].map(|a| b.ext[a] as i64 * 4);
+                let q = [0, 1, 2].map(|a| ((p[a] - b.min[a] as f64) * 4.0).floor() as i64);
+                (0..3).all(|a| q[a] >= 0 && q[a] < ext[a])
+                    && crate::shape::shape(b.shape).is_some_and(|shape| shape.holds(ext, q))
+            })
+        };
+        for turn in 0..24 {
+            let (out, up) = (turn as f64 * 0.065).sin_cos();
+            for z in (10..70).step_by(7) {
+                let high = z as f64 + 0.4;
+                let truly = outline
+                    .windows(2)
+                    .find(|pair| (pair[0][1] <= high) != (pair[1][1] <= high))
+                    .map_or(0.0, |pair| pair[0][0]);
+                let reached = (0..480)
+                    .rev()
+                    .map(|far| far as f64 / 4.0)
+                    .find(|far| holds([far * up + 0.01, far * out + 0.01, high]))
+                    .unwrap_or(0.0);
+                assert!(truly - reached < 1.5, "turn {turn}, {z} high: {reached} of {truly}");
             }
         }
     }
