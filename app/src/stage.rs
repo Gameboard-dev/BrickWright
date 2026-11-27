@@ -64,10 +64,32 @@ struct Shown {
     parts: Vec<(Frame, Vec<Brick>)>,
     /// For each body, which sides of its bricks can be seen.
     sides: Vec<Vec<u8>>,
+    /// For each body, the box round each [`TOGETHER`] of its bricks, in
+    /// their order: a ray that misses the box misses them all.
+    reach: Vec<Vec<[Vec3; 2]>>,
     faces: usize,
 }
 
+/// How many bricks are tried against a ray as one, by the box round them.
+/// A form's bricks come in the order they were laid, so those next to
+/// each other in the list are near each other in space.
+const TOGETHER: usize = 64;
+
 impl Shown {
+    fn new(built: Built, grid: Grid) -> Shown {
+        let (placed, bricks, parts, sides) = built;
+        let round = |bricks: &[Brick]| {
+            let ends = [Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)];
+            bricks.iter().fold(ends, |[low, high], brick| {
+                let (min, max) = (brick.min.map(|v| v as f32), brick.max().map(|v| v as f32));
+                [low.min(Vec3::from(min)), high.max(Vec3::from(max))]
+            })
+        };
+        let bodies = std::iter::once(&bricks).chain(parts.iter().map(|(_, bricks)| bricks));
+        let reach = bodies.map(|bricks| bricks.chunks(TOGETHER).map(round).collect()).collect();
+        Shown { placed, grid, bricks, parts, sides, reach, faces: 0 }
+    }
+
     /// Each body of the form: its own bricks, then each part's, with the
     /// matrix that stands them in the world.
     fn bodies(&self) -> impl Iterator<Item = (Mat4, &[Brick])> {
@@ -210,10 +232,9 @@ impl Stage {
         // A build that has come back is shown, if its form is still there:
         // as it was built, which the document may have moved on from.
         let show = |shown: &mut BTreeMap<u32, Shown>, built: Built, grid: Grid| {
-            let (placed, bricks, parts, sides) = built;
-            let was =
-                shown.insert(placed.id, Shown { placed, grid, bricks, parts, sides, faces: 0 });
-            Change::Built(placed.id, was.map_or(0, |was| 1 + was.parts.len()))
+            let id = built.0.id;
+            let was = shown.insert(id, Shown::new(built, grid));
+            Change::Built(id, was.map_or(0, |was| 1 + was.parts.len()))
         };
         if let Some(built) = self.finished() {
             let grid =
@@ -320,18 +341,26 @@ impl Stage {
     /// be pointed at.
     pub fn pick(&self, eye: Vec3, direction: Vec3) -> Option<Hit> {
         let mut nearest: Option<Hit> = None;
-        let bodies =
-            self.shown.iter().flat_map(|(id, shown)| shown.bodies().map(move |body| (id, body)));
-        for (id, (model, bricks)) in bodies {
+        let bodies = self.shown.iter().flat_map(|(id, shown)| {
+            shown.bodies().zip(&shown.reach).map(move |(body, reach)| (id, body, reach))
+        });
+        for (id, (model, bricks), reach) in bodies {
             // The ray in the body's own frame. The matrix only turns and
             // moves, so a distance along the ray is the same in both.
             let back = model.inverse();
             let (origin, direction) =
                 (back.transform_point3(eye), back.transform_vector3(direction));
-            for brick in bricks {
-                if let Some(far) = ray_brick(origin, direction, brick) {
-                    if nearest.is_none_or(|best| far < best.far) {
-                        nearest = Some(Hit { id: *id, far, brick: *brick, model });
+            for (bricks, [low, high]) in bricks.chunks(TOGETHER).zip(reach) {
+                // Bricks no nearer than what is met already are passed by.
+                let near = ray_box(origin, direction, *low, *high);
+                if near.is_none_or(|near| nearest.is_some_and(|best| near >= best.far)) {
+                    continue;
+                }
+                for brick in bricks {
+                    if let Some(far) = ray_brick(origin, direction, brick) {
+                        if nearest.is_none_or(|best| far < best.far) {
+                            nearest = Some(Hit { id: *id, far, brick: *brick, model });
+                        }
                     }
                 }
             }

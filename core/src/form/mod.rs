@@ -28,6 +28,7 @@ pub use pyramid::Pyramid;
 
 use crate::solid::{build, Solid};
 use crate::Brick;
+use std::cell::RefCell;
 
 /// The colour of a brick nobody has painted: a warm white.
 pub const UNPAINTED: [u8; 4] = [214, 208, 196, 255];
@@ -219,6 +220,9 @@ macro_rules! forms {
 
 forms!(Cube, Circle, Arch, Pyramid, Ellipsoid);
 
+/// How many forms' boxes are kept (see [`Form::bounds`]).
+const KEEP: usize = 8;
+
 impl Form {
     pub fn bricks(&self, colour: [u8; 4]) -> Vec<Brick> {
         build(&self.solid(colour))
@@ -226,8 +230,27 @@ impl Form {
 
     /// The box round the form's solid, about its own origin: its low
     /// corner and its high one, in microbricks.
+    ///
+    /// The window asks this of the selected form many times a frame, for
+    /// its dots and its rulers, and the answer comes from building the
+    /// solid, which for a large ellipsoid is tens of thousands of bricks.
+    /// So the boxes of the last few forms asked about are kept, by thread.
     pub fn bounds(&self) -> ([i32; 3], [i32; 3]) {
-        self.solid(UNPAINTED).bounds()
+        type Bounds = ([i32; 3], [i32; 3]);
+        thread_local! {
+            static KEPT: RefCell<Vec<(Form, Bounds)>> = const { RefCell::new(Vec::new()) };
+        }
+        let known = |kept: &Vec<(Form, Bounds)>| {
+            kept.iter().find(|(form, _)| form == self).map(|(_, bounds)| *bounds)
+        };
+        KEPT.with_borrow(known).unwrap_or_else(|| {
+            let bounds = self.solid(UNPAINTED).bounds();
+            KEPT.with_borrow_mut(|kept| {
+                kept.truncate(KEEP - 1);
+                kept.insert(0, (*self, bounds));
+            });
+            bounds
+        })
     }
 
     /// The place of a setting in the table, by key.
