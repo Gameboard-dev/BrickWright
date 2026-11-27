@@ -128,12 +128,20 @@ fn sized_handles() -> Vec<Handle> {
 }
 
 /// Declares a form: its struct, with one whole-number field per setting, and
-/// its table. Each row is `field: kind = usual value`.
+/// its table. Each row is `field: kind => usual value`. A setting that
+/// does something only as the others are set adds `; if` and when that
+/// is, from the form: `below: SIZE => 20; if |form| form.kind == SEGMENT`.
 macro_rules! form {
+    // When a setting is used: always, unless its row says when.
+    (@used) => { |_| true };
+    (@used $used:expr) => { $used };
     (
         $(#[$doc:meta])*
         $name:ident, $key:literal {
-            $( $(#[$field_doc:meta])* $field:ident: $kind:expr => $usual:expr ),* $(,)?
+            $(
+                $(#[$field_doc:meta])*
+                $field:ident: $kind:expr => $usual:expr $(; if $used:expr)?
+            ),* $(,)?
         }
     ) => {
         $(#[$doc])*
@@ -152,6 +160,14 @@ macro_rules! form {
             /// The value of setting `i` of the table.
             pub fn get(&self, i: usize) -> i64 {
                 [ $( self.$field ),* ][i]
+            }
+
+            /// Whether setting `i` does anything as the others are set.
+            /// The panel leaves out one that does not.
+            pub fn uses(&self, i: usize) -> bool {
+                let uses: &[fn(&Self) -> bool] =
+                    &[ $( $crate::form::form!(@used $($used)?) ),* ];
+                uses[i](self)
             }
 
             /// Sets setting `i`, to the nearest value its kind allows.
@@ -206,6 +222,11 @@ macro_rules! forms {
 
             pub fn set(&mut self, i: usize, value: i64) {
                 match self { $( Form::$name(form) => form.set(i, value) ),* }
+            }
+
+            /// Whether setting `i` does anything as the others are set.
+            pub fn uses(&self, i: usize) -> bool {
+                match self { $( Form::$name(form) => form.uses(i) ),* }
             }
 
             /// Sets the form to what it can build: settings it cannot

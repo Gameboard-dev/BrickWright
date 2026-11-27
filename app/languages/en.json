@@ -123,8 +123,20 @@
         "neck": {
           "label": "Neck",
           "unit": "%",
-          "help": "How wide its narrow part is, in hundredths of its widest: an onion's foot, a vase's neck, a frustum's top. A frustum with 0 is a cone and with 100 a cylinder. A pointed dome has no narrow part, and this changes nothing on it.",
+          "help": "How wide its narrow part is, in hundredths of its widest: an onion's foot, a vase's neck, a frustum's top. A frustum with 0 is a cone and with 100 a cylinder. A pointed dome has no narrow part, so the panel does not show this for one.",
           "limit": "A level is as wide as one of the rings the solid is cut into, so the narrow part is built as the ring nearest what was asked. The control keeps the number asked for."
+        },
+        "hollow": {
+          "label": "Hollow",
+          "unit": "",
+          "help": "Only its surface: a wall round a space, open at its flat ends. A dome is open underneath. Where it is too narrow for a wall and a space, as at a point or a slim neck, it is solid.",
+          "limit": "A hollow one needs room for its wall and a space inside, so it is at least 24 across each way: a smaller size is raised to that."
+        },
+        "thickness": {
+          "label": "Thickness",
+          "unit": "microbricks",
+          "help": "How thick a hollow one's wall is, where it is widest. The wall is thicker where the solid is narrower.",
+          "limit": "The wall is a whole number of the layers the solid is cut into, at least 3 of them, with at least 3 left for the space inside. A thickness between two such is built as the nearer, and one thinner or thicker than those allow as the thinnest or thickest that can be."
         }
       }
     },

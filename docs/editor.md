@@ -35,6 +35,8 @@ form! {
 
 Each row gives a setting's key, its kind and range, and its usual value. The panel draws a row of controls from each row of the table. Saves, the MCP tools and the launch arguments read the same table, so a new setting appears in all of them at once. Its label and help are in [app/languages/en.json](../app/languages/en.json) under the same key.
 
+The panel shows a setting only while it does something. An ellipsoid's two cuts are shown for a segment and not for a whole ball or a dome, and a wall's thickness only while Hollow is ticked. A row of the table says when its setting is used, and a row that says nothing is always shown.
+
 ### When a setting cannot be built
 
 Some combinations of settings cannot be built. A pointed arch is two arcs that meet at a point, and they cannot meet lower than half the arch's span. The editor then builds the nearest thing it can and sets the control to what it built: a pointed arch 40 wide asked to rise 12 is built with a rise of 20, and Rise shows 20. Nothing is said about it. As a side is dragged, sizes that cannot be built are passed over, and the controls always show what stands in the view.

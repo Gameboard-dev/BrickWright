@@ -43,6 +43,65 @@ pub fn mirrored(size: i64, outward: &[Cut]) -> Vec<Cut> {
     cuts
 }
 
+/// The fewest numbers a hollow round solid's wall is thick: fewer, and a
+/// box the hollow cuts through is not whole in the solid, and holds no one
+/// brick. The space inside is as many numbers across at least, so that it
+/// is round too.
+pub const WALL: usize = 3;
+/// The least radius a hollow round solid can have: room for a wall and a
+/// space of that many numbers each, at two microbricks a number.
+pub const HOLLOW_RADIUS: i64 = 4 * WALL as i64;
+
+/// What decides how many numbers a round solid is cut into: its least
+/// radius where it is widest, and the thickness of its wall if it is
+/// hollow, both in microbricks.
+#[derive(Clone, Copy)]
+pub struct Round {
+    pub least: f64,
+    pub wall: Option<f64>,
+}
+
+impl Round {
+    /// The share of the numbers that the wall is: the space inside is the
+    /// same solid smaller, and a solid `1 - t / r` as large has that
+    /// squared of the numbers.
+    fn share(&self) -> Option<f64> {
+        self.wall.map(|thick| 1.0 - (1.0 - thick / self.least).max(0.0).powi(2))
+    }
+
+    /// How many numbers the solid is best cut into.
+    ///
+    /// More numbers are finer facets and more bricks. A facet stands off
+    /// the true surface by about the radius over eight times the numbers,
+    /// so a larger solid needs more of them, but not in proportion: twice
+    /// the square root of the least radius, which grows evenly as a side
+    /// is dragged. A hollow one needs enough that its wall is [`WALL`] of
+    /// them, which for a thin wall is many more. A small one has no room
+    /// for so many, since cuts cannot be nearer than a microbrick: there
+    /// it is half the least radius.
+    pub fn wanted(&self) -> usize {
+        let smooth = 2.0 * self.least.sqrt();
+        let thin = self.share().map_or(0.0, |share| WALL as f64 / share);
+        (smooth.max(thin).min(self.least / 2.0).round() as usize).max(1)
+    }
+
+    /// How many of `count` numbers a hollow one's wall is thick: the
+    /// nearest whole number to its thickness, with at least [`WALL`] in
+    /// the wall and in the space. `None` for a solid one, and for one cut
+    /// into too few numbers to be hollow.
+    pub fn wall(&self, count: usize) -> Option<usize> {
+        let share = self.share().filter(|_| count >= 2 * WALL)?;
+        Some(((count as f64 * share).round() as usize).clamp(WALL, count - WALL))
+    }
+
+    /// How thick a wall of `wall` numbers out of `count` is built, in
+    /// microbricks, where the solid is narrowest.
+    pub fn thickness(&self, count: usize, wall: usize) -> i64 {
+        let inside = 1.0 - wall as f64 / count as f64;
+        ((self.least * (1.0 - inside.sqrt())).round() as i64).max(1)
+    }
+}
+
 /// How far from where it belongs a cut may be put, in microbricks: each
 /// is tried in turn until the cuts can be laid.
 pub const SLACKS: [f64; 4] = [1.0, 2.0, 4.0, 8.0];

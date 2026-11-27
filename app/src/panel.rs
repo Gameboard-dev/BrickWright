@@ -466,8 +466,9 @@ impl Panel {
         let key = form.key();
         ui.strong(text::form_name(key));
         for (i, setting) in form.settings().iter().enumerate() {
-            // Set by a dot on the form, and not shown here.
-            if matches!(setting.kind, Kind::Unseen { .. }) {
+            // Set by a dot on the form, or of no use as the others are
+            // set: not shown here.
+            if matches!(setting.kind, Kind::Unseen { .. }) || !form.uses(i) {
                 continue;
             }
             let words = |what: &str| text::setting(key, setting.key, what);

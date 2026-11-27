@@ -23,7 +23,7 @@
 
 use super::{form, Handle, Kind};
 use crate::merge::{merge, LONGEST};
-use crate::numbered::{self, mirrored, Cut, SLACKS};
+use crate::numbered::{self, mirrored, Cut, Round, HOLLOW_RADIUS, SLACKS, WALL};
 use crate::solid::Solid;
 
 const KINDS: &[&str] = &["whole", "dome", "segment"];
@@ -46,22 +46,14 @@ form! {
         /// Whether it is only its surface. A dome is open at its top.
         hollow: Kind::Flag => 0,
         /// How thick a hollow one's wall is where it is narrowest.
-        thickness: Kind::Whole { min: 1, max: LONGEST as i64 } => 4,
+        thickness: Kind::Whole { min: 1, max: LONGEST as i64 } => 4; if |form| form.hollow != 0,
         /// How much of a segment's height is cut off at the bottom.
-        below: Kind::Whole { min: 0, max: LONGEST as i64 } => 20,
+        below: Kind::Whole { min: 0, max: LONGEST as i64 } => 20; if |form| form.kind == SEGMENT,
         /// How much of a segment's height is cut off at the top.
-        above: Kind::Whole { min: 0, max: LONGEST as i64 } => 0,
+        above: Kind::Whole { min: 0, max: LONGEST as i64 } => 0; if |form| form.kind == SEGMENT,
     }
 }
 
-/// The fewest numbers a hollow one's wall is thick: fewer, and a box the
-/// hollow cuts through is not whole in the solid, and holds no one brick.
-/// The space inside is as many numbers across at least, so that it is
-/// round too.
-const WALL: usize = 3;
-/// The least radius a hollow one can have: room for a wall and a space of
-/// that many numbers each, at two microbricks a number.
-const HOLLOW_RADIUS: i64 = 4 * WALL as i64;
 /// How much further out than the true surface the corners may be aimed,
 /// in microbricks. Corners on the surface itself make a solid that lies
 /// inside it everywhere else. Aiming a little outside shares the
@@ -222,54 +214,32 @@ impl Ellipsoid {
         self.radii().0.into_iter().fold(f64::INFINITY, f64::min)
     }
 
-    /// The share of the numbers that a wall of this thickness is: the
-    /// space inside is the same solid smaller, and a solid `1 - t / r` as
-    /// large has that squared of the numbers.
-    fn wall_share(&self) -> f64 {
-        1.0 - (1.0 - self.thickness as f64 / self.least()).max(0.0).powi(2)
-    }
-
-    /// How many numbers the solid is best cut into.
-    ///
-    /// More numbers are finer facets and more bricks. A facet stands off
-    /// the true surface by about the radius over eight times the numbers,
-    /// so a larger solid needs more of them, but not in proportion: twice
-    /// the square root of the least radius, which grows evenly as a side
-    /// is dragged. A hollow one needs enough that its wall is [`WALL`] of
-    /// them, which for a thin wall is many more. A small one has no room
-    /// for so many, since cuts cannot be nearer than a microbrick: there
-    /// it is half the least radius.
-    fn wanted(&self) -> usize {
-        let least = self.least();
-        let smooth = 2.0 * least.sqrt();
-        let thin = if self.hollow != 0 { WALL as f64 / self.wall_share() } else { 0.0 };
-        (smooth.max(thin).min(least / 2.0).round() as usize).max(1)
+    /// What decides how many numbers it is cut into: its least radius,
+    /// and a hollow one's thickness.
+    fn round(&self) -> Round {
+        let wall = (self.hollow != 0).then_some(self.thickness as f64);
+        Round { least: self.least(), wall }
     }
 
     /// How many numbers the solid is cut into, and how many of them a
-    /// hollow one's wall is thick: the nearest whole number to its
-    /// thickness, with at least [`WALL`] in the wall and in the space.
+    /// hollow one's wall is thick.
     fn numbers(&self) -> (usize, Option<usize>) {
         let count = self.outward().0;
-        let hollow = self.hollow != 0 && count >= 2 * WALL;
-        let wall =
-            || ((count as f64 * self.wall_share()).round() as usize).clamp(WALL, count - WALL);
-        (count, hollow.then(wall))
+        (count, self.round().wall(count))
     }
 
     /// How thick the wall is built, in microbricks, where it is
     /// narrowest.
     fn built_thickness(&self) -> i64 {
         let (count, wall) = self.numbers();
-        let inside = 1.0 - wall.unwrap_or(count) as f64 / count as f64;
-        ((self.least() * (1.0 - inside.sqrt())).round() as i64).max(1)
+        self.round().thickness(count, wall.unwrap_or(count))
     }
 
     /// The cuts of each axis outward from its middle, with how many
     /// numbers they have.
     ///
     /// The lattice suits some numbers better than others at each size, so
-    /// one fewer and one more than are wanted (see [`Ellipsoid::wanted`]) are
+    /// one fewer and one more than are wanted (see [`Round::wanted`]) are
     /// tried too. The cuts are the closest to the true solid (see
     /// [`mismatch`]) of those aimed at each of [`SWELLS`], improved a cut
     /// at a time: each cut is tried a microbrick in and a microbrick out,
@@ -288,7 +258,7 @@ impl Ellipsoid {
         }
         // The thickness only matters through the numbers wanted, and the
         // colour of nothing: the key is what the cuts depend on.
-        let key = Ellipsoid { thickness: self.wanted() as i64, ..*self };
+        let key = Ellipsoid { thickness: self.round().wanted() as i64, ..*self };
         let kept = |last: &Option<(Ellipsoid, (usize, [Vec<Cut>; 3]))>| {
             last.as_ref().filter(|(known, _)| *known == key).map(|(_, cuts)| cuts.clone())
         };
@@ -328,7 +298,7 @@ impl Ellipsoid {
                 .filter_map(|swell| Some(scored(count, made(count, swell, fixed)?)));
             Some((count, aimed.min_by(|a, b| a.0.total_cmp(&b.0))?))
         };
-        let wanted = self.wanted();
+        let wanted = self.round().wanted();
         let fewest = if self.hollow != 0 { 2 * WALL } else { 1 };
         let best = |fixed: &[f64]| {
             (wanted.saturating_sub(1)..=wanted + 1)
@@ -445,8 +415,30 @@ mod tests {
         };
         made.settle();
         let count = made.numbers().0;
-        assert!(count >= made.wanted() / 2, "cut into {count} of {} wanted", made.wanted());
+        let wanted = made.round().wanted();
+        assert!(count >= wanted / 2, "cut into {count} of {wanted} wanted");
         assert!(made.solid([0; 4]).bricks.len() > 1000);
+    }
+
+    /// A setting that does nothing as the others are set is not one the
+    /// panel shows: the cuts of a segment on a whole ball or a dome, and
+    /// the wall's thickness on a solid one.
+    #[test]
+    fn only_a_segment_has_cuts_and_only_a_hollow_one_a_thickness() {
+        let shown = |made: Ellipsoid| -> Vec<&str> {
+            let all = Ellipsoid::SETTINGS.iter().enumerate();
+            all.filter(|(i, _)| made.uses(*i)).map(|(_, setting)| setting.key).collect()
+        };
+        let sizes = ["kind", "width", "depth", "height", "hollow"];
+        assert_eq!(shown(Ellipsoid::default()), sizes);
+        assert_eq!(
+            shown(Ellipsoid { kind: DOME, hollow: 1, ..whole(32, 32, 32) })[5..],
+            ["thickness"]
+        );
+        assert_eq!(
+            shown(Ellipsoid { kind: SEGMENT, ..whole(32, 32, 32) })[5..],
+            ["below", "above"]
+        );
     }
 
     /// It fills its box, and has the volume of the true solid to within a

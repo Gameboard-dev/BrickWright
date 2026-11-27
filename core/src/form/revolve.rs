@@ -24,10 +24,11 @@
 
 use super::{form, Handle, Kind};
 use crate::merge::{merge, LONGEST};
-use crate::numbered::{self, mirrored, Cut, SLACKS};
+use crate::numbered::{self, mirrored, Cut, Round, HOLLOW_RADIUS, SLACKS};
 use crate::solid::Solid;
 
 const KINDS: &[&str] = &["pointed", "onion", "vase", "frustum"];
+const POINTED: i64 = 0;
 const ONION: i64 = 1;
 const VASE: i64 = 2;
 const FRUSTUM: i64 = 3;
@@ -44,8 +45,13 @@ form! {
         /// Its height.
         height: Kind::Whole { min: 4, max: LONGEST as i64 } => 40,
         /// How wide its narrow part is, in hundredths of its widest: an
-        /// onion's foot, a vase's neck, a frustum's top.
-        neck: Kind::Whole { min: 0, max: 100 } => 60,
+        /// onion's foot, a vase's neck, a frustum's top. A pointed dome
+        /// has none.
+        neck: Kind::Whole { min: 0, max: 100 } => 60; if |form| form.kind != POINTED,
+        /// Whether it is only its surface, open at its flat ends.
+        hollow: Kind::Flag => 0,
+        /// How thick a hollow one's wall is where it is widest.
+        thickness: Kind::Whole { min: 1, max: LONGEST as i64 } => 4; if |form| form.hollow != 0,
     }
 }
 
@@ -92,9 +98,31 @@ struct Span {
     ease: Ease,
 }
 
+/// The cuts along x and y outward from the axis, and across z from the
+/// ground up for each span, with whether the span widens going up.
+type Cuts = ([Vec<Cut>; 2], Vec<(Vec<Cut>, bool)>);
+
 impl Revolve {
-    /// It has nothing that cannot be built.
-    pub fn settle(&mut self) {}
+    /// Holds the settings to what can be built. A hollow one too narrow
+    /// for a wall and a space inside is made wide enough. Its wall is a
+    /// whole number of the solid's numbers thick, so a thickness between
+    /// two of those is built as the nearer.
+    pub fn settle(&mut self) {
+        if self.hollow == 0 {
+            return;
+        }
+        self.width = self.width.max(2 * HOLLOW_RADIUS);
+        self.depth = self.depth.max(2 * HOLLOW_RADIUS);
+        // What is built is shown only if asking for that builds the same:
+        // the numbers a solid is cut into depend on the thickness too.
+        let numbers = self.numbers();
+        if let Some((count, Some(wall))) = numbers {
+            let built = Revolve { thickness: self.round().thickness(count, wall), ..*self };
+            if built.numbers() == numbers {
+                *self = built;
+            }
+        }
+    }
 
     /// It has no stretch to take away.
     pub fn unstretched(&self) -> Option<Revolve> {
@@ -152,21 +180,33 @@ impl Revolve {
         }
     }
 
-    /// How many numbers its widest level is best cut into: as an
-    /// ellipsoid's are, twice the square root of the least radius, and no
-    /// more than half that radius, since cuts cannot be nearer than a
-    /// microbrick.
-    fn wanted(&self) -> usize {
-        let least = self.least();
-        ((2.0 * least.sqrt()).min(least / 2.0).round() as usize).max(1)
+    /// What decides how many numbers it is cut into, as for an
+    /// ellipsoid: its least radius, and a hollow one's thickness.
+    fn round(&self) -> Round {
+        let wall = (self.hollow != 0).then_some(self.thickness as f64);
+        Round { least: self.least(), wall }
+    }
+
+    /// Its cuts (see [`Revolve::cut`]), with how many numbers they have:
+    /// as many as are wanted, or as many fewer as the lattice has room
+    /// for. A span that is low and changes much in width has no room for
+    /// a cut at every ring.
+    fn cuts(&self) -> Option<(usize, Cuts)> {
+        (1..=self.round().wanted()).rev().find_map(|count| Some((count, self.cut(count)?)))
+    }
+
+    /// How many numbers it is cut into, and how many of them a hollow
+    /// one's wall is thick.
+    fn numbers(&self) -> Option<(usize, Option<usize>)> {
+        let count = self.cuts()?.0;
+        Some((count, self.round().wall(count)))
     }
 
     /// The cuts along x and y outward from the axis, numbered 0 to
     /// `count`, and across z from the ground up for each span: those with
     /// each cut's ring, and whether the span widens going up. `None` if
     /// the lattice has no room for that many.
-    #[allow(clippy::type_complexity)]
-    fn cut(&self, count: usize) -> Option<([Vec<Cut>; 2], Vec<(Vec<Cut>, bool)>)> {
+    fn cut(&self, count: usize) -> Option<Cuts> {
         let (radii, first) = self.radii();
         let first_u: [f64; 2] = std::array::from_fn(|k| (first[k] / radii[k]).powi(2));
         let step_u = (1.0 - first_u[0] - first_u[1]) / count as f64;
@@ -236,26 +276,28 @@ impl Revolve {
         Some(([outward(0), outward(1)], spans))
     }
 
-    /// Its solid: bricks, as the numbered cuts give them. It is cut into
-    /// as many numbers as are wanted, or as many fewer as the lattice has
-    /// room for: a span that is low and changes much in width has no room
-    /// for a cut at every ring.
+    /// Its solid: bricks, as the numbered cuts give them.
+    ///
+    /// A hollow one is the solid less the corners its wall's numbers or
+    /// more under the surface, as a hollow ellipsoid is. Its inside is
+    /// then round at every level too. A level with no more rings than the
+    /// wall has numbers is solid: a point is, and so is a narrow neck.
     pub fn solid(&self, colour: [u8; 4]) -> Solid {
-        let found = (1..=self.wanted()).rev().find_map(|count| Some((count, self.cut(count)?)));
-        let Some((count, ([x, y], spans))) = found else { return Solid::default() };
+        let Some((count, ([x, y], spans))) = self.cuts() else { return Solid::default() };
+        let wall = self.round().wall(count).map(|wall| wall as i32);
         let (xs, ys) = (mirrored(self.width, &x), mirrored(self.depth, &y));
         let over = |n: [i32; 3]| n[0] + n[1] + n[2] - count as i32;
         let mut bricks = Vec::new();
         for (cuts, widens) in spans {
             let (foot, top) = (cuts[0].0, cuts[cuts.len() - 1].0);
             if !widens {
-                bricks.extend(numbered::bricks([&xs, &ys, &cuts], over, None, colour));
+                bricks.extend(numbered::bricks([&xs, &ys, &cuts], over, wall, colour));
                 continue;
             }
             // Built upside down between the same two heights, and turned
             // over.
             let down: Vec<Cut> = cuts.iter().rev().map(|&(at, n)| (foot + top - at, n)).collect();
-            let built = numbered::bricks([&xs, &ys, &down], over, None, colour);
+            let built = numbered::bricks([&xs, &ys, &down], over, wall, colour);
             bricks.extend(built.iter().map(|brick| brick.across(2, foot + top)));
         }
         Solid { bricks: merge(bricks), ..Solid::default() }
@@ -294,7 +336,7 @@ mod tests {
     fn each_kind_is_as_large_as_asked_and_nearly_the_volume_of_a_true_one() {
         for kind in 0..KINDS.len() as i64 {
             for (width, depth, height) in [(48, 48, 40), (64, 64, 90), (41, 41, 57), (60, 40, 50)] {
-                let made = Revolve { kind, width, depth, height, neck: 60 };
+                let made = Revolve { kind, width, depth, height, ..Revolve::default() };
                 let name = format!("{} {width} by {depth} by {height}", KINDS[kind as usize]);
                 let (low, high) = Form::Revolve(made).bounds();
                 let (half, deep) = ((width / 2) as i32, (depth / 2) as i32);
@@ -321,6 +363,29 @@ mod tests {
                 same.sort_by_key(key);
                 assert_eq!(turned, same, "{} across axis {axis}", KINDS[kind as usize]);
             }
+        }
+    }
+
+    /// Hollow, it is a wall round a space: less than the solid, and a
+    /// dome has nothing by its axis on the ground. The thickness shown is
+    /// the one built.
+    #[test]
+    fn a_hollow_one_is_a_wall_round_a_space() {
+        for kind in 0..KINDS.len() as i64 {
+            let mut made = Revolve { kind, hollow: 1, ..Revolve::default() };
+            made.settle();
+            let name = KINDS[kind as usize];
+            let shell = made.solid([0; 4]).bricks;
+            let solid = Revolve { hollow: 0, ..made }.solid([0; 4]).bricks;
+            let share = volume(&shell) / volume(&solid);
+            assert!((0.1..0.75).contains(&share), "{name}: {share:.3} of the solid");
+            // A dome's foot is as wide as the dome, so the space inside
+            // reaches its axis: the box beside the axis there is empty.
+            let by_axis = |b: &Brick| (0..3).all(|a| b.min[a] <= 0 && b.max()[a] >= 1);
+            assert!(kind != 0 || !shell.iter().any(by_axis), "a dome is open underneath");
+            let mut settled = made;
+            settled.settle();
+            assert_eq!(settled, made, "{name}: what is shown builds the same");
         }
     }
 
