@@ -154,17 +154,44 @@ pub fn kept(low: [i32; 3], high: [i32; 3], shares: [[i64; 2]; 3]) -> [[i32; 2]; 
     })
 }
 
-/// A solid of slabs with shares of it cut flat off its sides (see
-/// [`kept`]). A slab is cut across its depth by being made less deep, and
-/// across its face by its outline being kept only within a rectangle: the
-/// outline is laid on the lattice afterwards, so the cut edge is straight
-/// and whole wherever it is. What is left stays where it was.
+/// Bricks with what is outside the planes of [`kept`] cut off them. A cube
+/// is cut through, and so is any brick across the axis it runs straight
+/// along. A sloped brick cut any other way would leave a shape no brick
+/// has: it is kept whole if its middle is kept, and left out if not. So
+/// whoever makes the bricks puts their edges where the cuts are to be,
+/// where it can.
+pub fn trimmed(bricks: Vec<Brick>, faces: [[i32; 2]; 3]) -> Vec<Brick> {
+    let cut = |mut brick: Brick| {
+        for (axis, [low, high]) in faces.into_iter().enumerate() {
+            let (from, to) = (brick.min[axis], brick.max()[axis]);
+            let (min, max) = match crate::shape::runs_along(brick.shape, axis) {
+                true => (from.max(low), to.min(high)),
+                false if (low..high).contains(&((from + to).div_euclid(2))) => (from, to),
+                false => return None,
+            };
+            if max <= min {
+                return None;
+            }
+            (brick.min[axis], brick.ext[axis]) = (min, (max - min) as u16);
+        }
+        Some(brick)
+    };
+    bricks.into_iter().filter_map(cut).collect()
+}
+
+/// A solid with shares of it cut flat off its sides (see [`kept`]). A
+/// slab is cut across its depth by being made less deep, and across its
+/// face by its outline being kept only within a rectangle: the outline is
+/// laid on the lattice afterwards, so the cut edge is straight and whole
+/// wherever it is. Its bricks are cut as [`trimmed`] cuts them. Parts on
+/// grids of their own are not cut. What is left stays where it was.
 pub fn cut(mut solid: Solid, shares: [[i64; 2]; 3]) -> Solid {
     if shares == [[0; 2]; 3] {
         return solid;
     }
     let (low, high) = solid.bounds();
     let faces = kept(low, high, shares);
+    solid.bricks = trimmed(std::mem::take(&mut solid.bricks), faces);
     for slab in &mut solid.slabs {
         let (u, v) = plane_axes(slab.axis);
         (slab.from, slab.to) =

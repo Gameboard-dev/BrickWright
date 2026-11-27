@@ -260,6 +260,12 @@ pub fn shape(mask: Mask) -> Option<&'static Shape> {
     TABLE.get_or_init(table)[mask as usize].as_ref()
 }
 
+/// Whether a brick of this shape is the same all the way along an axis, so
+/// that cut across that axis it is two bricks of the shape.
+pub fn runs_along(mask: Mask, axis: usize) -> bool {
+    (0..8u8).all(|c| mask >> c & 1 == mask >> (c ^ 1 << axis) & 1)
+}
+
 /// The bricks that fill a box of which the corners in `mask` are in a
 /// solid, the solid's surface being flat between them.
 ///
@@ -273,8 +279,45 @@ pub fn pieces(mask: Mask) -> &'static [Mask] {
     &TABLE.get_or_init(|| (0..=255).map(filling).collect())[mask as usize]
 }
 
-/// What [`pieces`] keeps for each mask.
+/// What [`pieces`] keeps for each mask: the bricks that have exactly its
+/// corners, or failing that the bricks of the nearest mask that some
+/// have.
+///
+/// A thin sheet can cross a box so that no bricks have its corners: a
+/// corner of the top over a missing corner of the bottom, say. The box is
+/// then filled as if the corners under its top ones, or over its bottom
+/// ones, were in the solid too, whichever is less. That is a little more
+/// than the sheet, and leaves no hole in it.
 fn filling(mask: Mask) -> Vec<Mask> {
+    let exact = exactly(mask);
+    if !exact.is_empty() || !roomy(mask) {
+        return exact;
+    }
+    let volume = |bricks: &Vec<Mask>| -> i32 {
+        bricks.iter().map(|brick| shape(*brick).map_or(0, Shape::volume6)).sum()
+    };
+    // With every lower corner, or with every upper one.
+    let fuller = [mask | 0x0f, mask | 0xf0].map(exactly);
+    let filled = fuller.into_iter().filter(|bricks| !bricks.is_empty());
+    filled.min_by_key(volume).unwrap_or_default()
+}
+
+/// Whether the corners of `mask` have room between them: they are not all
+/// in one plane. Some four of them are then the corners of a solid.
+fn roomy(mask: Mask) -> bool {
+    let on: Vec<[i32; 3]> = (0..8).filter(|c| mask >> c & 1 == 1).map(point).collect();
+    let from = |p: [i32; 3]| sub(p.map(i64::from), on[0].map(i64::from));
+    let pairs = (1..on.len()).flat_map(|b| (b + 1..on.len()).map(move |c| (b, c)));
+    pairs.into_iter().any(|(b, c)| {
+        let (u, v) = (from(on[b]), from(on[c]));
+        let normal =
+            [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        on.iter().any(|d| (0..3).map(|a| normal[a] * from(*d)[a]).sum::<i64>() != 0)
+    })
+}
+
+/// The bricks that have exactly the corners of `mask` between them.
+fn exactly(mask: Mask) -> Vec<Mask> {
     // The corners of each side of the box. An inner corner is written as
     // three corners of one side, which here are corners with nothing
     // between them.
@@ -287,19 +330,44 @@ fn filling(mask: Mask) -> Vec<Mask> {
     if hull(mask) {
         return vec![mask];
     }
-    // Whether two shapes have no point inside both: looked for at the
-    // middles of the small cells of a box cut twelve ways each way.
+    // Whether two shapes have no point inside both: looked for at points
+    // that are on no face of any brick, so that two bricks which only
+    // touch are apart. A face lies where a sum or a difference of
+    // coordinates is nothing or the box's size, here 32; these points are
+    // 1, 2 and 4 past a multiple of 8 along x, y and z, and no such sum or
+    // difference of those is a multiple of 8.
     let apart = |a: Mask, b: Mask| {
         let (a, b) = (shape(a).expect("a hull"), shape(b).expect("a hull"));
-        let odd = || (1..12i64).step_by(2);
-        let points = odd().flat_map(|x| odd().flat_map(move |y| odd().map(move |z| [x, y, z])));
-        points.into_iter().all(|p| !(a.holds([12; 3], p) && b.holds([12; 3], p)))
+        let along = |first: i64| (first..32).step_by(8);
+        let points =
+            along(1).flat_map(|x| along(2).flat_map(move |y| along(4).map(move |z| [x, y, z])));
+        points.into_iter().all(|p| !(a.holds([32; 3], p) && b.holds([32; 3], p)))
     };
     let pairs = (1..=255u8).flat_map(|a| (a + 1..=255).map(move |b| (a, b)));
     let fit = |&(a, b): &(Mask, Mask)| {
         a | b == mask && hull(a) && hull(b) && (a & b).count_ones() >= 2 && apart(a, b)
     };
-    pairs.into_iter().find(fit).map_or(Vec::new(), |(a, b)| vec![a, b])
+    // A box can often be split two ways. Seen from above, its corners are
+    // alike across one of its diagonals wherever the solid is one turned
+    // round an axis: the split that is alike across that diagonal too is
+    // taken, so that a box and its mirror image are split as mirror
+    // images.
+    let across = |mask: Mask, pairs: [(u8, u8); 2]| {
+        let bit = |c: u8| mask >> c & 1;
+        pairs
+            .into_iter()
+            .fold(mask, |mask, (a, b)| mask & !(1 << a | 1 << b) | bit(a) << b | bit(b) << a)
+    };
+    let diagonals = [[(1, 2), (5, 6)], [(0, 3), (4, 7)]];
+    let alike = |&(a, b): &(Mask, Mask)| {
+        diagonals.into_iter().any(|swap| {
+            across(mask, swap) == mask && (across(a, swap), across(b, swap)) == (b, a)
+                || (across(mask, swap) == mask && across(a, swap) == a && across(b, swap) == b)
+        })
+    };
+    let fitting: Vec<(Mask, Mask)> = pairs.into_iter().filter(fit).collect();
+    let chosen = fitting.iter().find(|pair| alike(pair)).or(fitting.first());
+    chosen.map_or(Vec::new(), |&(a, b)| vec![a, b])
 }
 
 /// The shape that is its box less the shape of `mask`, where that is a
@@ -602,5 +670,25 @@ mod tests {
         let ramp = shape(0x77).unwrap();
         assert_eq!(ramp.full_sides, 0b00_0101);
         assert_eq!(ramp.sides, 0b111_0101);
+    }
+
+    /// A solid turned round an axis gives a box corners alike on the two
+    /// that are as far from the axis. Every such pattern with room
+    /// between its corners is filled, so a wall has no hole in it.
+    #[test]
+    fn corners_with_room_between_them_are_filled() {
+        let turned = (0..64u8).map(|bits| {
+            let on = |bit: u8| (bits >> bit & 1) as Mask;
+            on(0)
+                | on(1) << 1
+                | on(1) << 2
+                | on(2) << 3
+                | on(3) << 4
+                | on(4) << 5
+                | on(4) << 6
+                | on(5) << 7
+        });
+        let open: Vec<Mask> = turned.filter(|m| roomy(*m) && pieces(*m).is_empty()).collect();
+        assert!(open.is_empty(), "{} unfilled: {:02x?}", open.len(), open);
     }
 }

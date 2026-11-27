@@ -39,7 +39,7 @@ const SIZE: Kind = Kind::Whole { min: 2, max: LONGEST as i64 };
 
 form! {
     /// A pyramid on a rectangle, a circle or a triangle.
-    Pyramid, "pyramid" {
+    Pyramid, "pyramid", cut {
         /// The shape of its base.
         kind: Kind::Choice(KINDS) => 0,
         /// Its base's size along x, in microbricks.
@@ -102,7 +102,25 @@ impl Pyramid {
     /// slope with one step is one brick from edge to apex, solid under all
     /// of it. So the nearest sizes that share a step are built. A hollow
     /// cone too small for a wall and a space inside is made large enough.
+    ///
+    /// On a rectangle its bricks each reach from an edge of the base to
+    /// its middle, and from the ground to the apex. So it is cut along x
+    /// or y through its middle or not at all: a cut of a quarter or more
+    /// of its size is half of it, and a lesser one none. On a triangle its
+    /// faces are on grids of their own, and it is not cut. On a circle it
+    /// is cut anywhere.
     pub fn settle(&mut self) {
+        self.hold_cuts();
+        for cut in 0..6 {
+            let share = self.get(Self::CUTS + cut);
+            let held = match self.kind {
+                CIRCLE => share,
+                TRIANGLE => 0,
+                _ if cut < 4 && share >= 25 => 50,
+                _ => 0,
+            };
+            self.set(Self::CUTS + cut, held);
+        }
         match (self.kind, self.hollow != 0) {
             (TRIANGLE, _) => {
                 // Its apex is over a lattice point of each face's grid
@@ -317,6 +335,11 @@ impl Pyramid {
     /// The pyramid's bricks: centred on the origin in x and y (an odd size
     /// is centred on the middle of a cell), its base on the ground.
     pub fn solid(&self, colour: [u8; 4]) -> Solid {
+        crate::solid::cut(self.whole(colour), self.shares())
+    }
+
+    /// Its solid before anything is cut off it.
+    fn whole(&self, colour: [u8; 4]) -> Solid {
         match self.kind {
             CIRCLE => return Solid::of(self.stacked(colour)),
             TRIANGLE => return self.faced(colour),
@@ -351,7 +374,14 @@ mod tests {
     /// neighbour's, and all three have the one apex.
     #[test]
     fn a_triangle_pyramid_is_faces_whose_edges_meet() {
-        let mut three = Pyramid { kind: TRIANGLE, width: 47, depth: 2, height: 30, hollow: 0 };
+        let mut three = Pyramid {
+            kind: TRIANGLE,
+            width: 47,
+            depth: 2,
+            height: 30,
+            hollow: 0,
+            ..Default::default()
+        };
         three.settle();
         assert_eq!((three.width, three.depth), (48, 42));
         let solid = three.solid([9; 4]);

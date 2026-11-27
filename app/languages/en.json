@@ -104,13 +104,12 @@
     },
     "revolve": {
       "name": "Revolve",
-      "help": "An outline turned round an upright axis: a dome, a bell, a vase, a cone, a cylinder, or a hat whose brim dips and turns up. Three control points each say how far the surface is from the axis and how high, and a smooth curve goes through them in turn. Each has a dot on the form: drag it out and in, and up and down. The solid is what lies between the curve and the axis. It is built of flat facets with no steps, and can be hollow.",
+      "help": "An outline turned round an upright axis: a bowl, a bell, a dome, a vase, a cone, or a hat whose brim dips and turns up. Three control points each say how far the surface is from the axis and how high, and a smooth curve goes through them in turn. Each has a dot on the form: drag it out and in, and up and down. With Shift, every point that is off the axis moves out or in with it. Hollow, it is a wall along the curve; not hollow, it is all that lies between the curve and the axis. It is built of flat facets with no steps.",
       "settings": {
         "radius_1": {
           "label": "Radius 1",
           "unit": "microbricks",
-          "help": "How far the surface is from the axis at the first control point. Where an end of the curve is on the axis, at 0, the curve meets the axis level, so the surface is round there and not a point.",
-          "limit": "A level is as wide as one of the rings the solid is cut into, so it is built as the ring nearest what was asked. The control keeps the number asked for. A hollow one needs room for its wall and a space inside, so its widest radius is at least 12: one narrower has every radius raised in proportion."
+          "help": "How far the surface is from the axis at the first control point. Where an end of the curve is on the axis, at 0, the curve meets the axis level, so the surface is round there and not a point."
         },
         "height_1": {
           "label": "Height 1",
@@ -120,8 +119,7 @@
         "radius_2": {
           "label": "Radius 2",
           "unit": "microbricks",
-          "help": "How far the surface is from the axis at the second control point. Where an end of the curve is on the axis, at 0, the curve meets the axis level, so the surface is round there and not a point.",
-          "limit": "A level is as wide as one of the rings the solid is cut into, so it is built as the ring nearest what was asked. The control keeps the number asked for. A hollow one needs room for its wall and a space inside, so its widest radius is at least 12: one narrower has every radius raised in proportion."
+          "help": "How far the surface is from the axis at the second control point. Where an end of the curve is on the axis, at 0, the curve meets the axis level, so the surface is round there and not a point."
         },
         "height_2": {
           "label": "Height 2",
@@ -131,8 +129,7 @@
         "radius_3": {
           "label": "Radius 3",
           "unit": "microbricks",
-          "help": "How far the surface is from the axis at the third control point. Where an end of the curve is on the axis, at 0, the curve meets the axis level, so the surface is round there and not a point.",
-          "limit": "A level is as wide as one of the rings the solid is cut into, so it is built as the ring nearest what was asked. The control keeps the number asked for. A hollow one needs room for its wall and a space inside, so its widest radius is at least 12: one narrower has every radius raised in proportion."
+          "help": "How far the surface is from the axis at the third control point. Where an end of the curve is on the axis, at 0, the curve meets the axis level, so the surface is round there and not a point."
         },
         "height_3": {
           "label": "Height 3",
@@ -142,13 +139,12 @@
         "hollow": {
           "label": "Hollow",
           "unit": "",
-          "help": "Only its surface: a wall round a space. Where it is too narrow for a wall and a space, as near the axis or at a slim neck, it is solid."
+          "help": "A wall along the curve, as thick as Thickness says: a bowl, a bell, a hat. Unticked, it is solid: all that lies between the curve and the axis."
         },
         "thickness": {
           "label": "Thickness",
           "unit": "microbricks",
-          "help": "How thick a hollow one's wall is, where it is widest. The wall is thicker where the solid is narrower.",
-          "limit": "The wall is a whole number of the layers the solid is cut into, at least 3 of them, with at least 3 left for the space inside. A thickness between two such is built as the nearer, and one thinner or thicker than those allow as the thinnest or thickest that can be."
+          "help": "How thick a hollow one's wall is. Near the axis the wall is thicker than this where it is steep: it is built between rings that are far apart there."
         }
       }
     },
@@ -217,6 +213,24 @@
         "hollow": {
           "label": "Hollow",
           "help": "Leaves only the pyramid's surface, open underneath. The wall is one step of the slope thick. The number of steps divides half of each base size and the height, and is the largest such number up to 16, so sizes of 24, 24 and 16 give 4 steps and a wall 3 microbricks wide at the foot. Sizes that share no such number are passed over for the nearest that do."
+        },
+        "cut_x_low": {
+          "limit": "A pyramid on a rectangle is built of bricks that each reach from an edge of its base to its middle and from the ground to its apex. So it is cut along x or y through its middle or not at all: a cut of 25 or more is built as 50, a lesser one as 0, and a cut along z as 0. A pyramid on a triangle is not cut. A pyramid on a circle is cut anywhere."
+        },
+        "cut_x_high": {
+          "limit": "A pyramid on a rectangle is built of bricks that each reach from an edge of its base to its middle and from the ground to its apex. So it is cut along x or y through its middle or not at all: a cut of 25 or more is built as 50, a lesser one as 0, and a cut along z as 0. A pyramid on a triangle is not cut. A pyramid on a circle is cut anywhere."
+        },
+        "cut_y_low": {
+          "limit": "A pyramid on a rectangle is built of bricks that each reach from an edge of its base to its middle and from the ground to its apex. So it is cut along x or y through its middle or not at all: a cut of 25 or more is built as 50, a lesser one as 0, and a cut along z as 0. A pyramid on a triangle is not cut. A pyramid on a circle is cut anywhere."
+        },
+        "cut_y_high": {
+          "limit": "A pyramid on a rectangle is built of bricks that each reach from an edge of its base to its middle and from the ground to its apex. So it is cut along x or y through its middle or not at all: a cut of 25 or more is built as 50, a lesser one as 0, and a cut along z as 0. A pyramid on a triangle is not cut. A pyramid on a circle is cut anywhere."
+        },
+        "cut_z_low": {
+          "limit": "A pyramid on a rectangle is built of bricks that each reach from an edge of its base to its middle and from the ground to its apex. So it is cut along x or y through its middle or not at all: a cut of 25 or more is built as 50, a lesser one as 0, and a cut along z as 0. A pyramid on a triangle is not cut. A pyramid on a circle is cut anywhere."
+        },
+        "cut_z_high": {
+          "limit": "A pyramid on a rectangle is built of bricks that each reach from an edge of its base to its middle and from the ground to its apex. So it is cut along x or y through its middle or not at all: a cut of 25 or more is built as 50, a lesser one as 0, and a cut along z as 0. A pyramid on a triangle is not cut. A pyramid on a circle is cut anywhere."
         }
       }
     }
