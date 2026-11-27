@@ -30,7 +30,8 @@ const OFF: f32 = 0.03;
 /// A ruler lies along its edge from the edge's one end to its other. It
 /// stands off the edge by only [`OFF`], enough that the card draws it and
 /// does not take it for hidden behind the face it lies on. Its ticks point
-/// out of the face.
+/// out of the face along it, or towards the camera where that would be
+/// down into the ground.
 #[allow(clippy::too_many_arguments)]
 pub fn draw(
     painter: &egui::Painter,
@@ -93,8 +94,14 @@ pub fn draw(
             true => (on(&[face, (other, side), (axis, true)]), -axes[axis]),
             false => (on(&[face, (other, side), (axis, false)]), axes[axis]),
         };
-        let tick = out(other, side);
-        (axis, zero + (out(face.0, face.1) + tick) * OFF, along, tick)
+        // Ticks point out of the face along it, away from its middle.
+        // Where that is down, as along the foot of an upright face, they
+        // would run into the ground: there they point out of the face
+        // itself, towards the camera, and lie on the ground.
+        let (within, forward) = (out(other, side), out(face.0, face.1));
+        let down = (world(zero + within) - world(zero)).z < -0.5;
+        let tick = if down { forward } else { within };
+        (axis, zero + (within + forward) * OFF, along, tick)
     };
     for (axis, zero, along, tick) in [ruler(level, upright, true), ruler(upright, level, false)] {
         let length = (high[axis] - low[axis]) as i32;
