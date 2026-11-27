@@ -487,27 +487,50 @@ impl Panel {
             match setting.section {
                 Some(section) => {
                     let name = text::panel(&format!("section_{section}"));
-                    egui::CollapsingHeader::new(name)
-                        .id_salt((id, section))
-                        .show(ui, |ui| rows.for_each(|i| self.row(ui, editor, id, form, i)));
+                    // Its rows are a low and a high for each of x, y and
+                    // z, in that order: a table of them.
+                    egui::CollapsingHeader::new(name).id_salt((id, section)).show(ui, |ui| {
+                        egui::Grid::new((id, section, "table")).show(ui, |ui| {
+                            for head in ["", "Low", "High"] {
+                                ui.label(head);
+                            }
+                            ui.end_row();
+                            for (axis, pair) in ["X", "Y", "Z"].into_iter().zip(rows.step_by(2)) {
+                                ui.label(axis);
+                                self.control(ui, editor, id, form, pair);
+                                self.control(ui, editor, id, form, pair + 1);
+                                ui.end_row();
+                            }
+                        });
+                    });
                 }
                 None => rows.for_each(|i| self.row(ui, editor, id, form, i)),
             }
         }
     }
 
-    /// The row of one setting of the form's table.
+    /// The row of one setting of the form's table: its name, and its
+    /// control.
     fn row(&mut self, ui: &mut egui::Ui, editor: &mut Editor, id: u32, form: Form, i: usize) {
-        let (key, setting) = (form.key(), form.settings()[i]);
+        let setting = form.settings()[i];
         // Set by a dot on the form, or of no use as the others are
         // set: not shown here.
         if matches!(setting.kind, Kind::Unseen { .. }) || !form.uses(i) {
             return;
         }
+        ui.horizontal(|ui| {
+            let words = |what: &str| text::setting(form.key(), setting.key, what);
+            ui.label(words("label")).on_hover_text(words("help"));
+            self.control(ui, editor, id, form, i);
+        });
+    }
+
+    /// The control of one setting of the form's table.
+    fn control(&mut self, ui: &mut egui::Ui, editor: &mut Editor, id: u32, form: Form, i: usize) {
+        let (key, setting) = (form.key(), form.settings()[i]);
         let words = |what: &str| text::setting(key, setting.key, what);
         let mut value = form.get(i);
-        ui.horizontal(|ui| {
-            ui.label(words("label")).on_hover_text(words("help"));
+        {
             let (changed, dragging) = match setting.kind {
                 Kind::Whole { min, max } => {
                     let unit = format!(" {}", words("unit"));
@@ -526,7 +549,7 @@ impl Panel {
                         });
                     (value != before, false)
                 }
-                Kind::Unseen { .. } => unreachable!("left out above"),
+                Kind::Unseen { .. } => return,
                 Kind::Flag => {
                     let mut on = value != 0;
                     let changed = ui.checkbox(&mut on, "").on_hover_text(words("help")).changed();
@@ -539,7 +562,7 @@ impl Panel {
                 // A drag still going is part of the step it began.
                 self.apply(editor, command, !dragging);
             }
-        });
+        }
     }
 
     fn place_and_colour(

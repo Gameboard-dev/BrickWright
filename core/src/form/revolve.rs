@@ -31,8 +31,9 @@ use crate::solid::Solid;
 /// How many control points the outline has.
 const POINTS: usize = 3;
 
-const RADIUS: Kind = Kind::Whole { min: 0, max: LONGEST as i64 / 2 };
-const HEIGHT: Kind = Kind::Whole { min: 0, max: LONGEST as i64 };
+// The control points are set by their dots: the panel does not list them.
+const RADIUS: Kind = Kind::Unseen { min: 0, max: LONGEST as i64 / 2 };
+const HEIGHT: Kind = Kind::Unseen { min: 0, max: LONGEST as i64 };
 
 form! {
     /// An outline turned round an upright axis.
