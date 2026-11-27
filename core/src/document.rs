@@ -205,7 +205,11 @@ impl Placed {
                 let (axis, end) = self.side(own, end);
                 (axis, end, halves)
             });
-            Handle { axis, high, aside, ..handle }
+            let also = handle.also.map(|(setting, own, more)| {
+                let (axis, more) = self.side(own, more);
+                (setting, axis, more)
+            });
+            Handle { axis, high, aside, also, ..handle }
         };
         self.form.handles().into_iter().map(turned).collect()
     }

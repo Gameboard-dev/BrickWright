@@ -33,7 +33,7 @@ All sizes and places are in microbricks.
 
 ## Scenes
 
-A cube, a circle, an arch, a pyramid or a sphere is a form to edit. A form is written as its name, then its settings in the order the panel lists them: numbers joined by `x`, and a word such as `round` or `y` set off by colons. The other three are bricks shown beside the forms, for measuring and testing.
+A cube, a circle, an arch, a pyramid, a sphere or a revolve is a form to edit. A form is written as its name, then its settings in the order the panel lists them: numbers joined by `x`, and a word such as `round` or `y` set off by colons. The other three are bricks shown beside the forms, for measuring and testing.
 
 | `--scene` | What it is |
 |---|---|
@@ -55,6 +55,9 @@ A cube, a circle, an arch, a pyramid or a sphere is a form to edit. A form is wr
 | `sphere:48x32x24` | A sphere of those sizes along x and y and that height. |
 | `sphere:120x120x120x1x6` | A hollow sphere with a wall 6 thick: the last two numbers are 1 for hollow and the wall's thickness. |
 | `sphere:64x64x64x0x4x0x0x0x0x0x50` | A dome: the last six numbers are the shares cut off the low and high side along x, y and z, in hundredths, and the last of them cuts off the upper half. |
+| `revolve` | A dome 48 across and 40 high. |
+| `revolve:30x0x14x22x0x44` | A revolve through three control points, each a distance from the axis and then a height: its foot, its middle and its top. Here a bell. |
+| `revolve:12x0x26x30x14x70x1x4` | A hollow vase with a wall 4 thick: the last two numbers are 1 for hollow and the wall's thickness. |
 | `synthetic` | A generated landscape. |
 | `shapes` | Every brick shape in every pose, to compare with the game. |
 | `<path>` | A raw brick file (`.bwraw`). |

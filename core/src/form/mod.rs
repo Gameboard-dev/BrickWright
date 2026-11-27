@@ -18,12 +18,14 @@ pub mod arch;
 pub mod circle;
 pub mod cube;
 pub mod pyramid;
+pub mod revolve;
 pub mod sphere;
 
 pub use arch::Arch;
 pub use circle::Circle;
 pub use cube::Cube;
 pub use pyramid::Pyramid;
+pub use revolve::Revolve;
 pub use sphere::Sphere;
 
 use crate::solid::{build, Solid};
@@ -103,12 +105,33 @@ pub struct Handle {
     /// this many half microbricks in from it. An arch has a dot under
     /// the middle of each leg.
     pub aside: Option<(usize, bool, i64)>,
+    /// How far in from its side the dot stands, along its own axis, in
+    /// microbricks: a revolve's control point is on its surface, which is
+    /// as far out as the box only where the revolve is widest.
+    pub inset: i64,
+    /// A second setting the dot changes, by moving along another axis:
+    /// the setting, the axis, and whether moving towards the high end
+    /// of that axis makes it more. A revolve's control point moves out
+    /// and in for its distance from the axis, and up and down for its
+    /// height.
+    pub also: Option<(usize, usize, bool)>,
 }
 
 impl Handle {
     /// A dot at the middle of a side, for one setting.
     pub const fn new(setting: usize, axis: usize, high: bool) -> Handle {
-        Handle { setting, axis, high, gain: 1, anchored: true, even: &[], alike: &[], aside: None }
+        Handle {
+            setting,
+            axis,
+            high,
+            gain: 1,
+            anchored: true,
+            even: &[],
+            alike: &[],
+            aside: None,
+            inset: 0,
+            also: None,
+        }
     }
 }
 
@@ -252,7 +275,7 @@ macro_rules! forms {
     };
 }
 
-forms!(Cube, Circle, Arch, Pyramid, Sphere);
+forms!(Cube, Circle, Arch, Pyramid, Sphere, Revolve);
 
 /// How many forms' boxes are kept (see [`Form::bounds`]).
 const KEEP: usize = 8;
@@ -321,7 +344,9 @@ mod tests {
                 std::array::from_fn(|a| bricks.iter().map(|b| b.max()[a]).max().unwrap());
             assert_eq!(form.bounds(), (low, high), "{key}");
             // Dragging a handle a cell moves its side of the box that far.
-            for handle in form.handles() {
+            // A handle in from its side is on a part of the form that is
+            // not its widest, and moves that part alone.
+            for handle in form.handles().into_iter().filter(|handle| handle.inset == 0) {
                 let mut grown = form;
                 grown.set(handle.setting, form.get(handle.setting) + handle.gain);
                 let (was, now) = (form.bounds(), grown.bounds());

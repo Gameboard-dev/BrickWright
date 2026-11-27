@@ -122,7 +122,9 @@ impl Stand {
         let (low, high) = placed.bounds();
         let (low, high) = (vec3(low), vec3(high));
         let mut at = (low + high) / 2.0;
-        at[handle.axis] = if handle.high { high[handle.axis] } else { low[handle.axis] };
+        let inset = handle.inset as f32;
+        at[handle.axis] =
+            if handle.high { high[handle.axis] - inset } else { low[handle.axis] + inset };
         if let Some((axis, end, halves)) = handle.aside {
             let inset = halves as f32 / 2.0;
             at[axis] = if end { high[axis] - inset } else { low[axis] + inset };
@@ -148,6 +150,18 @@ impl Stand {
         let (middle, half) = self.case(placed);
         let back = self.turn.inverse();
         face_at(back * (view.eye - middle), back * ray, half)
+    }
+
+    /// How far the pointer has pulled a handle's dot: along the dot's own
+    /// axis, outward, and along its second axis if it has one, towards
+    /// where that makes its second setting more.
+    fn pulled(&self, view: &View, placed: &Placed, handle: Handle, at: Vec2) -> [f32; 2] {
+        let (dot, outward) = self.side(placed, handle);
+        let second = handle.also.map_or(0.0, |(_, axis, more)| {
+            let way = self.turn * AXES[axis] * if more { 1.0 } else { -1.0 };
+            view.along(at, dot, way)
+        });
+        [view.along(at, dot, outward), second]
     }
 
     /// Where a handle's dot is: off the middle of its side, clear of the
@@ -236,8 +250,9 @@ enum Drag {
     /// `middle` is that centre on the grid, and `from` the angle of the press.
     Ring { was: Grid, middle: Vec3, centre: Vec3, axis: usize, from: f32, begun: bool },
     /// A side of a form by its white dot. With Shift held, the form is
-    /// resized evenly.
-    Side { handle: Handle, from: f32, was: Placed, stand: Stand, begun: bool },
+    /// resized evenly. `from` is where along the dot's axis it was taken
+    /// hold of, and where along its second axis if it has one.
+    Side { handle: Handle, from: [f32; 2], was: Placed, stand: Stand, begun: bool },
 }
 
 #[derive(Default)]
@@ -776,8 +791,8 @@ impl Viewport {
                 change(editor, begun, Command::MoveGrid { grid: was.id, at: to });
             }
             Drag::Side { handle, from, was, stand, begun } => {
-                let (dot, outward) = stand.side(was, *handle);
-                let cells = (view.along(at, dot, outward) - *from).round() as i64;
+                let now = stand.pulled(view, was, *handle, at);
+                let [cells, second] = [0, 1].map(|way| (now[way] - from[way]).round() as i64);
                 // The dot's own setting, or with Shift the settings that
                 // resize the form evenly: each by its own gain. They are
                 // set together, so the form is settled once.
@@ -795,6 +810,9 @@ impl Viewport {
                 let mut form = from;
                 for &(setting, gain) in changed {
                     form.set(setting, from.get(setting) + gain * cells);
+                }
+                if let Some((setting, ..)) = handle.also.filter(|_| !shift) {
+                    form.set(setting, from.get(setting) + second);
                 }
                 let id = was.id;
                 change(editor, begun, Command::Shape { id, form });
@@ -955,8 +973,7 @@ fn grip(
         }
         // A whole grid has no dots: they are a form's.
         if let Some(handle) = stand.dot_under(view, stage, &placed, at).filter(|_| !whole) {
-            let (dot, outward) = stand.side(&placed, handle);
-            let from = view.along(at, dot, outward);
+            let from = stand.pulled(view, &placed, handle, at);
             return Some(Drag::Side { handle, from, was: placed, stand, begun: false });
         }
     }

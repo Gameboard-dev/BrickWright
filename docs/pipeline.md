@@ -109,6 +109,12 @@ The cuts have to be on the grid, and rounding each one on its own gives gaps suc
 
 A hollow sphere is the solid less a smaller one from the same cuts: the corners whose numbers add up to $`K - n`$ or less. That inner surface is a true sphere too, so the wall is evenly thick. The wall is $`n`$ numbers thick, at least 3, because with fewer a box the hollow cuts through would need a shape no brick has. Thickness is turned into the nearest $`n`$, and a thin wall on a large sphere raises $`K`$ so that 3 numbers are that thin, which costs many more bricks: a sphere 400 across with a wall 4 thick is 107,000 bricks, where the solid one is 8,000.
 
+A revolve is an outline turned round an upright axis: a dome, a bell, a vase, a cone ([core/src/form/revolve.rs](../core/src/form/revolve.rs)). The outline is a smooth curve through three control points, each a distance from the axis and a height. Where an end of the curve is on the axis it meets the axis level, which is what makes the surface smooth there: the top of a dome is round, not a point.
+
+It is built by the same rule as the sphere. Seen from above, every level of it is a circle, $`x^2 + y^2 \\le r^2`$, which is again a sum of one term for each axis. So x and y are cut as a sphere's are, at $`R \\sqrt{i / K}`$, where $`R`$ is the radius of the widest level. The corners whose two numbers add up to $`m`$ then lie on one circle, ring $`m`$. A cut is made across z at each height where the outline is exactly as wide as a ring, and that cut is numbered $`K - m`$. A corner is in the solid when its three numbers add up to $`K`$ or less, as in a sphere, so every corner of the surface is on the outline.
+
+The rule needs the numbers across z to rise going up, which they do wherever the outline narrows. The outline is therefore taken a run at a time, each a part of it that only narrows or only widens. A run that widens going up is built upside down and turned over. Two runs meet at a cut they share, with the same ring for both, so the surface carries on across the join with no step. A hollow revolve is the solid less the corners whose numbers add up to $`K - n`$ or less, as a hollow sphere is.
+
 Such a form gives its bricks as they are, beside or in place of slabs (`Solid` in [core/src/solid.rs](../core/src/solid.rs)). It can be flipped like any other form. It can be mirrored only along an axis where no brick would have to be cut in two, and the console says so otherwise.
 
 ## Depth makes bricks, and bricks are joined
