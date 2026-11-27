@@ -37,6 +37,8 @@ Each row gives a setting's key, its kind and range, and its usual value. The pan
 
 The panel shows a setting only while it does something. A wall's thickness is shown only while Hollow is ticked. A row can also name a section, and the rows of one section are folded away under its name.
 
+**Preset**, which a revolve has, is a list of outlines to start from: sombrero, dome, bell, bowl, vase, cone, tube and ball. Choosing one moves the three control points to that outline and changes nothing else, and the dots can then be dragged as before.
+
 **Cut**, which every form has, is a list of blocks cut out of the form. Each cut is a box, given as where it begins and ends along x, y and z, in hundredths of the form's size: 0 is the form's low side that way and 100 its high side. Add cut makes one that is 0 to 100 every way, which is the whole form and cuts nothing until a number is changed: 50 to 100 along z then takes off the upper half. A circle and an arch show only the two axes of their face, since their depth is a setting of its own. A cut that is 50 to 100 along both x and y, and the whole height, takes out a quarter; a second cut can take out another. There can be four, each with a small x that takes it away. What a cut takes out is hidden, not lost, and the rest stays where it was. A row of the table says when its setting is used, and a row that says nothing is always shown.
 
 ### When a setting cannot be built

@@ -465,6 +465,27 @@ impl Panel {
     fn settings(&mut self, ui: &mut egui::Ui, editor: &mut Editor, id: u32, form: Form) {
         let key = form.key();
         ui.strong(text::form_name(key));
+        // A revolve's outlines to start from: choosing one sets its
+        // control points, which are then moved as before.
+        if let Form::Revolve(revolve) = form {
+            ui.horizontal(|ui| {
+                ui.label("Preset").on_hover_text(text::panel("preset"));
+                egui::ComboBox::from_id_salt((id, "preset")).selected_text("Choose").show_ui(
+                    ui,
+                    |ui| {
+                        for (preset, points) in brickwright_core::form::revolve::PRESETS {
+                            if ui
+                                .selectable_label(false, text::panel(&format!("preset_{preset}")))
+                                .clicked()
+                            {
+                                let form = Form::Revolve(revolve.preset(points));
+                                self.apply(editor, Command::Shape { id, form }, true);
+                            }
+                        }
+                    },
+                );
+            });
+        }
         // Settings of one section, which come together in the table, are
         // folded away under its name.
         let settings = form.settings();
