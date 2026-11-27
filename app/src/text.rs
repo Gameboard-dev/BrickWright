@@ -34,9 +34,17 @@ pub fn form_help(form: &str) -> String {
     at(&["forms", form, "help"])
 }
 
-/// One of a setting's words: its `label`, `unit` or `help`.
+/// One of a setting's words: its `label`, `unit` or `help`. A setting
+/// that several forms have alike, as each has its cuts, has its words
+/// once, under `settings`, unless a form has its own.
 pub fn setting(form: &str, key: &str, what: &str) -> String {
-    at(&["forms", form, "settings", key, what])
+    let own = ["forms", form, "settings", key, what];
+    let found = |path: &[&str]| path.iter().try_fold(text(), |value, key| value.get(key)).is_some();
+    if found(&own) {
+        at(&own)
+    } else {
+        at(&["settings", key, what])
+    }
 }
 
 /// The panel's own help, by key.

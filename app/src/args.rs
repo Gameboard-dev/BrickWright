@@ -290,7 +290,7 @@ mod tests {
         let scene = |line: &str| parsed(line).unwrap().unwrap().scene;
         use brickwright_core::form::{Circle, Cube};
         assert_eq!(scene("--scene cube"), Scene::Form(Form::Cube(Cube::default())));
-        let sized = Cube { width: 17, depth: 4, height: 9 };
+        let sized = Cube { width: 17, depth: 4, height: 9, ..Default::default() };
         assert_eq!(scene("--scene cube:17x4x9"), Scene::Form(Form::Cube(sized)));
         let ring = Circle { radius: 30, thickness: 5, depth: 6, ..Circle::default() };
         assert_eq!(scene("--scene circle:30x5x6"), Scene::Form(Form::Circle(ring)));
@@ -319,7 +319,7 @@ mod tests {
             "--hidden",
             "--screenshot a.png",
             "--colour red",
-            "--scene cube:1x2x3x4x5",
+            "--scene cube:1x2x3x4x5x6x7x8x9x10",
             "--scene cube:0x2x3",
             "--scene arch:gothic",
             "--replace",

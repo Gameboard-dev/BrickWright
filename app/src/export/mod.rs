@@ -301,8 +301,15 @@ mod tests {
 
     #[test]
     fn a_prefab_reads_back_with_every_brick_where_it_was_put() {
-        let circle = Form::Circle(Circle { radius: 30, thickness: 5, depth: 6, wide: 7, long: 0 });
-        let cube = Form::Cube(Cube { width: 9, depth: 8, height: 7 });
+        let circle = Form::Circle(Circle {
+            radius: 30,
+            thickness: 5,
+            depth: 6,
+            wide: 7,
+            long: 0,
+            ..Default::default()
+        });
+        let cube = Form::Cube(Cube { width: 9, depth: 8, height: 7, ..Default::default() });
         let arch = Form::new("arch").unwrap();
         for form in [circle, cube, arch] {
             let bricks = form.bricks(UNPAINTED);
@@ -387,7 +394,8 @@ mod tests {
     #[test]
     fn a_turned_grid_goes_out_as_a_grid_where_it_stands() {
         use crate::editor::Turned;
-        let bricks = Form::Cube(Cube { width: 4, depth: 2, height: 3 }).bricks(UNPAINTED);
+        let bricks = Form::Cube(Cube { width: 4, depth: 2, height: 3, ..Default::default() })
+            .bricks(UNPAINTED);
         let quarter = [0.0, 0.0, std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2];
         let turned =
             Turned { at: [10.0, -20.25, 5.0], turn: quarter, foot: 5.0, bricks: bricks.clone() };

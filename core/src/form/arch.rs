@@ -21,7 +21,7 @@ const POINTED: i64 = 1;
 
 form! {
     /// A band over an opening, or with `filled` the opening walled up too.
-    Arch, "arch" {
+    Arch, "arch", cut {
         /// The curve the opening's head follows.
         kind: Kind::Choice(KINDS) => CURVED,
         /// The opening's width along the ground, in microbricks.
@@ -127,6 +127,7 @@ impl Arch {
     /// least as high as half its span. Lower, its two arcs would not reach
     /// each other, so it is built at that height.
     pub fn settle(&mut self) {
+        self.hold_cuts();
         if self.kind == POINTED {
             self.rise = self.rise.max((self.span + 1) / 2);
         }
@@ -139,7 +140,7 @@ impl Arch {
 
     /// Its solid: its slabs.
     pub fn solid(&self, colour: [u8; 4]) -> Solid {
-        Solid::of(self.slabs(colour))
+        crate::solid::cut(Solid::of(self.slabs(colour)), self.shares())
     }
 
     /// A dot on each side for the span, on the top for the rise, on each

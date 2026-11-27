@@ -9,7 +9,7 @@ const SIZE: Kind = Kind::Whole { min: 1, max: LONGEST as i64 };
 
 form! {
     /// A box.
-    Cube, "cube" {
+    Cube, "cube", cut {
         /// Its size along x, in microbricks.
         width: SIZE => 17,
         /// Its size along y.
@@ -28,10 +28,12 @@ impl Cube {
 
     /// Its solid: its slabs.
     pub fn solid(&self, colour: [u8; 4]) -> Solid {
-        Solid::of(self.slabs(colour))
+        crate::solid::cut(Solid::of(self.slabs(colour)), self.shares())
     }
 
-    pub fn settle(&mut self) {}
+    pub fn settle(&mut self) {
+        self.hold_cuts();
+    }
 
     /// A dot on each of its six sides. Each moves its own side and leaves
     /// the opposite side where it is. With Shift, all three sizes change
@@ -64,7 +66,9 @@ mod tests {
 
     #[test]
     fn a_cube_is_one_brick_of_its_size_on_the_ground() {
-        let made = build(&Cube { width: 17, depth: 4, height: 9 }.solid([1, 2, 3, 255]));
+        let made = build(
+            &Cube { width: 17, depth: 4, height: 9, ..Default::default() }.solid([1, 2, 3, 255]),
+        );
         assert_eq!(made.len(), 1);
         assert_eq!((made[0].min, made[0].ext, made[0].shape), ([-8, -2, 0], [17, 4, 9], 0xff));
     }

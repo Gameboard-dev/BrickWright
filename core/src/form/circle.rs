@@ -12,7 +12,7 @@ const STRETCH: i64 = LONGEST as i64 / 2;
 form! {
     /// A ring, or a disc where the band reaches the centre. Stretched
     /// along x or y it is an oval.
-    Circle, "circle" {
+    Circle, "circle", cut {
         /// The radius of the circle the band follows, in microbricks.
         radius: Kind::Whole { min: 1, max: LONGEST as i64 / 2 } => 24,
         /// The band's width in the circle's plane: half of it inside the
@@ -34,10 +34,11 @@ impl Circle {
     /// sides are dragged in.
     /// Its solid: its slabs.
     pub fn solid(&self, colour: [u8; 4]) -> Solid {
-        Solid::of(self.slabs(colour))
+        crate::solid::cut(Solid::of(self.slabs(colour)), self.shares())
     }
 
     pub fn settle(&mut self) {
+        self.hold_cuts();
         (self.wide, self.long) = (self.wide.max(1 - self.radius), self.long.max(1 - self.radius));
     }
 
@@ -190,7 +191,8 @@ mod tests {
     /// quarter turn.
     #[test]
     fn a_circle_stretched_is_an_oval_laid_out_with_two_mirrors() {
-        let mut oval = Circle { radius: 20, thickness: 4, depth: 2, wide: 12, long: 0 };
+        let mut oval =
+            Circle { radius: 20, thickness: 4, depth: 2, wide: 12, long: 0, ..Default::default() };
         oval.settle();
         let made = bricks(oval);
         let ends = |axis: usize| {

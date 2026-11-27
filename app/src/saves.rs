@@ -324,8 +324,15 @@ mod tests {
         let mut document = Document::default();
         let level = document.add_grid([3.0, 4.0, 5.0], brickwright_core::document::UPRIGHT);
         let leaning = document.add_grid([0.5, -7.25, 90.0], [0.0, 0.6, 0.0, 0.8]);
-        let cube = Form::Cube(Cube { width: 40, depth: 30, height: 12 });
-        let circle = Form::Circle(Circle { radius: 30, thickness: 5, depth: 6, wide: 9, long: -4 });
+        let cube = Form::Cube(Cube { width: 40, depth: 30, height: 12, ..Default::default() });
+        let circle = Form::Circle(Circle {
+            radius: 30,
+            thickness: 5,
+            depth: 6,
+            wide: 9,
+            long: -4,
+            ..Default::default()
+        });
         let arch = Form::Arch(brickwright_core::form::Arch { kind: 1, ..Default::default() });
         document.add(cube, level, [5, -6, 7], [1, 2, 3, 128]);
         let turned = document.add(circle, leaning, [0, 0, 0], [9, 9, 9, 255]).unwrap();

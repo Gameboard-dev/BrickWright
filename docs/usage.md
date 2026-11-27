@@ -54,7 +54,7 @@ A cube, a circle, an arch, a pyramid, a sphere or a revolve is a form to edit. A
 | `sphere` | A sphere 32 across. |
 | `sphere:48x32x24` | A sphere of those sizes along x and y and that height. |
 | `sphere:120x120x120x1x6` | A hollow sphere with a wall 6 thick: the last two numbers are 1 for hollow and the wall's thickness. |
-| `sphere:64x64x64x0x4x0x0x0x0x0x50` | A dome: the last six numbers are the shares cut off the low and high side along x, y and z, in hundredths, and the last of them cuts off the upper half. |
+| `sphere:64x64x64x0x4x0x0x0x0x0x50` | A dome: the last six numbers are the shares cut off the low and high side along x, y and z, in hundredths, and the last of them cuts off the upper half. A cube, a circle and an arch end with the same six. |
 | `revolve` | A dome 48 across and 40 high. |
 | `revolve:30x0x14x22x0x44` | A revolve through three control points, each a distance from the axis and then a height: its foot, its middle and its top. Here a bell. |
 | `revolve:12x0x26x30x14x70x1x4` | A hollow vase with a wall 4 thick: the last two numbers are 1 for hollow and the wall's thickness. |
@@ -92,7 +92,7 @@ Changed keys are kept in `controls.json` in the program's own folder (`%LOCALAPP
 | ` (the key under Escape) | Opens the console at the top left of the view, and closes it. Commands are typed in it: `/mirror x`, `/grid 2`, `/help` for the list. |
 | Ctrl+Z, Ctrl+Y | Undo and redo. |
 | Delete | Removes every selected form. |
-| The Slice in Half button, then point at a side of a sphere and click | The half across from that side glows, and the click cuts it off. The tool then goes off. |
+| The Slice in Half button, then point at a side of a cube, a circle, an arch or a sphere and click | The half on that side glows, and the click cuts it off. The tool then goes off. |
 | The Multi-select button, then drag or click | A drag draws a rectangle and selects every form whose middle is in it, with those already selected; the tool then goes off. While it is on, a click on a form adds it or lets it go. For whole grids, every form on each grid. |
 | Ctrl+C | Copies the selected forms, to paste in the editor, and puts them on the clipboard as a prefab to paste in Brickadia. |
 | Ctrl+V | Adds what was copied beside where it was copied from, and selects it. |

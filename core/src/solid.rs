@@ -142,6 +142,44 @@ pub const fn plane_axes(axis: usize) -> (usize, usize) {
     [(1, 2), (0, 2), (0, 1)][axis]
 }
 
+/// The lattice planes that a box is left between along each axis when
+/// shares of its size are cut flat off its sides: off its low side and its
+/// high, in hundredths. A microbrick at least is left along every axis.
+pub fn kept(low: [i32; 3], high: [i32; 3], shares: [[i64; 2]; 3]) -> [[i32; 2]; 3] {
+    std::array::from_fn(|axis| {
+        let size = (high[axis] - low[axis]) as i64;
+        let off = |side: usize| ((2 * shares[axis][side] * size + 100) / 200) as i32;
+        let from = (low[axis] + off(0)).min(high[axis] - 1);
+        [from, (high[axis] - off(1)).max(from + 1)]
+    })
+}
+
+/// A solid of slabs with shares of it cut flat off its sides (see
+/// [`kept`]). A slab is cut across its depth by being made less deep, and
+/// across its face by its outline being kept only within a rectangle: the
+/// outline is laid on the lattice afterwards, so the cut edge is straight
+/// and whole wherever it is. What is left stays where it was.
+pub fn cut(mut solid: Solid, shares: [[i64; 2]; 3]) -> Solid {
+    if shares == [[0; 2]; 3] {
+        return solid;
+    }
+    let (low, high) = solid.bounds();
+    let faces = kept(low, high, shares);
+    for slab in &mut solid.slabs {
+        let (u, v) = plane_axes(slab.axis);
+        (slab.from, slab.to) =
+            (slab.from.max(faces[slab.axis][0]), slab.to.min(faces[slab.axis][1]));
+        if shares[u] != [0, 0] || shares[v] != [0, 0] {
+            let corner = |side: usize| [faces[u][side] as f64, faces[v][side] as f64];
+            let window = Region::Rect { low: corner(0), high: corner(1) };
+            let whole = std::mem::replace(&mut slab.region, Region::Polygon(Vec::new()));
+            slab.region = Region::Both(Box::new(whole), Box::new(window));
+        }
+    }
+    solid.slabs.retain(|slab| slab.to > slab.from);
+    solid
+}
+
 /// The bricks of a form's solid. Its slabs must not overlap, nor its own
 /// bricks.
 pub fn build(solid: &Solid) -> Vec<Brick> {

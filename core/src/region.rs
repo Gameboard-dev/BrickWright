@@ -33,6 +33,9 @@ pub enum Region {
     /// The first region less the inside of the second: a ring is a disc less
     /// a disc, a frame a rectangle less a rectangle.
     Less(Box<Region>, Box<Region>),
+    /// What two regions have in common: an arch cut off flat is its
+    /// outline and a rectangle.
+    Both(Box<Region>, Box<Region>),
 }
 
 /// How near a curve a point is taken to be on it, in microbricks.
@@ -90,6 +93,7 @@ impl Region {
                 (-p[1]).max(p[1] - top - ON_THE_CURVE)
             }
             Region::Less(whole, hole) => whole.side(p).max(-hole.side(p)),
+            Region::Both(one, other) => one.side(p).max(other.side(p)),
             Region::Across { .. } => {
                 if self.holds(p) {
                     -1.0
@@ -119,6 +123,7 @@ impl Region {
             }
             // Its edge is edges of the two.
             Region::Less(whole, hole) => whole.far(p).min(hole.far(p)),
+            Region::Both(one, other) => one.far(p).min(other.far(p)),
             // A point and its image are as far from an edge and its image.
             Region::Across { region, axis, twice, both } => {
                 let image = *twice as f64 - p[*axis];
@@ -137,6 +142,7 @@ impl Region {
     pub fn holds(&self, p: [f64; 2]) -> bool {
         match self {
             Region::Less(whole, hole) => whole.holds(p) && !hole.holds(p),
+            Region::Both(one, other) => one.holds(p) && other.holds(p),
             Region::Across { region, axis, twice, both } => {
                 let image = *twice as f64 - p[*axis];
                 let mut from = p;
@@ -182,6 +188,11 @@ impl Region {
                 ([least(0), 0.0], [most(0), most(1).max(0.0)])
             }
             Region::Less(whole, _) => return whole.bounds(),
+            Region::Both(one, other) => {
+                let ((low, high), (from, to)) = (one.bounds(), other.bounds());
+                let both = |axis: usize| (low[axis].max(from[axis]), high[axis].min(to[axis]));
+                return ([both(0).0, both(1).0], [both(0).1, both(1).1]);
+            }
             Region::Across { region, axis, twice, both } => {
                 let (mut low, mut high) = region.bounds();
                 // Kept and mirrored, it runs from its low edge to that

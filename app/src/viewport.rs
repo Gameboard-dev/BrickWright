@@ -320,13 +320,13 @@ fn landing(onto: Option<&Grid>, view: &View, form: &str, at: Vec2) -> Option<(Pl
     Some((Placed { id: CARRIED, at: place, ..placed }, grid))
 }
 
-/// What Slice in Half would do where a ray points: the sphere whose box
-/// the ray enters first, that sphere with the half of it across from the
-/// side entered cut off, and that half, as a plane across an axis of its
-/// box. So the side pointed at is the half that is kept. Nothing, if the
-/// ray is on no sphere's box, or the sphere is too small to cut again.
+/// What Slice in Half would do where a ray points: the form whose box
+/// the ray enters first, that form with the half on the side entered cut
+/// off, and that half, as a plane across an axis of its box. So the half
+/// pointed at is the one that goes. Only forms that can be cut flat are
+/// looked at, and one too small to cut again is passed over.
 fn half(editor: &Editor, view: &View, ray: Vec3) -> Option<(u32, Form, Past)> {
-    let entered = |placed: &Placed| {
+    let cut = |placed: &Placed| {
         let grid = editor.document.grid(placed.grid)?;
         let (stand, (low, high)) = (Stand::of(grid, placed), placed.bounds());
         let back = stand.turn.inverse();
@@ -334,22 +334,20 @@ fn half(editor: &Editor, view: &View, ray: Vec3) -> Option<(u32, Form, Past)> {
         let far = ray_box(eye, ray, vec3(low), vec3(high))?;
         let side =
             face_at(eye - (vec3(low) + vec3(high)) / 2.0, ray, (vec3(high) - vec3(low)) / 2.0);
-        Some((far, *placed, side / 2, side % 2 == 0))
+        let (axis, high) = (side / 2, side % 2 == 0);
+        // The side of the form's own box that is the one entered, as the
+        // form is flipped and turned.
+        let sides = (0..3).flat_map(|own| [(own, false), (own, true)]);
+        let (own, end) =
+            sides.into_iter().find(|&(own, end)| placed.side(own, end) == (axis, high))?;
+        let halved = Placed { form: placed.form.halved(own, end)?, ..*placed };
+        // What is cut off is past the new face, on the side entered.
+        let (low, top) = halved.bounds();
+        let face = if high { top[axis] } else { low[axis] };
+        Some((far, (placed.id, halved.form, (axis, face as f32, high))))
     };
-    let spheres = editor.document.forms().iter().filter(|p| matches!(p.form, Form::Sphere(_)));
-    let (_, placed, axis, high) = spheres.filter_map(entered).min_by(|a, b| a.0.total_cmp(&b.0))?;
-    let Form::Sphere(sphere) = placed.form else { return None };
-    // The side of the sphere's own box that is across from the one
-    // pointed at, as the sphere is flipped and turned.
-    let sides = (0..3).flat_map(|own| [(own, false), (own, true)]);
-    let (own, end) =
-        sides.into_iter().find(|&(own, end)| placed.side(own, end) == (axis, !high))?;
-    let cut = Placed { form: Form::Sphere(sphere.halved(own, end)?), ..placed };
-    // What is cut off is past the new face: below it where the high side
-    // is kept.
-    let (low, top) = cut.bounds();
-    let face = if high { low[axis] } else { top[axis] };
-    Some((placed.id, cut.form, (axis, face as f32, !high)))
+    let nearest = editor.document.forms().iter().filter_map(cut).min_by(|a, b| a.0.total_cmp(&b.0));
+    nearest.map(|(_, half)| half)
 }
 
 /// The points of a ring about `axis` round `centre`, for drawing and for
@@ -492,9 +490,9 @@ impl Viewport {
             }
         }
 
-        // With Slice in Half on, the sphere whose box the pointer is on:
-        // the half across from the side pointed at glows, and a click
-        // cuts it off. The tool is for the one cut.
+        // With Slice in Half on, the form whose box the pointer is on: the
+        // half on the side pointed at glows, and a click cuts it off. The
+        // tool is for the one cut.
         let half =
             ray.filter(|_| panel.halving && over_view).and_then(|ray| half(editor, &view, ray));
         self.halved = half.map(|(id, _, past)| (id, past));
@@ -1358,12 +1356,11 @@ mod tests {
         }
     }
 
-    /// With Slice in Half on, pointing at a side of a sphere makes the
-    /// half across from it glow, and a click cuts that half off: the side
-    /// pointed at is kept. The tool is then off, and one undo brings the
-    /// half back.
+    /// With Slice in Half on, pointing at a side of a form makes the half
+    /// on that side glow, and a click cuts that half off. The tool is
+    /// then off, and one undo brings the half back.
     #[test]
-    fn slice_in_half_keeps_the_side_pointed_at() {
+    fn slice_in_half_cuts_off_the_half_pointed_at() {
         let mut rig = Rig::new();
         rig.editor = Editor::new(Document::of(Form::new("sphere").unwrap()), Vec::new());
         rig.panel.halving = true;
@@ -1372,19 +1369,19 @@ mod tests {
         // A frame in which the pointer arrives, and one with it there.
         rig.frame(vec![egui::Event::PointerMoved(top)], false);
         rig.frame(Vec::new(), false);
-        assert_eq!(rig.viewport.halved, Some((0, (2, 16.0, false))), "the lower half glows");
-        assert_eq!(rig.cube().bounds().0[2], 0, "and is not cut yet");
+        assert_eq!(rig.viewport.halved, Some((0, (2, 16.0, true))), "the upper half glows");
+        assert_eq!(rig.cube().bounds().1[2], 32, "and is not cut yet");
         rig.drag(top, top, false);
-        assert_eq!(rig.cube().bounds(), ([-16, -16, 16], [16, 16, 32]), "the upper half is kept");
+        assert_eq!(rig.cube().bounds(), ([-16, -16, 0], [16, 16, 16]), "the upper half is gone");
         assert!(!rig.panel.halving, "the tool is for the one cut");
         rig.editor.apply(Command::Undo).unwrap();
-        assert_eq!(rig.cube().bounds().0[2], 0);
-        // A form that is no sphere is not cut, and the click is not lost.
+        assert_eq!(rig.cube().bounds().1[2], 32);
+        // A cube is cut the same way: its upper half, of its 17.
         let mut rig = Rig::new();
         rig.panel.halving = true;
         let top = rig.at(rig.top());
         rig.drag(top, top, false);
-        assert_eq!((rig.cube().bounds().1[2], rig.panel.halving), (17, false));
+        assert_eq!((rig.cube().bounds().1[2], rig.panel.halving), (8, false));
     }
 
     #[test]

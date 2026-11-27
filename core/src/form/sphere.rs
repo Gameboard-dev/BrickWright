@@ -28,7 +28,7 @@ const SIZE: Kind = Kind::Whole { min: 2, max: LONGEST as i64 };
 
 form! {
     /// A ball, which can be longer one way than another.
-    Sphere, "sphere" {
+    Sphere, "sphere", cut {
         /// Its size along x, in microbricks.
         width: SIZE => 32,
         /// Its size along y.
@@ -39,23 +39,8 @@ form! {
         hollow: Kind::Flag => 0,
         /// How thick a hollow one's wall is where it is narrowest.
         thickness: Kind::Whole { min: 1, max: LONGEST as i64 } => 4; if |form| form.hollow != 0,
-        /// How much is cut flat off its low side along x, in hundredths
-        /// of its size along x.
-        cut_x_low: SHARE => 0; in "cut",
-        /// The same off its high side along x, and so on for y and z.
-        cut_x_high: SHARE => 0; in "cut",
-        cut_y_low: SHARE => 0; in "cut",
-        cut_y_high: SHARE => 0; in "cut",
-        cut_z_low: SHARE => 0; in "cut",
-        cut_z_high: SHARE => 0; in "cut",
     }
 }
-
-/// A share of a size that is cut off, in hundredths: never all of it.
-const SHARE: Kind = Kind::Whole { min: 0, max: 99 };
-/// The place of the first cut in the table: those of each axis follow,
-/// its low side's and then its high side's.
-const CUTS: usize = 5;
 
 /// How much further out than the true surface the corners may be aimed,
 /// in microbricks. Corners on the surface itself make a solid that lies
@@ -139,10 +124,7 @@ impl Sphere {
                 *self = built;
             }
         }
-        for axis in 0..3 {
-            let low = self.get(CUTS + 2 * axis);
-            self.set(CUTS + 2 * axis + 1, self.get(CUTS + 2 * axis + 1).min(99 - low));
-        }
+        self.hold_cuts();
         // Cut from several sides, what is left can be a corner of the box
         // that the ball does not reach. The largest cut is then made less
         // until the ball is reached: the point of what is left that is
@@ -154,8 +136,8 @@ impl Sphere {
             shares.map(nearest).iter().map(|far| far * far).sum::<f64>() > 0.8
         };
         while outside(self.shares()) {
-            let largest = (0..6).max_by_key(|cut| self.get(CUTS + cut)).expect("six cuts");
-            self.set(CUTS + largest, self.get(CUTS + largest) - 1);
+            let largest = (0..6).max_by_key(|cut| self.get(Self::CUTS + cut)).expect("six cuts");
+            self.set(Self::CUTS + largest, self.get(Self::CUTS + largest) - 1);
         }
         if self.shares() != [[0; 2]; 3] {
             let (asked, (ends, sizes)) = (self.asked(), self.ends());
@@ -163,15 +145,13 @@ impl Sphere {
             for (axis, side) in (0..3).flat_map(|axis| [(axis, 0), (axis, 1)]) {
                 if faces[axis][side] != asked[axis][side] {
                     let off = (faces[axis][side] - ends[axis][side]).abs() as i64;
-                    self.set(CUTS + 2 * axis + side, (200 * off + sizes[axis]) / (2 * sizes[axis]));
+                    self.set(
+                        Self::CUTS + 2 * axis + side,
+                        (200 * off + sizes[axis]) / (2 * sizes[axis]),
+                    );
                 }
             }
         }
-    }
-
-    /// The shares cut off each axis: off its low side, and off its high.
-    fn shares(&self) -> [[i64; 2]; 3] {
-        std::array::from_fn(|axis| [0, 1].map(|side| self.get(CUTS + 2 * axis + side)))
     }
 
     /// The lattice planes its box lies between along each axis, uncut,
@@ -187,12 +167,8 @@ impl Sphere {
     /// The lattice planes its flat faces are asked for at, along each
     /// axis: its uncut ends, each moved in by the share cut off there.
     fn asked(&self) -> [[i32; 2]; 3] {
-        let (ends, sizes) = self.ends();
-        let shares = self.shares();
-        std::array::from_fn(|axis| {
-            let off = |side: usize| ((2 * shares[axis][side] * sizes[axis] + 100) / 200) as i32;
-            [ends[axis][0] + off(0), ends[axis][1] - off(1)]
-        })
+        let ends = self.ends().0;
+        crate::solid::kept(ends.map(|end| end[0]), ends.map(|end| end[1]), self.shares())
     }
 
     /// For each axis, how far from the middle a cut must be for each of
@@ -231,22 +207,6 @@ impl Sphere {
             let low = nearest(asked[axis][0], &planes[..planes.len() - 1]);
             let above: Vec<i32> = planes.iter().copied().filter(|plane| *plane > low).collect();
             [low, nearest(asked[axis][1], &above)]
-        })
-    }
-
-    /// The sphere with half of what is left of it along an axis cut off
-    /// one side, or nothing if that would leave less than two
-    /// microbricks.
-    pub fn halved(&self, axis: usize, high: bool) -> Option<Sphere> {
-        let [low, high_cut] = self.shares()[axis];
-        let left = 100 - low - high_cut;
-        let size = [self.width, self.depth, self.height][axis];
-        (left / 2 > 0 && size * (left - left / 2) >= 200).then(|| {
-            let mut cut = *self;
-            let at = CUTS + 2 * axis + high as usize;
-            cut.set(at, self.get(at) + left / 2);
-            cut.settle();
-            cut
         })
     }
 
@@ -587,8 +547,8 @@ mod tests {
         for axis in 0..3 {
             for sides in [[60, 0], [10, 10], [0, 70], [50, 0], [33, 21], [4, 0], [0, 46]] {
                 let mut made = whole(100, 100, 100);
-                made.set(CUTS + 2 * axis, sides[0]);
-                made.set(CUTS + 2 * axis + 1, sides[1]);
+                made.set(Sphere::CUTS + 2 * axis, sides[0]);
+                made.set(Sphere::CUTS + 2 * axis + 1, sides[1]);
                 made.settle();
                 assert_eq!(made.shares()[axis], sides, "axis {axis}: cut where asked");
                 let mut again = made;
@@ -606,7 +566,7 @@ mod tests {
         }
         // Everything cut off still leaves something.
         let mut least = whole(32, 32, 32);
-        (0..6).for_each(|cut| least.set(CUTS + cut, 99));
+        (0..6).for_each(|cut| least.set(Sphere::CUTS + cut, 99));
         least.settle();
         assert!(!least.solid([0; 4]).bricks.is_empty());
         // Hollow, it is open at its cuts: a band has nothing on its axis.
@@ -621,16 +581,17 @@ mod tests {
     /// again it is half of that, until too little would be left.
     #[test]
     fn it_is_sliced_in_half_and_in_half_again() {
-        let ball = whole(32, 32, 32);
+        let ball = Form::Sphere(whole(32, 32, 32));
+        let bricks = |form: &Form| volume(&form.solid([0; 4]).bricks);
         let dome = ball.halved(2, true).unwrap();
-        assert_eq!(dome.cut_z_high, 50);
-        assert_eq!(volume(&dome.solid([0; 4]).bricks) * 2.0, volume(&ball.solid([0; 4]).bricks));
-        assert_eq!(Form::Sphere(dome).bounds(), ([-16, -16, 0], [16, 16, 16]));
+        assert_eq!(dome.get(Sphere::CUTS + 5), 50);
+        assert_eq!(bricks(&dome) * 2.0, bricks(&ball));
+        assert_eq!(dome.bounds(), ([-16, -16, 0], [16, 16, 16]));
         let quarter = dome.halved(2, true).unwrap();
-        assert_eq!((quarter.cut_z_high, Form::Sphere(quarter).bounds().1[2]), (75, 8));
+        assert_eq!((quarter.get(Sphere::CUTS + 5), quarter.bounds().1[2]), (75, 8));
         // Each cut of its own side: a wedge of the ball.
         let wedge = dome.halved(0, false).unwrap();
-        assert_eq!(Form::Sphere(wedge).bounds(), ([0, -16, 0], [16, 16, 16]));
+        assert_eq!(wedge.bounds(), ([0, -16, 0], [16, 16, 16]));
         let mut small = ball;
         let cuts = std::iter::from_fn(|| small.halved(2, true).map(|cut| small = cut)).count();
         assert_eq!(cuts, 4, "to 2 of its 32, and no further");

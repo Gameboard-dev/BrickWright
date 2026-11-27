@@ -392,7 +392,7 @@ mod tests {
     use crate::shape::quarter;
 
     fn cube(width: i64, depth: i64, height: i64) -> Form {
-        Form::Cube(Cube { width, depth, height })
+        Form::Cube(Cube { width, depth, height, ..Default::default() })
     }
 
     const QUARTER_Z: Turn =
