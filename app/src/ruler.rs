@@ -103,24 +103,32 @@ pub fn draw(
         let tick = if down { forward } else { within };
         (axis, zero + (within + forward) * OFF, along, tick)
     };
-    for (axis, zero, along, tick) in [ruler(level, upright, true), ruler(upright, level, false)] {
+    // Each ruler with its length, and how many points of the screen a
+    // microbrick of it comes to.
+    let rulers = [ruler(level, upright, true), ruler(upright, level, false)];
+    let measured = rulers.into_iter().filter_map(|(axis, zero, along, tick)| {
         let length = (high[axis] - low[axis]) as i32;
-        if length <= 0 {
-            continue;
-        }
+        let (from, to) = (place(zero)?, place(zero + along * length as f32)?);
+        (length > 0).then_some((zero, along, tick, length, from.distance(to) / length as f32))
+    });
+    let measured: Vec<(Vec3, Vec3, Vec3, i32, f32)> = measured.collect();
+    // Both rulers are marked alike, as finely as the one a microbrick
+    // comes out smaller on allows: how many microbricks between numbered
+    // ticks, enough that the numbers do not run into each other at this
+    // zoom, and whether the ticks between have room.
+    let per_cell = measured.iter().map(|ruler| ruler.4).fold(f32::INFINITY, f32::min);
+    let steps = [1, 2, 5, 10, 20, 50, 100, 200, 500];
+    let step = steps.into_iter().find(|s| *s as f32 * per_cell >= 30.0).unwrap_or(1000);
+    for (zero, along, tick, length, _) in measured {
         let at = |cells: f32| zero + along * cells;
-        let (Some(a), Some(b)) = (place(at(0.0)), place(at(length as f32))) else { continue };
         // A dark line under a light one reads against bricks and sky alike.
         let (from, to) = (world(at(0.0)), world(at(length as f32)));
         marks.push(line(from, to, 3.0 * scale, SHADE));
         marks.push(line(from, to, 1.2 * scale, LINE));
-        // How many microbricks between numbered ticks: enough that the
-        // numbers do not run into each other at this zoom.
-        let per_cell = a.distance(b) / length as f32;
-        let steps = [1, 2, 5, 10, 20, 50, 100, 200, 500];
-        let step = steps.into_iter().find(|s| *s as f32 * per_cell >= 30.0).unwrap_or(1000);
         for cells in 0..=length {
-            let numbered = cells % step == 0 || cells == length;
+            // The end is numbered only if it falls on a numbered tick, as
+            // any other does: a ruler 32 long marked in fives ends at 30.
+            let numbered = cells % step == 0;
             // Unnumbered ticks are left out once they would merge into a bar.
             if !numbered && per_cell < 5.0 {
                 continue;
@@ -128,17 +136,11 @@ pub fn draw(
             let reach = if numbered { 0.9 } else { 0.4 };
             let foot = at(cells as f32);
             marks.push(line(world(foot), world(foot + tick * reach), 1.2 * scale, LINE));
-            // The last tick always carries the full length. A regular tick
-            // right before it gives way, so the two numbers do not overlap.
-            let crowded = cells != length && ((length - cells) as f32) * per_cell < 22.0;
-            if numbered && !crowded {
-                if let Some(label) = seen(at(cells as f32) + tick * 1.9) {
-                    let font =
-                        egui::FontId::proportional(if cells == length { 13.5 } else { 11.5 });
-                    let centred = egui::Align2::CENTER_CENTER;
-                    painter.text(label + egui::vec2(1.0, 1.0), centred, cells, font.clone(), shade);
-                    painter.text(label, centred, cells, font, ink);
-                }
+            if let Some(label) = seen(foot + tick * 1.9).filter(|_| numbered) {
+                let font = egui::FontId::proportional(11.5);
+                let centred = egui::Align2::CENTER_CENTER;
+                painter.text(label + egui::vec2(1.0, 1.0), centred, cells, font.clone(), shade);
+                painter.text(label, centred, cells, font, ink);
             }
         }
     }
