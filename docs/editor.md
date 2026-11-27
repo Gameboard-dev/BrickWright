@@ -35,7 +35,7 @@ form! {
 
 Each row gives a setting's key, its kind and range, and its usual value. The panel draws a row of controls from each row of the table. Saves, the MCP tools and the launch arguments read the same table, so a new setting appears in all of them at once. Its label and help are in [app/languages/en.json](../app/languages/en.json) under the same key.
 
-The panel shows a setting only while it does something. A wall's thickness is shown only while Hollow is ticked, and a revolve's neck is not shown for a pointed dome, which has none. A row of the table says when its setting is used, and a row that says nothing is always shown.
+The panel shows a setting only while it does something. A wall's thickness is shown only while Hollow is ticked. A row of the table says when its setting is used, and a row that says nothing is always shown.
 
 ### When a setting cannot be built
 

@@ -54,10 +54,10 @@ A cube, a circle, an arch, a pyramid, a sphere or a revolve is a form to edit. A
 | `sphere` | A sphere 32 across. |
 | `sphere:48x32x24` | A sphere of those sizes along x and y and that height. |
 | `sphere:120x120x120x1x6` | A hollow sphere with a wall 6 thick: the last two numbers are 1 for hollow and the wall's thickness. |
-| `revolve` | A pointed dome 48 across and 40 high. |
-| `revolve:onion:64x64x90x70` | A revolve of that kind, size along x and y, height and neck. The kinds are `pointed`, `onion`, `vase` and `frustum`. The neck is how wide the narrow part is, in hundredths of the widest. |
-| `revolve:pointed:64x64x56x60x1x4` | A hollow pointed dome with a wall 4 thick: the last two numbers are 1 for hollow and the wall's thickness. |
-| `revolve:frustum:64x64x48x0` | A cone: a frustum with no top. With `100` it is a cylinder. |
+| `revolve` | A pointed dome 48 across and 48 high. |
+| `revolve:90x22x30x32x27x16x6x0` | A revolve of that height and those seven radii, from the ground to the top: here an onion dome. |
+| `revolve:48x30x27x24x21x18x15x12` | A cone with its top cut off: radii that fall evenly. All alike, it is a cylinder. |
+| `revolve:48x24x23x22x19x15x9x0x1x4` | A hollow dome with a wall 4 thick: the last two numbers are 1 for hollow and the wall's thickness. |
 | `synthetic` | A generated landscape. |
 | `shapes` | Every brick shape in every pose, to compare with the game. |
 | `<path>` | A raw brick file (`.bwraw`). |

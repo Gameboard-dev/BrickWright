@@ -128,7 +128,14 @@ impl Sphere {
     /// leaves the opposite side where it is. With Shift, all three sizes
     /// are made the dot's own, and it grows about its middle.
     pub fn handles(&self) -> Vec<Handle> {
-        super::sized_handles(0)
+        const EVEN: &[(usize, i64)] = &[(0, 2), (1, 2), (2, 2)];
+        const OTHERS: [&[usize]; 3] = [&[1, 2], &[0, 2], &[0, 1]];
+        let side = |axis: usize, high| Handle {
+            even: EVEN,
+            alike: OTHERS[axis],
+            ..Handle::new(axis, axis, high)
+        };
+        vec![side(0, false), side(0, true), side(1, false), side(1, true), side(2, true)]
     }
 
     /// Its radii, and how far its middle is from a lattice plane along

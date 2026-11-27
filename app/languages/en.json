@@ -103,39 +103,59 @@
     },
     "revolve": {
       "name": "Revolve",
-      "help": "An outline turned round an upright axis: a pointed dome, an onion dome, a vase, or a cone with its top cut off. It stands on the ground and is built of flat facets with no steps.",
+      "help": "An outline turned round an upright axis: a dome, an onion dome, a vase, a cone, a cylinder, or anything between. Seven control points, evenly spaced up its height, say how far the surface is from the axis at each, and a smooth curve goes through them. It stands on the ground, is built of flat facets with no steps, and can be hollow.",
       "settings": {
-        "kind": {
-          "label": "Kind",
-          "unit": "",
-          "help": "Which outline is turned. Pointed is a dome whose side is a pointed arch's: the taller it is for its width, the sharper its point, and no taller than half its width it is round. Onion swells from its foot to its widest a third of the way up, then draws in to a point. Vase swells to a belly, draws in to a neck and opens a little to its lip. Frustum is a cone with a straight side and its top cut off flat."
-        },
-        "width": {
-          "label": "Size along X",
-          "unit": "microbricks",
-          "help": "How far across it is along x, where it is widest."
-        },
-        "depth": {
-          "label": "Size along Y",
-          "unit": "microbricks",
-          "help": "How far across it is along y, where it is widest. Different from the size along x, every level is an oval."
-        },
         "height": {
           "label": "Height",
           "unit": "microbricks",
-          "help": "How high it is, from the ground to its top."
+          "help": "How high it is, from the ground to its top. The control points are evenly spaced up it."
         },
-        "neck": {
-          "label": "Neck",
-          "unit": "%",
-          "help": "How wide its narrow part is, in hundredths of its widest: an onion's foot, a vase's neck, a frustum's top. A frustum with 0 is a cone and with 100 a cylinder. A pointed dome has no narrow part, so the panel does not show this for one.",
-          "limit": "A level is as wide as one of the rings the solid is cut into, so the narrow part is built as the ring nearest what was asked. The control keeps the number asked for."
+        "radius_1": {
+          "label": "Radius 1",
+          "unit": "microbricks",
+          "help": "How far the surface is from the axis at the ground. Each control point has a dot on the surface at its height: drag it in or out to change this.",
+          "limit": "A level is as wide as one of the rings the solid is cut into, so it is built as the ring nearest what was asked. The control keeps the number asked for. A hollow one needs room for its wall and a space inside, so its widest radius is at least 12: one narrower has every radius raised in proportion."
+        },
+        "radius_2": {
+          "label": "Radius 2",
+          "unit": "microbricks",
+          "help": "How far the surface is from the axis a sixth of the way up.",
+          "limit": "A level is as wide as one of the rings the solid is cut into, so it is built as the ring nearest what was asked. The control keeps the number asked for. A hollow one needs room for its wall and a space inside, so its widest radius is at least 12: one narrower has every radius raised in proportion."
+        },
+        "radius_3": {
+          "label": "Radius 3",
+          "unit": "microbricks",
+          "help": "How far the surface is from the axis a third of the way up.",
+          "limit": "A level is as wide as one of the rings the solid is cut into, so it is built as the ring nearest what was asked. The control keeps the number asked for. A hollow one needs room for its wall and a space inside, so its widest radius is at least 12: one narrower has every radius raised in proportion."
+        },
+        "radius_4": {
+          "label": "Radius 4",
+          "unit": "microbricks",
+          "help": "How far the surface is from the axis half way up.",
+          "limit": "A level is as wide as one of the rings the solid is cut into, so it is built as the ring nearest what was asked. The control keeps the number asked for. A hollow one needs room for its wall and a space inside, so its widest radius is at least 12: one narrower has every radius raised in proportion."
+        },
+        "radius_5": {
+          "label": "Radius 5",
+          "unit": "microbricks",
+          "help": "How far the surface is from the axis two thirds of the way up.",
+          "limit": "A level is as wide as one of the rings the solid is cut into, so it is built as the ring nearest what was asked. The control keeps the number asked for. A hollow one needs room for its wall and a space inside, so its widest radius is at least 12: one narrower has every radius raised in proportion."
+        },
+        "radius_6": {
+          "label": "Radius 6",
+          "unit": "microbricks",
+          "help": "How far the surface is from the axis five sixths of the way up.",
+          "limit": "A level is as wide as one of the rings the solid is cut into, so it is built as the ring nearest what was asked. The control keeps the number asked for. A hollow one needs room for its wall and a space inside, so its widest radius is at least 12: one narrower has every radius raised in proportion."
+        },
+        "radius_7": {
+          "label": "Radius 7",
+          "unit": "microbricks",
+          "help": "How far the surface is from the axis at the top. At 0 the top is a point, and above 0 it is flat.",
+          "limit": "A level is as wide as one of the rings the solid is cut into, so it is built as the ring nearest what was asked. The control keeps the number asked for. A hollow one needs room for its wall and a space inside, so its widest radius is at least 12: one narrower has every radius raised in proportion."
         },
         "hollow": {
           "label": "Hollow",
           "unit": "",
-          "help": "Only its surface: a wall round a space, open at its flat ends. A dome is open underneath. Where it is too narrow for a wall and a space, as at a point or a slim neck, it is solid.",
-          "limit": "A hollow one needs room for its wall and a space inside, so it is at least 24 across each way: a smaller size is raised to that."
+          "help": "Only its surface: a wall round a space, open at its flat ends. A dome is open underneath. Where it is too narrow for a wall and a space, as at a point or a slim neck, it is solid."
         },
         "thickness": {
           "label": "Thickness",

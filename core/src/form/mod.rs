@@ -103,29 +103,27 @@ pub struct Handle {
     /// this many half microbricks in from it. An arch has a dot under
     /// the middle of each leg.
     pub aside: Option<(usize, bool, i64)>,
+    /// How far in from its side the dot stands, along its own axis, in
+    /// microbricks: a revolve's control point is on its surface, which is
+    /// as far out as the box only where the revolve is widest.
+    pub inset: i64,
 }
 
 impl Handle {
     /// A dot at the middle of a side, for one setting.
     pub const fn new(setting: usize, axis: usize, high: bool) -> Handle {
-        Handle { setting, axis, high, gain: 1, anchored: true, even: &[], alike: &[], aside: None }
+        Handle {
+            setting,
+            axis,
+            high,
+            gain: 1,
+            anchored: true,
+            even: &[],
+            alike: &[],
+            aside: None,
+            inset: 0,
+        }
     }
-}
-
-/// The dots of a form that stands on the ground and whose sizes along x,
-/// y and z are three settings in a row, the first of them setting 0 or 1:
-/// one on each side and one on the top. Each moves its own side and leaves
-/// the opposite side where it is. With Shift, all three sizes are made the
-/// dot's own, and the form grows about its middle.
-fn sized_handles(first: usize) -> Vec<Handle> {
-    const EVEN: [&[(usize, i64)]; 2] = [&[(0, 2), (1, 2), (2, 2)], &[(1, 2), (2, 2), (3, 2)]];
-    const OTHERS: [[&[usize]; 3]; 2] = [[&[1, 2], &[0, 2], &[0, 1]], [&[2, 3], &[1, 3], &[1, 2]]];
-    let side = |axis: usize, high| Handle {
-        even: EVEN[first],
-        alike: OTHERS[first][axis],
-        ..Handle::new(first + axis, axis, high)
-    };
-    vec![side(0, false), side(0, true), side(1, false), side(1, true), side(2, true)]
 }
 
 /// Declares a form: its struct, with one whole-number field per setting, and
@@ -338,7 +336,9 @@ mod tests {
                 std::array::from_fn(|a| bricks.iter().map(|b| b.max()[a]).max().unwrap());
             assert_eq!(form.bounds(), (low, high), "{key}");
             // Dragging a handle a cell moves its side of the box that far.
-            for handle in form.handles() {
+            // A handle in from its side is on a part of the form that is
+            // not its widest, and moves that part alone.
+            for handle in form.handles().into_iter().filter(|handle| handle.inset == 0) {
                 let mut grown = form;
                 grown.set(handle.setting, form.get(handle.setting) + handle.gain);
                 let (was, now) = (form.bounds(), grown.bounds());
