@@ -160,9 +160,10 @@ impl Shell {
             modifiers: Default::default(),
         };
         let mut events: Vec<egui::Event> = self.held.iter().map(key).collect();
-        // Nobody points in a picture, so while grids are looked into the
-        // middle of the picture is pointed at.
-        if self.panel.debug {
+        // Nobody points in a picture, so while grids are looked into, or
+        // a sphere is to be sliced in half, the middle of the picture is
+        // pointed at.
+        if self.panel.debug || self.panel.halving {
             events.push(egui::Event::PointerMoved(egui::pos2(
                 size.0 as f32 / 2.0,
                 size.1 as f32 / 2.0,
@@ -259,6 +260,7 @@ impl Shell {
         // What the panel changed is shown in this same frame.
         self.stage.glowing = std::mem::take(&mut self.viewport.glowing);
         self.stage.carried = self.viewport.carried.take();
+        self.stage.halved = self.viewport.halved.take();
         self.stage.sync(&self.editor, gpu, renderer);
         let camera = fly.camera();
         if std::mem::take(&mut self.panel.fit) {

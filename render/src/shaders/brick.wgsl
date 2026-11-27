@@ -18,6 +18,10 @@ struct Tile {
     model: mat4x4<f32>,
     // x: how much the tile glows white, from 0 to 1
     // y: the tile's layer, which of two surfaces in one plane is in front
+    // z, w: the part of the tile that glows, if not all of it. w is 0 for
+    //   all of it. Otherwise it is an axis of the tile's cells, counted
+    //   from 1, and z a place along it: what is above that place glows,
+    //   or with w negative what is below.
     glow: vec4<f32>,
 }
 
@@ -53,12 +57,17 @@ struct Lit {
     // How much the face glows white: its tile's glow, carried here because
     // the tile is known to this stage alone.
     @location(4) @interpolate(flat) glow: f32,
+    // How far the point is into the part that glows: less than nothing
+    // outside it.
+    @location(5) within: f32,
 }
 
 @vertex
 fn lit_vertex(@builtin(vertex_index) vertex: u32, @location(0) face: vec4<u32>) -> Lit {
     var out: Lit;
     out.glow = tile.glow.x;
+    let place = corner(face, vertex)[u32(max(abs(tile.glow.w), 1.0)) - 1u];
+    out.within = select(1.0, sign(tile.glow.w) * (place - tile.glow.z), tile.glow.w != 0.0);
     out.world = world(face, vertex);
     out.clip = globals.view_proj * vec4<f32>(out.world, 1.0);
     // Two surfaces in one plane come out at depths a last digit apart,
@@ -117,7 +126,7 @@ fn lit_fragment(in: Lit) -> @location(0) vec4<f32> {
     let small = smoothstep(0.1, 0.35, max(max(pixel.x, pixel.y), max(pixel.z, pixel.w)));
     lit *= mix(1.0, LINE_SHADE, line * (1.0 - small));
     let edge_on = 1.0 - abs(dot(in.normal, normalize(globals.eye.xyz - in.world)));
-    lit += in.glow * (GLOW + GLOW_RIM * edge_on * edge_on);
+    lit += in.glow * step(0.0, in.within) * (GLOW + GLOW_RIM * edge_on * edge_on);
     return vec4<f32>(tone_map(lit), in.colour.a);
 }
 

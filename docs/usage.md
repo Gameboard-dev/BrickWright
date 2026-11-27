@@ -24,7 +24,7 @@ All sizes and places are in microbricks.
 | `--hidden` | Opens no window. Needs `--screenshot`, `--bench`, `--copy`, `--save-world` or `--claude`. |
 | `--screenshot <file>` | With `--hidden`: draws one frame and writes it as a PNG. |
 | `--panel` | With `--screenshot`: shows the panel over the scene, as the window does. Without it the picture is the scene alone. |
-| `--show <what>` | With `--screenshot`: draws what the window shows only on request over the selected form. Any of `rulers`, `arrows` (as with the arrows key held), `rings` (as with the gyroscope key held) `controls` (the Controls menu), `console` (the line commands are typed on), `grid` (the grid on the ground) and `grids` (as after `/debug grids`, with the middle of the picture pointed at), with commas between. The Controls menu and the console need `--panel`. |
+| `--show <what>` | With `--screenshot`: draws what the window shows only on request over the selected form. Any of `rulers`, `arrows` (as with the arrows key held), `rings` (as with the gyroscope key held) `controls` (the Controls menu), `console` (the line commands are typed on), `grid` (the grid on the ground), `grids` (as after `/debug grids`, with the middle of the picture pointed at) and `half` (Slice in Half, with the middle of the picture pointed at), with commas between. The Controls menu and the console need `--panel`. |
 | `--bench <frames>` | With `--hidden`: draws that many frames while turning the camera once round the scene, and prints how long a frame takes. |
 | `--no-vsync` | Draws as fast as the card can, not at the screen's rate. For measuring frame times in the window. |
 | `--spin` | Turns the camera steadily, so that frames are drawn without input. For measuring frame times. |
@@ -54,6 +54,7 @@ A cube, a circle, an arch, a pyramid, a sphere or a revolve is a form to edit. A
 | `sphere` | A sphere 32 across. |
 | `sphere:48x32x24` | A sphere of those sizes along x and y and that height. |
 | `sphere:120x120x120x1x6` | A hollow sphere with a wall 6 thick: the last two numbers are 1 for hollow and the wall's thickness. |
+| `sphere:64x64x64x0x4x0x0x0x0x0x50` | A dome: the last six numbers are the shares cut off the low and high side along x, y and z, in hundredths, and the last of them cuts off the upper half. |
 | `revolve` | A pointed dome 48 across and 48 high. |
 | `revolve:90x22x30x32x27x16x6x0` | A revolve of that height and those seven radii, from the ground to the top: here an onion dome. |
 | `revolve:48x30x27x24x21x18x15x12` | A cone with its top cut off: radii that fall evenly. All alike, it is a cylinder. |
@@ -92,7 +93,7 @@ Changed keys are kept in `controls.json` in the program's own folder (`%LOCALAPP
 | ` (the key under Escape) | Opens the console at the top left of the view, and closes it. Commands are typed in it: `/mirror x`, `/grid 2`, `/help` for the list. |
 | Ctrl+Z, Ctrl+Y | Undo and redo. |
 | Delete | Removes every selected form. |
-| The Knife button, then drag across the selected form | Cuts the form flat along the line drawn, and leaves out the smaller side. The tool then goes off. |
+| The Slice in Half button, then point at a side of a sphere and click | The half across from that side glows, and the click cuts it off. The tool then goes off. |
 | The Multi-select button, then drag or click | A drag draws a rectangle and selects every form whose middle is in it, with those already selected; the tool then goes off. While it is on, a click on a form adds it or lets it go. For whole grids, every form on each grid. |
 | Ctrl+C | Copies the selected forms, to paste in the editor, and puts them on the clipboard as a prefab to paste in Brickadia. |
 | Ctrl+V | Adds what was copied beside where it was copied from, and selects it. |

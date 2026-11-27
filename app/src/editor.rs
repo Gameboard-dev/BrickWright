@@ -8,7 +8,6 @@
 use crate::stage::stands;
 use brickwright_core::document::{Document, Grid, Placed, Turn, UPRIGHT};
 use brickwright_core::form::{Form, UNPAINTED};
-use brickwright_core::knife::Trim;
 use brickwright_core::shape::compose;
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat4, Quat, Vec3};
@@ -74,12 +73,6 @@ pub enum Command {
         id: u32,
         flip: u8,
         mirror: u8,
-    },
-    /// What the knife has cut off a form, along the form's own axes: all
-    /// of it, so that no cut is one with nothing cut off.
-    Cut {
-        id: u32,
-        trim: Trim,
     },
     Paint {
         id: u32,
@@ -440,13 +433,8 @@ impl Editor {
                             return Err(FULL.into());
                         };
                         self.document.change(id, |new| {
-                            (new.quarter, new.flip, new.mirror, new.trim, new.material) = (
-                                placed.quarter,
-                                placed.flip,
-                                placed.mirror,
-                                placed.trim,
-                                placed.material,
-                            )
+                            (new.quarter, new.flip, new.mirror, new.material) =
+                                (placed.quarter, placed.flip, placed.mirror, placed.material)
                         });
                         pasted.insert(id);
                     }
@@ -546,9 +534,6 @@ impl Editor {
             Command::Fold { id, flip, mirror } => {
                 let fold = |placed: &mut Placed| (placed.flip, placed.mirror) = (flip, mirror);
                 self.document.change(id, fold).ok_or_else(|| missing(id))?;
-            }
-            Command::Cut { id, trim } => {
-                self.document.change(id, |placed| placed.trim = trim).ok_or_else(|| missing(id))?;
             }
             Command::Paint { id, colour } => {
                 self.document
@@ -837,23 +822,6 @@ mod tests {
         let level = *editor.document.grid(grid).unwrap();
         assert!(level.is_level() && level.at.iter().all(|v| v.fract() == 0.0), "{level:?}");
         assert_eq!(editor.build().bricks.len(), 1);
-    }
-
-    /// A cut is a step like any other: undone, the form is whole again,
-    /// and redone it is cut again.
-    #[test]
-    fn a_cut_is_undone_and_redone() {
-        let mut editor = Editor::default();
-        let cube = add(&mut editor, "cube", None);
-        let trim = [[0, 0], [0, 0], [0, 5]];
-        editor.apply(Command::Cut { id: cube, trim }).unwrap();
-        let height = |editor: &Editor| editor.document.get(cube).unwrap().bounds().1[2];
-        assert_eq!(height(&editor), 12);
-        editor.apply(Command::Undo).unwrap();
-        assert_eq!(height(&editor), 17);
-        editor.apply(Command::Redo).unwrap();
-        assert_eq!((height(&editor), editor.document.get(cube).unwrap().trim), (12, trim));
-        assert!(editor.apply(Command::Cut { id: 99, trim }).is_err());
     }
 
     #[test]

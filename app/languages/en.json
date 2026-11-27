@@ -167,7 +167,7 @@
     },
     "sphere": {
       "name": "Sphere",
-      "help": "A ball. With all three sizes alike it is a sphere, and sizes that differ make it longer one way than another. It is built of flat facets with no steps, and can be hollow. For a dome, slice it in half with the knife.",
+      "help": "A ball. With all three sizes alike it is a sphere, and sizes that differ make it longer one way than another. It is built of flat facets with no steps, can be hollow, and can be cut flat from any side: with its upper half cut off it is a dome.",
       "settings": {
         "width": {
           "label": "Size along X",
@@ -190,13 +190,49 @@
         "hollow": {
           "label": "Hollow",
           "unit": "",
-          "help": "Only its surface: a wall round a space. Cut with the knife, it is open where it is cut."
+          "help": "Only its surface: a wall round a space. Where it is cut it is open."
         },
         "thickness": {
           "label": "Thickness",
           "unit": "microbricks",
           "help": "How thick a hollow one's wall is, where it is narrowest. Where its sizes differ, the wall is thicker the same way the solid is longer. A thin wall on a large solid is built of many more, smaller bricks.",
           "limit": "The wall is a whole number of the layers the solid is cut into, at least 3 of them, with at least 3 left for the space inside. A thickness between two such is built as the nearer, and one thinner or thicker than those allow as the thinnest or thickest that can be."
+        },
+        "cut_x_low": {
+          "label": "X low",
+          "unit": "%",
+          "help": "How much is cut flat off the side at low x, in hundredths of the size along x. What is left stays where it was in the ball.",
+          "limit": "The two cuts of an axis leave something between them, and the cuts of all three axes leave some of the ball: a cut that would leave nothing is made less. A flat face lies between bricks, and where the lattice has no room for it where asked, it is built at the nearest place there is, and the share shown is that one."
+        },
+        "cut_x_high": {
+          "label": "X high",
+          "unit": "%",
+          "help": "How much is cut flat off the side at high x, in hundredths of the size along x. What is left stays where it was in the ball.",
+          "limit": "The two cuts of an axis leave something between them, and the cuts of all three axes leave some of the ball: a cut that would leave nothing is made less. A flat face lies between bricks, and where the lattice has no room for it where asked, it is built at the nearest place there is, and the share shown is that one."
+        },
+        "cut_y_low": {
+          "label": "Y low",
+          "unit": "%",
+          "help": "How much is cut flat off the side at low y, in hundredths of the size along y. What is left stays where it was in the ball.",
+          "limit": "The two cuts of an axis leave something between them, and the cuts of all three axes leave some of the ball: a cut that would leave nothing is made less. A flat face lies between bricks, and where the lattice has no room for it where asked, it is built at the nearest place there is, and the share shown is that one."
+        },
+        "cut_y_high": {
+          "label": "Y high",
+          "unit": "%",
+          "help": "How much is cut flat off the side at high y, in hundredths of the size along y. What is left stays where it was in the ball.",
+          "limit": "The two cuts of an axis leave something between them, and the cuts of all three axes leave some of the ball: a cut that would leave nothing is made less. A flat face lies between bricks, and where the lattice has no room for it where asked, it is built at the nearest place there is, and the share shown is that one."
+        },
+        "cut_z_low": {
+          "label": "Z low",
+          "unit": "%",
+          "help": "How much is cut flat off the bottom, in hundredths of the size along z. What is left stays where it was in the ball.",
+          "limit": "The two cuts of an axis leave something between them, and the cuts of all three axes leave some of the ball: a cut that would leave nothing is made less. A flat face lies between bricks, and where the lattice has no room for it where asked, it is built at the nearest place there is, and the share shown is that one."
+        },
+        "cut_z_high": {
+          "label": "Z high",
+          "unit": "%",
+          "help": "How much is cut flat off the top, in hundredths of the size along z. What is left stays where it was in the ball. At 50 the upper half is gone, which leaves a dome.",
+          "limit": "The two cuts of an axis leave something between them, and the cuts of all three axes leave some of the ball: a cut that would leave nothing is made less. A flat face lies between bricks, and where the lattice has no room for it where asked, it is built at the nearest place there is, and the share shown is that one."
         }
       }
     },
@@ -276,11 +312,9 @@
     "material": "What the form's bricks are made of in the game, from the game's own list. Plastic is the usual one. Every other material has a slider of its own beneath, from 0 to 10, as in the game. The editor's view draws every material alike for now.",
     "left_out": "{count} bricks of this file are kinds the editor has no shape for, and were left out. They are listed by the game's own name for them, with how many of each.",
     "left_apart": "{count} bricks stand on grids of their own in this file, such as a vehicle's or a part of a build at an angle. Those are not read yet, and were left out.",
-    "knife": "A tool that cuts the selected form flat. Press it, then draw a line across the form: the form is cut along that line, straight through along the nearest of its grid's axes, and the smaller side is left out. What is cut off is hidden, not lost: Uncut brings it back, and so does Ctrl+Z.",
-    "knife_hint": "Draw a line across the selected form to cut it there. The smaller side is cut off.",
-    "half": "Cuts the upper half off the selected form: a sphere becomes a dome. Turn or flip the form to keep another half.",
-    "cut": "How many microbricks the knife has cut off each side of the form, along the form's own x, y and z: off its low side, and off its high side. A sphere can be cut anywhere. Any other form is cut at the nearest place that goes through none of its sloped bricks the wrong way, and the number shown is where that was.",
-    "uncut": "Takes every cut away, so that the form is whole again.",
+    "half": "A tool that cuts a sphere in half. Press it, then point at a side of a sphere: that side's half is kept, and the half that glows is cut off when you click. Press it again to halve what is left. A cut is one of the sphere's Cut settings, so those undo it.",
+    "half_hint": "Point at a side of a sphere: that half is kept, and the half that glows is cut off. Click to cut.",
+    "section_cut": "Cut",
     "multi_select": "A tool for selecting several forms. Press it, then drag in the view to draw a rectangle: every form whose middle is in it is selected with those already selected, and the tool goes off. While it is on, a click on a form adds it to the selection or lets it go. Within a grid these are single forms, from any grids. For whole grids, a form stands for every form on its grid. Press it again to put it away.",
     "working": "Not done: a file is still being opened or saved. Wait for its bar at the top right to finish, then try again.",
     "building": "Building the form"

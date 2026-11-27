@@ -13,15 +13,16 @@
 //!
 //! The lower half of a sphere is its upper half's mirror image.
 //!
-//! Where the knife is to cut it (see [`crate::knife`]), it puts a cut of
-//! its own, so that the knife goes between its bricks and through none.
+//! It can be cut flat across each axis, from either side, by a share of
+//! its size. A flat face has to lie between bricks, so one of the cuts of
+//! that axis is put where the face is to be, and the solid is built only
+//! between its faces. What is left stays where it was in the ball. With
+//! its upper half cut off it is a dome.
 
 use super::{form, Handle, Kind};
-use crate::knife::{Trim, UNCUT};
 use crate::merge::{merge, LONGEST};
 use crate::numbered::{self, mirrored, Cut, Round, HOLLOW_RADIUS, SLACKS, WALL};
 use crate::solid::Solid;
-use crate::Brick;
 
 const SIZE: Kind = Kind::Whole { min: 2, max: LONGEST as i64 };
 
@@ -38,8 +39,23 @@ form! {
         hollow: Kind::Flag => 0,
         /// How thick a hollow one's wall is where it is narrowest.
         thickness: Kind::Whole { min: 1, max: LONGEST as i64 } => 4; if |form| form.hollow != 0,
+        /// How much is cut flat off its low side along x, in hundredths
+        /// of its size along x.
+        cut_x_low: SHARE => 0; in "cut",
+        /// The same off its high side along x, and so on for y and z.
+        cut_x_high: SHARE => 0; in "cut",
+        cut_y_low: SHARE => 0; in "cut",
+        cut_y_high: SHARE => 0; in "cut",
+        cut_z_low: SHARE => 0; in "cut",
+        cut_z_high: SHARE => 0; in "cut",
     }
 }
+
+/// A share of a size that is cut off, in hundredths: never all of it.
+const SHARE: Kind = Kind::Whole { min: 0, max: 99 };
+/// The place of the first cut in the table: those of each axis follow,
+/// its low side's and then its high side's.
+const CUTS: usize = 5;
 
 /// How much further out than the true surface the corners may be aimed,
 /// in microbricks. Corners on the surface itself make a solid that lies
@@ -101,6 +117,12 @@ impl Sphere {
     /// whole number of the solid's numbers thick (see
     /// [`Sphere::numbers`]), so a thickness between two of those is built
     /// as the nearer.
+    ///
+    /// The two cuts of an axis always leave something between them, and
+    /// the cuts of all three leave some of the ball. A
+    /// flat face is at one of the axis's cuts (see [`Sphere::faces`]), and
+    /// where that is not where it was asked for, the share shown is the
+    /// one cut off.
     pub fn settle(&mut self) {
         if self.hollow != 0 {
             let across = 2 * HOLLOW_RADIUS;
@@ -117,6 +139,115 @@ impl Sphere {
                 *self = built;
             }
         }
+        for axis in 0..3 {
+            let low = self.get(CUTS + 2 * axis);
+            self.set(CUTS + 2 * axis + 1, self.get(CUTS + 2 * axis + 1).min(99 - low));
+        }
+        // Cut from several sides, what is left can be a corner of the box
+        // that the ball does not reach. The largest cut is then made less
+        // until the ball is reached: the point of what is left that is
+        // nearest the middle is well inside it.
+        let outside = |shares: [[i64; 2]; 3]| {
+            let nearest = |[low, high]: [i64; 2]| {
+                0f64.clamp(low as f64 / 50.0 - 1.0, 1.0 - high as f64 / 50.0)
+            };
+            shares.map(nearest).iter().map(|far| far * far).sum::<f64>() > 0.8
+        };
+        while outside(self.shares()) {
+            let largest = (0..6).max_by_key(|cut| self.get(CUTS + cut)).expect("six cuts");
+            self.set(CUTS + largest, self.get(CUTS + largest) - 1);
+        }
+        if self.shares() != [[0; 2]; 3] {
+            let (asked, (ends, sizes)) = (self.asked(), self.ends());
+            let faces = self.faces(&self.outward(&self.pins()).1);
+            for (axis, side) in (0..3).flat_map(|axis| [(axis, 0), (axis, 1)]) {
+                if faces[axis][side] != asked[axis][side] {
+                    let off = (faces[axis][side] - ends[axis][side]).abs() as i64;
+                    self.set(CUTS + 2 * axis + side, (200 * off + sizes[axis]) / (2 * sizes[axis]));
+                }
+            }
+        }
+    }
+
+    /// The shares cut off each axis: off its low side, and off its high.
+    fn shares(&self) -> [[i64; 2]; 3] {
+        std::array::from_fn(|axis| [0, 1].map(|side| self.get(CUTS + 2 * axis + side)))
+    }
+
+    /// The lattice planes its box lies between along each axis, uncut,
+    /// and its sizes.
+    fn ends(&self) -> ([[i32; 2]; 3], [i64; 3]) {
+        let sizes = [self.width, self.depth, self.height];
+        // It is centred on the origin along x and y, and stands on the
+        // ground.
+        let low = [-(self.width / 2), -(self.depth / 2), 0];
+        (std::array::from_fn(|axis| [low[axis] as i32, (low[axis] + sizes[axis]) as i32]), sizes)
+    }
+
+    /// The lattice planes its flat faces are asked for at, along each
+    /// axis: its uncut ends, each moved in by the share cut off there.
+    fn asked(&self) -> [[i32; 2]; 3] {
+        let (ends, sizes) = self.ends();
+        let shares = self.shares();
+        std::array::from_fn(|axis| {
+            let off = |side: usize| ((2 * shares[axis][side] * sizes[axis] + 100) / 200) as i32;
+            [ends[axis][0] + off(0), ends[axis][1] - off(1)]
+        })
+    }
+
+    /// For each axis, how far from the middle a cut must be for each of
+    /// its flat faces to lie at: nothing for a side that is not cut.
+    fn pins(&self) -> Pins {
+        let (asked, (ends, _), shares) = (self.asked(), self.ends(), self.shares());
+        std::array::from_fn(|axis| {
+            let middle = (ends[axis][0] + ends[axis][1]) as f64 / 2.0;
+            [0, 1].map(|side| match shares[axis][side] {
+                0 => 0.0,
+                _ => (asked[axis][side] as f64 - middle).abs(),
+            })
+        })
+    }
+
+    /// The cuts across an axis from its low end to its high, on the
+    /// lattice, given its cuts outward from the middle.
+    fn across(&self, axis: usize, outward: &[Cut]) -> Vec<Cut> {
+        let (ends, sizes) = self.ends();
+        // The cuts mirrored are about the middle: they are moved to where
+        // the box is.
+        let shift = ends[axis][0] + (sizes[axis] / 2) as i32;
+        mirrored(sizes[axis], outward).into_iter().map(|(at, n)| (at + shift, n)).collect()
+    }
+
+    /// The lattice planes its flat faces are built at, along each axis:
+    /// the cuts nearest those asked for, and never the same one for both,
+    /// so that something is between them.
+    fn faces(&self, outward: &[Vec<Cut>; 3]) -> [[i32; 2]; 3] {
+        let asked = self.asked();
+        std::array::from_fn(|axis| {
+            let planes: Vec<i32> = self.across(axis, &outward[axis]).iter().map(|c| c.0).collect();
+            let nearest = |asked: i32, of: &[i32]| {
+                *of.iter().min_by_key(|plane| (**plane - asked).abs()).expect("an axis has cuts")
+            };
+            let low = nearest(asked[axis][0], &planes[..planes.len() - 1]);
+            let above: Vec<i32> = planes.iter().copied().filter(|plane| *plane > low).collect();
+            [low, nearest(asked[axis][1], &above)]
+        })
+    }
+
+    /// The sphere with half of what is left of it along an axis cut off
+    /// one side, or nothing if that would leave less than two
+    /// microbricks.
+    pub fn halved(&self, axis: usize, high: bool) -> Option<Sphere> {
+        let [low, high_cut] = self.shares()[axis];
+        let left = 100 - low - high_cut;
+        let size = [self.width, self.depth, self.height][axis];
+        (left / 2 > 0 && size * (left - left / 2) >= 200).then(|| {
+            let mut cut = *self;
+            let at = CUTS + 2 * axis + high as usize;
+            cut.set(at, self.get(at) + left / 2);
+            cut.settle();
+            cut
+        })
     }
 
     /// It has no stretch to take away.
@@ -186,9 +317,9 @@ impl Sphere {
     /// https://en.wikipedia.org/wiki/Hill_climbing
     ///
     /// `pins` are distances from the middle along each axis that a cut
-    /// must be at: where the knife is to go. Where the lattice has no
+    /// must be at: where a flat face is to be. Where the lattice has no
     /// room for cuts so placed, the solid is cut as if there were none,
-    /// and the knife goes at the cuts nearest.
+    /// and its faces go to the cuts nearest.
     ///
     /// The last answer is kept, since a form is asked for its cuts more
     /// than once as it is settled and built.
@@ -253,8 +384,8 @@ impl Sphere {
             .or_else(fewer)
             .expect("one number always has room");
         // Axes that are alike keep the same cuts, so that a sphere stays
-        // the same seen along each of them. A cut where the knife is to
-        // go stays where it is, and the axis it is on is like no other.
+        // the same seen along each of them. A cut where a flat face is to
+        // be stays where it is, and the axis it is on is like no other.
         let held = |axis: usize, at: f64| at > first[axis] && pins[axis].contains(&at);
         let pinned: [bool; 3] =
             std::array::from_fn(|axis| cuts[axis].iter().any(|at| held(axis, *at)));
@@ -288,44 +419,43 @@ impl Sphere {
         (count, [outward(0), outward(1), outward(2)])
     }
 
-    /// Its solid: bricks, as the numbered cuts give them.
+    /// Its solid: bricks, as the numbered cuts give them, between its flat
+    /// faces.
     pub fn solid(&self, colour: [u8; 4]) -> Solid {
-        self.solid_for(colour, &UNCUT)
-    }
-
-    /// Its solid, with cuts of its own wherever the knife is to cut it as
-    /// `trim` says, so that the knife goes through no brick of it.
-    pub fn solid_for(&self, colour: [u8; 4], trim: &Trim) -> Solid {
-        // A cut's distance from the middle along its axis.
-        let sizes = [self.width, self.depth, self.height];
-        let pins: Pins = std::array::from_fn(|axis| {
-            trim[axis]
-                .map(|off| (sizes[axis] as f64 / 2.0 - off as f64).abs() * off.signum() as f64)
-        });
-        let (count, [x, y, z]) = self.outward(&pins);
-        let (xs, ys) = (mirrored(self.width, &x), mirrored(self.depth, &y));
+        let (count, outward) = self.outward(&self.pins());
+        let faces = self.faces(&outward);
+        // The cuts of an axis that are between its two faces.
+        let between = |cuts: Vec<Cut>, [low, high]: [i32; 2]| -> Vec<Cut> {
+            cuts.into_iter().filter(|cut| low <= cut.0 && cut.0 <= high).collect()
+        };
+        let [xs, ys] = [0, 1].map(|axis| between(self.across(axis, &outward[axis]), faces[axis]));
         let wall = self.round().wall(count).map(|wall| wall as i32);
         let over = |n: [i32; 3]| n[0] + n[1] + n[2] - count as i32;
-        let half = |zs: &[Cut]| numbered::bricks([&xs, &ys, zs], over, wall, colour);
+        let part = |zs: Vec<Cut>| match zs.len() {
+            0 | 1 => Vec::new(),
+            _ => numbered::bricks([&xs, &ys, &zs], over, wall, colour),
+        };
         // The upper half stands on the whole solid's middle, or a
         // microbrick above it where its height is odd, with a strip a
         // microbrick high between the halves. The lower half is the upper
-        // half's mirror image.
-        let (middle, odd) = ((self.height / 2) as i32, (self.height % 2) as i32);
-        let raised: Vec<Cut> = z.iter().map(|&(far, n)| (middle + odd + far, n)).collect();
-        let mut bricks = half(&raised);
-        let lower: Vec<Brick> =
-            bricks.iter().map(|brick| brick.across(2, self.height as i32)).collect();
-        bricks.extend(lower);
-        if odd == 1 {
-            bricks.extend(half(&[(middle, 0), (middle + 1, 0)]));
+        // half's mirror image: what is kept of it is built as the upper
+        // half between the faces' images, and turned over.
+        let whole = self.height as i32;
+        let (middle, odd) = (whole / 2, whole % 2);
+        let upper = || outward[2].iter().map(|&(far, n)| (middle + odd + far, n)).collect();
+        let [low, high] = faces[2];
+        let mut bricks = part(between(upper(), [low, high]));
+        let lower = part(between(upper(), [whole - high, whole - low]));
+        bricks.extend(lower.iter().map(|brick| brick.across(2, whole)));
+        if odd == 1 && low <= middle && high > middle {
+            bricks.extend(part(vec![(middle, 0), (middle + 1, 0)]));
         }
         Solid { bricks: merge(bricks), ..Solid::default() }
     }
 }
 
 /// For each axis, the distances from the middle that a cut must be at, or
-/// nothing where there is none: one for each side the knife cuts from.
+/// nothing where there is none: one for each flat face.
 type Pins = [[f64; 2]; 3];
 const UNPINNED: Pins = [[0.0; 2]; 3];
 
@@ -442,29 +572,67 @@ mod tests {
         assert!(volume(&shell) < 0.85 * volume(&solid));
     }
 
-    /// Where the knife is to cut, a cut of the sphere's own is put, on
-    /// any axis and anywhere along it: the knife then cuts off exactly
-    /// what was asked, and what is left has the volume of that slice of
-    /// the true sphere.
+    /// A flat face is built where it is asked for, on any axis and from
+    /// either side: one of the sphere's own cuts is put there. What is
+    /// left stays where it was in the ball, and has the volume of that
+    /// slice of the true sphere. The shares shown build what is shown.
     #[test]
-    fn it_puts_a_cut_of_its_own_where_the_knife_is_to_go() {
-        // The volume of a sphere of radius 40 between two distances from
+    fn it_is_cut_flat_where_asked_along_any_axis() {
+        // The volume of a sphere of radius 50 between two distances from
         // its middle: the integral of pi (r^2 - z^2).
         let truly = |low: f64, high: f64| {
-            let part = |z: f64| std::f64::consts::PI * (1600.0 * z - z * z * z / 3.0);
+            let part = |z: f64| std::f64::consts::PI * (2500.0 * z - z * z * z / 3.0);
             part(high) - part(low)
         };
-        let made = whole(80, 80, 80);
         for axis in 0..3 {
-            for sides in [[50, 0], [10, 10], [0, 55], [40, 0], [33, 21], [3, 0], [0, 37]] {
-                let mut trim = UNCUT;
-                trim[axis] = sides;
-                let built = crate::solid::build(&made.solid_for([0; 4], &trim));
-                let (left, cut) = crate::knife::cut(built, trim);
-                assert_eq!(cut, trim, "axis {axis}: cut where asked");
-                let share = volume(&left) / truly(sides[0] as f64 - 40.0, 40.0 - sides[1] as f64);
+            for sides in [[60, 0], [10, 10], [0, 70], [50, 0], [33, 21], [4, 0], [0, 46]] {
+                let mut made = whole(100, 100, 100);
+                made.set(CUTS + 2 * axis, sides[0]);
+                made.set(CUTS + 2 * axis + 1, sides[1]);
+                made.settle();
+                assert_eq!(made.shares()[axis], sides, "axis {axis}: cut where asked");
+                let mut again = made;
+                again.settle();
+                assert_eq!(again, made, "axis {axis}, {sides:?}");
+                // A hundred across, a hundredth is a microbrick.
+                let (low, high) = Form::Sphere(made).bounds();
+                let ends = made.ends().0[axis];
+                let faces = [ends[0] + sides[0] as i32, ends[1] - sides[1] as i32];
+                assert_eq!([low[axis], high[axis]], faces, "axis {axis}, {sides:?}");
+                let slice = truly(sides[0] as f64 - 50.0, 50.0 - sides[1] as f64);
+                let share = volume(&made.solid([0; 4]).bricks) / slice;
                 assert!((0.9..=1.1).contains(&share), "axis {axis}, {sides:?}: {share}");
             }
         }
+        // Everything cut off still leaves something.
+        let mut least = whole(32, 32, 32);
+        (0..6).for_each(|cut| least.set(CUTS + cut, 99));
+        least.settle();
+        assert!(!least.solid([0; 4]).bricks.is_empty());
+        // Hollow, it is open at its cuts: a band has nothing on its axis.
+        let mut ring = Sphere { hollow: 1, cut_z_low: 25, cut_z_high: 25, ..whole(80, 80, 80) };
+        ring.settle();
+        let on_axis = |b: &Brick| (0..2).all(|a| b.min[a] <= 0 && 0 < b.max()[a]);
+        let band = ring.solid([0; 4]).bricks;
+        assert!(!band.is_empty() && !band.iter().any(on_axis));
+    }
+
+    /// Sliced in half it is a dome: half the sphere, where it was. Sliced
+    /// again it is half of that, until too little would be left.
+    #[test]
+    fn it_is_sliced_in_half_and_in_half_again() {
+        let ball = whole(32, 32, 32);
+        let dome = ball.halved(2, true).unwrap();
+        assert_eq!(dome.cut_z_high, 50);
+        assert_eq!(volume(&dome.solid([0; 4]).bricks) * 2.0, volume(&ball.solid([0; 4]).bricks));
+        assert_eq!(Form::Sphere(dome).bounds(), ([-16, -16, 0], [16, 16, 16]));
+        let quarter = dome.halved(2, true).unwrap();
+        assert_eq!((quarter.cut_z_high, Form::Sphere(quarter).bounds().1[2]), (75, 8));
+        // Each cut of its own side: a wedge of the ball.
+        let wedge = dome.halved(0, false).unwrap();
+        assert_eq!(Form::Sphere(wedge).bounds(), ([0, -16, 0], [16, 16, 16]));
+        let mut small = ball;
+        let cuts = std::iter::from_fn(|| small.halved(2, true).map(|cut| small = cut)).count();
+        assert_eq!(cuts, 4, "to 2 of its 32, and no further");
     }
 }

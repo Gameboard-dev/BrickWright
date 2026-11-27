@@ -13,7 +13,6 @@
 //!  "forms": [
 //!   {"id": 0, "grid": 0, "form": "cube", "at": [0, 0, 0], "quarter": 16,
 //!    "flip": [false, false, false], "mirror": [false, false, false],
-//!    "cut": [[0, 0], [0, 0], [0, 0]],
 //!    "colour": "#d6d0c4ff",
 //!    "settings": {"width": 17, "depth": 17, "height": 17}}]}
 //! ```
@@ -23,8 +22,6 @@
 //! `quarter` is one of the game's 24 orientations (16 is not turned). Its
 //! `flip` and `mirror` say, for its own x, y and z, whether it is flipped
 //! along that axis and whether it is made its own mirror image along it.
-//! Its `cut` is what the knife has cut off it: for its own x, y and z, how
-//! many microbricks off its low side and off its high side.
 //!
 //! A save is input from outside the program. Only the keys above are
 //! accepted, each with its own type; a setting's value is held to its range;
@@ -32,7 +29,6 @@
 
 use brickwright_core::document::{Document, Turn};
 use brickwright_core::form::{Form, Kind};
-use brickwright_core::knife::Trim;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
@@ -117,7 +113,6 @@ pub fn to_json(document: &Document) -> Value {
                 "quarter": placed.quarter,
                 "flip": axes_out(placed.flip),
                 "mirror": axes_out(placed.mirror),
-                "cut": placed.trim,
                 "colour": colour_out(placed.colour),
                 "material": placed.material,
                 "settings": settings,
@@ -188,8 +183,8 @@ pub fn from_text(text: &str) -> Result<Document, String> {
             entry,
             &what,
             &[
-                "id", "grid", "form", "at", "quarter", "flip", "mirror", "cut", "colour",
-                "material", "settings",
+                "id", "grid", "form", "at", "quarter", "flip", "mirror", "colour", "material",
+                "settings",
             ],
         )?;
         let key = entry.get("form").and_then(Value::as_str).unwrap_or("");
@@ -254,13 +249,9 @@ pub fn from_text(text: &str) -> Result<Document, String> {
                 .and_then(|material| u8::try_from(material).ok())
                 .ok_or_else(|| format!("{what}'s material should be a whole number from 0"))?,
         };
-        let trim = match entry.get("cut") {
-            None => brickwright_core::knife::UNCUT,
-            Some(value) => cut(value).ok_or_else(|| format!("{what}'s cut should be {CUT}"))?,
-        };
         document.change(id, |placed| {
-            (placed.quarter, placed.flip, placed.mirror, placed.trim, placed.material) =
-                (quarter, flip, mirror, trim, material)
+            (placed.quarter, placed.flip, placed.mirror, placed.material) =
+                (quarter, flip, mirror, material)
         });
     }
     if let Some((id, _)) = grids.iter().find(|(_, made)| !used.contains(made)) {
@@ -280,21 +271,6 @@ pub fn axes_in(value: &Value) -> Option<u8> {
     list.iter()
         .enumerate()
         .try_fold(0, |bits, (axis, on)| Some(bits | (on.as_bool()? as u8) << axis))
-}
-
-/// How a cut is written, for whoever wrote one wrongly.
-pub const CUT: &str = "three pairs of whole numbers from 0: how many microbricks are cut off the \
-                       low side and the high side along x, y and z";
-
-/// What the knife has cut off a form.
-pub fn cut(value: &Value) -> Option<Trim> {
-    let axes = value.as_array().filter(|axes| axes.len() == 3)?;
-    let off = |value: &Value| value.as_u64().and_then(|off| i32::try_from(off).ok());
-    let sides = |axis: usize| {
-        let sides = axes[axis].as_array().filter(|sides| sides.len() == 2)?;
-        Some([off(&sides[0])?, off(&sides[1])?])
-    };
-    Some([sides(0)?, sides(1)?, sides(2)?])
 }
 
 /// One of the game's 24 orientations.
@@ -358,8 +334,6 @@ mod tests {
         document.change(turned, |placed| {
             (placed.quarter, placed.flip, placed.mirror) = (2, 0b101, 0b010)
         });
-        let cut = document.add(cube, level, [0, 200, 0], [9, 9, 9, 255]).unwrap();
-        document.change(cut, |placed| placed.trim = [[3, 0], [0, 4], [1, 2]]);
         document
     }
 

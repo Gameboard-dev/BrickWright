@@ -6,7 +6,6 @@ pub mod brick;
 pub mod document;
 pub mod faces;
 pub mod form;
-pub mod knife;
 pub mod merge;
 pub mod numbered;
 pub mod quantise;

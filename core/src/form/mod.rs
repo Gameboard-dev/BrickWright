@@ -28,7 +28,6 @@ pub use pyramid::Pyramid;
 pub use revolve::Revolve;
 pub use sphere::Sphere;
 
-use crate::knife::Trim;
 use crate::solid::{build, Solid};
 use crate::Brick;
 use std::cell::RefCell;
@@ -70,6 +69,9 @@ pub struct Setting {
     pub kind: Kind,
     /// Its usual value.
     pub usual: i64,
+    /// The section of the panel it is folded away in with others, if it
+    /// is: a name in `languages/en.json`.
+    pub section: Option<&'static str>,
 }
 
 /// A dot on a form that is dragged to change one setting: the middle of one
@@ -129,17 +131,22 @@ impl Handle {
 /// Declares a form: its struct, with one whole-number field per setting, and
 /// its table. Each row is `field: kind => usual value`. A setting that
 /// does something only as the others are set adds `; if` and when that
-/// is, from the form: `below: SIZE => 20; if |form| form.kind == SEGMENT`.
+/// is, from the form: `thickness: SIZE => 4; if |form| form.hollow != 0`.
+/// A setting the panel folds away with others adds `; in` and the name
+/// of their section: `cut_x_low: SHARE => 0; in "cut"`.
 macro_rules! form {
     // When a setting is used: always, unless its row says when.
     (@used) => { |_| true };
     (@used $used:expr) => { $used };
+    // The section a setting is folded away in: none, unless its row says.
+    (@section) => { None };
+    (@section $section:literal) => { Some($section) };
     (
         $(#[$doc:meta])*
         $name:ident, $key:literal {
             $(
                 $(#[$field_doc:meta])*
-                $field:ident: $kind:expr => $usual:expr $(; if $used:expr)?
+                $field:ident: $kind:expr => $usual:expr $(; if $used:expr)? $(; in $section:literal)?
             ),* $(,)?
         }
     ) => {
@@ -153,7 +160,12 @@ macro_rules! form {
             /// The form's name in saves, MCP and `languages/en.json`.
             pub const KEY: &'static str = $key;
             pub const SETTINGS: &'static [$crate::form::Setting] = &[
-                $( $crate::form::Setting { key: stringify!($field), kind: $kind, usual: $usual } ),*
+                $( $crate::form::Setting {
+                    key: stringify!($field),
+                    kind: $kind,
+                    usual: $usual,
+                    section: $crate::form::form!(@section $($section)?),
+                } ),*
             ];
 
             /// The value of setting `i` of the table.
@@ -262,17 +274,6 @@ forms!(Cube, Circle, Arch, Pyramid, Sphere, Revolve);
 const KEEP: usize = 8;
 
 impl Form {
-    /// The form's solid, made ready for the knife to cut as `trim` says. A
-    /// sphere puts cuts of its own where the knife's are to go, so that
-    /// they can be anywhere. Any other form is as it always is, and the
-    /// knife cuts it at the nearest plane it can.
-    pub fn solid_for(&self, colour: [u8; 4], trim: &Trim) -> Solid {
-        match self {
-            Form::Sphere(sphere) => sphere.solid_for(colour, trim),
-            _ => self.solid(colour),
-        }
-    }
-
     pub fn bricks(&self, colour: [u8; 4]) -> Vec<Brick> {
         build(&self.solid(colour))
     }

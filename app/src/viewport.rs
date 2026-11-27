@@ -37,13 +37,13 @@ use crate::controls::{Action, Controls};
 use crate::editor::{Command, Editor};
 use crate::fly::Fly;
 use crate::panel::Panel;
-use crate::stage::{Hit, Stage, CARRIED};
+use crate::stage::{ray_box, Hit, Stage, CARRIED};
 use crate::turning::{about_upright, along, face_at, standing, up_of, FACES, HOLD};
 use crate::view::View;
 use brickwright_core::document::{Document, Grid, Placed, UPRIGHT};
 use brickwright_core::form::{Form, Handle};
 use brickwright_render::glam::{Quat, Vec2, Vec3};
-use brickwright_render::{ball, line, Mark};
+use brickwright_render::{ball, line, Mark, Past};
 
 /// How near a press must be to a dot, an arrow or a ring to take hold of
 /// it, in points.
@@ -204,9 +204,6 @@ enum Drag {
     /// A rectangle drawn with the panel's tool, from where it was pressed:
     /// the forms in it are selected with those that are.
     Box { from: Vec2, moved: f32 },
-    /// A line drawn with the knife, from where it was pressed: the
-    /// selected form is cut along it.
-    Knife { from: Vec2, moved: f32 },
     /// A form by its bricks: along the ground, or up and down. `grab` is the
     /// point of it that was pressed, `was` where it stood on its grid, and
     /// `back` the turn from the world to its grid.
@@ -257,6 +254,9 @@ pub struct Viewport {
     /// if let go now, with the grid it would stand on: for the stage to
     /// show in the frame being made.
     pub carried: Option<(Placed, Grid)>,
+    /// The form Slice in Half is pointed at, with the half of it that a
+    /// click would cut off: for the stage to make glow.
+    pub halved: Option<(u32, Past)>,
     drag: Drag,
     /// The brick the rulers are along, in place of the whole form: the
     /// one double-clicked while they were on, with the form as it was
@@ -307,33 +307,36 @@ fn landing(onto: Option<&Grid>, view: &View, form: &str, at: Vec2) -> Option<(Pl
     Some((Placed { id: CARRIED, at: place, ..placed }, grid))
 }
 
-/// The cut that a line drawn across the selected form with the knife
-/// makes. The blade is the plane through the eye and the line. No brick
-/// can be cut at a slant, so the form is cut straight through along the
-/// axis of its grid that the blade is most nearly square to, at the point
-/// of the form under the middle of the line. The smaller side is cut off.
-/// Nothing, if the line does not cross the form.
-fn sliced(editor: &Editor, stage: &Stage, view: &View, from: Vec2, to: Vec2) -> Option<Command> {
-    let (placed, _, stand) = selected(editor)?;
-    let back = stand.turn.inverse();
-    let square_to = (back * view.ray(from).cross(view.ray(to))).abs();
-    let axis = (0..3).max_by(|a, b| square_to[*a].total_cmp(&square_to[*b]))?;
-    let (low, high) = placed.bounds();
-    // Where the middle of the line is on the form, or failing that as
-    // far off as the form's middle is.
-    let ray = view.ray((from + to) / 2.0);
-    let middle = stand.point((vec3(low) + vec3(high)) / 2.0);
-    let met = stage.pick(view.eye, ray).filter(|hit| hit.id == placed.id);
-    let far = met.map_or((middle - view.eye).dot(ray), |hit| hit.far);
-    let at = (back * (view.eye + ray * far - stand.origin))[axis].round() as i32;
-    if at <= low[axis] || at >= high[axis] {
-        return None;
-    }
-    // Measured in from the side of the form as it was before any cut.
-    let off_high = high[axis] - at < at - low[axis];
-    let whole = placed.uncut().bounds();
-    let by = if off_high { whole.1[axis] - at } else { at - whole.0[axis] };
-    Some(Command::Cut { id: placed.id, trim: placed.cut_from(axis, off_high, by) })
+/// What Slice in Half would do where a ray points: the sphere whose box
+/// the ray enters first, that sphere with the half of it across from the
+/// side entered cut off, and that half, as a plane across an axis of its
+/// box. So the side pointed at is the half that is kept. Nothing, if the
+/// ray is on no sphere's box, or the sphere is too small to cut again.
+fn half(editor: &Editor, view: &View, ray: Vec3) -> Option<(u32, Form, Past)> {
+    let entered = |placed: &Placed| {
+        let grid = editor.document.grid(placed.grid)?;
+        let (stand, (low, high)) = (Stand::of(grid, placed), placed.bounds());
+        let back = stand.turn.inverse();
+        let (eye, ray) = (back * (view.eye - stand.origin), back * ray);
+        let far = ray_box(eye, ray, vec3(low), vec3(high))?;
+        let side =
+            face_at(eye - (vec3(low) + vec3(high)) / 2.0, ray, (vec3(high) - vec3(low)) / 2.0);
+        Some((far, *placed, side / 2, side % 2 == 0))
+    };
+    let spheres = editor.document.forms().iter().filter(|p| matches!(p.form, Form::Sphere(_)));
+    let (_, placed, axis, high) = spheres.filter_map(entered).min_by(|a, b| a.0.total_cmp(&b.0))?;
+    let Form::Sphere(sphere) = placed.form else { return None };
+    // The side of the sphere's own box that is across from the one
+    // pointed at, as the sphere is flipped and turned.
+    let sides = (0..3).flat_map(|own| [(own, false), (own, true)]);
+    let (own, end) =
+        sides.into_iter().find(|&(own, end)| placed.side(own, end) == (axis, !high))?;
+    let cut = Placed { form: Form::Sphere(sphere.halved(own, end)?), ..placed };
+    // What is cut off is past the new face: below it where the high side
+    // is kept.
+    let (low, top) = cut.bounds();
+    let face = if high { low[axis] } else { top[axis] };
+    Some((placed.id, cut.form, (axis, face as f32, !high)))
 }
 
 /// The points of a ring about `axis` round `centre`, for drawing and for
@@ -476,15 +479,26 @@ impl Viewport {
             }
         }
 
-        if let (true, Some(at)) = (pointer.primary_pressed() && over_view, at) {
+        // With Slice in Half on, the sphere whose box the pointer is on:
+        // the half across from the side pointed at glows, and a click
+        // cuts it off. The tool is for the one cut.
+        let half =
+            ray.filter(|_| panel.halving && over_view).and_then(|ray| half(editor, &view, ray));
+        self.halved = half.map(|(id, _, past)| (id, past));
+        let pressed = pointer.primary_pressed() && over_view;
+        if let (true, true, Some((id, form, _))) = (pressed, panel.halving, half) {
+            // Not refused: the form is there, and the cut is one it can have.
+            let _ = editor.apply(Command::Shape { id, form });
+        }
+        panel.halving &= !pressed;
+        if let (true, Some(at)) = (pressed && half.is_none(), at) {
             // A click puts the rulers back along the whole form.
             self.measured = None;
             // With the panel's tool on, a rectangle to select with, before
             // any dot, arrow or form under the pointer.
-            self.drag = match (panel.knife, panel.selecting) {
-                (true, _) => Drag::Knife { from: at, moved: 0.0 },
-                (_, true) => Drag::Box { from: at, moved: 0.0 },
-                _ => press(editor, stage, &view, at, shift, whole, arrows, rings),
+            self.drag = match panel.selecting {
+                true => Drag::Box { from: at, moved: 0.0 },
+                false => press(editor, stage, &view, at, shift, whole, arrows, rings),
             };
         }
         if let (true, Some(at)) = (pointer.primary_down(), at) {
@@ -498,14 +512,6 @@ impl Viewport {
                         if moved < CLICK =>
                     {
                         click(editor, stage, &view, panel, at)
-                    }
-                    Drag::Knife { from, moved } if moved >= CLICK => {
-                        if let Some(cut) = sliced(editor, stage, &view, from, at) {
-                            // Not refused: the form is there to be cut.
-                            let _ = editor.apply(cut);
-                        }
-                        // The knife is out for the one cut.
-                        panel.knife = false;
                     }
                     // The forms whose middles are in the rectangle, or
                     // for whole grids every form of theirs.
@@ -554,16 +560,11 @@ impl Viewport {
 
         // Over the view and not over the panel.
         let painter = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(rect);
-        let stroke = egui::Stroke::new(1.5, egui::Color32::WHITE);
-        match (self.drag, at.map(|at| egui::pos2(at.x, at.y))) {
-            (Drag::Box { from, .. }, Some(at)) => {
-                let drawn = egui::Rect::from_two_pos(egui::pos2(from.x, from.y), at);
-                painter.rect_stroke(drawn, 0.0, stroke, egui::StrokeKind::Middle);
-            }
-            (Drag::Knife { from, .. }, Some(at)) => {
-                painter.line_segment([egui::pos2(from.x, from.y), at], stroke);
-            }
-            _ => {}
+        if let (Drag::Box { from, .. }, Some(at)) = (self.drag, at) {
+            let drawn =
+                egui::Rect::from_two_pos(egui::pos2(from.x, from.y), egui::pos2(at.x, at.y));
+            let stroke = egui::Stroke::new(1.5, egui::Color32::WHITE);
+            painter.rect_stroke(drawn, 0.0, stroke, egui::StrokeKind::Middle);
         }
         let scale = ctx.pixels_per_point();
         // The dot the pointer is over, or the one being dragged: it is
@@ -704,9 +705,7 @@ impl Viewport {
         let whole = |v: Vec3| -> [i32; 3] { std::array::from_fn(|a| v[a].round() as i32) };
         match &mut self.drag {
             Drag::Nothing => {}
-            Drag::Empty { moved } | Drag::Box { moved, .. } | Drag::Knife { moved, .. } => {
-                *moved += delta.length()
-            }
+            Drag::Empty { moved } | Drag::Box { moved, .. } => *moved += delta.length(),
             Drag::Form { id, upright, grab, from, was, back, alone, moved, begun } => {
                 *moved += delta.length();
                 if *moved < CLICK {
@@ -1344,30 +1343,33 @@ mod tests {
         }
     }
 
-    /// With the knife out, a line drawn level across the cube cuts it
-    /// level where the line is, and the smaller side is left out: here
-    /// the top. The knife is put away after the one cut, and one undo
-    /// brings back what was cut off.
+    /// With Slice in Half on, pointing at a side of a sphere makes the
+    /// half across from it glow, and a click cuts that half off: the side
+    /// pointed at is kept. The tool is then off, and one undo brings the
+    /// half back.
     #[test]
-    fn a_line_drawn_with_the_knife_cuts_the_form_along_it() {
+    fn slice_in_half_keeps_the_side_pointed_at() {
         let mut rig = Rig::new();
-        rig.panel.knife = true;
-        let stand = rig.stand();
-        // Across the face of the cube at low y, 12 up: from beside it to
-        // beside it.
-        let at = |x: f32| rig.at(stand.point(Vec3::new(x, 0.0, 12.0)));
-        let (from, to) = (at(-3.0), at(20.0));
-        rig.drag(from, to, false);
-        let cut = rig.cube();
-        assert_eq!(cut.trim, [[0, 0], [0, 0], [0, 5]], "the top 5 of its 17");
-        assert_eq!(cut.bounds().1[2], 12);
-        assert!(!rig.panel.knife, "the knife is out for the one cut");
+        rig.editor = Editor::new(Document::of(Form::new("sphere").unwrap()), Vec::new());
+        rig.panel.halving = true;
+        // The top of the ball, which is 32 across and stands on the ground.
+        let top = rig.at(rig.stand().point(Vec3::new(0.0, 0.0, 32.0)));
+        // A frame in which the pointer arrives, and one with it there.
+        rig.frame(vec![egui::Event::PointerMoved(top)], false);
+        rig.frame(Vec::new(), false);
+        assert_eq!(rig.viewport.halved, Some((0, (2, 16.0, false))), "the lower half glows");
+        assert_eq!(rig.cube().bounds().0[2], 0, "and is not cut yet");
+        rig.drag(top, top, false);
+        assert_eq!(rig.cube().bounds(), ([-16, -16, 16], [16, 16, 32]), "the upper half is kept");
+        assert!(!rig.panel.halving, "the tool is for the one cut");
         rig.editor.apply(Command::Undo).unwrap();
-        assert_eq!(rig.cube().bounds().1[2], 17);
-        // A line that misses the form cuts nothing.
-        rig.panel.knife = true;
-        rig.drag(egui::pos2(10.0, 10.0), egui::pos2(60.0, 12.0), false);
-        assert_eq!(rig.cube().trim, [[0; 2]; 3]);
+        assert_eq!(rig.cube().bounds().0[2], 0);
+        // A form that is no sphere is not cut, and the click is not lost.
+        let mut rig = Rig::new();
+        rig.panel.halving = true;
+        let top = rig.at(rig.top());
+        rig.drag(top, top, false);
+        assert_eq!((rig.cube().bounds().1[2], rig.panel.halving), (17, false));
     }
 
     #[test]
