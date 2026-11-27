@@ -125,6 +125,11 @@
           "unit": "",
           "help": "Fills what a closed curve goes round: the floor of a pond, not only its bank."
         },
+        "smoothing": {
+          "label": "Smoothing",
+          "unit": "%",
+          "help": "How far the curve is let off going through its points. At 0 it goes through every one. At 100 it is a Bézier curve: one smooth sweep that begins and ends on the first and last points and is only drawn towards the others, so it does not wind as they do. Between, it is part way from the one curve to the other. While it is above 0, no points are added when a dot is let go."
+        },
         "points": {
           "label": "Points",
           "unit": "",

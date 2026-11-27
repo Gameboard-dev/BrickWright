@@ -1354,13 +1354,13 @@ mod tests {
         rig.editor = Editor::new(Document::of(Form::new("spline").unwrap()), Vec::new());
         let id = rig.cube().id;
         rig.editor.apply(Command::Choose { ids: vec![id], toggle: false }).unwrap();
-        let points = |rig: &Rig| rig.cube().form.get(4);
-        let (before, last) = (rig.cube().form, 5 + 2 * 3);
+        let points = |rig: &Rig| rig.cube().form.get(5);
+        let (before, last) = (rig.cube().form, 6 + 2 * 3);
         assert_eq!(points(&rig), 4);
         rig.pull(|h| h.setting == last, 40.0, false);
         let after = rig.cube().form;
         // The point pulled is still the last, with new ones before it.
-        let end = after.get(5 + 2 * (points(&rig) as usize - 1));
+        let end = after.get(6 + 2 * (points(&rig) as usize - 1));
         assert!(end > before.get(last) + 30, "{end}");
         assert!(points(&rig) > 4, "{} points", points(&rig));
         rig.editor.apply(Command::Undo).unwrap();

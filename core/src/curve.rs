@@ -74,6 +74,31 @@ pub fn through(through: &[Point], closed: bool) -> Vec<Point> {
     curve
 }
 
+/// `count` points of the Bézier curve that `pulled` are the handles of, its
+/// first and its last among them: a curve that begins at the first handle
+/// and ends at the last, and between is drawn towards the others in turn
+/// without passing through them. However the handles zigzag, it is one
+/// smooth sweep.
+///
+/// Each point is found by de Casteljau's rule: a point part way along
+/// every line from a handle to the next, then the same with those points,
+/// until one is left. It is exact at every degree, where adding up the
+/// terms of the curve's polynomial is not for many handles.
+/// https://en.wikipedia.org/wiki/De_Casteljau%27s_algorithm
+pub fn bezier(pulled: &[Point], count: usize) -> Vec<Point> {
+    let at = |t: f64| {
+        let mut points = pulled.to_vec();
+        for level in (1..points.len()).rev() {
+            for i in 0..level {
+                points[i] =
+                    [0, 1].map(|part| points[i][part] * (1.0 - t) + points[i + 1][part] * t);
+            }
+        }
+        points.first().copied().unwrap_or_default()
+    };
+    (0..count).map(|step| at(step as f64 / (count.max(2) - 1) as f64)).collect()
+}
+
 /// How long a run of points is, straight from each to the next.
 pub fn length(curve: &[Point]) -> f64 {
     curve.windows(2).map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1])).sum()
@@ -116,6 +141,18 @@ mod tests {
         // No step of it is far longer than its neighbours: no loop or cusp.
         let steps: Vec<f64> = open.windows(2).map(length).collect();
         assert!(steps.windows(2).all(|pair| pair[1] < 3.0 * pair[0] + 0.1), "{steps:?}");
+    }
+
+    /// A Bézier curve begins and ends on its first and last handles, is
+    /// drawn towards the others without reaching them, and with two
+    /// handles is the straight line between them.
+    #[test]
+    fn a_bezier_curve_is_pulled_towards_its_handles() {
+        let curve = bezier(&[[0.0, 0.0], [10.0, 20.0], [20.0, 0.0]], 5);
+        assert_eq!((curve[0], curve[4]), ([0.0, 0.0], [20.0, 0.0]));
+        // Half way, a curve of three handles is half way to the middle one.
+        assert_eq!(curve[2], [10.0, 10.0]);
+        assert_eq!(bezier(&[[0.0, 0.0], [8.0, 4.0]], 3), [[0.0, 0.0], [4.0, 2.0], [8.0, 4.0]]);
     }
 
     #[test]

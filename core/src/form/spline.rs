@@ -16,7 +16,7 @@ pub const MOST: usize = 64;
 const LONGEST_STRETCH: f64 = 24.0;
 
 /// The place of the first control point's x in the table.
-const FIRST: usize = 5;
+const FIRST: usize = 6;
 
 // The control points are set by their dots: the panel does not list them,
 // nor how many there are.
@@ -34,6 +34,10 @@ form! {
         closed: Kind::Flag => 0,
         /// Whether what a closed curve goes round is filled in.
         filled: Kind::Flag => 0; if |form| form.closed != 0,
+        /// How far the curve is let off going through its points, in
+        /// hundredths: at 0 it goes through every one, and at 100 it is
+        /// one smooth sweep that the points only draw towards them.
+        smoothing: Kind::Whole { min: 0, max: 100 } => 0,
         /// How many control points the curve goes through.
         points: Kind::Unseen { min: 2, max: MOST as i64 } => 4,
         /// Where each control point is from the form's own middle, along
@@ -181,8 +185,27 @@ impl Spline {
     }
 
     /// The curve the band follows.
+    ///
+    /// With no smoothing it is the smooth curve through the control
+    /// points in turn. With all of it, it is the Bézier curve the points
+    /// are the handles of: it begins and ends on the first and the last,
+    /// and is drawn towards the others without passing through them, so
+    /// it does not wind as the points do. Between the two, each point of
+    /// the curve is that far along the straight line from its place on
+    /// the one to its place on the other, as a curved arch is between
+    /// its curves. A closed curve's handles are its points and its first
+    /// again.
     fn curve(&self) -> Vec<Point> {
-        curve::through(&self.through(), self.closed != 0)
+        let (mut through, closed) = (self.through(), self.closed != 0);
+        let exact = curve::through(&through, closed);
+        if self.smoothing == 0 {
+            return exact;
+        }
+        through.extend(closed.then_some(through[0]));
+        let (pulled, share) = (curve::bezier(&through, exact.len()), self.smoothing as f64 / 100.0);
+        let between =
+            |(on, off): (&Point, &Point)| [0, 1].map(|p| on[p] + (off[p] - on[p]) * share);
+        exact.iter().zip(&pulled).map(between).collect()
     }
 
     /// Holds the settings to what can be built, and keeps the control
@@ -244,10 +267,15 @@ impl Spline {
     /// stretch of a closed one counts too. No more are added than there
     /// is room for, the longest stretches first.
     ///
-    /// It is done when the drag ends and not as it goes, so that dots do
+    /// Not where the curve is smoothed. It is done when the drag ends and not as it goes, so that dots do
     /// not appear under the pointer. A point added on the curve moves it
     /// a little, since each stretch bends by the points either side.
     pub fn spaced(&self) -> Spline {
+        // A smoothed curve passes through none of its points, and one
+        // more anywhere would change the whole of it.
+        if self.smoothing != 0 {
+            return *self;
+        }
         let (through, closed) = (self.through(), self.closed != 0);
         let curve = curve::through(&through, closed);
         let stretches = (curve.len().max(1) - 1) / curve::FINE;
@@ -427,6 +455,27 @@ mod tests {
         let mut one = made(&[[5, 5], [5, 5]]);
         one.settle();
         assert_ne!(one.through()[0], one.through()[1]);
+    }
+
+    /// Smoothed all the way, the curve begins and ends on its first and
+    /// last points and passes inside the others: it is shorter, and it
+    /// does not reach the points it bends towards. Half way, it is
+    /// between. A smoothed spline is given no points when a drag ends.
+    #[test]
+    fn smoothing_lets_the_curve_off_its_points() {
+        let zigzag = made(&[[0, 0], [20, 30], [40, -30], [60, 0]]);
+        let smooth = |smoothing| Spline { smoothing, ..zigzag }.curve();
+        let (exact, half, pulled) = (smooth(0), smooth(50), smooth(100));
+        for curve in [&half, &pulled] {
+            assert_eq!((curve[0], curve[curve.len() - 1]), ([0.0, 0.0], [60.0, 0.0]));
+        }
+        let highest = |curve: &[Point]| curve.iter().map(|point| point[1]).fold(f64::MIN, f64::max);
+        assert!(highest(&exact) >= 30.0 && highest(&pulled) < 12.0, "{}", highest(&pulled));
+        assert!(highest(&half) < highest(&exact) && highest(&half) > highest(&pulled));
+        assert!(curve::length(&pulled) < curve::length(&half));
+        assert!(curve::length(&half) < curve::length(&exact));
+        let long = Spline { smoothing: 40, ..made(&[[0, 0], [100, 0], [100, 30]]) };
+        assert_eq!(long.spaced(), long);
     }
 
     /// When a drag ends, a stretch longer than the longest allowed is given

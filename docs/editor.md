@@ -37,7 +37,7 @@ Each row gives a setting's key, its kind and range, and its usual value. The pan
 
 The panel shows a setting only while it does something. A wall's thickness is shown only while Hollow is ticked. A row can also name a section, and the rows of one section are folded away under its name.
 
-A spline's control points each have a dot over them on the band's top, which is dragged to move the point along x and y. When a dot is let go, each stretch of the curve between two points that is longer than 24 microbricks is given points on the curve, evenly along it, so a spline pulled out long has dots all the way along it. The drag and its new points are one step to undo. There can be 64 points.
+A spline's control points each have a dot over them on the band's top, which is dragged to move the point along x and y. When a dot is let go, each stretch of the curve between two points that is longer than 24 microbricks is given points on the curve, evenly along it, so a spline pulled out long has dots all the way along it. The drag and its new points are one step to undo. There can be 64 points. **Smoothing** lets the curve off going through its points: at 100 it is one smooth sweep that the points only draw towards them. While it is above 0 no points are added, since one more anywhere would change the whole curve.
 
 **Preset**, which a revolve has, is a list of outlines to start from: sombrero, dome, bell, bowl, vase, cone, tube and ball. Choosing one moves the three control points to that outline and changes nothing else, and the dots can then be dragged as before.
 
