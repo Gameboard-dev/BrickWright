@@ -336,10 +336,12 @@ impl Ellipsoid {
                 .filter_map(|count| closest(count, fixed))
                 .min_by(|a, b| a.1 .0.total_cmp(&b.1 .0))
         };
-        let (count, (mut score, mut cuts)) = best(&faces)
-            .or_else(|| best(&[]))
-            .or_else(|| closest(1, &[]))
-            .expect("one number always has room");
+        // Where the lattice has no room for so many numbers, as for a thin
+        // wall on a very large solid, it is cut into the most there is
+        // room for.
+        let fewer = || (1..wanted).rev().find_map(|count| closest(count, &[]));
+        let (count, (mut score, mut cuts)) =
+            best(&faces).or_else(|| best(&[])).or_else(fewer).expect("one number always has room");
         // Axes that are alike keep the same cuts, so that a sphere stays
         // the same seen along each of them. A cut at a flat face stays
         // where it is, and the axis it is on is like no other.
@@ -426,6 +428,25 @@ mod tests {
 
     fn volume(bricks: &[Brick]) -> f64 {
         bricks.iter().map(Brick::volume6).sum::<i64>() as f64 / 6.0
+    }
+
+    /// A thin wall on a very large solid asks for more numbers than the
+    /// lattice has room for. It is then cut into as many as there is room
+    /// for, and is still round: not the one number that always fits,
+    /// which is a pyramid of four bricks.
+    #[test]
+    fn a_thin_wall_on_a_very_large_one_is_still_round() {
+        let mut made = Ellipsoid {
+            kind: SEGMENT,
+            hollow: 1,
+            thickness: 4,
+            below: 430,
+            ..whole(824, 860, 860)
+        };
+        made.settle();
+        let count = made.numbers().0;
+        assert!(count >= made.wanted() / 2, "cut into {count} of {} wanted", made.wanted());
+        assert!(made.solid([0; 4]).bricks.len() > 1000);
     }
 
     /// It fills its box, and has the volume of the true solid to within a
