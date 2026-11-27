@@ -10,6 +10,7 @@ use crate::editor::Editor;
 use crate::fly::Fly;
 use crate::panel::Panel;
 use crate::stage::Stage;
+use crate::thumbs::Thumbs;
 use crate::viewport::Viewport;
 use brickwright_render::glam::{Quat, Vec3};
 use brickwright_render::{wgpu, Drawn, Gpu, Renderer};
@@ -23,6 +24,9 @@ pub struct Shell {
     /// puts the user's own here.
     pub controls: Controls,
     viewport: Viewport,
+    /// What draws the pictures of the panel's list of forms, while any is
+    /// still to be drawn.
+    thumbs: Option<Thumbs>,
     /// The camera. `None` until there is something to frame it on.
     fly: Option<Fly>,
     /// Where the camera starts: the `--view` argument.
@@ -61,6 +65,7 @@ impl Shell {
             panel: Panel::default(),
             controls: Controls::default(),
             viewport: Viewport::default(),
+            thumbs: None,
             fly: None,
             view,
             context: egui::Context::default(),
@@ -222,6 +227,7 @@ impl Shell {
             return Asked { drawn, platform: Default::default(), next: None };
         }
 
+        Thumbs::supply(&mut self.thumbs, gpu, &mut self.painter, &mut self.panel);
         let (editor, stage, shown, viewport) =
             (&mut self.editor, &self.stage, &mut self.panel, &mut self.viewport);
         let controls = &mut self.controls;

@@ -16,6 +16,10 @@ use brickwright_core::form::{Form, Kind};
 /// eight rows.
 const LIST: f32 = 180.0;
 
+/// How many rows of the list of forms to add can be shown at once, by
+/// dragging its corner down. It starts with one, and scrolls to the rest.
+const ROWS: f32 = 4.0;
+
 /// What a task of the panel's comes to: a file opened, by its name, or a
 /// sentence for the status line.
 #[cfg(not(target_arch = "wasm32"))]
@@ -47,6 +51,19 @@ pub struct Panel {
     pub fit: bool,
     /// Whether the controls menu is open.
     pub controls: bool,
+    /// The forms' pictures, in the order of [`Form::KEYS`]: none until a
+    /// form's place in the list is first seen.
+    pub thumbs: Vec<Option<egui::TextureId>>,
+    /// The forms seen in this frame that have no picture, by their place
+    /// in [`Form::KEYS`]: whoever draws the panel takes these and makes
+    /// the pictures for the next frame.
+    pub wanted: Vec<usize>,
+    /// What is typed in the box over the list of forms: only the forms
+    /// with it in their names are listed.
+    search: String,
+    /// The form being dragged from the list, and whether it was let go in
+    /// this frame. The view shows where it would stand, and adds it there.
+    pub carried: Option<(&'static str, bool)>,
     /// Whether a new form goes on a new grid of its own. Otherwise it
     /// goes on the selected form's grid.
     new_grid: bool,
@@ -85,6 +102,10 @@ impl Default for Panel {
             fit: false,
             status: String::new(),
             controls: false,
+            thumbs: vec![None; Form::KEYS.len()],
+            wanted: Vec::new(),
+            search: String::new(),
+            carried: None,
             new_grid: false,
             whole: false,
             folded: false,
@@ -103,16 +124,78 @@ impl Panel {
         self.controls || self.console.is_open() || self.left_out.is_some()
     }
 
-    /// Adds a form where the panel's choice says: on the selected form's
-    /// grid, or on a new grid of its own. With no form selected there is
-    /// only a new grid to put it on.
-    fn add(&mut self, editor: &mut Editor, form: &str) {
-        let grid = editor.selected().filter(|_| !self.new_grid).map(|placed| placed.grid);
-        // A new grid stands beside the forms already there, so that it is
-        // seen. On a grid, the editor sets the form down clear of the others.
+    /// The grid a new form goes on, as the panel's choice says: the
+    /// selected form's, or none, which is a new grid of its own. With no
+    /// form selected there is only a new grid to put it on.
+    pub fn onto(&self, editor: &Editor) -> Option<u32> {
+        editor.selected().filter(|_| !self.new_grid).map(|placed| placed.grid)
+    }
+
+    /// Adds a form where [`Panel::onto`] says, at a place: the form's on
+    /// its grid, or a new grid's in the world. With no place given, the
+    /// editor sets a form down clear of the others on its grid, and a new
+    /// grid stands beside the forms already there, so that it is seen.
+    pub fn add(&mut self, editor: &mut Editor, form: &str, at: Option<[i32; 3]>) {
+        let grid = self.onto(editor);
         let beside = [editor.document.forms().len() as i32 * 30, 0, 0];
-        let at = grid.is_none().then_some(beside);
+        let at = at.or(grid.is_none().then_some(beside));
         self.apply(editor, Command::Add { form: form.to_string(), grid, at }, true);
+    }
+
+    /// The list of forms to add: a box to search it by, and each form's
+    /// picture with its name. A click adds the form, and a drag carries it
+    /// into the view.
+    fn forms(&mut self, ui: &mut egui::Ui, editor: &mut Editor) {
+        ui.horizontal(|ui| {
+            ui.label("Add").on_hover_text(text::panel("add"));
+            let search = egui::TextEdit::singleline(&mut self.search).hint_text("Search");
+            ui.add(search.desired_width(f32::INFINITY)).on_hover_text(text::panel("search"));
+        });
+        let wanted = self.search.trim().to_lowercase();
+        let listed: Vec<(usize, &'static str, String)> = Form::KEYS
+            .iter()
+            .enumerate()
+            .map(|(index, key)| (index, *key, text::form_name(key)))
+            .filter(|(_, _, name)| name.to_lowercase().contains(&wanted))
+            .collect();
+        let frame = egui::Frame::new().fill(ui.visuals().extreme_bg_color).corner_radius(6);
+        frame.inner_margin(6).show(ui, |ui| {
+            // One row high, and as many more as its corner is dragged down
+            // by. It is as wide as the panel, whatever is in it.
+            let (wide, row) = (ui.available_width(), ui::THUMB_HIGH);
+            let sized = egui::Resize::default().id_salt("forms").with_stroke(false);
+            let sized = sized.default_size([wide, row]).min_size([wide, row]);
+            sized.max_size([wide, ROWS * row]).show(ui, |ui| {
+                egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+                    if listed.is_empty() {
+                        ui.label(ui::small(text::panel("no_forms")));
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        for (index, key, name) in listed {
+                            let picture = self.thumbs[index];
+                            let help = format!("{} {}", text::form_help(key), text::panel("add"));
+                            let thumb = ui::thumb(ui, picture, &name).on_hover_text(help);
+                            if picture.is_none() && ui.is_rect_visible(thumb.rect) {
+                                self.wanted.push(index);
+                                ui.ctx().request_repaint();
+                            }
+                            if thumb.clicked() {
+                                self.add(editor, key, None);
+                            }
+                            if thumb.drag_started() {
+                                self.carried = Some((key, false));
+                            }
+                            // The picture goes with the pointer until let go.
+                            let carried = self.carried.as_mut().filter(|carried| carried.0 == key);
+                            if let (Some(carried), Some(picture)) = (carried, picture) {
+                                carried.1 = thumb.drag_stopped();
+                                ui::carried(ui.ctx(), picture);
+                            }
+                        }
+                    });
+                });
+            });
+        });
     }
 
     /// The console, at the top left of the view, and what its commands ask
@@ -205,16 +288,7 @@ impl Panel {
             .on_hover_text(text::panel("counts"));
         ui.separator();
 
-        // Wrapped: there are more forms than one line of the panel holds.
-        ui.horizontal_wrapped(|ui| {
-            ui.label("Add").on_hover_text(text::panel("add"));
-            for key in Form::KEYS {
-                let help = format!("{} {}", text::form_help(key), text::panel("add"));
-                if ui.button(text::form_name(key)).on_hover_text(help).clicked() {
-                    self.add(editor, key);
-                }
-            }
-        });
+        self.forms(ui, editor);
         ui.horizontal(|ui| {
             ui.label("New forms go on").on_hover_text(text::panel("add_where"));
             let words = |new_grid: bool| if new_grid { "A new grid" } else { "The same grid" };

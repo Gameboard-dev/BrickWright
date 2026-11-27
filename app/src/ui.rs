@@ -37,6 +37,48 @@ pub fn fold(ui: &mut egui::Ui, open: bool) -> egui::Response {
     response
 }
 
+/// How wide and how high a form's picture is in the list of forms, in
+/// points.
+pub const THUMB: f32 = 80.0;
+
+/// A picture with rounded corners, in `rect`.
+fn picture(painter: &egui::Painter, picture: egui::TextureId, rect: egui::Rect, tint: Color32) {
+    let whole = egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
+    let image = egui::epaint::RectShape::filled(rect, 6, tint).with_texture(picture, whole);
+    painter.add(image);
+}
+
+/// How high one of the list of forms is, in points: its picture and the
+/// line of its name.
+pub const THUMB_HIGH: f32 = THUMB + 18.0;
+
+/// One of the list of forms: its picture, if that is drawn yet, with its
+/// name beneath. It can be clicked, and dragged away.
+pub fn thumb(ui: &mut egui::Ui, form: Option<egui::TextureId>, name: &str) -> egui::Response {
+    let size = egui::vec2(THUMB, THUMB_HIGH);
+    let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click_and_drag());
+    let square = egui::Rect::from_min_size(rect.min, egui::Vec2::splat(THUMB));
+    if let Some(form) = form {
+        picture(ui.painter(), form, square, Color32::WHITE);
+    }
+    if response.hovered() {
+        let stroke = egui::Stroke::new(1.5, Color32::WHITE);
+        ui.painter().rect_stroke(square, 6, stroke, egui::StrokeKind::Inside);
+    }
+    let (font, colour) = (egui::FontId::proportional(SMALL), ui.visuals().text_color());
+    ui.painter().text(rect.center_bottom(), egui::Align2::CENTER_BOTTOM, name, font, colour);
+    response
+}
+
+/// A form's picture under the pointer, seen through: what is being dragged
+/// from the list of forms.
+pub fn carried(ctx: &egui::Context, form: egui::TextureId) {
+    let Some(at) = ctx.pointer_latest_pos() else { return };
+    let layer = egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("carried"));
+    let rect = egui::Rect::from_center_size(at, egui::Vec2::splat(THUMB));
+    picture(&ctx.layer_painter(layer), form, rect, Color32::from_white_alpha(170));
+}
+
 /// How wide a tool's button is, and how high, in points: wide enough for
 /// the longest word on one, so that a column of them lines up.
 const TOOL: [f32; 2] = [118.0, 28.0];

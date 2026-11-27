@@ -25,6 +25,7 @@ pub mod stage;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod task;
 pub mod text;
+pub mod thumbs;
 pub mod turning;
 pub mod ui;
 pub mod view;

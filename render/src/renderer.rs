@@ -104,6 +104,9 @@ pub struct Renderer {
     /// Set when the sets changed: the slots and the shadow map are remade
     /// at the next frame.
     stale: bool,
+    /// What is behind everything: the sky's colour, unless another is
+    /// given, as amounts of light.
+    pub sky: wgpu::Color,
     /// Whether the ground is drawn: the level plane z = 0.
     pub ground: bool,
     /// The size of the cells of the grid drawn on the ground, in
@@ -127,6 +130,7 @@ impl Renderer {
             sun: Sun::default(),
             skip_unseen: true,
             stale: true,
+            sky: SKY,
             ground: true,
             grid: 0.0,
             marks: Vec::new(),
@@ -379,7 +383,7 @@ impl Renderer {
                 depth_slice: None,
                 resolve_target: Some(target),
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(SKY),
+                    load: wgpu::LoadOp::Clear(self.sky),
                     // Only the averaged picture is kept.
                     store: wgpu::StoreOp::Discard,
                 },

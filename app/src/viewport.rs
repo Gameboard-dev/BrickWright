@@ -40,8 +40,8 @@ use crate::panel::Panel;
 use crate::stage::{Hit, Stage};
 use crate::turning::{about_upright, along, face_at, standing, up_of, FACES, HOLD};
 use crate::view::View;
-use brickwright_core::document::{Document, Grid, Placed};
-use brickwright_core::form::Handle;
+use brickwright_core::document::{Document, Grid, Placed, UPRIGHT};
+use brickwright_core::form::{Form, Handle};
 use brickwright_render::glam::{Quat, Vec2, Vec3};
 use brickwright_render::{ball, line, Mark};
 
@@ -264,6 +264,46 @@ fn vec3(v: [i32; 3]) -> Vec3 {
     Vec3::from(v.map(|c| c as f32))
 }
 
+/// The twelve edges of a box on a grid, from `low` to `high`, as white
+/// lines in the world.
+fn frame(grid: Grid, low: [i32; 3], high: [i32; 3]) -> impl Iterator<Item = Mark> {
+    // Corner `c` is at the high side along each axis whose bit of `c` is set.
+    let corner = move |c: usize| {
+        let on_grid = [0, 1, 2].map(|a| if c >> a & 1 == 1 { high[a] } else { low[a] } as f32);
+        Vec3::from(grid.in_world(on_grid))
+    };
+    // An edge joins two corners that differ along one axis.
+    let edges =
+        (0..8).flat_map(|c| (0..3).filter(move |a| c >> a & 1 == 0).map(move |a| (c, c | 1 << a)));
+    edges.map(move |(a, b)| line(corner(a), corner(b), FRAME, [255; 3]))
+}
+
+/// Where a form let go at a point of the screen would stand: the place to
+/// add it at, and its box there, on the grid given with it. It stands with
+/// its middle under the pointer and its foot on the plane of the grid it
+/// goes `onto`, or on the ground where it gets a grid of its own. Nothing,
+/// if the pointer is not over that plane.
+#[allow(clippy::type_complexity)]
+fn landing(
+    onto: Option<&Grid>,
+    view: &View,
+    form: &str,
+    at: Vec2,
+) -> Option<([i32; 3], Grid, [i32; 3], [i32; 3])> {
+    let (low, high) = Form::new(form)?.bounds();
+    // A new grid is level, and where it stands is where the form does.
+    let ground = Grid { id: 0, at: [0.0; 3], turn: UPRIGHT };
+    let grid = onto.copied().unwrap_or(ground);
+    let turn = Quat::from_array(grid.turn);
+    let met = view.on_plane(at, Vec3::from(grid.at), turn * Vec3::Z)?;
+    let on_grid = turn.inverse() * (met - Vec3::from(grid.at));
+    let middle = (vec3(low) + vec3(high)) / 2.0;
+    let place =
+        [(on_grid.x - middle.x).round() as i32, (on_grid.y - middle.y).round() as i32, -low[2]];
+    let placed = |corner: [i32; 3]| [0, 1, 2].map(|a| corner[a] + place[a]);
+    Some((place, grid, placed(low), placed(high)))
+}
+
 /// The points of a ring about `axis` round `centre`, for drawing and for
 /// finding whether the pointer is on it.
 fn ring(centre: Vec3, axis: usize, radius: f32) -> impl Iterator<Item = Vec3> {
@@ -349,15 +389,7 @@ impl Viewport {
             Some(editor.chosen()).filter(|chosen| chosen.len() > 1).into_iter().flatten().collect();
         if let Some(grid) = pointed.and_then(|placed| editor.document.grid(placed.grid)) {
             if let Some((low, high)) = editor.document.grid_bounds(grid.id) {
-                let corner = |c: usize| {
-                    let on_grid = [0, 1, 2].map(|a| if c >> a & 1 == 1 { high[a] } else { low[a] });
-                    Vec3::from(grid.in_world(on_grid.map(|v| v as f32)))
-                };
-                // An edge joins two corners that differ along one axis.
-                let edges = (0..8).flat_map(|c| {
-                    (0..3).filter(move |a| c >> a & 1 == 0).map(move |a| (c, c | 1 << a))
-                });
-                self.marks.extend(edges.map(|(a, b)| line(corner(a), corner(b), FRAME, [255; 3])));
+                self.marks.extend(frame(*grid, low, high));
             }
             self.glowing.extend(editor.document.on_grid(grid.id).map(|placed| placed.id));
         }
@@ -458,6 +490,24 @@ impl Viewport {
                 }
             }
             self.drag = Drag::Nothing;
+        }
+
+        // A form carried from the panel's list: its box is drawn where it
+        // would stand, and it is added there when it is let go. Let go
+        // anywhere else, it is not added.
+        if let Some((form, dropped)) = panel.carried {
+            let over = at.filter(|at| rect.contains(egui::pos2(at.x, at.y)));
+            let onto = panel.onto(editor).and_then(|id| editor.document.grid(id));
+            let landed = over.and_then(|at| landing(onto, &view, form, at));
+            if let Some((place, grid, low, high)) = landed {
+                self.marks.extend(frame(grid, low, high));
+                if dropped {
+                    panel.add(editor, form, Some(place));
+                }
+            }
+            if dropped || !pointer.primary_down() {
+                panel.carried = None;
+            }
         }
 
         // Over the view and not over the panel.
@@ -1049,7 +1099,6 @@ fn faces(painter: &egui::Painter, view: &View, editor: &Editor, ray: Option<Vec3
 #[cfg(test)]
 mod tests {
     use super::*;
-    use brickwright_core::form::Form;
 
     const SIZE: egui::Vec2 = egui::vec2(1200.0, 800.0);
 
@@ -1207,6 +1256,37 @@ mod tests {
         fn top(&self) -> Vec3 {
             let high = vec3(self.cube().bounds().1);
             self.stand().point(Vec3::new(4.5, 3.5, high.z))
+        }
+    }
+
+    /// A form carried from the panel's list and let go over the view is
+    /// added with its middle under the pointer: on the selected form's
+    /// grid, or on a grid of its own where none is selected. One that is
+    /// no longer held, and was not let go over the view, is not added.
+    #[test]
+    fn a_form_let_go_over_the_view_is_added_under_the_pointer() {
+        for selected in [true, false] {
+            let mut rig = Rig::new();
+            if !selected {
+                rig.editor.apply(Command::Select(None)).unwrap();
+            }
+            let ground = Vec3::new(40.0, -30.0, 0.0);
+            let over = egui::Event::PointerMoved(rig.at(ground));
+            rig.panel.carried = Some(("circle", true));
+            rig.frame(vec![over.clone()], false);
+            let [_, added] = rig.editor.document.forms() else { panic!("one form added") };
+            let grid = rig.editor.document.grid(added.grid).unwrap();
+            assert_eq!(grid.id == rig.grid().id, selected);
+            let (low, high) = added.bounds();
+            let middle = (vec3(low) + vec3(high)) / 2.0 + vec3(added.at);
+            let stands =
+                Vec3::from(grid.in_world([middle.x, middle.y, (low[2] + added.at[2]) as f32]));
+            assert!((stands - ground).abs().max_element() <= 0.5, "{stands} is not {ground}");
+            assert_eq!(rig.panel.carried, None);
+
+            rig.panel.carried = Some(("circle", false));
+            rig.frame(vec![over], false);
+            assert_eq!((rig.editor.document.forms().len(), rig.panel.carried), (2, None));
         }
     }
 
