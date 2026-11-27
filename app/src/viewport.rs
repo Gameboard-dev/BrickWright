@@ -116,9 +116,9 @@ impl Stand {
         self.origin + self.turn * local
     }
 
-    /// Where a handle's dot is in the world, and the direction its side
-    /// moves outward.
-    fn side(&self, placed: &Placed, handle: Handle) -> (Vec3, Vec3) {
+    /// Where a handle's dot is in the world, the direction its side moves
+    /// outward, and the direction it stands clear of the form in.
+    fn side(&self, placed: &Placed, handle: Handle) -> (Vec3, Vec3, Vec3) {
         let (low, high) = placed.bounds();
         let (low, high) = (vec3(low), vec3(high));
         let mut at = (low + high) / 2.0;
@@ -129,8 +129,13 @@ impl Stand {
             let inset = halves as f32 / 2.0;
             at[axis] = if end { high[axis] - inset } else { low[axis] + inset };
         }
-        let outward = AXES[handle.axis] * if handle.high { 1.0 } else { -1.0 };
-        (self.point(at), self.turn * outward)
+        let out = |axis: usize, high: bool| AXES[axis] * if high { 1.0 } else { -1.0 };
+        let outward = out(handle.axis, handle.high);
+        let clear = handle.stands.map_or(outward, |(axis, end)| {
+            at[axis] = if end { high[axis] } else { low[axis] };
+            out(axis, end)
+        });
+        (self.point(at), self.turn * outward, self.turn * clear)
     }
 }
 
@@ -156,7 +161,7 @@ impl Stand {
     /// axis, outward, and along its second axis if it has one, towards
     /// where that makes its second setting more.
     fn pulled(&self, view: &View, placed: &Placed, handle: Handle, at: Vec2) -> [f32; 2] {
-        let (dot, outward) = self.side(placed, handle);
+        let (dot, outward, _) = self.side(placed, handle);
         let second = handle.also.map_or(0.0, |(_, axis, more)| {
             let way = self.turn * AXES[axis] * if more { 1.0 } else { -1.0 };
             view.along(at, dot, way)
@@ -167,8 +172,8 @@ impl Stand {
     /// Where a handle's dot is: off the middle of its side, clear of the
     /// form, so that it is not half sunk in it nor mistaken for part of it.
     fn dot(&self, view: &View, placed: &Placed, handle: Handle) -> Vec3 {
-        let (on_side, outward) = self.side(placed, handle);
-        on_side + outward * DOT_OFF * view.span(on_side)
+        let (on_side, _, clear) = self.side(placed, handle);
+        on_side + clear * DOT_OFF * view.span(on_side)
     }
 
     /// The handle whose dot is under a point of the screen, if it can be
@@ -833,7 +838,10 @@ fn pointers(
 /// move along a line; a ring moves along itself, round its middle.
 fn pointer_for(view: &View, grip: &Drag, at: Option<Vec2>) -> Option<egui::CursorIcon> {
     let (from, along) = match *grip {
-        Drag::Side { handle, was, stand, .. } => stand.side(&was, handle),
+        Drag::Side { handle, was, stand, .. } => {
+            let (from, along, _) = stand.side(&was, handle);
+            (from, along)
+        }
         Drag::Arrow { centre, along, .. } => (centre, along),
         Drag::Ring { centre, axis, .. } => {
             let out = view.on_plane(at?, centre, AXES[axis])? - centre;

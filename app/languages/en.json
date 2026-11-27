@@ -101,6 +101,118 @@
         }
       }
     },
+    "spline": {
+      "name": "Spline",
+      "help": "A flat band along a smooth curve through control points, lying on the ground: a winding wall or a path. Each point has a dot over it: drag it to move the point. Closed, the curve comes back to its first point and the band is a loop; filled as well, it is the shape the loop goes round. Turn it to stand it upright.",
+      "settings": {
+        "thickness": {
+          "label": "Thickness",
+          "unit": "microbricks",
+          "help": "How wide the band is in the curve's plane: half of it lies either side of the curve."
+        },
+        "depth": {
+          "label": "Depth",
+          "unit": "microbricks",
+          "help": "How deep the band is: its height as it lies flat."
+        },
+        "points": {
+          "label": "Points",
+          "unit": "",
+          "help": "How many control points the curve goes through, from 2 to 8. One more is put half way along the longest stretch between two points, and the others stay where they are. With fewer, the two ends stay and the points left are spaced evenly along the curve as it was.",
+          "limit": "A closed curve goes through 3 points at least: with 2, a third is added."
+        },
+        "closed": {
+          "label": "Closed",
+          "unit": "",
+          "help": "The curve comes back from its last point to its first, and the band is a loop."
+        },
+        "filled": {
+          "label": "Filled",
+          "unit": "",
+          "help": "What a closed curve goes round is filled in: the floor of a pond, not only its bank."
+        },
+        "x_1": {
+          "label": "Point 1 along X",
+          "unit": "microbricks",
+          "help": "Where control point 1 is along x, from the form's own middle. In the editor it is set by dragging the point's dot. A point past the last in use is kept where the last one is."
+        },
+        "y_1": {
+          "label": "Point 1 along Y",
+          "unit": "microbricks",
+          "help": "Where control point 1 is along y, from the form's own middle."
+        },
+        "x_2": {
+          "label": "Point 2 along X",
+          "unit": "microbricks",
+          "help": "Where control point 2 is along x, from the form's own middle. In the editor it is set by dragging the point's dot. A point past the last in use is kept where the last one is."
+        },
+        "y_2": {
+          "label": "Point 2 along Y",
+          "unit": "microbricks",
+          "help": "Where control point 2 is along y, from the form's own middle."
+        },
+        "x_3": {
+          "label": "Point 3 along X",
+          "unit": "microbricks",
+          "help": "Where control point 3 is along x, from the form's own middle. In the editor it is set by dragging the point's dot. A point past the last in use is kept where the last one is."
+        },
+        "y_3": {
+          "label": "Point 3 along Y",
+          "unit": "microbricks",
+          "help": "Where control point 3 is along y, from the form's own middle."
+        },
+        "x_4": {
+          "label": "Point 4 along X",
+          "unit": "microbricks",
+          "help": "Where control point 4 is along x, from the form's own middle. In the editor it is set by dragging the point's dot. A point past the last in use is kept where the last one is."
+        },
+        "y_4": {
+          "label": "Point 4 along Y",
+          "unit": "microbricks",
+          "help": "Where control point 4 is along y, from the form's own middle."
+        },
+        "x_5": {
+          "label": "Point 5 along X",
+          "unit": "microbricks",
+          "help": "Where control point 5 is along x, from the form's own middle. In the editor it is set by dragging the point's dot. A point past the last in use is kept where the last one is."
+        },
+        "y_5": {
+          "label": "Point 5 along Y",
+          "unit": "microbricks",
+          "help": "Where control point 5 is along y, from the form's own middle."
+        },
+        "x_6": {
+          "label": "Point 6 along X",
+          "unit": "microbricks",
+          "help": "Where control point 6 is along x, from the form's own middle. In the editor it is set by dragging the point's dot. A point past the last in use is kept where the last one is."
+        },
+        "y_6": {
+          "label": "Point 6 along Y",
+          "unit": "microbricks",
+          "help": "Where control point 6 is along y, from the form's own middle."
+        },
+        "x_7": {
+          "label": "Point 7 along X",
+          "unit": "microbricks",
+          "help": "Where control point 7 is along x, from the form's own middle. In the editor it is set by dragging the point's dot. A point past the last in use is kept where the last one is."
+        },
+        "y_7": {
+          "label": "Point 7 along Y",
+          "unit": "microbricks",
+          "help": "Where control point 7 is along y, from the form's own middle."
+        },
+        "x_8": {
+          "label": "Point 8 along X",
+          "unit": "microbricks",
+          "help": "Where control point 8 is along x, from the form's own middle. In the editor it is set by dragging the point's dot. A point past the last in use is kept where the last one is."
+        },
+        "y_8": {
+          "label": "Point 8 along Y",
+          "unit": "microbricks",
+          "help": "Where control point 8 is along y, from the form's own middle."
+        }
+      }
+    },
     "revolve": {
       "name": "Revolve",
       "help": "An outline turned round an upright axis: a bowl, a bell, a dome, a vase, a cone, or a hat whose brim dips and turns up. Three control points each say how far the surface is from the axis and how high, and a smooth curve goes through them in turn. Each has a dot on the form: drag it out and in, and up and down. With Shift, every point that is off the axis moves out or in with it. Hollow, it is a wall along the curve; not hollow, it is all that lies between the curve and the axis. It is built of flat facets with no steps.",
@@ -143,7 +255,8 @@
         "thickness": {
           "label": "Thickness",
           "unit": "microbricks",
-          "help": "How thick a hollow one's wall is, measured inward from the curve: the curve is the wall's outer face. It is also how much of any revolve lies under the lowest part of a dip, such as the dip of a hat's brim."
+          "help": "How thick a hollow one's wall is, measured inward from the curve: the curve is the wall's outer face. It is also how much of any revolve lies under the lowest part of a dip, such as the dip of a hat's brim.",
+          "limit": "Where the wall is steep it is built thicker than this if it must be: at least twice the gap between two of the rings it is cut by there, which is a few microbricks at the rim of a large revolve. A thinner steep wall cannot be built smooth."
         }
       }
     },

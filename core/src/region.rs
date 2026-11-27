@@ -30,9 +30,63 @@ pub enum Region {
     /// `twice` is a whole number, so the lattice is its own image too and
     /// nothing moves off it.
     Across { region: Box<Region>, axis: usize, twice: i32, both: bool },
+    /// All that is within `half` of a path of points, straight from each
+    /// to the next: a band along it. A path whose last point is its first
+    /// is a loop, and `filled`, what the loop goes round is in the region
+    /// too. A path that is no loop ends square: the band stops at the
+    /// line across each end, and does not go round it.
+    Along { path: Vec<[f64; 2]>, half: f64, filled: bool },
     /// The first region less the inside of the second: a ring is a disc less
     /// a disc, a frame a rectangle less a rectangle.
     Less(Box<Region>, Box<Region>),
+}
+
+/// Whether a point is inside a closed outline of straight edges: a line
+/// from the point to the right crosses the outline an odd number of times
+/// if it is.
+/// https://en.wikipedia.org/wiki/Point_in_polygon
+fn within(corners: &[[f64; 2]], p: [f64; 2]) -> bool {
+    let mut inside = false;
+    for (k, a) in corners.iter().enumerate() {
+        let b = corners[(k + 1) % corners.len()];
+        if (a[1] > p[1]) != (b[1] > p[1]) {
+            let across = a[0] + (p[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0]);
+            inside ^= p[0] < across;
+        }
+    }
+    inside
+}
+
+/// How far a point is from a path of points, and whether the point of the
+/// path nearest it is an end that the point is beyond: past the line
+/// across the path there.
+fn off(path: &[[f64; 2]], p: [f64; 2]) -> (f64, bool) {
+    let mut nearest = (f64::INFINITY, false);
+    for (at, pair) in path.windows(2).enumerate() {
+        let (a, b) = (pair[0], pair[1]);
+        let (step, to) = ([b[0] - a[0], b[1] - a[1]], [p[0] - a[0], p[1] - a[1]]);
+        let long = step[0] * step[0] + step[1] * step[1];
+        let along = (to[0] * step[0] + to[1] * step[1]) / long.max(1e-12);
+        let on = along.clamp(0.0, 1.0);
+        let far = (to[0] - on * step[0]).hypot(to[1] - on * step[1]);
+        if far < nearest.0 {
+            let beyond = (at == 0 && along < 0.0) || (at == path.len() - 2 && along > 1.0);
+            nearest = (far, beyond);
+        }
+    }
+    nearest
+}
+
+/// How far a point is from the line across each end of a path, the
+/// nearer of the two.
+fn off_ends(path: &[[f64; 2]], p: [f64; 2]) -> f64 {
+    let end = |at: [f64; 2], next: [f64; 2]| {
+        let step = [next[0] - at[0], next[1] - at[1]];
+        let long = step[0].hypot(step[1]).max(1e-12);
+        ((p[0] - at[0]) * step[0] + (p[1] - at[1]) * step[1]).abs() / long
+    };
+    let last = path.len() - 1;
+    end(path[0], path[1]).min(end(path[last], path[last - 1]))
 }
 
 /// How near a curve a point is taken to be on it, in microbricks.
@@ -55,22 +109,22 @@ impl Region {
                 x * x + y * y - 1.0
             }
             Region::Polygon(corners) => {
-                // A line from the point to the right crosses the outline
-                // an odd number of times if the point is inside.
-                // https://en.wikipedia.org/wiki/Point_in_polygon
-                let mut inside = false;
-                for (k, a) in corners.iter().enumerate() {
-                    let b = corners[(k + 1) % corners.len()];
-                    let (a, b) = (a.map(f64::from), b.map(f64::from));
-                    if (a[1] > p[1]) != (b[1] > p[1]) {
-                        let across = a[0] + (p[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0]);
-                        inside ^= p[0] < across;
-                    }
-                }
-                if inside {
+                let corners: Vec<[f64; 2]> = corners.iter().map(|c| c.map(f64::from)).collect();
+                if within(&corners, p) {
                     -1.0
                 } else {
                     1.0
+                }
+            }
+            Region::Along { path, half, filled } => {
+                let looped = path.first() == path.last();
+                let (far, beyond) = off(path, p);
+                if *filled && looped && within(path, p) {
+                    -1.0
+                } else if beyond && !looped {
+                    1.0
+                } else {
+                    far - half
                 }
             }
             Region::Under { curve } => {
@@ -126,6 +180,21 @@ impl Region {
                 from[*axis] = if *both { image.min(p[*axis]) } else { image };
                 region.far(from)
             }
+            // Its edge is this far from the path, or on the line across
+            // one of its ends. What a filled loop goes round is further
+            // from the edge than from the path.
+            Region::Along { path, half, filled } => {
+                let (looped, far) = (path.first() == path.last(), off(path, p).0);
+                if looped {
+                    if *filled && within(path, p) {
+                        far + half
+                    } else {
+                        (far - half).abs()
+                    }
+                } else {
+                    (far - half).abs().min(off_ends(path, p))
+                }
+            }
             Region::Under { .. } | Region::Polygon(_) => 0.0,
         }
     }
@@ -173,6 +242,50 @@ impl Region {
                 let ends = |axis: usize| corners.iter().map(move |p| p[axis]);
                 let low = [0, 1].map(|axis| ends(axis).min().unwrap_or(0));
                 let high = [0, 1].map(|axis| ends(axis).max().unwrap_or(0));
+                return (low, high);
+            }
+            // A band is a strip along each step of its path, as wide as
+            // the band, and round where two strips meet: so it reaches as
+            // far as the strips' corners, and half its width from each
+            // point of the path but its two ends. Its cells are those with corners in it, so its box is rounded
+            // inward, not outward.
+            Region::Along { path, half, .. } => {
+                let corners = |pair: &[[f64; 2]]| {
+                    let step = [pair[1][0] - pair[0][0], pair[1][1] - pair[0][1]];
+                    let long = step[0].hypot(step[1]).max(1e-12);
+                    let across = [-step[1] / long * half, step[0] / long * half];
+                    let (a, b) = (pair[0], pair[1]);
+                    [-1.0, 1.0]
+                        .map(|side| [a[0] + side * across[0], a[1] + side * across[1]])
+                        .into_iter()
+                        .chain(
+                            [-1.0, 1.0]
+                                .map(|side| [b[0] + side * across[0], b[1] + side * across[1]]),
+                        )
+                };
+                // Round each point where two strips meet it is round, as
+                // far each way as is not past a square end.
+                let joints = path.get(1..path.len().saturating_sub(1)).unwrap_or_default();
+                let round = joints
+                    .iter()
+                    .flat_map(|p| {
+                        [[-1.0, 0.0], [1.0, 0.0], [0.0, -1.0], [0.0, 1.0]]
+                            .map(|way| [p[0] + way[0] * half, p[1] + way[1] * half])
+                    })
+                    .filter(|p| self.side(*p) <= 1e-9);
+                let reached: Vec<[f64; 2]> =
+                    path.windows(2).flat_map(corners).chain(round).collect();
+                if reached.is_empty() {
+                    return ([0; 2], [0; 2]);
+                }
+                let ends = |axis: usize| reached.iter().map(move |p| p[axis]);
+                // A hair is allowed for: a corner worked out to be a last
+                // digit short of a lattice line is on it.
+                let low = [0, 1]
+                    .map(|axis| (ends(axis).fold(f64::INFINITY, f64::min) - 1e-9).ceil() as i32);
+                let high = [0, 1].map(|axis| {
+                    (ends(axis).fold(f64::NEG_INFINITY, f64::max) + 1e-9).floor() as i32
+                });
                 return (low, high);
             }
             Region::Under { curve } => {

@@ -20,6 +20,7 @@ pub mod cube;
 pub mod pyramid;
 pub mod revolve;
 pub mod sphere;
+pub mod spline;
 
 pub use arch::Arch;
 pub use circle::Circle;
@@ -27,6 +28,7 @@ pub use cube::Cube;
 pub use pyramid::Pyramid;
 pub use revolve::Revolve;
 pub use sphere::Sphere;
+pub use spline::Spline;
 
 use crate::solid::{build, Solid};
 use crate::Brick;
@@ -122,6 +124,11 @@ pub struct Handle {
     /// and in for its distance from the axis, and up and down for its
     /// height.
     pub also: Option<(usize, usize, bool)>,
+    /// The side of the box the dot stands on and clear of, if not the
+    /// side it moves: an axis, and whether its high end. A spline's
+    /// control point moves along x and y, and its dot stands on the
+    /// band's top.
+    pub stands: Option<(usize, bool)>,
 }
 
 impl Handle {
@@ -138,6 +145,7 @@ impl Handle {
             aside: None,
             inset: 0,
             also: None,
+            stands: None,
         }
     }
 }
@@ -357,7 +365,7 @@ macro_rules! forms {
     };
 }
 
-forms!(Cube, Circle, Arch, Pyramid, Sphere, Revolve);
+forms!(Cube, Circle, Arch, Spline, Pyramid, Sphere, Revolve);
 
 /// How many forms' boxes are kept (see [`Form::bounds`]).
 const KEEP: usize = 8;
