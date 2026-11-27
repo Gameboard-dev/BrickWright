@@ -59,6 +59,10 @@ form! {
     }
 }
 
+/// How far clear of the surface a control point's dot stands, in
+/// microbricks.
+const CLEAR: f64 = 2.0;
+
 /// How many points of the curve are taken between two control points. The
 /// curve between two of those is taken as straight.
 const FINE: usize = 48;
@@ -92,10 +96,15 @@ impl Revolve {
         None
     }
 
-    /// A dot for each control point, where the point is. It moves out and
-    /// in for the point's distance from the axis, and up and down for its
-    /// height. With Shift, every point that is off the axis moves out or
-    /// in with it, so the whole revolve is made wider or narrower.
+    /// A dot for each control point. It moves out and in for the point's
+    /// distance from the axis, and up and down for its height. With Shift,
+    /// every point that is off the axis moves out or in with it, so the
+    /// whole revolve is made wider or narrower.
+    ///
+    /// The dot stands off its point, square to the outline there, by half
+    /// the wall's thickness and [`CLEAR`] more: outward from the axis, or
+    /// upward where the outline is level. On the point itself it would be
+    /// inside the wall, where it could not be seen or taken hold of.
     pub fn handles(&self) -> Vec<Handle> {
         // The radii that Shift changes together, by which points are off
         // the axis: bit 0 for the first.
@@ -111,14 +120,27 @@ impl Revolve {
         ];
         let off = |point: &usize| self.get(2 * point) > 0;
         let off_axis = (0..POINTS).filter(off).fold(0, |bits, point| bits | 1 << point);
-        let (far, foot) = (self.reach(), self.foot());
-        let point = |point: usize| Handle {
-            anchored: false,
-            even: EVEN[off_axis],
-            inset: far - self.get(2 * point),
-            aside: Some((2, false, 2 * (self.get(2 * point + 1) - foot))),
-            also: Some((2 * point + 1, 2, true)),
-            ..Handle::new(2 * point, 0, true)
+        let (far, foot, outline) = (self.reach(), self.foot(), self.outline());
+        let point = |point: usize| {
+            // The way the outline runs through the point, from the points
+            // of the curve either side of it, and the way square to that.
+            let at = point * FINE;
+            let (before, after) =
+                (outline[at.saturating_sub(1)], outline[(at + 1).min(outline.len() - 1)]);
+            let (out, up) = (after[0] - before[0], after[1] - before[1]);
+            let long = out.hypot(up).max(1e-9);
+            let square =
+                if up - out >= 0.0 { [up / long, -out / long] } else { [-up / long, out / long] };
+            let off = self.half() + CLEAR;
+            let stands = [outline[at][0] + square[0] * off, outline[at][1] + square[1] * off];
+            Handle {
+                anchored: false,
+                even: EVEN[off_axis],
+                inset: far - stands[0].round() as i64,
+                aside: Some((2, false, 2 * (stands[1].round() as i64 - foot))),
+                also: Some((2 * point + 1, 2, true)),
+                ..Handle::new(2 * point, 0, true)
+            }
         };
         (0..POINTS).map(point).collect()
     }
@@ -535,9 +557,13 @@ mod tests {
         assert_eq!(dots.len(), POINTS);
         for (point, dot) in dots.iter().enumerate() {
             assert_eq!((dot.setting, dot.also), (2 * point, Some((2 * point + 1, 2, true))));
-            assert_eq!(dot.inset, dome.reach() - dome.get(2 * point));
-            let above = dome.get(2 * point + 1) - dome.foot();
-            assert_eq!(dot.aside, Some((2, false, 2 * above)));
+            // It stands clear of the wall: further from the outline than
+            // half the wall's thickness.
+            let Some((_, _, halves)) = dot.aside else { panic!("a dot has its height") };
+            let stands = [(dome.reach() - dot.inset) as f64, (halves / 2 + dome.foot()) as f64];
+            let from = dome.points()[point];
+            let far = (stands[0] - from[0]).hypot(stands[1] - from[1]);
+            assert!(far > dome.half() + 1.0 && far < dome.half() + 4.0, "point {point}: {far}");
             assert_eq!(dot.even, &[(0, 1), (2, 1)], "Shift moves the points off the axis");
         }
     }
