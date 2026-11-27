@@ -1,6 +1,6 @@
-//! Rulers along a form or a brick: one on each edge of its box that the
-//! camera looks on, with a tick per microbrick and the distance written at
-//! regular ticks.
+//! Rulers along a form or a brick: two on the face of its box that the
+//! camera is looking at, one across it and one up it, with a tick per
+//! microbrick and the distance written at regular ticks.
 //!
 //! Their lines are marks: the card draws them over the scene and leaves
 //! out what is behind a brick. Their numbers need text, so they are drawn
@@ -11,9 +11,6 @@ use brickwright_render::{line, Mark};
 
 const LINE: [u8; 3] = [236, 236, 242];
 const SHADE: [u8; 3] = [20, 22, 26];
-/// How near on the screen the middles of two rulers along one axis may
-/// be, in points, before only the nearer to the camera is drawn.
-const CLOSE: f32 = 40.0;
 /// How far off its edge a ruler stands, in microbricks.
 const OFF: f32 = 0.03;
 
@@ -23,15 +20,17 @@ const OFF: f32 = 0.03;
 /// nothing if the point is hidden behind a brick: the numbers go through
 /// it. `scale` is how many pixels a point of the screen is.
 ///
-/// A ruler lies along an edge of the box, from the edge's one end to its
-/// other, and reads from the low end. It stands off the edge by only
-/// [`OFF`], enough that the card draws it and does not take it for hidden
-/// behind the face it lies on. Its ticks point out of the box.
+/// The rulers are on the face of the box most nearly turned to the camera
+/// at `eye`. That face has two directions. The one that runs more nearly
+/// across the screen has its ruler along the face's lower edge, read from
+/// left to right. The other has its ruler along the face's left edge, read
+/// from the bottom up. So there are always two, and their numbers run the
+/// way numbers are read.
 ///
-/// Only the edges the camera at `eye` looks on have one: those of a face
-/// turned towards it. Of two along the same axis that come out close
-/// together on the screen, as the near and the far edge do when the box
-/// is seen from the side, the one nearer the camera has it.
+/// A ruler lies along its edge from the edge's one end to its other. It
+/// stands off the edge by only [`OFF`], enough that the card draws it and
+/// does not take it for hidden behind the face it lies on. Its ticks point
+/// out of the face.
 #[allow(clippy::too_many_arguments)]
 pub fn draw(
     painter: &egui::Painter,
@@ -49,54 +48,61 @@ pub fn draw(
         egui::Color32::from_rgb(LINE[0], LINE[1], LINE[2]),
     );
     let axes = [Vec3::X, Vec3::Y, Vec3::Z];
-    let (low, high) = (low.map(|v| v as f32), high.map(|v| v as f32));
-    let middle = (Vec3::from(low) + Vec3::from(high)) / 2.0;
-    // Whether the box's face on a side of an axis is turned to the camera.
-    let faces_eye = |a: usize, high_side: bool| {
-        let out = axes[a] * if high_side { 1.0 } else { -1.0 };
-        let mut on = middle;
-        on[a] = if high_side { high[a] } else { low[a] };
-        (world(on + out) - world(on)).dot(eye - world(on)) > 0.0
+    let (low, high) = (Vec3::from(low.map(|v| v as f32)), Vec3::from(high.map(|v| v as f32)));
+    let middle = (low + high) / 2.0;
+    // A point of the box: the middle, moved to a side along some axes.
+    let on = |sides: &[(usize, bool)]| {
+        let mut at = middle;
+        sides.iter().for_each(|&(a, high_side)| at[a] = if high_side { high[a] } else { low[a] });
+        at
     };
-    // The four edges along an axis: each at the low or the high side of
-    // the box along the two other axes, and a little out from both. Each
-    // is given with its zero, which way its ticks point, and how far its
-    // middle is from the camera.
-    let (world, faces_eye) = (&world, &faces_eye);
-    let edges = |axis: usize| {
-        let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
-        let sides = [(false, false), (true, false), (false, true), (true, true)];
-        sides.into_iter().filter_map(move |sides| {
-            let out = |a: usize, high: bool| axes[a] * if high { 1.0 } else { -1.0 };
-            let (out_u, out_v) = (out(u, sides.0), out(v, sides.1));
-            let (faces_u, faces_v) = (faces_eye(u, sides.0), faces_eye(v, sides.1));
-            let mut zero = Vec3::from(low);
-            zero[u] = if sides.0 { high[u] } else { low[u] };
-            zero[v] = if sides.1 { high[v] } else { low[v] };
-            // Ticks point out past the face that is turned away, where
-            // one is: off the box as it is seen.
-            let tick = if faces_u && !faces_v { out_v } else { out_u };
-            let half = axes[axis] * (high[axis] - low[axis]) / 2.0;
-            let far = (world(zero + half) - eye).length();
-            (faces_u || faces_v).then_some((axis, zero + (out_u + out_v) * OFF, tick, far))
-        })
+    let out = |a: usize, high_side: bool| axes[a] * if high_side { 1.0 } else { -1.0 };
+    // How squarely each face is turned to the camera: the most is looked at.
+    let turned = |&(a, high_side): &(usize, bool)| {
+        let at = world(on(&[(a, high_side)]));
+        (world(on(&[(a, high_side)]) + out(a, high_side)) - at).dot((eye - at).normalize())
     };
-    let mut rulers: Vec<(usize, Vec3, Vec3, f32)> = (0..3).flat_map(edges).collect();
-    rulers.sort_by(|a, b| a.3.total_cmp(&b.3));
-    // The middles on the screen of the rulers drawn so far, by axis.
-    let mut drawn: Vec<(usize, egui::Pos2)> = Vec::new();
-    for (axis, zero, tick, _) in rulers {
+    let faces = (0..3).flat_map(|a| [(a, false), (a, true)]);
+    let Some(face) = faces.max_by(|a, b| turned(a).total_cmp(&turned(b))) else { return };
+    let (u, v) = ((face.0 + 1) % 3, (face.0 + 2) % 3);
+    // The middle on the screen of the face's edge at a side of an axis.
+    let edge = |a: usize, high_side: bool| place(on(&[face, (a, high_side)]));
+    let (Some(u_low), Some(u_high), Some(v_low), Some(v_high)) =
+        (edge(u, false), edge(u, true), edge(v, false), edge(v, true))
+    else {
+        return;
+    };
+    // The direction that runs more nearly across the screen is the level
+    // one: its ruler is on the lower of the two edges along it, and the
+    // other's on the one further left.
+    let across =
+        |from: egui::Pos2, to: egui::Pos2| (to.x - from.x).abs() / from.distance(to).max(1e-6);
+    let (level, upright) =
+        if across(u_low, u_high) >= across(v_low, v_high) { (u, v) } else { (v, u) };
+    let ends = |a: usize| if a == u { (u_low, u_high) } else { (v_low, v_high) };
+    // A ruler along `axis`, on the side of `other` whose edge is lower on
+    // the screen, or further left: where it begins, which way it runs,
+    // and which way its ticks point.
+    let ruler = |axis: usize, other: usize, lower: bool| {
+        let (at_low, at_high) = ends(other);
+        let side = if lower { at_high.y > at_low.y } else { at_high.x < at_low.x };
+        // It reads from its end that is further left, or lower.
+        let (from, to) = ends(axis);
+        let backward = if lower { to.x < from.x } else { to.y > from.y };
+        let (zero, along) = match backward {
+            true => (on(&[face, (other, side), (axis, true)]), -axes[axis]),
+            false => (on(&[face, (other, side), (axis, false)]), axes[axis]),
+        };
+        let tick = out(other, side);
+        (axis, zero + (out(face.0, face.1) + tick) * OFF, along, tick)
+    };
+    for (axis, zero, along, tick) in [ruler(level, upright, true), ruler(upright, level, false)] {
         let length = (high[axis] - low[axis]) as i32;
         if length <= 0 {
             continue;
         }
-        let at = |cells: f32| zero + axes[axis] * cells;
+        let at = |cells: f32| zero + along * cells;
         let (Some(a), Some(b)) = (place(at(0.0)), place(at(length as f32))) else { continue };
-        let centre = a + (b - a) / 2.0;
-        if drawn.iter().any(|(other, at)| *other == axis && at.distance(centre) < CLOSE) {
-            continue;
-        }
-        drawn.push((axis, centre));
         // A dark line under a light one reads against bricks and sky alike.
         let (from, to) = (world(at(0.0)), world(at(length as f32)));
         marks.push(line(from, to, 3.0 * scale, SHADE));
