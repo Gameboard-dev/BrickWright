@@ -189,10 +189,11 @@ impl Revolve {
         };
         (0..POINTS - 1)
             .map(|span| {
-                let slopes = [span, span + 1].map(|point| match straight[span] {
-                    level if level == 0.0 => 0.0,
-                    level => slope(point) / level,
-                });
+                // An upright span has no change to share out.
+                let level = straight[span];
+                let slopes =
+                    [span, span + 1]
+                        .map(|point| if level == 0.0 { 0.0 } else { slope(point) / level });
                 Span {
                     heights: [heights[span], heights[span + 1]],
                     radii: [radii[span], radii[span + 1]],
