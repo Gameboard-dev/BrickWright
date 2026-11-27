@@ -464,10 +464,7 @@ impl Editor {
                 })?;
                 // A form with dots under its feet is set down above the
                 // ground, which would hide them.
-                let under = made
-                    .handles()
-                    .iter()
-                    .any(|dot| dot.aside.is_some() && dot.axis == 2 && !dot.high);
+                let under = made.handles().iter().any(|dot| dot.aside.is_some());
                 let lift = if under && at.is_none() { LIFT } else { 0 };
                 let (grid, at) = match grid {
                     Some(grid) => {

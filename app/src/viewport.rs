@@ -122,9 +122,7 @@ impl Stand {
         let (low, high) = placed.bounds();
         let (low, high) = (vec3(low), vec3(high));
         let mut at = (low + high) / 2.0;
-        let inset = handle.inset as f32;
-        at[handle.axis] =
-            if handle.high { high[handle.axis] - inset } else { low[handle.axis] + inset };
+        at[handle.axis] = if handle.high { high[handle.axis] } else { low[handle.axis] };
         if let Some((axis, end, halves)) = handle.aside {
             let inset = halves as f32 / 2.0;
             at[axis] = if end { high[axis] - inset } else { low[axis] + inset };
