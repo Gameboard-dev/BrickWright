@@ -19,7 +19,7 @@
 //! its height. An upright column of boxes is cut across at every height
 //! where one of its four corners goes into the solid or comes out, so a
 //! brick's sloped face runs straight from one ring's height to the next
-//! ring's. Each box is filled with the bricks that have its corners in the solid
+//! ring's (see [`slabs`]). Each box is filled with the bricks that have its corners in the solid
 //! for their own (see [`crate::shape::pieces`]). Most boxes take one
 //! brick. A box at the bottom of a dip in the surface, or at the top of a
 //! ridge, takes two. Neighbouring boxes share their corners, so their
@@ -89,30 +89,66 @@ type Point = [f64; 2];
 /// height at an even place to the next, both ends too.
 type Runs = BTreeMap<usize, Vec<i32>>;
 
-/// The heights a column of boxes is cut across at, lowest first, and at
-/// each which of its four `corners` are in the solid: bit 0 of a corner's
-/// place is its side along x, and bit 1 its side along y. It is cut where
-/// any of its corners goes in or comes out, and at the heights in `also`.
+/// A stretch of heights at which a corner of a column is in the solid:
+/// which of the column's four corners (bit 0 of its place is its side
+/// along x, bit 1 its side along y), and the heights it goes in at and
+/// comes out at.
+type Run = (usize, i32, i32);
+
+/// The runs of a column's corners, sorted into bodies: the pieces of the
+/// solid that pass through the column apart from one another. Two runs are
+/// of one body if they share a height, or share one with a run that does,
+/// and so on: a wall that climbs across the column is one body, and the
+/// brim of a hat and a top that overhangs it are two.
+fn bodies(runs: &[Run]) -> Vec<Vec<Run>> {
+    let mut body: Vec<usize> = (0..runs.len()).collect();
+    for one in 0..runs.len() {
+        for other in 0..one {
+            if runs[one].1 <= runs[other].2 && runs[other].1 <= runs[one].2 {
+                let (from, to) = (body[one], body[other]);
+                body.iter_mut().filter(|body| **body == from).for_each(|body| *body = to);
+            }
+        }
+    }
+    let mut sorted: Vec<Vec<Run>> = vec![Vec::new(); runs.len()];
+    (0..runs.len()).for_each(|run| sorted[body[run]].push(runs[run]));
+    sorted.retain(|body| !body.is_empty());
+    sorted
+}
+
+/// The heights one body of a column is cut across at, lowest first, and at
+/// each which corners are in it. It is cut where any corner goes into it
+/// or comes out, and at those of the heights in `also` that are within it.
 ///
-/// A corner that comes out of the solid and goes in again higher up is
-/// out of it between. If the column is cut nowhere between those two
-/// heights, the box from the one to the other would have the corner in
-/// the solid at its foot and at its top, and so all the way up. So it is
-/// cut a microbrick inside each end of such a gap as well.
-fn slabs(runs: &Runs, corners: [usize; 4], also: &[i32]) -> Vec<(i32, u8)> {
-    let of = |corner: usize| runs.get(&corners[corner]).map_or(&[][..], Vec::as_slice);
-    let mut levels: Vec<i32> = (0..4).flat_map(of).chain(also).copied().collect();
-    levels.sort_unstable();
-    let gaps = (0..4).flat_map(|corner| of(corner).get(1..).unwrap_or_default().chunks_exact(2));
-    let open = gaps.filter(|gap| !levels.iter().any(|level| gap[0] < *level && *level < gap[1]));
-    let inside: Vec<i32> = open.flat_map(|gap| [gap[0] + 1, gap[1] - 1]).collect();
-    levels.extend(inside);
+/// A brick's sloped face runs from one such height to the next: from where
+/// one corner comes out up to where another does, which are both on the
+/// body's upper face, and the same for its under face. Nothing of another
+/// body comes between, which is why each body is cut on its own: from the
+/// top of a brim up to the underside of a top that overhangs it there is
+/// no face, and a column cut at both alike would have one.
+///
+/// A corner that comes out of the body and goes in again higher up is out
+/// of it between. If no other corner goes in or comes out between those
+/// two heights, the body is cut a microbrick inside each end of the gap,
+/// so that the corner is seen to be out of it there.
+fn slabs(body: &[Run], also: &[i32]) -> Vec<(i32, u8)> {
+    let ends = body.iter().flat_map(|run| [run.1, run.2]);
+    let (low, high) = ends.clone().fold((i32::MAX, i32::MIN), |(a, b), z| (a.min(z), b.max(z)));
+    let within = also.iter().copied().filter(|level| low < *level && *level < high);
+    let mut levels: Vec<i32> = ends.chain(within).collect();
+    for (at, run) in body.iter().enumerate() {
+        // The same corner's next run: its runs are in turn from the lowest.
+        let Some(next) = body[at + 1..].iter().find(|next| next.0 == run.0) else { continue };
+        if !levels.iter().any(|level| run.2 < *level && *level < next.1) {
+            levels.extend([run.2 + 1, next.1 - 1]);
+        }
+    }
     levels.sort_unstable();
     levels.dedup();
-    let held = |corner: &usize, level: i32| {
-        of(*corner).chunks(2).any(|pair| pair[0] <= level && level <= pair[pair.len() - 1])
+    let mask = |level: i32| {
+        let held = body.iter().filter(|run| run.1 <= level && level <= run.2);
+        held.fold(0, |mask, run| mask | 1 << run.0)
     };
-    let mask = |level: i32| (0..4).filter(|c| held(c, level)).fold(0, |mask, c| mask | 1 << c);
     levels.into_iter().map(|level| (level, mask(level))).collect()
 }
 
@@ -266,9 +302,17 @@ impl Revolve {
     /// `held` (the sides of the blocks cut out of it) if there is room for
     /// that too. A square is cut finer if it is small enough that twice
     /// its numbers are no more than a sphere as wide as the square would
-    /// have: the largest such square, each time. So everywhere the cuts
-    /// are about as fine as they would be for a revolve that reached only
-    /// that far, and the finest square is a few microbricks across.
+    /// have, and if the outline is steep in its outer half: the largest
+    /// such square, each time. So where the surface is steep by the axis the
+    /// cuts are about as fine as they would be for a revolve that reached
+    /// only that far, and the finest square is a few microbricks across.
+    ///
+    /// Where a finer square meets the coarser boxes round it, the two
+    /// surfaces can differ by a microbrick, which shows as a line. So a
+    /// square is not cut finer for a surface that is nearly level there,
+    /// as the top of a dome is, which the coarser cuts follow well, and
+    /// the outermost square of a hat ends where its crown levels out
+    /// into its brim.
     fn grid(&self, held: &[f64]) -> Vec<Vec<f64>> {
         let reach = self.reach() as f64;
         let wanted = |reach: f64| Round { least: reach, wall: None }.wanted();
@@ -285,12 +329,29 @@ impl Revolve {
         };
         let mut levels: Vec<Vec<f64>> =
             (1..=wanted(reach)).rev().find_map(whole).into_iter().collect();
+        // Whether the outline is steep in the outer half of a square with
+        // this side: its steps that lie between half that distance from
+        // the axis and all of it rise and fall, added up, by more than
+        // half as much as they go out and in. A ball's are nearly level
+        // there, at its top and at its foot. The outline is as good as
+        // steep where it ends off the axis, since the solid ends there:
+        // that is the rim of a hole, which wants to be round.
+        let outline = self.outline();
+        let steep = |side: f64| {
+            let within = |point: &Point| side / 2.0 <= point[0] && point[0] <= side;
+            let steps = outline.windows(2).filter(|pair| within(&pair[0]) && within(&pair[1]));
+            let (out, up) = steps.fold((0.0, 0.0), |(out, up), pair| {
+                (out + (pair[1][0] - pair[0][0]).abs(), up + (pair[1][1] - pair[0][1]).abs())
+            });
+            let ends = [outline[0], outline[outline.len() - 1]];
+            up > out / 2.0 || ends.iter().any(|end| end[0] > 0.0 && within(end))
+        };
         while let Some(last) = levels.last() {
             let share = 1.0 / ((levels[0].len() - 1) << levels.len()) as f64;
             // The square out to cut `to` of the last, cut twice as fine.
             let finer = |to: usize| {
                 let cuts = plan(last[to], 2 * to, share, &last[1..to])
-                    .filter(|_| 2 * to <= wanted(last[to]))?;
+                    .filter(|_| 2 * to <= wanted(last[to]) && steep(last[to]))?;
                 (0..=to).all(|cut| cuts[2 * cut] == last[cut]).then_some(cuts)
             };
             match (1..last.len() - 1).rev().find_map(finer) {
@@ -459,10 +520,21 @@ impl Revolve {
             }
             let far = radius(ring).clamp(1e-6, (widest - 1e-6).max(1e-6));
             let solid = Self::crossings(&closed, far);
-            match self.hollow {
+            let mut runs = match self.hollow {
                 0 => solid,
                 _ => Self::walled(&outline, &solid, far, apart.max(self.thickness as f64)),
+            };
+            // A run is a microbrick high at least. Where the solid thins
+            // to an edge, as at the rim of a flared foot, its true height
+            // is under a microbrick: rounded, it would be one at some
+            // rings and nothing at others, and the rim would be ragged.
+            for run in runs.chunks_exact_mut(2).filter(|run| run[0] == run[1]) {
+                match run[1] < high {
+                    true => run[1] += 1,
+                    false => run[0] -= 1,
+                }
             }
+            runs
         };
         let mut runs = Runs::new();
         for kind in boxes.iter().flat_map(|(_, _, corners)| *corners) {
@@ -478,24 +550,18 @@ impl Revolve {
         // between the two rings, which it is taken to do if the ring half
         // way between them goes in and comes out about half way between
         // their heights: within a quarter of the way, and a microbrick
-        // for each height's rounding. Where it does not, the surface is a cliff between
-        // the rings, or ends there: the column is then cut a microbrick
-        // either side of each height, so that the slope is that short, and
-        // what is past it is upright.
+        // for each height's rounding. Where it does not, the surface is a
+        // cliff between the rings: the column is then cut a microbrick
+        // inside each of the two heights, so that the slope is that short
+        // and what is past it is upright. Only where all three rings go in
+        // and come out as often can their heights be told apart so.
         let steep = |one: usize, other: usize| -> Vec<i32> {
             let of = |kind: usize| runs.get(&kind).map_or(&[][..], Vec::as_slice);
             let rings = [one, other].map(|kind| (kind / kinds) as f64);
             let apart = (radius(rings[1]) - radius(rings[0])).abs();
             let between = trace((rings[0] + rings[1]) / 2.0, apart);
-            // A ring that is nowhere in the solid has no height to slope
-            // to. Where the rings go in and come out a different number of
-            // times, the solid begins or ends between them: every height
-            // of theirs is then a cliff's.
-            if of(one).is_empty() || of(other).is_empty() {
-                return Vec::new();
-            }
             if of(one).len() != of(other).len() || between.len() != of(one).len() {
-                return of(one).iter().chain(of(other)).flat_map(|at| [at - 1, at + 1]).collect();
+                return Vec::new();
             }
             let pairs = of(one).iter().zip(of(other)).zip(&between);
             let steep = pairs.filter(|((a, b), half)| {
@@ -517,15 +583,23 @@ impl Revolve {
             let edges = [(0, 1), (0, 2), (1, 3), (2, 3)];
             let cliffs = edges.into_iter().flat_map(|(a, b)| cliff(corners[a], corners[b]));
             let across: Vec<i32> = cliffs.chain(also.iter().copied()).collect();
+            let of = |corner: usize| runs.get(&corners[corner]).map_or(&[][..], Vec::as_slice);
+            let all: Vec<Run> = (0..4)
+                .flat_map(|corner| {
+                    of(corner).chunks_exact(2).map(move |run| (corner, run[0], run[1]))
+                })
+                .collect();
             let mut stack: Vec<(i32, i32, u8)> = Vec::new();
-            for pair in slabs(&runs, corners, &across).windows(2) {
-                let ((low, under), (high, over)) = (pair[0], pair[1]);
-                for &shape in pieces(under | over << 4) {
-                    match stack.last_mut() {
-                        Some(last) if shape == CUBE && *last == (last.0, low, CUBE) => {
-                            last.1 = high
+            for body in bodies(&all) {
+                for pair in slabs(&body, &across).windows(2) {
+                    let ((low, under), (high, over)) = (pair[0], pair[1]);
+                    for &shape in pieces(under | over << 4) {
+                        match stack.last_mut() {
+                            Some(last) if shape == CUBE && *last == (last.0, low, CUBE) => {
+                                last.1 = high
+                            }
+                            _ => stack.push((low, high, shape)),
                         }
-                        _ => stack.push((low, high, shape)),
                     }
                 }
             }
@@ -722,6 +796,33 @@ mod tests {
             let far = (stands[0] - from[0]).hypot(stands[1] - from[1]);
             assert!(far > 1.0 && far < 4.0, "point {point}: {far}");
             assert_eq!(dot.even, &[(0, 1), (2, 1)], "Shift moves the points off the axis");
+        }
+    }
+
+    /// Every brick of a wall is by the outline: its middle is no further
+    /// from the curve than the wall is thick, and a few microbricks for
+    /// the size of a brick. A top that overhangs a brim has open air
+    /// under it, and a neck has open air round it: no brick reaches from
+    /// the one down to the other, or stands out from the neck.
+    #[test]
+    fn a_walls_bricks_are_all_by_its_outline() {
+        let shapes = [
+            ("funnel", [[70, 60], [20, 20], [45, 30]]),
+            ("hourglass", [[40, 60], [18, 30], [40, 14]]),
+            ("ball", [[14, 0], [50, 50], [0, 100]]),
+            ("hat", [[0, 30], [16, 4], [36, 12]]),
+        ];
+        for (name, points) in shapes {
+            let wall = Revolve { hollow: 1, ..made(points) };
+            let outline = wall.outline();
+            for brick in wall.solid([0; 4]).bricks {
+                let (low, high) = (brick.min, brick.max());
+                let middle = [0, 1, 2].map(|a| (low[a] + high[a]) as f64 / 2.0);
+                let at = [middle[0].hypot(middle[1]), middle[2]];
+                let far = outline.iter().map(|p| (p[0] - at[0]).hypot(p[1] - at[1]));
+                let far = far.fold(f64::MAX, f64::min);
+                assert!(far <= wall.thickness as f64 + 6.0, "{name}: {brick:?} is {far:.1} off");
+            }
         }
     }
 
