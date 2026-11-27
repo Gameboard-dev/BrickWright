@@ -11,7 +11,7 @@ use crate::fly::Fly;
 use crate::panel::Panel;
 use crate::stage::Stage;
 use crate::viewport::Viewport;
-use brickwright_render::glam::Vec3;
+use brickwright_render::glam::{Quat, Vec3};
 use brickwright_render::{wgpu, Drawn, Gpu, Renderer};
 use std::time::Duration;
 
@@ -48,6 +48,9 @@ pub struct Asked {
     /// pointer has rested, or never.
     pub next: Option<Duration>,
 }
+
+/// How many degrees the camera looks down by when it is put back.
+const DOWN: f32 = 15.0;
 
 impl Shell {
     /// A shell that draws pictures of `format`.
@@ -100,6 +103,19 @@ impl Shell {
         let all = Some((Vec3::splat(-40.0), Vec3::splat(40.0)));
         let (low, high) = self.subject().or(renderer.bounds()).or(all).expect("a box");
         self.fly.get_or_insert_with(|| Fly::framing(low, high, view))
+    }
+
+    /// Where the camera is put back to: straight in front of what is being
+    /// worked on and a little above it, looking down on it by [`DOWN`]
+    /// degrees. The front is the side at low y of its grid, from where x
+    /// runs to the right: the side an arch's opening is seen through.
+    fn front(&self) -> [f32; 3] {
+        let placed = self.editor.selected();
+        let grid = placed.and_then(|placed| self.editor.document.grid(placed.grid));
+        let out = grid.map_or(-Vec3::Y, |grid| Quat::from_array(grid.turn) * -Vec3::Y);
+        // A grid turned to face up or down has no front on the ground.
+        let level = out.truncate().length() >= 0.01;
+        [if level { out.y.atan2(out.x).to_degrees() } else { -90.0 }, DOWN, 1.0]
     }
 
     /// Puts the camera back where it takes in what is being worked on. It
@@ -239,6 +255,7 @@ impl Shell {
         self.stage.sync(&self.editor, gpu, renderer);
         let camera = fly.camera();
         if std::mem::take(&mut self.panel.fit) {
+            self.view = self.front();
             self.fit();
         }
         renderer.marks = std::mem::take(&mut self.viewport.marks);

@@ -966,7 +966,7 @@ fn draw(
             let at = world(local);
             point(at).filter(|_| !Stand::hidden(view, stage, at))
         };
-        crate::ruler::draw(painter, marks, scale, world, place, seen, low, high);
+        crate::ruler::draw(painter, marks, scale, world, place, seen, view.eye, low, high);
     }
     // The dots: balls the card draws, and hides where the form is in
     // front. The one under the pointer is lit.
