@@ -138,12 +138,12 @@
         "hollow": {
           "label": "Hollow",
           "unit": "",
-          "help": "A wall along the curve, as thick as Thickness says: a bowl, a bell, a hat. Unticked, it is solid: all that lies between the curve and the axis."
+          "help": "A wall along the curve, as thick as Thickness says and inside the curve: a bowl, a bell, a hat. Unticked, it is solid: all that lies between the curve and the axis."
         },
         "thickness": {
           "label": "Thickness",
           "unit": "microbricks",
-          "help": "How thick a hollow one's wall is. Near the axis the wall is thicker than this where it is steep: it is built between rings that are far apart there."
+          "help": "How thick a hollow one's wall is, measured inward from the curve: the curve is the wall's outer face. It is also how much of any revolve lies under the lowest part of a dip, such as the dip of a hat's brim."
         }
       }
     },
