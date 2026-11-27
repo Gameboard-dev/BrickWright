@@ -142,68 +142,106 @@ pub const fn plane_axes(axis: usize) -> (usize, usize) {
     [(1, 2), (0, 2), (0, 1)][axis]
 }
 
-/// The lattice planes that a box is left between along each axis when
-/// shares of its size are cut flat off its sides: off its low side and its
-/// high, in hundredths. A microbrick at least is left along every axis.
-pub fn kept(low: [i32; 3], high: [i32; 3], shares: [[i64; 2]; 3]) -> [[i32; 2]; 3] {
-    std::array::from_fn(|axis| {
-        let size = (high[axis] - low[axis]) as i64;
-        let off = |side: usize| ((2 * shares[axis][side] * size + 100) / 200) as i32;
-        let from = (low[axis] + off(0)).min(high[axis] - 1);
-        [from, (high[axis] - off(1)).max(from + 1)]
+/// A block cut out of a form: along each of x, y and z, from one share of
+/// the form's size to another, in hundredths. From 0 to 100 is the whole
+/// form that way, so a block that is 50 to 100 along z and the whole form
+/// along x and y is its upper half, and one that is 50 to 100 along x and
+/// y is a quarter of it.
+pub type Block = [[i64; 2]; 3];
+
+/// A block as a box of the lattice: the planes it lies between along each
+/// axis.
+pub type Hole = [[i32; 2]; 3];
+
+/// The blocks that take something away, as boxes of the lattice within
+/// the box from `low` to `high`.
+pub fn holes(low: [i32; 3], high: [i32; 3], blocks: &[Block]) -> Vec<Hole> {
+    let hole = |block: &Block| -> Hole {
+        std::array::from_fn(|axis| {
+            let size = (high[axis] - low[axis]) as i64;
+            block[axis].map(|share| low[axis] + ((2 * share * size + 100) / 200) as i32)
+        })
+    };
+    let open = |hole: &Hole| hole.iter().all(|[from, to]| to > from);
+    blocks.iter().map(hole).filter(open).collect()
+}
+
+/// Bricks with what is in the holes cut out of them. A cube is cut
+/// through, and so is any brick across an axis it runs straight along. A
+/// sloped brick cut any other way would leave a shape no brick has: it is
+/// kept whole if its middle is out of the hole, and left out if not. So
+/// whoever makes the bricks puts their edges where the cuts are to be,
+/// where it can.
+pub fn trimmed(bricks: Vec<Brick>, holes: &[Hole]) -> Vec<Brick> {
+    let less = |brick: Brick, hole: &Hole| -> Vec<Brick> {
+        let ends = |brick: &Brick, axis: usize| (brick.min[axis], brick.max()[axis]);
+        let clear = |axis: usize| {
+            ends(&brick, axis).1 <= hole[axis][0] || ends(&brick, axis).0 >= hole[axis][1]
+        };
+        // Along an axis it cannot be cut across, it is in the hole or out
+        // of it by its middle.
+        let whole = |axis: usize| {
+            let (from, to) = ends(&brick, axis);
+            let sticks_out = from < hole[axis][0] || to > hole[axis][1];
+            let middle = (from + to).div_euclid(2);
+            !crate::shape::runs_along(brick.shape, axis)
+                && sticks_out
+                && !(hole[axis][0]..hole[axis][1]).contains(&middle)
+        };
+        if (0..3).any(|axis| clear(axis) || whole(axis)) {
+            return vec![brick];
+        }
+        // What is left of it: the parts past the hole along each axis in
+        // turn, each cut off what is still to be looked at.
+        let (mut kept, mut rest) = (Vec::new(), brick);
+        for axis in (0..3).filter(|axis| crate::shape::runs_along(brick.shape, *axis)) {
+            let (from, to) = ends(&rest, axis);
+            let part = |from: i32, to: i32| {
+                let mut part = rest;
+                (part.min[axis], part.ext[axis]) = (from, (to - from) as u16);
+                part
+            };
+            let (low, high) = (hole[axis][0].max(from), hole[axis][1].min(to));
+            kept.extend((from < low).then(|| part(from, low)));
+            kept.extend((to > high).then(|| part(high, to)));
+            rest = part(low, high);
+        }
+        kept
+    };
+    holes.iter().fold(bricks, |bricks, hole| {
+        bricks.into_iter().flat_map(|brick| less(brick, hole)).collect()
     })
 }
 
-/// Bricks with what is outside the planes of [`kept`] cut off them. A cube
-/// is cut through, and so is any brick across the axis it runs straight
-/// along. A sloped brick cut any other way would leave a shape no brick
-/// has: it is kept whole if its middle is kept, and left out if not. So
-/// whoever makes the bricks puts their edges where the cuts are to be,
-/// where it can.
-pub fn trimmed(bricks: Vec<Brick>, faces: [[i32; 2]; 3]) -> Vec<Brick> {
-    let cut = |mut brick: Brick| {
-        for (axis, [low, high]) in faces.into_iter().enumerate() {
-            let (from, to) = (brick.min[axis], brick.max()[axis]);
-            let (min, max) = match crate::shape::runs_along(brick.shape, axis) {
-                true => (from.max(low), to.min(high)),
-                false if (low..high).contains(&((from + to).div_euclid(2))) => (from, to),
-                false => return None,
-            };
-            if max <= min {
-                return None;
-            }
-            (brick.min[axis], brick.ext[axis]) = (min, (max - min) as u16);
-        }
-        Some(brick)
-    };
-    bricks.into_iter().filter_map(cut).collect()
-}
-
-/// A solid with shares of it cut flat off its sides (see [`kept`]). A
-/// slab is cut across its depth by being made less deep, and across its
-/// face by its outline being kept only within a rectangle: the outline is
-/// laid on the lattice afterwards, so the cut edge is straight and whole
-/// wherever it is. Its bricks are cut as [`trimmed`] cuts them. Parts on
-/// grids of their own are not cut. What is left stays where it was.
-pub fn cut(mut solid: Solid, shares: [[i64; 2]; 3]) -> Solid {
-    if shares == [[0; 2]; 3] {
-        return solid;
-    }
+/// A solid with blocks cut out of it. A slab that a block reaches into is
+/// made into slabs: those of its depth that are clear of the block, and
+/// one between, whose outline has the block's rectangle taken out of it.
+/// That outline is laid on the lattice afterwards, so the cut edges are
+/// straight and whole wherever they are. Its bricks are cut as [`trimmed`]
+/// cuts them. Parts on grids of their own are not cut. What is left stays
+/// where it was.
+pub fn cut(mut solid: Solid, blocks: &[Block]) -> Solid {
     let (low, high) = solid.bounds();
-    let faces = kept(low, high, shares);
-    solid.bricks = trimmed(std::mem::take(&mut solid.bricks), faces);
-    for slab in &mut solid.slabs {
-        let (u, v) = plane_axes(slab.axis);
-        (slab.from, slab.to) =
-            (slab.from.max(faces[slab.axis][0]), slab.to.min(faces[slab.axis][1]));
-        if shares[u] != [0, 0] || shares[v] != [0, 0] {
-            let corner = |side: usize| [faces[u][side] as f64, faces[v][side] as f64];
-            let window = Region::Rect { low: corner(0), high: corner(1) };
-            let whole = std::mem::replace(&mut slab.region, Region::Polygon(Vec::new()));
-            slab.region = Region::Both(Box::new(whole), Box::new(window));
-        }
+    let holes = holes(low, high, blocks);
+    solid.bricks = trimmed(std::mem::take(&mut solid.bricks), &holes);
+    for hole in &holes {
+        let less = |slab: Slab| -> Vec<Slab> {
+            let (u, v) = plane_axes(slab.axis);
+            let [from, to] = hole[slab.axis].map(|plane| plane.clamp(slab.from, slab.to));
+            let corner = |side: usize| [hole[u][side] as f64, hole[v][side] as f64];
+            let rest = Region::Less(
+                Box::new(slab.region.clone()),
+                Box::new(Region::Rect { low: corner(0), high: corner(1) }),
+            );
+            let depths = [(slab.from, from, None), (from, to, Some(rest)), (to, slab.to, None)];
+            let part = |(from, to, region): (i32, i32, Option<Region>)| {
+                let region = region.unwrap_or_else(|| slab.region.clone());
+                (to > from).then_some(Slab { region, from, to, ..slab.clone() })
+            };
+            depths.into_iter().filter_map(part).collect()
+        };
+        solid.slabs = std::mem::take(&mut solid.slabs).into_iter().flat_map(less).collect();
     }
-    solid.slabs.retain(|slab| slab.to > slab.from);
     solid
 }
 

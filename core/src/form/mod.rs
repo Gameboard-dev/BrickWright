@@ -32,8 +32,12 @@ use crate::solid::{build, Solid};
 use crate::Brick;
 use std::cell::RefCell;
 
-/// A share of a size that is cut off, in hundredths: never all of it.
-pub(crate) const SHARE: Kind = Kind::Whole { min: 0, max: 99 };
+/// How many blocks can be cut out of a form.
+pub const BLOCKS: usize = 4;
+
+/// A share of a form's size, in hundredths, at which a block cut out of
+/// it begins or ends. The panel draws the blocks itself, not row by row.
+pub(crate) const SHARE: Kind = Kind::Unseen { min: 0, max: 100 };
 
 /// The colour of a brick nobody has painted: a warm white.
 pub const UNPAINTED: [u8; 4] = [214, 208, 196, 255];
@@ -143,9 +147,9 @@ impl Handle {
 /// does something only as the others are set adds `; if` and when that
 /// is, from the form: `thickness: SIZE => 4; if |form| form.hollow != 0`.
 /// A setting the panel folds away with others adds `; in` and the name
-/// of their section: `cut_x_low: SHARE => 0; in "cut"`. With `cut` after
-/// the form's key, the table ends with the six cuts every form that can
-/// be cut flat has.
+/// of their section: `cut_1_x_from: SHARE => 0; in "cut"`. With `cut`
+/// after the form's key, the table ends with the blocks that are cut out
+/// of it.
 macro_rules! form {
     // When a setting is used: always, unless its row says when.
     (@used) => { |_| true };
@@ -153,8 +157,10 @@ macro_rules! form {
     // The section a setting is folded away in: none, unless its row says.
     (@section) => { None };
     (@section $section:literal) => { Some($section) };
-    // A form that can be cut flat: its table ends with a cut off either
-    // side of each axis, which the panel folds away under Cut.
+    // A form that can be cut: its table ends with the blocks that are cut
+    // out of it (see `crate::solid::Block`), each a share of its size to
+    // begin at and one to end at, along x, y and z. The panel lists them
+    // under Cut.
     (
         $(#[$doc:meta])*
         $name:ident, $key:literal, cut { $($rows:tt)* }
@@ -163,35 +169,55 @@ macro_rules! form {
             $(#[$doc])*
             $name, $key {
                 $($rows)*
-                /// How much is cut flat off its low side along x, in
-                /// hundredths of its size along x.
-                cut_x_low: $crate::form::SHARE => 0; in "cut",
-                /// The same off its high side along x, and so on for y
-                /// and z.
-                cut_x_high: $crate::form::SHARE => 0; in "cut",
-                cut_y_low: $crate::form::SHARE => 0; in "cut",
-                cut_y_high: $crate::form::SHARE => 0; in "cut",
-                cut_z_low: $crate::form::SHARE => 0; in "cut",
-                cut_z_high: $crate::form::SHARE => 0; in "cut",
+                cut_1_x_from: $crate::form::SHARE => 0; in "cut",
+                cut_1_x_to: $crate::form::SHARE => 0; in "cut",
+                cut_1_y_from: $crate::form::SHARE => 0; in "cut",
+                cut_1_y_to: $crate::form::SHARE => 0; in "cut",
+                cut_1_z_from: $crate::form::SHARE => 0; in "cut",
+                cut_1_z_to: $crate::form::SHARE => 0; in "cut",
+                cut_2_x_from: $crate::form::SHARE => 0; in "cut",
+                cut_2_x_to: $crate::form::SHARE => 0; in "cut",
+                cut_2_y_from: $crate::form::SHARE => 0; in "cut",
+                cut_2_y_to: $crate::form::SHARE => 0; in "cut",
+                cut_2_z_from: $crate::form::SHARE => 0; in "cut",
+                cut_2_z_to: $crate::form::SHARE => 0; in "cut",
+                cut_3_x_from: $crate::form::SHARE => 0; in "cut",
+                cut_3_x_to: $crate::form::SHARE => 0; in "cut",
+                cut_3_y_from: $crate::form::SHARE => 0; in "cut",
+                cut_3_y_to: $crate::form::SHARE => 0; in "cut",
+                cut_3_z_from: $crate::form::SHARE => 0; in "cut",
+                cut_3_z_to: $crate::form::SHARE => 0; in "cut",
+                cut_4_x_from: $crate::form::SHARE => 0; in "cut",
+                cut_4_x_to: $crate::form::SHARE => 0; in "cut",
+                cut_4_y_from: $crate::form::SHARE => 0; in "cut",
+                cut_4_y_to: $crate::form::SHARE => 0; in "cut",
+                cut_4_z_from: $crate::form::SHARE => 0; in "cut",
+                cut_4_z_to: $crate::form::SHARE => 0; in "cut",
             }
         }
 
         impl $name {
-            /// The place of the first cut in the table: those of each
-            /// axis follow, its low side's and then its high side's.
-            const CUTS: usize = Self::SETTINGS.len() - 6;
+            /// The place of the first block's first share in the table.
+            const CUTS: usize = Self::SETTINGS.len() - 6 * $crate::form::BLOCKS;
 
-            /// The shares cut off each axis: off its low side, and off
-            /// its high.
-            fn shares(&self) -> [[i64; 2]; 3] {
-                std::array::from_fn(|axis| [0, 1].map(|side| self.get(Self::CUTS + 2 * axis + side)))
+            /// The blocks cut out of it.
+            fn blocks(&self) -> [$crate::solid::Block; $crate::form::BLOCKS] {
+                std::array::from_fn(|block| {
+                    let at = Self::CUTS + 6 * block;
+                    std::array::from_fn(|axis| [0, 1].map(|end| self.get(at + 2 * axis + end)))
+                })
             }
 
-            /// Holds the two cuts of each axis to leaving something
-            /// between them.
+            /// Holds each block to ending no sooner than it begins, and
+            /// takes away one that would cut out the whole form.
             fn hold_cuts(&mut self) {
-                for high in (Self::CUTS + 1..Self::CUTS + 6).step_by(2) {
-                    self.set(high, self.get(high).min(99 - self.get(high - 1)));
+                for at in (Self::CUTS..Self::SETTINGS.len()).step_by(2) {
+                    self.set(at + 1, self.get(at + 1).max(self.get(at)));
+                }
+                for (block, cut) in self.blocks().into_iter().enumerate() {
+                    if cut == [[0, 100]; 3] {
+                        (0..6).for_each(|share| self.set(Self::CUTS + 6 * block + share, 0));
+                    }
                 }
             }
         }

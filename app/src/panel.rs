@@ -474,26 +474,79 @@ impl Panel {
             let rows = next..next + settings[next..].iter().take_while(alike).count();
             next = rows.end;
             match setting.section {
+                // The blocks cut out of the form are a list of their own.
+                Some("cut") => {
+                    egui::CollapsingHeader::new("Cut")
+                        .id_salt((id, "cut"))
+                        .show(ui, |ui| self.cuts(ui, editor, id, form, rows))
+                        .header_response
+                        .on_hover_text(text::panel("cut"));
+                }
                 Some(section) => {
                     let name = text::panel(&format!("section_{section}"));
-                    // Its rows are a low and a high for each of x, y and
-                    // z, in that order: a table of them.
-                    egui::CollapsingHeader::new(name).id_salt((id, section)).show(ui, |ui| {
-                        egui::Grid::new((id, section, "table")).show(ui, |ui| {
-                            for head in ["", "Low", "High"] {
-                                ui.label(head);
-                            }
-                            ui.end_row();
-                            for (axis, pair) in ["X", "Y", "Z"].into_iter().zip(rows.step_by(2)) {
-                                ui.label(axis);
-                                self.control(ui, editor, id, form, pair);
-                                self.control(ui, editor, id, form, pair + 1);
-                                ui.end_row();
-                            }
-                        });
-                    });
+                    egui::CollapsingHeader::new(name)
+                        .id_salt((id, section))
+                        .show(ui, |ui| rows.for_each(|i| self.row(ui, editor, id, form, i)));
                 }
                 None => rows.for_each(|i| self.row(ui, editor, id, form, i)),
+            }
+        }
+    }
+
+    /// The blocks cut out of a form (see `brickwright_core::solid::Block`),
+    /// whose shares are `rows` of its table, six to a block: each block
+    /// in use as a small table of where it begins and ends along x, y and
+    /// z, with a cross that takes it away, and a button that adds one.
+    fn cuts(
+        &mut self,
+        ui: &mut egui::Ui,
+        editor: &mut Editor,
+        id: u32,
+        form: Form,
+        rows: std::ops::Range<usize>,
+    ) {
+        let used = |at: &usize| (*at..*at + 6).any(|share| form.get(share) != 0);
+        // The form with a block's six shares as given.
+        let with = |at: usize, shares: [i64; 6]| {
+            let mut cut = form;
+            (0..6).for_each(|share| cut.set(at + share, shares[share]));
+            Command::Shape { id, form: cut }
+        };
+        let blocks = || rows.clone().step_by(6);
+        for (number, at) in blocks().enumerate().filter(|(_, at)| used(at)) {
+            ui.horizontal(|ui| {
+                ui.label(format!("Cut {}", number + 1));
+                if ui.small_button("x").on_hover_text(text::panel("cut_remove")).clicked() {
+                    self.apply(editor, with(at, [0; 6]), true);
+                }
+            });
+            egui::Grid::new((id, "cut", at)).show(ui, |ui| {
+                for head in ["", "From", "To"] {
+                    ui.label(head);
+                }
+                ui.end_row();
+                for (axis, pair) in ["X", "Y", "Z"].into_iter().zip((at..).step_by(2)) {
+                    ui.label(axis);
+                    for share in [pair, pair + 1] {
+                        let mut value = form.get(share);
+                        let drag = egui::DragValue::new(&mut value).range(0..=100).suffix(" %");
+                        let response = ui.add(drag).on_hover_text(text::panel("cut_share"));
+                        if response.changed() {
+                            let key = form.settings()[share].key.to_string();
+                            let dragging = response.dragged() && !response.drag_started();
+                            // A drag still going is part of the step it began.
+                            self.apply(editor, Command::Set { id, key, value }, !dragging);
+                        }
+                    }
+                    ui.end_row();
+                }
+            });
+        }
+        // A new block is the upper half: the whole form along x and y,
+        // and from half way up.
+        if let Some(free) = blocks().find(|at| !used(at)) {
+            if ui.button("Add cut").on_hover_text(text::panel("cut_add")).clicked() {
+                self.apply(editor, with(free, [0, 100, 0, 100, 50, 100]), true);
             }
         }
     }

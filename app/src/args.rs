@@ -317,7 +317,7 @@ mod tests {
             "--hidden",
             "--screenshot a.png",
             "--colour red",
-            "--scene cube:1x2x3x4x5x6x7x8x9x10",
+            "--scene cube:1x2x3x999",
             "--scene cube:0x2x3",
             "--scene arch:gothic",
             "--replace",

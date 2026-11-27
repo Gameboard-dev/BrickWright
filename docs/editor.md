@@ -35,7 +35,9 @@ form! {
 
 Each row gives a setting's key, its kind and range, and its usual value. The panel draws a row of controls from each row of the table. Saves, the MCP tools and the launch arguments read the same table, so a new setting appears in all of them at once. Its label and help are in [app/languages/en.json](../app/languages/en.json) under the same key.
 
-The panel shows a setting only while it does something. A wall's thickness is shown only while Hollow is ticked. A row can also name a section, and the rows of one section are folded away under its name. Every form has six cuts under Cut, shown as a table: how much is cut flat off the low side and the high side along x, y and z, in hundredths of the form's size. What is left stays where it was. A row of the table says when its setting is used, and a row that says nothing is always shown.
+The panel shows a setting only while it does something. A wall's thickness is shown only while Hollow is ticked. A row can also name a section, and the rows of one section are folded away under its name.
+
+**Cut**, which every form has, is a list of blocks cut out of the form. Each cut is a box, given as where it begins and ends along x, y and z, in hundredths of the form's size: 0 is the form's low side that way and 100 its high side. Add cut makes one that is the form's upper half (0 to 100 along x and y, 50 to 100 along z). Change its numbers to move it. A cut that is 50 to 100 along both x and y, and the whole height, takes out a quarter; a second cut can take out another. There can be four, each with a small x that takes it away. What a cut takes out is hidden, not lost, and the rest stays where it was. A row of the table says when its setting is used, and a row that says nothing is always shown.
 
 ### When a setting cannot be built
 

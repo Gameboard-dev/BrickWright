@@ -328,9 +328,10 @@ impl Revolve {
 
     /// Its solid: bricks, a box of the cuts at a time.
     ///
-    /// Where it is cut flat (see [`crate::solid::kept`]), a cut of its own
-    /// is put: across z at that height, and along x and y by one of the
-    /// rings being held there. So no brick lies across a flat face.
+    /// Where a block is cut out of it (see [`crate::solid::holes`]), cuts
+    /// of its own are put at the block's sides: across z at those heights,
+    /// and along x and y by rings being held there. So no brick lies
+    /// across a side of the block, where the lattice has room for that.
     pub fn solid(&self, colour: [u8; 4]) -> Solid {
         let (reach, count) = (self.reach(), self.count());
         let outline = self.outline();
@@ -339,9 +340,12 @@ impl Revolve {
         let (low, high) = heights.fold((f64::MAX, f64::MIN), |(a, b), z| (a.min(z), b.max(z)));
         let (low, high) = ((low - self.half()).round() as i32, (high + self.half()).round() as i32);
         let far = reach as i32;
-        let faces = crate::solid::kept([-far, -far, low], [far, far, high], self.shares());
-        // The flat faces along x and y, as distances from the axis.
-        let held: Vec<f64> = faces[..2].iter().flatten().map(|face| face.abs() as f64).collect();
+        let holes = crate::solid::holes([-far, -far, low], [far, far, high], &self.blocks());
+        // The blocks' sides along x and y, as distances from the axis.
+        let sides = holes.iter().flat_map(|hole| hole[..2].iter().flatten());
+        let mut held: Vec<f64> = sides.map(|side| side.abs() as f64).collect();
+        held.sort_by(f64::total_cmp);
+        held.dedup();
         let step = 1.0 / count as f64;
         let plan = |held: &[f64]| {
             SLACKS.into_iter().find_map(|slack| {
@@ -359,7 +363,7 @@ impl Revolve {
             _ => self.walled(&outline, &plan),
         };
         let mut levels: Vec<i32> = rings.concat();
-        levels.extend(faces[2]);
+        levels.extend(holes.iter().flat_map(|hole| hole[2]));
         levels.sort_unstable();
         levels.dedup();
         // Whether the corner on a ring at a level is in the solid: between
@@ -391,7 +395,7 @@ impl Revolve {
                 }
             }
         }
-        Solid { bricks: merge(crate::solid::trimmed(bricks, faces)), ..Solid::default() }
+        Solid { bricks: merge(crate::solid::trimmed(bricks, &holes)), ..Solid::default() }
     }
 }
 

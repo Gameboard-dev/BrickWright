@@ -54,7 +54,7 @@ A cube, a circle, an arch, a pyramid, a sphere or a revolve is a form to edit. A
 | `sphere` | A sphere 32 across. |
 | `sphere:48x32x24` | A sphere of those sizes along x and y and that height. |
 | `sphere:120x120x120x1x6` | A hollow sphere with a wall 6 thick: the last two numbers are 1 for hollow and the wall's thickness. |
-| `sphere:64x64x64x0x4x0x0x0x0x0x50` | A dome: the last six numbers are the shares cut off the low and high side along x, y and z, in hundredths, and the last of them cuts off the upper half. Every form ends with the same six. |
+| `sphere:64x64x64x0x4x0x100x0x100x50x100` | A dome: after hollow and thickness come the cuts, each a block as six numbers: where it begins and ends along x, then y, then z, in hundredths. This one is the whole ball along x and y and its upper half along z. Every form ends with four such blocks, and all zeros is no block. |
 | `revolve` | A dome that is a wall 8 thick, about 56 across and 44 high. |
 | `revolve:30x0x14x22x0x44` | A revolve through three control points in turn, each a distance from the axis and then a height. Here a bell. |
 | `revolve:0x30x16x4x36x12` | A hat: a crown on the axis, a brim that dips to 4 high and turns up to 12 at its rim. |

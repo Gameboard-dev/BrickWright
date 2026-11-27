@@ -103,24 +103,11 @@ impl Pyramid {
     /// of it. So the nearest sizes that share a step are built. A hollow
     /// cone too small for a wall and a space inside is made large enough.
     ///
-    /// On a rectangle its bricks each reach from an edge of the base to
-    /// its middle, and from the ground to the apex. So it is cut along x
-    /// or y through its middle or not at all: a cut of a quarter or more
-    /// of its size is half of it, and a lesser one none. On a triangle its
-    /// faces are on grids of their own, and it is not cut. On a circle it
-    /// is cut anywhere.
+    /// Its bricks on a rectangle each reach from an edge of the base to
+    /// its middle, and none can be cut across: a block cut out of it takes
+    /// the bricks whose middles are in it, and leaves the rest whole.
     pub fn settle(&mut self) {
         self.hold_cuts();
-        for cut in 0..6 {
-            let share = self.get(Self::CUTS + cut);
-            let held = match self.kind {
-                CIRCLE => share,
-                TRIANGLE => 0,
-                _ if cut < 4 && share >= 25 => 50,
-                _ => 0,
-            };
-            self.set(Self::CUTS + cut, held);
-        }
         match (self.kind, self.hollow != 0) {
             (TRIANGLE, _) => {
                 // Its apex is over a lattice point of each face's grid
@@ -335,7 +322,7 @@ impl Pyramid {
     /// The pyramid's bricks: centred on the origin in x and y (an odd size
     /// is centred on the middle of a cell), its base on the ground.
     pub fn solid(&self, colour: [u8; 4]) -> Solid {
-        crate::solid::cut(self.whole(colour), self.shares())
+        crate::solid::cut(self.whole(colour), &self.blocks())
     }
 
     /// Its solid before anything is cut off it.

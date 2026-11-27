@@ -146,7 +146,7 @@ impl Arch {
 
     /// Its solid: its slabs.
     pub fn solid(&self, colour: [u8; 4]) -> Solid {
-        crate::solid::cut(Solid::of(self.slabs(colour)), self.shares())
+        crate::solid::cut(Solid::of(self.slabs(colour)), &self.blocks())
     }
 
     /// A dot on each side for the span, on the top for the rise, on each
