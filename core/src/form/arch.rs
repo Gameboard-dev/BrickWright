@@ -38,8 +38,8 @@ form! {
         /// Whether the opening is walled up, which makes the arch a solid.
         filled: Kind::Flag => 0,
         /// How full the shoulders of a curved arch are: a parabola at 0,
-        /// an arc of a circle at 25, half an ellipse at 50, and upright
-        /// sides under a flatter head at 100.
+        /// the round arch at 50, and upright sides under a flatter head
+        /// at 100.
         fullness: Kind::Whole { min: 0, max: 100 } => 50; if |form| form.kind == CURVED,
     }
 }
@@ -59,22 +59,18 @@ type Shape = (f64, Box<dyn Fn(f64) -> f64>);
 /// curved arch's.
 ///
 /// A curved arch is one of a run of curves, by how full its shoulders
-/// are, between four that have names:
+/// are, between three that have names:
 ///
 /// - with no fullness, a parabola, which a low catenary (a hanging chain
 ///   upside down) is close to;
-/// - with a quarter of it, the round arch: an arc of a circle through both
-///   feet and the crown. No arc of a circle is higher than half its span,
-///   so a higher arch is half an ellipse there;
-/// - with half of it, half an ellipse, which is a half circle where the
-///   rise is half the span;
-/// - with all of it, upright sides under a flatter head: the ellipse's
-///   heights, each the square root of its share of the rise.
+/// - with half of it, the round arch: an arc of a circle through both feet
+///   and the crown. As high as half its span, that is a half circle. No
+///   arc of a circle is higher than that, so a higher arch is a half
+///   circle on straight legs;
+/// - with all of it, upright sides under a flatter head.
 ///
-/// Between the first three, each point of the curve is that far along the
-/// straight line from its place on the one to its place on the other. Past
-/// the ellipse, its heights are raised to a power that falls from a half
-/// to a quarter.
+/// Between two of them, each point of the curve is that far along the
+/// straight line from its place on the one to its place on the other.
 fn curve(kind: i64, fullness: i64, half: f64, rise: f64, out: f64) -> Vec<[f64; 2]> {
     let (a, b) = (half + out, rise + out);
     // The height `b (1 - (x / a)²)` raised to a power: a parabola with 1,
@@ -82,19 +78,23 @@ fn curve(kind: i64, fullness: i64, half: f64, rise: f64, out: f64) -> Vec<[f64; 
     let powered = |power: f64| -> Shape {
         (a, Box::new(move |x: f64| b * (1.0 - (x / a) * (x / a)).max(0.0).powf(power)))
     };
+    // The band's outer arc has the same middle as the opening's, so the
+    // band is as thick all the way round.
     let round = || -> Shape {
         if rise > half {
-            return powered(0.5);
+            let (legs, radius) = (rise - half, half + out);
+            return (
+                radius,
+                Box::new(move |x: f64| legs + (radius * radius - x * x).max(0.0).sqrt()),
+            );
         }
-        // The band's outer arc has the same middle, so it is as thick all
-        // the way round.
         let radius = (half * half + rise * rise) / (2.0 * rise);
         let (centre, radius) = (rise - radius, radius + out);
         let arc = move |x: f64| centre + (radius * radius - x * x).max(0.0).sqrt();
         ((radius * radius - centre * centre).sqrt(), Box::new(arc))
     };
     // The curves it is between, each with its share.
-    let shapes: Vec<(f64, Shape)> = match (kind, fullness as f64 / 25.0) {
+    let shapes: Vec<(f64, Shape)> = match (kind, fullness as f64 / 50.0) {
         // Two arcs that meet at a point, each centred on the ground on the
         // far side of the middle. The band's outer arcs have the same
         // centres, so its crown is pointed too.
@@ -106,9 +106,7 @@ fn curve(kind: i64, fullness: i64, half: f64, rise: f64, out: f64) -> Vec<[f64; 
             vec![(1.0, (half + out, Box::new(arc)))]
         }
         (_, full) if full <= 1.0 => vec![(1.0 - full, powered(1.0)), (full, round())],
-        (_, full) if full <= 2.0 => vec![(2.0 - full, round()), (full - 1.0, powered(0.5))],
-        // Past the ellipse the power goes on falling: by half again at 100.
-        (_, full) => vec![(1.0, powered(0.5f64.powf(full / 2.0)))],
+        (_, full) => vec![(2.0 - full, round()), (full - 1.0, powered(0.25))],
     };
     let reach = shapes.iter().map(|(_, (reach, _))| *reach).fold(0.0, f64::max);
     // The points are evenly spaced round a half turn, not along the ground:
@@ -236,8 +234,14 @@ mod tests {
                 let (first, last) = (points[0], points[points.len() - 1]);
                 let crown = points[points.len() / 2];
                 let name = KINDS[kind as usize];
+                // A round arch higher than a half circle stands on straight
+                // legs, which its curve begins and ends at the top of.
+                let legs = if kind == CURVED { (rise - half).max(0.0) } else { 0.0 };
                 for (foot, x) in [(first, -half), (last, half)] {
-                    assert!((foot[0] - x).abs() < 1e-6 && foot[1].abs() < 1e-3, "{name}: {foot:?}");
+                    assert!(
+                        (foot[0] - x).abs() < 1e-6 && (foot[1] - legs).abs() < 1e-3,
+                        "{name}: {foot:?}"
+                    );
                 }
                 assert!(
                     crown[0].abs() < 1e-9 && (crown[1] - rise).abs() < 1e-6,
@@ -452,10 +456,11 @@ mod tests {
         assert_eq!(round.rise, 10, "any other kind is as low as asked");
     }
 
-    /// A curved arch is a parabola with no fullness and half an ellipse
-    /// with half of it. With a quarter of it, it is an arc of a circle
-    /// through its feet and crown, where it is no higher than half its
-    /// span. The fuller it is, the more of its box it fills.
+    /// A curved arch is a parabola with no fullness and round with half
+    /// of it: an arc of a circle through its feet and crown, a half
+    /// circle where it is as high as half its span, and a half circle on
+    /// straight legs where it is higher. The fuller it is, the more of its
+    /// box it fills.
     #[test]
     fn a_curved_arch_fills_out_with_its_fullness() {
         let at = |fullness: i64, x: f64| {
@@ -463,22 +468,24 @@ mod tests {
             let near = |p: &&[f64; 2]| ((p[0] - x).abs() * 1e6) as i64;
             points.iter().min_by_key(near).expect("points")[1]
         };
-        // Three quarters of the way out, a parabola is at 7/16 of its rise
-        // and an ellipse at the square root of that.
+        // Three quarters of the way out, a parabola is at 7/16 of its rise.
         assert!((at(0, 15.0) - 30.0 * 7.0 / 16.0).abs() < 0.2, "{}", at(0, 15.0));
-        assert!((at(50, 15.0) - 30.0 * (7f64 / 16.0).sqrt()).abs() < 0.2, "{}", at(50, 15.0));
-        assert!(at(0, 15.0) < at(25, 15.0) && at(50, 15.0) < at(75, 15.0));
-        assert!(at(75, 15.0) < at(100, 15.0) && at(100, 15.0) < 30.0);
+        assert!(at(0, 15.0) < at(25, 15.0) && at(25, 15.0) < at(50, 15.0));
+        // 40 wide and 30 high, the round arch is a half circle of radius
+        // 20 on legs 10 long.
+        for point in curve(CURVED, 50, 20.0, 30.0, 0.0) {
+            let far = point[0].hypot(point[1] - 10.0);
+            assert!(point[1] < 10.0 + 1e-9 || (far - 20.0).abs() < 1e-6, "{point:?}");
+        }
+        // 60 wide and 30 high, it is a half circle and nothing else.
+        for point in curve(CURVED, 50, 30.0, 30.0, 0.0) {
+            assert!((point[0].hypot(point[1]) - 30.0).abs() < 1e-6, "{point:?}");
+        }
         // 60 wide and 12 high, it is an arc of the circle of radius 43.5
         // whose middle is 31.5 under the ground.
-        for point in curve(CURVED, 25, 30.0, 12.0, 0.0) {
+        for point in curve(CURVED, 50, 30.0, 12.0, 0.0) {
             let far = point[0].hypot(point[1] + 31.5);
             assert!((far - 43.5).abs() < 1e-6, "{point:?} is {far} from the middle");
-        }
-        // And with half its fullness it is half an ellipse there too.
-        for point in curve(CURVED, 50, 30.0, 12.0, 0.0) {
-            let on = (point[0] / 30.0).powi(2) + (point[1] / 12.0).powi(2);
-            assert!((on - 1.0).abs() < 1e-9, "{point:?}");
         }
         let area = |fullness: i64| {
             let made = Arch { fullness, filled: 1, ..arch(CURVED) };

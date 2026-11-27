@@ -43,14 +43,14 @@ form! {
     Revolve, "revolve", cut {
         /// How far the surface is from the axis at the first control
         /// point, in microbricks.
-        radius_1: RADIUS => 24,
+        radius_1: RADIUS => 0,
         /// How high the first control point is above the ground.
-        height_1: HEIGHT => 0,
+        height_1: HEIGHT => 30,
         /// The same for the second control point, and for the third.
-        radius_2: RADIUS => 20,
-        height_2: HEIGHT => 24,
-        radius_3: RADIUS => 0,
-        height_3: HEIGHT => 40,
+        radius_2: RADIUS => 16,
+        height_2: HEIGHT => 4,
+        radius_3: RADIUS => 36,
+        height_3: HEIGHT => 12,
         /// Whether it is a wall along its outline, and not all that lies
         /// between the outline and the axis.
         hollow: Kind::Flag => 1,
@@ -553,10 +553,10 @@ mod tests {
     /// dot where it is, which moves it both ways.
     #[test]
     fn it_is_given_some_width_and_each_point_has_a_dot() {
-        let mut made = made([[0, 30], [0, 10], [0, 11]]);
-        made.settle();
-        assert_eq!(made.points(), [[0.0, 30.0], [1.0, 10.0], [0.0, 11.0]]);
-        let dome = Revolve::default();
+        let mut flat = made([[0, 30], [0, 10], [0, 11]]);
+        flat.settle();
+        assert_eq!(flat.points(), [[0.0, 30.0], [1.0, 10.0], [0.0, 11.0]]);
+        let dome = Revolve { hollow: 1, ..made([[24, 0], [20, 24], [0, 40]]) };
         let dots = dome.handles();
         assert_eq!(dots.len(), POINTS);
         for (point, dot) in dots.iter().enumerate() {

@@ -42,10 +42,10 @@ A cube, a circle, an arch, a pyramid, a sphere or a revolve is a form to edit. A
 | `circle` | A ring of radius 24, lying flat. |
 | `circle:24x4x4` | A ring of that radius, thickness and depth. |
 | `circle:24x4x4x14x0` | The same stretched 14 further along x, and 0 along y: an oval. |
-| `arch` | A curved arch 40 wide and 30 high: half an ellipse. |
+| `arch` | A round arch 40 wide and 30 high: a half circle on legs 10 long. |
 | `arch:pointed:40x40x0x4x6` | An arch of that kind, span, rise, length of legs, thickness and depth. The kinds are `curved` and `pointed`. |
 | `arch:curved:40x20x10x4x6:1` | A half circle on legs 10 long, filled (`1`) or open (`0`). |
-| `arch:curved:40x30x0x4x6x0x80` | A curved arch with full shoulders: the last number is its fullness, from 0 (a parabola) through 25 (an arc of a circle) and 50 (half an ellipse) to 100 (upright sides under a flatter head). The 0 before it is for not filled. |
+| `arch:curved:40x30x0x4x6x0x80` | A curved arch with full shoulders: the last number is its fullness, from 0 (a parabola) through 50 (the round arch) to 100 (upright sides under a flatter head). The 0 before it is for not filled. |
 | `pyramid` | A pyramid 24 by 24 at its base and 16 high. |
 | `pyramid:25x17x12` | A pyramid of that base and height. |
 | `pyramid:24x24x16x1` | The same as `pyramid`, hollow: the last number is 1 for hollow and 0 for solid. |
@@ -55,7 +55,7 @@ A cube, a circle, an arch, a pyramid, a sphere or a revolve is a form to edit. A
 | `sphere:48x32x24` | A sphere of those sizes along x and y and that height. |
 | `sphere:120x120x120x1x6` | A hollow sphere with a wall 6 thick: the last two numbers are 1 for hollow and the wall's thickness. |
 | `sphere:64x64x64x0x4x0x100x0x100x50x100` | A dome: after hollow and thickness come the cuts, each a block as six numbers: where it begins and ends along x, then y, then z, in hundredths. This one is the whole ball along x and y and its upper half along z. Every form ends with four such blocks, and all zeros is no block. |
-| `revolve` | A dome that is a wall 8 thick, about 56 across and 44 high. |
+| `revolve` | A hat that is a wall 8 thick: a crown, and a brim that dips and turns up. |
 | `revolve:30x0x14x22x0x44` | A revolve through three control points in turn, each a distance from the axis and then a height. Here a bell. |
 | `revolve:0x30x16x4x36x12` | A hat: a crown on the axis, a brim that dips to 4 high and turns up to 12 at its rim. |
 | `revolve:12x0x26x30x14x70x0` | A solid vase: the 0 after the points is for not hollow. With `1` and a number after it, a wall of that thickness. |

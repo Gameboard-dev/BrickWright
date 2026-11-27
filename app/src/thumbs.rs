@@ -28,6 +28,12 @@ const VIEW: [f32; 3] = [-60.0, 25.0, 1.0];
 /// are.
 const DRAWN: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 
+/// The settings a form's picture is taken with, where they are not its
+/// usual ones: each by its place in the form's table. A sphere is shown
+/// larger than it is added, so that its facets are fine enough to read
+/// as round at the picture's size.
+const SHOWN: [(&str, &[(usize, i64)]); 1] = [("sphere", &[(0, 48), (1, 48), (2, 48)])];
+
 /// What is behind the form in its picture: the dark grey of the panel, as
 /// the amounts of light that the card clears to.
 const BEHIND: wgpu::Color = wgpu::Color { r: 0.024, g: 0.024, b: 0.027, a: 1.0 };
@@ -51,7 +57,10 @@ impl Thumbs {
         panel: &mut Panel,
     ) {
         for index in std::mem::take(&mut panel.wanted) {
-            let form = Form::new(Form::KEYS[index]).expect("a form's key");
+            let key = Form::KEYS[index];
+            let mut form = Form::new(key).expect("a form's key");
+            let shown = SHOWN.iter().filter(|(shown, _)| *shown == key);
+            shown.flat_map(|(_, settings)| *settings).for_each(|&(at, value)| form.set(at, value));
             let picture = thumbs.get_or_insert_with(|| Thumbs::new(gpu)).draw(gpu, painter, form);
             panel.thumbs[index] = Some(picture);
         }
