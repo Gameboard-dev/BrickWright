@@ -41,9 +41,10 @@
 //!
 //! Every choice is made from the outline's own geometry, never from the
 //! direction it is walked in, so a region that is its own mirror image
-//! still comes out as one. Where the loops cannot be traced or filled
-//! cleanly (an outline that touches itself, or a band so thin that two ramps
-//! want one cell), the pieces are returned as they came.
+//! still comes out as one. Where the taut loops cannot be filled cleanly (a
+//! band or a slot so thin that two ramps want one cell), they are filled
+//! with less done to them. Where the loops cannot be traced (an outline
+//! that touches itself), the pieces are returned as they came.
 
 use crate::quantise::{Laid, Piece};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -58,11 +59,16 @@ type Inside<'a> = &'a dyn Fn([f64; 2]) -> bool;
 /// where a long edge might be a curve or might be straight.
 pub(crate) fn taut(laid: impl Into<Laid>, inside: Inside) -> Vec<Piece> {
     let laid = laid.into();
-    let smoothed = outlines_of(&laid.pieces, &laid.seams).and_then(|loops| {
-        let loops: Vec<Vec<Point>> = loops.iter().map(|ring| smooth(ring, inside)).collect();
-        fill(&joined(&loops)?)
-    });
-    smoothed.unwrap_or_else(|| laid.all())
+    let Some(traced) = outlines_of(&laid.pieces, &laid.seams) else { return laid.all() };
+    let smoothed: Vec<Vec<Point>> = traced.iter().map(|ring| smooth(ring, inside)).collect();
+    // Where the taut outlines cannot be filled, as where two edges of a
+    // narrow slot each want a long wedge through the same cells, the
+    // outlines are filled with less done to them: first with their
+    // wedges left unjoined, then as they were traced. Each still gives
+    // large rectangles, where the pieces as they came are single cells.
+    let tried = [joined(&smoothed), Some(smoothed), joined(&traced), Some(traced)];
+    let filled = tried.into_iter().flatten().find_map(|loops| fill(&loops));
+    filled.unwrap_or_else(|| laid.all())
 }
 
 /// The pieces of a region whose outline is already on the lattice: loops

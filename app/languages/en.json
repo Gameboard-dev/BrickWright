@@ -1019,13 +1019,11 @@
     "cut_share": "A place along this axis, in hundredths of the form's size: 0 is its low side and 100 its high side. A cube, a circle and an arch are cut exactly here. A sphere and a revolve are too, where the lattice has room; a pyramid on a rectangle loses the bricks whose middles are in the block.",
     "preset": "Outlines to start from. Choosing one moves the three control points to that outline and changes nothing else: Hollow, Thickness and the cuts stay. The dots can then be dragged as before.",
     "preset_sombrero": "Sombrero",
-    "preset_dome": "Dome",
-    "preset_bell": "Bell",
+    "preset_onion": "Onion dome",
     "preset_bowl": "Bowl",
-    "preset_vase": "Vase",
     "preset_cone": "Cone",
     "preset_tube": "Tube",
-    "preset_ball": "Ball"
+    "preset_vortex": "Vortex"
   },
   "controls": {
     "forward": {

@@ -31,11 +31,8 @@ const DRAWN: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 /// The settings a form's picture is taken with, where they are not its
 /// usual ones: each by its place in the form's table. A sphere is shown
 /// larger than it is added, so that its facets are fine enough to read
-/// as round at the picture's size. A spline is shown wide and shallow, as
-/// a footpath is, which reads as a winding band where a narrow one reads
-/// as a line.
-const SHOWN: [(&str, &[(usize, i64)]); 2] =
-    [("sphere", &[(0, 48), (1, 48), (2, 48)]), ("spline", &[(0, 8), (1, 1)])];
+/// as round at the picture's size.
+const SHOWN: [(&str, &[(usize, i64)]); 1] = [("sphere", &[(0, 48), (1, 48), (2, 48)])];
 
 /// What is behind the form in its picture: the dark grey of the panel, as
 /// the amounts of light that the card clears to.

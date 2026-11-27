@@ -27,9 +27,10 @@ form! {
     Spline, "spline", cut flat 2 {
         /// The band's width in the curve's plane, half of it either side
         /// of the curve.
-        thickness: Kind::Whole { min: 1, max: LONGEST as i64 } => 4,
-        /// The band's depth across the plane.
-        depth: Kind::Whole { min: 1, max: LONGEST as i64 } => 4,
+        thickness: Kind::Whole { min: 1, max: LONGEST as i64 } => 8,
+        /// The band's depth across the plane. It starts as wide and as
+        /// shallow as a footpath.
+        depth: Kind::Whole { min: 1, max: LONGEST as i64 } => 1,
         /// Whether the curve comes back from its last point to its first.
         closed: Kind::Flag => 0,
         /// Whether what a closed curve goes round is filled in.
@@ -320,10 +321,11 @@ impl Spline {
         None
     }
 
-    /// A dot over each control point, which moves it along x and along y,
-    /// and one on its top for the depth. The points' dots stand on the
-    /// band's top, where they can be seen and taken hold of: at the
-    /// height of the curve they would be inside the band.
+    /// A dot over each control point, which moves it along x and along y.
+    /// The dots stand on the band's top, where they can be seen and taken
+    /// hold of: at the height of the curve they would be inside the band.
+    /// The depth has no dot: among the points' dots it would be taken for
+    /// one of them, so it is set in the panel.
     pub fn handles(&self) -> Vec<Handle> {
         let (low, high) = Form::Spline(*self).bounds();
         let point = |at: usize| {
@@ -337,8 +339,7 @@ impl Spline {
                 ..Handle::new(FIRST + 2 * at, 0, true)
             }
         };
-        let depth = Handle { even: &[(1, 2)], ..Handle::new(1, 2, true) };
-        (0..self.points as usize).map(point).chain([depth]).collect()
+        (0..self.points as usize).map(point).collect()
     }
 
     /// Its solid: its slab, less the blocks cut out of it.
@@ -457,6 +458,19 @@ mod tests {
         assert_ne!(one.through()[0], one.through()[1]);
     }
 
+    /// A spline that doubles back close beside itself is still built of
+    /// large bricks: the slot between its two legs is too narrow for the
+    /// long wedges each side of it wants, and its outline is then filled
+    /// with less done to it, not left as single cells.
+    #[test]
+    fn a_hairpin_is_not_left_as_single_cells() {
+        let out = [[-60, 0], [-40, 20], [-20, 0], [10, -10], [40, -20], [70, -30], [100, -40]];
+        let back = [[71, -27], [41, -17], [11, -7], [-10, 20], [10, 40], [40, 45], [70, 40]];
+        let points: Vec<[i64; 2]> = out.into_iter().chain(back).collect();
+        let bricks = build(&made(&points).solid([0; 4]));
+        assert!(bricks.len() < 400, "{} bricks", bricks.len());
+    }
+
     /// Smoothed all the way, the curve begins and ends on its first and
     /// last points and passes inside the others: it is shorter, and it
     /// does not reach the points it bends towards. Half way, it is
@@ -511,9 +525,9 @@ mod tests {
     fn each_point_has_a_dot_over_it() {
         let spline = Spline::default();
         let dots = spline.handles();
-        assert_eq!(dots.len(), 5);
+        assert_eq!(dots.len(), 4, "one for each point, and none for the depth");
         let (low, high) = Form::Spline(spline).bounds();
-        for (at, dot) in dots[..4].iter().enumerate() {
+        for (at, dot) in dots.iter().enumerate() {
             let [x, y] = spline.all()[at];
             let Some((1, false, halves)) = dot.aside else { panic!("a dot has its y") };
             assert_eq!((high[0] as i64 - dot.inset, low[1] as i64 + halves / 2), (x, y));

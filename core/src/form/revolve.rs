@@ -76,15 +76,13 @@ form! {
 /// Outlines to start from, each by its key: the three control points in
 /// turn, each a distance from the axis and a height. Choosing one sets the
 /// points and nothing else, and the points can then be moved as before.
-pub const PRESETS: [(&str, [[i64; 2]; POINTS]); 8] = [
+pub const PRESETS: [(&str, [[i64; 2]; POINTS]); 6] = [
     ("sombrero", [[0, 30], [16, 4], [36, 12]]),
-    ("dome", [[24, 0], [20, 24], [0, 40]]),
-    ("bell", [[30, 0], [14, 22], [0, 44]]),
+    ("onion", [[16, 0], [28, 22], [0, 56]]),
     ("bowl", [[0, 0], [22, 6], [30, 24]]),
-    ("vase", [[12, 0], [26, 30], [14, 70]]),
     ("cone", [[30, 0], [15, 30], [0, 60]]),
     ("tube", [[20, 0], [20, 20], [20, 40]]),
-    ("ball", [[0, 0], [24, 24], [0, 48]]),
+    ("vortex", [[10, 0], [14, 30], [40, 48]]),
 ];
 
 /// How far clear of the surface a control point's dot stands, in
@@ -769,8 +767,26 @@ mod tests {
         Revolve { hollow: 0, ..Revolve::default() }.preset(points)
     }
 
-    /// Outlines to try: the presets.
-    const OUTLINES: [(&str, [[i64; 2]; POINTS]); 8] = PRESETS;
+    /// Outlines to try: a dome, a bell, a vase, a cone, a cylinder, a
+    /// ball, and a hat whose brim dips and turns up.
+    const OUTLINES: [(&str, [[i64; 2]; POINTS]); 7] = [
+        ("dome", [[24, 0], [20, 24], [0, 40]]),
+        ("bell", [[30, 0], [14, 22], [0, 44]]),
+        ("vase", [[12, 0], [26, 30], [14, 70]]),
+        ("cone", [[30, 0], [15, 30], [0, 60]]),
+        ("cylinder", [[20, 0], [20, 20], [20, 40]]),
+        ("ball", [[0, 0], [24, 24], [0, 48]]),
+        ("hat", [[0, 30], [16, 4], [36, 12]]),
+    ];
+
+    /// Every outline to start from builds, hollow as it is added.
+    #[test]
+    fn every_preset_builds() {
+        for (name, points) in PRESETS {
+            let bricks = Revolve::default().preset(points).solid([0; 4]).bricks;
+            assert!(!bricks.is_empty(), "{name}");
+        }
+    }
 
     /// The true volume of the closed outline turned round its axis: a
     /// slice for each step of it, added up with their signs.
@@ -799,7 +815,7 @@ mod tests {
         // A top on the axis is a blunt point: the curve arrives there
         // rising, and less steeply than the straight line from the middle
         // point, which rises 16 in 20.
-        let dome = made(OUTLINES[1].1).outline();
+        let dome = made(OUTLINES[0].1).outline();
         let (last, before) = (dome[dome.len() - 1], dome[dome.len() - 2]);
         let (rise, run) = (last[1] - before[1], before[0] - last[0]);
         assert!(rise / run > 0.2 && rise / run < 0.6, "{before:?} to {last:?}");

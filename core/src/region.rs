@@ -247,8 +247,7 @@ impl Region {
             // A band is a strip along each step of its path, as wide as
             // the band, and round where two strips meet: so it reaches as
             // far as the strips' corners, and half its width from each
-            // point of the path but its two ends. Its cells are those with corners in it, so its box is rounded
-            // inward, not outward.
+            // point of the path but its two ends.
             Region::Along { path, half, .. } => {
                 let corners = |pair: &[[f64; 2]]| {
                     let step = [pair[1][0] - pair[0][0], pair[1][1] - pair[0][1]];
@@ -279,13 +278,11 @@ impl Region {
                     return ([0; 2], [0; 2]);
                 }
                 let ends = |axis: usize| reached.iter().map(move |p| p[axis]);
-                // A hair is allowed for: a corner worked out to be a last
-                // digit short of a lattice line is on it.
-                let low = [0, 1]
-                    .map(|axis| (ends(axis).fold(f64::INFINITY, f64::min) - 1e-9).ceil() as i32);
-                let high = [0, 1].map(|axis| {
-                    (ends(axis).fold(f64::NEG_INFINITY, f64::max) + 1e-9).floor() as i32
-                });
+                // An edge is laid at the lattice line nearest it.
+                let low =
+                    [0, 1].map(|axis| ends(axis).fold(f64::INFINITY, f64::min).round() as i32);
+                let high =
+                    [0, 1].map(|axis| ends(axis).fold(f64::NEG_INFINITY, f64::max).round() as i32);
                 return (low, high);
             }
             Region::Under { curve } => {
