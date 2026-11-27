@@ -15,11 +15,10 @@ use crate::merge::LONGEST;
 use crate::region::Region;
 use crate::solid::{Slab, Solid};
 
-const KINDS: &[&str] = &["round", "pointed", "elliptical", "catenary", "parabolic"];
+const KINDS: &[&str] = &["round", "pointed", "curved"];
 const ROUND: i64 = 0;
 const POINTED: i64 = 1;
-const ELLIPTICAL: i64 = 2;
-const CATENARY: i64 = 3;
+const CURVED: i64 = 2;
 
 form! {
     /// A band over an opening, or with `filled` the opening walled up too.
@@ -39,6 +38,9 @@ form! {
         depth: Kind::Whole { min: 1, max: LONGEST as i64 } => 6,
         /// Whether the opening is walled up, which makes the arch a solid.
         filled: Kind::Flag => 0,
+        /// How full the shoulders of a curved arch are: from a parabola at
+        /// 0, through half an ellipse at 50, to nearly square at 100.
+        fullness: Kind::Whole { min: 0, max: 100 } => 50; if |form| form.kind == CURVED,
     }
 }
 
@@ -49,8 +51,9 @@ const POINTS: f64 = 8.0;
 
 /// The curve of an arch `kind` whose opening is `2 * half` wide and `rise`
 /// high, set outward by `out`: its height above the ground at each distance
-/// from the middle, as points from one foot to the other.
-fn curve(kind: i64, half: f64, rise: f64, out: f64) -> Vec<[f64; 2]> {
+/// from the middle, as points from one foot to the other. `fullness` is a
+/// curved arch's.
+fn curve(kind: i64, fullness: i64, half: f64, rise: f64, out: f64) -> Vec<[f64; 2]> {
     // Each kind gives the curve's reach to either side of the middle and
     // its height at a distance `x` from the middle.
     let (reach, height): (f64, Box<dyn Fn(f64) -> f64>) = match kind {
@@ -76,24 +79,16 @@ fn curve(kind: i64, half: f64, rise: f64, out: f64) -> Vec<[f64; 2]> {
             let arc = move |x: f64| (radius * radius - (x + centre) * (x + centre)).max(0.0).sqrt();
             (half + out, Box::new(arc))
         }
-        // Half an ellipse.
-        ELLIPTICAL => {
-            let (a, b) = (half + out, rise + out);
-            (a, Box::new(move |x: f64| b * (1.0 - (x / a) * (x / a)).max(0.0).sqrt()))
-        }
-        // The shape a hanging chain takes, upside down: the height is
-        // `b + k - k cosh(x / k)`, with `k` such that it reaches the ground
-        // at the feet.
-        // https://en.wikipedia.org/wiki/Catenary_arch
-        CATENARY => {
-            let (a, b) = (half + out, rise + out);
-            let k = chain(a, b);
-            (a, Box::new(move |x: f64| b + k - k * (x / k).cosh()))
-        }
-        // A parabola.
+        // One family of curves, by how full its shoulders are. Its height
+        // at `x` is `b (1 - (x / a)²)` raised to the power `1 / q`. With
+        // `q` 1 that is a parabola, which a low catenary (a hanging chain
+        // upside down) is close to, and with 2 half an ellipse. Higher
+        // still, the shoulders fill out towards the corners of the
+        // opening's box. `q` doubles for every 50 of fullness.
         _ => {
             let (a, b) = (half + out, rise + out);
-            (a, Box::new(move |x: f64| b * (1.0 - (x / a) * (x / a))))
+            let power = 0.5f64.powf(fullness as f64 / 50.0);
+            (a, Box::new(move |x: f64| b * (1.0 - (x / a) * (x / a)).max(0.0).powf(power)))
         }
     };
     // The points are evenly spaced round a half turn, not along the ground:
@@ -108,25 +103,6 @@ fn curve(kind: i64, half: f64, rise: f64, out: f64) -> Vec<[f64; 2]> {
             [x, height(x.abs()).max(0.0)]
         })
         .collect()
-}
-
-/// The `k` of the chain `k (cosh(a / k) - 1) = b`: the one that hangs `b`
-/// low between two points `2 a` apart. The left side falls as `k` grows, so
-/// the answer is found by halving a stretch that holds it.
-fn chain(a: f64, b: f64) -> f64 {
-    let hang = |k: f64| k * ((a / k).cosh() - 1.0);
-    // The low end hangs at least as low as any `b` a setting allows; cosh
-    // of more than about 700 is past what a number holds.
-    let (mut low, mut high) = (a / 700.0, 1e9_f64.max(a));
-    for _ in 0..200 {
-        let k = (low + high) / 2.0;
-        if hang(k) > b {
-            low = k;
-        } else {
-            high = k;
-        }
-    }
-    (low + high) / 2.0
 }
 
 impl Arch {
@@ -190,7 +166,7 @@ impl Arch {
         // outside its ends, so the legs go straight down from them.
         let (middle, legs) = (half - (self.span / 2) as f64, self.legs as f64);
         let under = |out: f64| Region::Under {
-            curve: curve(self.kind, half, rise, out)
+            curve: curve(self.kind, self.fullness, half, rise, out)
                 .iter()
                 .map(|p| [p[0] + middle, p[1] + legs])
                 .collect(),
@@ -232,7 +208,7 @@ mod tests {
                 if kind == POINTED && rise < half {
                     continue;
                 }
-                let points = curve(kind, half, rise, 0.0);
+                let points = curve(kind, 50, half, rise, 0.0);
                 let (first, last) = (points[0], points[points.len() - 1]);
                 let crown = points[points.len() / 2];
                 let name = KINDS[kind as usize];
@@ -458,11 +434,25 @@ mod tests {
         assert_eq!(round.rise, 10, "any other kind is as low as asked");
     }
 
+    /// A curved arch is a parabola with no fullness and half an ellipse
+    /// with half of it, and the fuller it is the more of its box it fills.
     #[test]
-    fn a_chain_hangs_as_low_as_asked() {
-        for (a, b) in [(20.0, 30.0), (30.0, 5.0), (5.0, 400.0), (2000.0, 1.0)] {
-            let k = chain(a, b);
-            assert!((k * ((a / k).cosh() - 1.0) - b).abs() < 1e-6 * b.max(1.0), "{a}, {b}: {k}");
-        }
+    fn a_curved_arch_fills_out_with_its_fullness() {
+        let at = |fullness: i64, x: f64| {
+            let points = curve(CURVED, fullness, 20.0, 30.0, 0.0);
+            let near = |p: &&[f64; 2]| ((p[0] - x).abs() * 1e6) as i64;
+            points.iter().min_by_key(near).expect("points")[1]
+        };
+        // Three quarters of the way out, a parabola is at 7/16 of its rise
+        // and an ellipse at the square root of that.
+        assert!((at(0, 15.0) - 30.0 * 7.0 / 16.0).abs() < 0.2, "{}", at(0, 15.0));
+        assert!((at(50, 15.0) - 30.0 * (7f64 / 16.0).sqrt()).abs() < 0.2, "{}", at(50, 15.0));
+        assert!(at(0, 15.0) < at(25, 15.0) && at(50, 15.0) < at(75, 15.0));
+        assert!(at(75, 15.0) < at(100, 15.0) && at(100, 15.0) < 30.0);
+        let area = |fullness: i64| {
+            let made = Arch { fullness, filled: 1, ..arch(CURVED) };
+            face(&build(&made.solid([9, 9, 9, 255])), made.depth)
+        };
+        assert!(area(0) < area(50) && area(50) < area(100));
     }
 }
