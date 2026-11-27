@@ -98,12 +98,12 @@
     },
     "ellipsoid": {
       "name": "Ellipsoid",
-      "help": "A ball, a dome (its upper half standing on the ground) or a segment (the slice of it between two level cuts). With all three sizes alike it is a sphere, and sizes that differ make it longer one way than another. It is built of flat facets with no steps, and can be hollow.",
+      "help": "A ball, a dome (its lower half) or a segment (the slice of it between two level cuts). The three sizes are always the whole ball's: a dome and a segment are that ball with parts cut away, and what is left stays where it was. With all three sizes alike it is a sphere, and sizes that differ make it longer one way than another. It is built of flat facets with no steps, and can be hollow.",
       "settings": {
         "kind": {
           "label": "Kind",
           "unit": "",
-          "help": "Whole is the whole ball. Dome is its upper half, with a flat foot on the ground. Segment is the slice left when a part is cut off flat below, above, or both: a cap, a bowl or a band."
+          "help": "Whole is the whole ball. Dome is the ball with its upper half cut off: the lower half, where it was, with a flat face on top. Segment is the slice left when a part is cut off flat below, above, or both: a cap, a bowl or a band. Changing the kind moves and stretches nothing, and changing back to Whole gives the same ball."
         },
         "width": {
           "label": "Size along X",
@@ -120,13 +120,13 @@
         "height": {
           "label": "Height",
           "unit": "microbricks",
-          "help": "How high it is: a sphere from its lowest point to its highest, a dome from the ground to its top. For a segment it is the height of the whole ball, before anything is cut off.",
-          "limit": "A hollow one needs room for its wall and a space inside, so a sphere is at least 24 high and a dome at least 12: a lower one is raised to that."
+          "help": "How high the whole ball is, from its lowest point to its highest, before anything is cut off. A dome is half as high.",
+          "limit": "A hollow one needs room for its wall and a space inside, so it is at least 24 high: a lower one is raised to that."
         },
         "hollow": {
           "label": "Hollow",
           "unit": "",
-          "help": "Only its surface: a wall round a space. A dome is open underneath."
+          "help": "Only its surface: a wall round a space. A dome is open at its top, and a segment at its cuts."
         },
         "thickness": {
           "label": "Thickness",
@@ -137,7 +137,7 @@
         "below": {
           "label": "Cut off below",
           "unit": "microbricks",
-          "help": "For a segment: how much of the height is cut off flat at the bottom. What is left stands on the ground.",
+          "help": "For a segment: how much of the height is cut off flat at the bottom. What is left stays where it was, that far above the ball's foot.",
           "limit": "A flat face can only be where the solid is cut into layers, which are far apart near the middle of its height and close together near its top and bottom. What is cut off is moved to the nearest such place, and to less where it would leave nothing."
         },
         "above": {

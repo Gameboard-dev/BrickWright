@@ -52,8 +52,8 @@ A cube, a circle, an arch, a pyramid or an ellipsoid is a form to edit. A form i
 | `pyramid:triangle:48x42x30` | A pyramid on a triangle with sides of 48, 30 high. The middle number is set from the first. |
 | `ellipsoid` | A sphere 32 across. |
 | `ellipsoid:whole:48x32x24` | A sphere of those sizes along x and y and that height: an ellipsoid. |
-| `ellipsoid:dome:48x48x24` | A dome: the upper half, 48 across and 24 high. |
-| `ellipsoid:segment:80x80x80x0x4x50x0` | A segment: a sphere 80 across with 50 cut off below and 0 above, which leaves a cap 30 high. The 0 and 4 before them are hollow and the wall's thickness. |
+| `ellipsoid:dome:48x48x48` | A dome: the lower half of a ball 48 across, 24 high. |
+| `ellipsoid:segment:80x80x80x0x4x50x0` | A segment: a sphere 80 across with 50 cut off below and 0 above, which leaves a cap 30 high, 50 above the ball's foot. The 0 and 4 before them are hollow and the wall's thickness. |
 | `ellipsoid:whole:120x120x120x1x6` | A hollow sphere with a wall 6 thick: the last two numbers are 1 for hollow and the wall's thickness. |
 | `synthetic` | A generated landscape. |
 | `shapes` | Every brick shape in every pose, to compare with the game. |

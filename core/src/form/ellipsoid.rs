@@ -1,6 +1,10 @@
 //! The ellipsoid, the dome and the segment: a ball that can be longer one
-//! way than another, its upper half standing on the ground, or the slice
-//! of it between two level cuts. With sizes all alike it is a sphere.
+//! way than another, its lower half, or the slice of it between two level
+//! cuts. With sizes all alike it is a sphere.
+//!
+//! The three sizes are always the whole ball's. A dome and a segment are
+//! that ball with parts cut away, and what is left stays where it was in
+//! the ball: changing the kind moves and stretches nothing.
 //!
 //! It is built by the numbered cuts of [`crate::numbered`], whole, with no
 //! steps. A sphere is `x² + y² + z² <= r²`: a sum of one term for each
@@ -29,18 +33,17 @@ const SEGMENT: i64 = 2;
 const SIZE: Kind = Kind::Whole { min: 2, max: LONGEST as i64 };
 
 form! {
-    /// An ellipsoid, a dome (its upper half) or a segment (a slice of it).
+    /// An ellipsoid, a dome (its lower half) or a segment (a slice of it).
     Ellipsoid, "ellipsoid" {
-        /// Whether it is whole, its upper half, or a slice.
+        /// Whether it is whole, its lower half, or a slice.
         kind: Kind::Choice(KINDS) => 0,
         /// Its size along x, in microbricks.
         width: SIZE => 32,
         /// Its size along y.
         depth: SIZE => 32,
-        /// Its height: a dome's from the ground to its top, and a segment's
-        /// before anything is cut off it.
+        /// Its height, before anything is cut off it.
         height: SIZE => 32,
-        /// Whether it is only its surface. A dome is open underneath.
+        /// Whether it is only its surface. A dome is open at its top.
         hollow: Kind::Flag => 0,
         /// How thick a hollow one's wall is where it is narrowest.
         thickness: Kind::Whole { min: 1, max: LONGEST as i64 } => 4,
@@ -216,10 +219,9 @@ impl Ellipsoid {
     pub fn settle(&mut self) {
         if self.hollow != 0 {
             let across = 2 * HOLLOW_RADIUS;
-            let high = if self.kind == DOME { HOLLOW_RADIUS } else { across };
             self.width = self.width.max(across);
             self.depth = self.depth.max(across);
-            self.height = self.height.max(high);
+            self.height = self.height.max(across);
         }
         if self.kind == SEGMENT {
             self.below = self.below.min(self.height - 1);
@@ -257,14 +259,14 @@ impl Ellipsoid {
         vec![side(0, false), side(0, true), side(1, false), side(1, true), side(2, true)]
     }
 
-    /// How high the whole solid is that it is the whole or a slice of,
-    /// and how much of that is cut off flat below and above. A dome is
-    /// the upper half of a solid twice its height.
-    fn slice(&self) -> (i64, i64, i64) {
+    /// How much of its height is cut off flat below and above. A dome is
+    /// the ball with its upper half cut off: where the height is odd, the
+    /// microbrick through the middle is left on it.
+    fn cut_off(&self) -> (i64, i64) {
         match self.kind {
-            DOME => (2 * self.height, self.height, 0),
-            SEGMENT => (self.height, self.below, self.above),
-            _ => (self.height, 0, 0),
+            DOME => (0, self.height / 2),
+            SEGMENT => (self.below, self.above),
+            _ => (0, 0),
         }
     }
 
@@ -272,14 +274,14 @@ impl Ellipsoid {
     /// the whole solid's middle, so the lower is under nothing where that
     /// is below the middle.
     fn asked(&self) -> [f64; 2] {
-        let (whole, below, above) = self.slice();
-        [below as f64 - whole as f64 / 2.0, whole as f64 / 2.0 - above as f64]
+        let (half, (below, above)) = (self.height as f64 / 2.0, self.cut_off());
+        [below as f64 - half, half - above as f64]
     }
 
     /// Its radii, and how far its middle is from a lattice plane along
     /// each axis: half a microbrick where its size is odd.
     fn radii(&self) -> ([f64; 3], [f64; 3]) {
-        let sizes = [self.width, self.depth, self.slice().0];
+        let sizes = [self.width, self.depth, self.height];
         (sizes.map(|size| size as f64 / 2.0), sizes.map(|size| (size % 2) as f64 / 2.0))
     }
 
@@ -478,7 +480,7 @@ impl Ellipsoid {
         // The upper half stands on the whole solid's middle, or a
         // microbrick above it where its height is odd, with a strip a
         // microbrick high between the halves.
-        let whole = self.slice().0;
+        let whole = self.height;
         let (middle, odd) = ((whole / 2) as i32, (whole % 2) as i32);
         let first = odd as f64 / 2.0;
         // The part of the upper half between two distances from the
@@ -503,9 +505,6 @@ impl Ellipsoid {
         if odd == 1 && low < 0.0 && high > 0.0 {
             bricks.extend(half(&[(middle, 0), (middle + 1, 0)]));
         }
-        // It stands on the ground, whatever was cut off below.
-        let foot = (whole as f64 / 2.0 + low) as i32;
-        bricks.iter_mut().for_each(|brick| brick.min[2] -= foot);
         Solid { bricks: merge(bricks), ..Solid::default() }
     }
 }
@@ -546,8 +545,8 @@ mod tests {
     }
 
     /// Every brick's mirror image in each of the three planes through the
-    /// middle is in it too, and a dome is the upper half of the sphere
-    /// twice as high.
+    /// middle is in it too, and a dome is the lower half of the same
+    /// sphere, where it was.
     #[test]
     fn it_is_its_own_mirror_image_and_a_dome_is_its_upper_half() {
         for (width, depth, height) in [(32, 32, 32), (33, 31, 27), (48, 32, 24)] {
@@ -567,13 +566,15 @@ mod tests {
                 assert_eq!(a, b, "{width} by {depth} by {height}, axis {axis}");
             }
         }
-        let dome = Ellipsoid { kind: DOME, height: 16, ..Ellipsoid::default() };
-        let whole = volume(&whole(32, 32, 32).solid([0; 4]).bricks);
-        assert_eq!(volume(&dome.solid([0; 4]).bricks) * 2.0, whole);
+        let dome = Ellipsoid { kind: DOME, ..Ellipsoid::default() };
+        let ball = whole(32, 32, 32).solid([0; 4]).bricks;
+        assert_eq!(volume(&dome.solid([0; 4]).bricks) * 2.0, volume(&ball));
+        let (low, high) = Form::Ellipsoid(dome).bounds();
+        assert_eq!((low, high), ([-16, -16, 0], [16, 16, 16]));
     }
 
     /// Hollow, it is a wall round a space: under two thirds of the solid,
-    /// with nothing at its middle, and a dome is open underneath. One too
+    /// with nothing at its middle, and a dome is open at its top. One too
     /// small for a wall is made large enough.
     #[test]
     fn a_hollow_one_is_a_wall_round_a_space() {
@@ -586,10 +587,10 @@ mod tests {
         let (shell, solid) = (hollow.solid([0; 4]).bricks, whole(40, 40, 40).solid([0; 4]).bricks);
         assert!(volume(&shell) < 0.67 * volume(&solid));
         assert!(holds(&shell, [0, 0, 39]) && !holds(&shell, [0, 0, 20]));
-        let mut dome = Ellipsoid { kind: DOME, hollow: 1, ..whole(40, 40, 20) };
+        let mut dome = Ellipsoid { kind: DOME, hollow: 1, ..whole(40, 40, 40) };
         dome.settle();
         let shell = dome.solid([0; 4]).bricks;
-        assert!(holds(&shell, [0, 0, 19]) && !holds(&shell, [0, 0, 0]), "open underneath");
+        assert!(holds(&shell, [0, 0, 0]) && !holds(&shell, [0, 0, 19]), "open at its top");
         let mut small = Ellipsoid { hollow: 1, ..whole(6, 6, 6) };
         small.settle();
         assert_eq!((small.width, small.depth, small.height), (24, 24, 24));
@@ -617,10 +618,10 @@ mod tests {
         assert!(volume(&shell) < 0.85 * volume(&solid));
     }
 
-    /// A segment is the slice between two level cuts, standing on the
-    /// ground: as high as what is left, with the volume of that slice of
-    /// the true sphere. Cut through the middle and not above, it is the
-    /// dome.
+    /// A segment is the slice between two level cuts, where it was in
+    /// the ball: from one cut to the other, with the volume of that slice
+    /// of the true sphere. Cut through the middle and not below, it is
+    /// the dome.
     #[test]
     fn a_segment_is_the_slice_between_two_level_cuts() {
         let segment = |below: i64, above: i64, hollow: i64| {
@@ -643,13 +644,13 @@ mod tests {
             assert!(off <= 2, "cut {below} and {above}: built {} and {}", made.below, made.above);
             let bricks = made.solid([0; 4]).bricks;
             let (low, high) = Form::Ellipsoid(made).bounds();
-            let left = (80 - made.below - made.above) as i32;
-            assert_eq!((low[2], high[2]), (0, left), "cut {below} and {above}");
+            let faces = (made.below as i32, (80 - made.above) as i32);
+            assert_eq!((low[2], high[2]), faces, "cut {below} and {above}");
             let share = volume(&bricks) / truly(made.below as f64 - 40.0, 40.0 - made.above as f64);
             assert!((0.9..=1.1).contains(&share), "cut {below} and {above}: {share}");
         }
-        let dome = Ellipsoid { kind: DOME, ..whole(80, 80, 40) };
-        assert_eq!(segment(40, 0, 0).solid([0; 4]).bricks, dome.solid([0; 4]).bricks);
+        let dome = Ellipsoid { kind: DOME, ..whole(80, 80, 80) };
+        assert_eq!(segment(0, 40, 0).solid([0; 4]).bricks, dome.solid([0; 4]).bricks);
         // Everything cut off still leaves something.
         let least = segment(500, 500, 0);
         assert!(least.below + least.above < 80 && !least.solid([0; 4]).bricks.is_empty());
