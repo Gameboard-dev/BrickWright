@@ -11,10 +11,36 @@ use crate::editor::{Command, Editor};
 use crate::{text, ui};
 use brickwright_core::document::Placed;
 use brickwright_core::form::{Form, Kind};
+use brickwright_core::knife::{Trim, UNCUT};
 
 /// How high a grid's list of forms is before it scrolls, in points: about
 /// eight rows.
 const LIST: f32 = 180.0;
+
+/// A row of three whole numbers, one for each of x, y and z, none less
+/// than `least`: its name, and its help by key. Returns whether one was
+/// changed, and whether by a drag that is still going.
+fn along_axes(
+    ui: &mut egui::Ui,
+    name: &str,
+    help: &str,
+    values: [&mut i32; 3],
+    least: i32,
+) -> (bool, bool) {
+    let help = text::panel(help);
+    ui.horizontal(|ui| {
+        ui.label(name).on_hover_text(&help);
+        let (mut changed, mut dragging) = (false, false);
+        for (axis, value) in ["x ", "y ", "z "].into_iter().zip(values) {
+            let drag = egui::DragValue::new(value).prefix(axis).range(least..=i32::MAX);
+            let response = ui.add(drag).on_hover_text(&help);
+            changed |= response.changed();
+            dragging |= response.dragged() && !response.drag_started();
+        }
+        (changed, dragging)
+    })
+    .inner
+}
 
 /// How many rows of the list of forms to add can be shown at once, by
 /// dragging its corner down. It starts with one, and scrolls to the rest.
@@ -45,6 +71,9 @@ pub struct Panel {
     replace: bool,
     /// Whether the selected form's sizes are drawn beside it.
     pub rulers: bool,
+    /// Whether the knife is out: the next line drawn across the selected
+    /// form in the view cuts it.
+    pub knife: bool,
     /// Whether the next click in the view takes a form's colour.
     pub picking: bool,
     /// Set when Fit view is pressed; the frame puts the camera back.
@@ -99,6 +128,7 @@ impl Default for Panel {
             #[cfg(not(target_arch = "wasm32"))]
             replace: false,
             rulers: false,
+            knife: false,
             picking: false,
             fit: false,
             status: String::new(),
@@ -232,9 +262,23 @@ impl Panel {
         ui::tools(ctx, view, |ui| {
             let ruler = ui::tool(ui, "Ruler", self.rulers).on_hover_text(text::panel("rulers"));
             self.rulers ^= ruler.clicked();
+            let knife = ui::tool(ui, "Knife", self.knife).on_hover_text(text::panel("knife"));
+            self.knife ^= knife.clicked();
+            let half = ui::tool(ui, "Slice in Half", false).on_hover_text(text::panel("half"));
+            if let (true, Some(placed)) = (half.clicked(), editor.selected().copied()) {
+                // The upper half, as the form stands on its grid.
+                let (low, high) = placed.uncut().bounds();
+                let trim = placed.cut_from(2, true, (high[2] - low[2]) / 2);
+                self.apply(editor, Command::Cut { id: placed.id, trim }, true);
+            }
             let fit = ui::tool(ui, "Reset Camera", false).on_hover_text(text::panel("fit"));
             self.fit |= fit.clicked();
         });
+        if self.knife {
+            let words = egui::RichText::new(text::panel("knife_hint")).color(egui::Color32::WHITE);
+            let corner = view.center_bottom() + egui::vec2(0.0, -14.0);
+            ui::hint(ctx, egui::Align2::CENTER_BOTTOM, corner, words);
+        }
         // What a file opened had that the editor could not take.
         if let Some((kinds, apart)) = &self.left_out {
             let mut open = true;
@@ -367,6 +411,7 @@ impl Panel {
             // For whole grids, only the grid's.
             if !self.whole {
                 self.settings(ui, editor, placed.id, placed.form);
+                self.cuts(ui, editor, placed.id, placed.trim);
                 self.place_and_colour(ui, editor, placed.id, placed.at, placed.colour);
                 if let Some(form) = placed.form.unstretched() {
                     if ui.button("Make round").on_hover_text(text::panel("unstretch")).clicked() {
@@ -511,6 +556,30 @@ impl Panel {
         }
     }
 
+    /// What the knife has cut off the form, to change by number or to
+    /// take away. Shown only for a form that is cut: the knife makes the
+    /// first cut.
+    fn cuts(&mut self, ui: &mut egui::Ui, editor: &mut Editor, id: u32, trim: Trim) {
+        if trim == UNCUT {
+            return;
+        }
+        let mut cut = trim;
+        let (mut changed, mut dragging) = (false, false);
+        for (side, name) in ["Cut low", "Cut high"].into_iter().enumerate() {
+            let [x, y, z] = &mut cut;
+            let sides = [&mut x[side], &mut y[side], &mut z[side]];
+            let (now, held) = along_axes(ui, name, "cut", sides, 0);
+            (changed, dragging) = (changed | now, dragging | held);
+        }
+        if ui.button("Uncut").on_hover_text(text::panel("uncut")).clicked() {
+            (cut, changed, dragging) = (UNCUT, true, false);
+        }
+        if changed {
+            // A drag still going is part of the step it began.
+            self.apply(editor, Command::Cut { id, trim: cut }, !dragging);
+        }
+    }
+
     fn place_and_colour(
         &mut self,
         ui: &mut egui::Ui,
@@ -519,20 +588,12 @@ impl Panel {
         at: [i32; 3],
         colour: [u8; 4],
     ) {
-        ui.horizontal(|ui| {
-            ui.label("Place").on_hover_text(text::panel("place"));
-            let mut moved = at;
-            let (mut changed, mut dragging) = (false, false);
-            for (axis, value) in ["x ", "y ", "z "].into_iter().zip(&mut moved) {
-                let drag = egui::DragValue::new(value).prefix(axis);
-                let response = ui.add(drag).on_hover_text(text::panel("place"));
-                changed |= response.changed();
-                dragging |= response.dragged() && !response.drag_started();
-            }
-            if changed {
-                self.apply(editor, Command::Move { id, at: moved }, !dragging);
-            }
-        });
+        let mut moved = at;
+        let [x, y, z] = &mut moved;
+        let (changed, dragging) = along_axes(ui, "Place", "place", [x, y, z], i32::MIN);
+        if changed {
+            self.apply(editor, Command::Move { id, at: moved }, !dragging);
+        }
         ui.horizontal(|ui| {
             ui.label("Colour").on_hover_text(text::panel("colour"));
             // Red, green and blue alone: how far a form is seen through is

@@ -268,7 +268,10 @@ fn workspace(editor: &Editor) -> Value {
 fn add(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
     keys(
         arguments,
-        &["form", "grid", "at", "quarter", "flip", "mirror", "colour", "material", "settings"],
+        &[
+            "form", "grid", "at", "quarter", "flip", "mirror", "cut", "colour", "material",
+            "settings",
+        ],
     )?;
     let form = arguments["form"].as_str().ok_or("form should be the kind of form, as a word.")?;
     let at = match arguments.get("at") {
@@ -297,7 +300,10 @@ fn add(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
 fn update(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
     keys(
         arguments,
-        &["id", "at", "quarter", "flip", "mirror", "own_grid", "colour", "material", "settings"],
+        &[
+            "id", "at", "quarter", "flip", "mirror", "cut", "own_grid", "colour", "material",
+            "settings",
+        ],
     )?;
     let id = id(arguments)?;
     let mut commands = changes(editor, id, arguments)?;
@@ -414,6 +420,10 @@ fn changes(editor: &Editor, id: u32, arguments: &Value) -> Result<Vec<Command>, 
             .ok_or("quarter should be a whole number from 0 to 23; 16 is not turned.")?;
         commands.push(Command::Orient { id, quarter });
     }
+    if let Some(cut) = arguments.get("cut") {
+        let trim = saves::cut(cut).ok_or(format!("cut should be {}.", saves::CUT))?;
+        commands.push(Command::Cut { id, trim });
+    }
     if arguments.get("flip").or(arguments.get("mirror")).is_some() {
         // What is left out stays as it is.
         let placed = editor.document.get(id).expect("found above");
@@ -522,6 +532,11 @@ mod tests {
         assert_eq!(said, "Added form 1.");
         let (cube, circle) = (*editor.document.get(0).unwrap(), *editor.document.get(1).unwrap());
         assert_eq!((circle.grid, circle.quarter), (0, 2));
+        // The knife: a cube cut exactly where asked, and a wrong cut refused.
+        tool(&mut editor, "update_form", json!({"id": 0, "cut": [[0, 0], [2, 0], [0, 5]]}))
+            .unwrap();
+        assert_eq!(editor.document.get(0).unwrap().trim, [[0, 0], [2, 0], [0, 5]]);
+        assert!(tool(&mut editor, "update_form", json!({"id": 0, "cut": [[0, -1]]})).is_err());
         tool(&mut editor, "update_form", json!({"id": 1, "flip": [false, false, true]})).unwrap();
         tool(&mut editor, "update_form", json!({"id": 1, "mirror": [true, false, false]})).unwrap();
         let circle = *editor.document.get(1).unwrap();

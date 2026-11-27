@@ -202,6 +202,9 @@ enum Drag {
     /// A rectangle drawn with the panel's tool, from where it was pressed:
     /// the forms in it are selected with those that are.
     Box { from: Vec2, moved: f32 },
+    /// A line drawn with the knife, from where it was pressed: the
+    /// selected form is cut along it.
+    Knife { from: Vec2, moved: f32 },
     /// A form by its bricks: along the ground, or up and down. `grab` is the
     /// point of it that was pressed, `was` where it stood on its grid, and
     /// `back` the turn from the world to its grid.
@@ -300,6 +303,35 @@ fn landing(onto: Option<&Grid>, view: &View, form: &str, at: Vec2) -> Option<(Pl
     let place =
         [(on_grid.x - middle.x).round() as i32, (on_grid.y - middle.y).round() as i32, -low[2]];
     Some((Placed { id: CARRIED, at: place, ..placed }, grid))
+}
+
+/// The cut that a line drawn across the selected form with the knife
+/// makes. The blade is the plane through the eye and the line. No brick
+/// can be cut at a slant, so the form is cut straight through along the
+/// axis of its grid that the blade is most nearly square to, at the point
+/// of the form under the middle of the line. The smaller side is cut off.
+/// Nothing, if the line does not cross the form.
+fn sliced(editor: &Editor, stage: &Stage, view: &View, from: Vec2, to: Vec2) -> Option<Command> {
+    let (placed, _, stand) = selected(editor)?;
+    let back = stand.turn.inverse();
+    let square_to = (back * view.ray(from).cross(view.ray(to))).abs();
+    let axis = (0..3).max_by(|a, b| square_to[*a].total_cmp(&square_to[*b]))?;
+    let (low, high) = placed.bounds();
+    // Where the middle of the line is on the form, or failing that as
+    // far off as the form's middle is.
+    let ray = view.ray((from + to) / 2.0);
+    let middle = stand.point((vec3(low) + vec3(high)) / 2.0);
+    let met = stage.pick(view.eye, ray).filter(|hit| hit.id == placed.id);
+    let far = met.map_or((middle - view.eye).dot(ray), |hit| hit.far);
+    let at = (back * (view.eye + ray * far - stand.origin))[axis].round() as i32;
+    if at <= low[axis] || at >= high[axis] {
+        return None;
+    }
+    // Measured in from the side of the form as it was before any cut.
+    let off_high = high[axis] - at < at - low[axis];
+    let whole = placed.uncut().bounds();
+    let by = if off_high { whole.1[axis] - at } else { at - whole.0[axis] };
+    Some(Command::Cut { id: placed.id, trim: placed.cut_from(axis, off_high, by) })
 }
 
 /// The points of a ring about `axis` round `centre`, for drawing and for
@@ -447,9 +479,10 @@ impl Viewport {
             self.measured = None;
             // With the panel's tool on, a rectangle to select with, before
             // any dot, arrow or form under the pointer.
-            self.drag = match panel.selecting {
-                true => Drag::Box { from: at, moved: 0.0 },
-                false => press(editor, stage, &view, at, shift, whole, arrows, rings),
+            self.drag = match (panel.knife, panel.selecting) {
+                (true, _) => Drag::Knife { from: at, moved: 0.0 },
+                (_, true) => Drag::Box { from: at, moved: 0.0 },
+                _ => press(editor, stage, &view, at, shift, whole, arrows, rings),
             };
         }
         if let (true, Some(at)) = (pointer.primary_down(), at) {
@@ -463,6 +496,14 @@ impl Viewport {
                         if moved < CLICK =>
                     {
                         click(editor, stage, &view, panel, at)
+                    }
+                    Drag::Knife { from, moved } if moved >= CLICK => {
+                        if let Some(cut) = sliced(editor, stage, &view, from, at) {
+                            // Not refused: the form is there to be cut.
+                            let _ = editor.apply(cut);
+                        }
+                        // The knife is out for the one cut.
+                        panel.knife = false;
                     }
                     // The forms whose middles are in the rectangle, or
                     // for whole grids every form of theirs.
@@ -511,11 +552,16 @@ impl Viewport {
 
         // Over the view and not over the panel.
         let painter = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(rect);
-        if let (Drag::Box { from, .. }, Some(at)) = (self.drag, at) {
-            let drawn =
-                egui::Rect::from_two_pos(egui::pos2(from.x, from.y), egui::pos2(at.x, at.y));
-            let stroke = egui::Stroke::new(1.5, egui::Color32::WHITE);
-            painter.rect_stroke(drawn, 0.0, stroke, egui::StrokeKind::Middle);
+        let stroke = egui::Stroke::new(1.5, egui::Color32::WHITE);
+        match (self.drag, at.map(|at| egui::pos2(at.x, at.y))) {
+            (Drag::Box { from, .. }, Some(at)) => {
+                let drawn = egui::Rect::from_two_pos(egui::pos2(from.x, from.y), at);
+                painter.rect_stroke(drawn, 0.0, stroke, egui::StrokeKind::Middle);
+            }
+            (Drag::Knife { from, .. }, Some(at)) => {
+                painter.line_segment([egui::pos2(from.x, from.y), at], stroke);
+            }
+            _ => {}
         }
         let scale = ctx.pixels_per_point();
         // The dot the pointer is over, or the one being dragged: it is
@@ -656,7 +702,9 @@ impl Viewport {
         let whole = |v: Vec3| -> [i32; 3] { std::array::from_fn(|a| v[a].round() as i32) };
         match &mut self.drag {
             Drag::Nothing => {}
-            Drag::Empty { moved } | Drag::Box { moved, .. } => *moved += delta.length(),
+            Drag::Empty { moved } | Drag::Box { moved, .. } | Drag::Knife { moved, .. } => {
+                *moved += delta.length()
+            }
             Drag::Form { id, upright, grab, from, was, back, alone, moved, begun } => {
                 *moved += delta.length();
                 if *moved < CLICK {
@@ -1292,6 +1340,32 @@ mod tests {
             assert_eq!((on.at, on.turn), (grid.at, grid.turn));
             assert_eq!((rig.editor.document.forms().len(), rig.panel.carried), (2, None));
         }
+    }
+
+    /// With the knife out, a line drawn level across the cube cuts it
+    /// level where the line is, and the smaller side is left out: here
+    /// the top. The knife is put away after the one cut, and one undo
+    /// brings back what was cut off.
+    #[test]
+    fn a_line_drawn_with_the_knife_cuts_the_form_along_it() {
+        let mut rig = Rig::new();
+        rig.panel.knife = true;
+        let stand = rig.stand();
+        // Across the face of the cube at low y, 12 up: from beside it to
+        // beside it.
+        let at = |x: f32| rig.at(stand.point(Vec3::new(x, 0.0, 12.0)));
+        let (from, to) = (at(-3.0), at(20.0));
+        rig.drag(from, to, false);
+        let cut = rig.cube();
+        assert_eq!(cut.trim, [[0, 0], [0, 0], [0, 5]], "the top 5 of its 17");
+        assert_eq!(cut.bounds().1[2], 12);
+        assert!(!rig.panel.knife, "the knife is out for the one cut");
+        rig.editor.apply(Command::Undo).unwrap();
+        assert_eq!(rig.cube().bounds().1[2], 17);
+        // A line that misses the form cuts nothing.
+        rig.panel.knife = true;
+        rig.drag(egui::pos2(10.0, 10.0), egui::pos2(60.0, 12.0), false);
+        assert_eq!(rig.cube().trim, [[0; 2]; 3]);
     }
 
     #[test]

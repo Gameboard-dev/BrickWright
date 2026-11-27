@@ -17,6 +17,7 @@
 //! pure function of it.
 
 use crate::form::{Form, Handle, UNPAINTED};
+use crate::knife::{self, Trim, UNCUT};
 use crate::shape::{ORIENTATIONS, UPRIGHT as UNTURNED};
 use crate::solid::{Frame, Part, Solid};
 use crate::Brick;
@@ -124,6 +125,10 @@ pub struct Placed {
     /// `flip`'s: its low side is kept and its high side is the low side's
     /// image.
     pub mirror: u8,
+    /// What the knife has cut off the form, along its own axes (see
+    /// [`crate::knife`]): as it is before the form is flipped, so that a
+    /// cut is flipped and turned with the form.
+    pub trim: Trim,
     pub colour: [u8; 4],
     /// The game's material for its bricks (see [`Brick::material`]).
     pub material: u8,
@@ -134,11 +139,56 @@ impl Placed {
     /// but not yet moved to `at`. The renderer moves a form by a matrix, so
     /// moving one builds nothing.
     pub fn bricks(&self) -> Vec<Brick> {
-        let bricks = self.built(&self.solid());
+        let bricks = self.cut().0;
         if self.quarter == UNTURNED {
             return bricks;
         }
         bricks.iter().map(|brick| brick.turned(self.quarter)).collect()
+    }
+
+    /// The form's bricks with what the knife has cut off left out, not yet
+    /// turned, and its trim as the knife could make it.
+    fn cut(&self) -> (Vec<Brick>, Trim) {
+        let bricks = self.built(&self.solid());
+        if self.trim == UNCUT {
+            return (bricks, UNCUT);
+        }
+        // The bricks are mirrored and flipped by now, and the cuts with
+        // them: a flipped axis has its sides changed over, and a mirrored
+        // one has its low side's cut on both.
+        let folded = |trim: Trim, back: bool| -> Trim {
+            std::array::from_fn(|axis| {
+                let [low, high] = trim[axis];
+                match (self.mirror >> axis & 1 == 1, self.flip >> axis & 1 == 1) {
+                    (true, _) if back => [low, 0],
+                    (true, _) => [low, low],
+                    (false, true) => [high, low],
+                    (false, false) => [low, high],
+                }
+            })
+        };
+        let (bricks, made) = knife::cut(bricks, folded(self.trim, false));
+        (bricks, folded(made, true))
+    }
+
+    /// The form's trim with `by` microbricks cut off one side of its box:
+    /// the side at an end of an axis of its grid, as the form stands
+    /// turned. Nothing cut off that side is its cut taken away.
+    pub fn cut_from(&self, axis: usize, high: bool, by: i32) -> Trim {
+        let mut trim = self.trim;
+        let sides = (0..3).flat_map(|own| [(own, false), (own, true)]);
+        for (own, end) in sides.filter(|&(own, end)| self.side(own, end) == (axis, high)) {
+            // A mirrored axis has only its low side to cut: its high side
+            // is the low side's image.
+            let end = end && self.mirror >> own & 1 == 0;
+            trim[own][end as usize] = by.max(0);
+        }
+        trim
+    }
+
+    /// The form with nothing cut off it.
+    pub fn uncut(&self) -> Placed {
+        Placed { trim: UNCUT, ..*self }
     }
 
     /// A solid's bricks, of the form's material.
@@ -157,7 +207,7 @@ impl Placed {
 
     /// The form's solid, mirrored and flipped as the form is.
     fn solid(&self) -> Solid {
-        let mut solid = self.form.solid(self.colour);
+        let mut solid = self.form.solid_for(self.colour, &self.trim);
         // Mirrored and flipped about the middle of the form's box, which
         // neither moves: so the box, and the form's place, stay as they are.
         let (low, high) = solid.bounds();
@@ -176,31 +226,43 @@ impl Placed {
         self.form.solid(self.colour).mirrors(axis, low[axis] + high[axis])
     }
 
-    /// The box round the form about its own origin, as it is turned: its
-    /// low and high corners.
+    /// The box round the form about its own origin, as it is cut and
+    /// turned: its low and high corners.
     pub fn bounds(&self) -> ([i32; 3], [i32; 3]) {
-        let (low, high) = self.form.bounds();
+        let (mut low, mut high) = self.uncut().form.bounds();
         let turn = ORIENTATIONS[self.quarter as usize % 24];
         let ends: [(i32, i32); 3] = std::array::from_fn(|i| turn.stretch(i, low, high));
-        (ends.map(|(low, _)| low), ends.map(|(_, high)| high))
+        (low, high) = (ends.map(|(low, _)| low), ends.map(|(_, high)| high));
+        // Each cut is in from the side of the box its own side has gone to.
+        for (own, end) in (0..3).flat_map(|own| [(own, false), (own, true)]) {
+            let (axis, at_high) = self.side(own, end);
+            let off = self.trim[own][(end && self.mirror >> own & 1 == 0) as usize];
+            match at_high {
+                true => high[axis] -= off,
+                false => low[axis] += off,
+            }
+        }
+        (low, high)
+    }
+
+    /// Where a side of the form's own box is once the form is flipped and
+    /// turned: the axis of its grid, and whether the high end of it.
+    fn side(&self, own: usize, high: bool) -> (usize, bool) {
+        let turn = ORIENTATIONS[self.quarter as usize % 24];
+        let axis =
+            (0..3).find(|&i| turn.axis[i] as usize == own).expect("every axis goes somewhere");
+        // A side that is flipped is the other side of the box.
+        let flipped = self.flip >> own & 1 == 1;
+        (axis, high ^ flipped ^ (turn.flip >> axis & 1 == 1))
     }
 
     /// The form's handles, each on the side of the box it is on once the
     /// form is turned.
     pub fn handles(&self) -> Vec<Handle> {
-        let turn = ORIENTATIONS[self.quarter as usize % 24];
-        // Where one of the form's own axes goes, and which end of it.
-        let side = |own: usize, high: bool| {
-            let axis =
-                (0..3).find(|&i| turn.axis[i] as usize == own).expect("every axis goes somewhere");
-            // A side that is flipped is the other side of the box.
-            let flipped = self.flip >> own & 1 == 1;
-            (axis, high ^ flipped ^ (turn.flip >> axis & 1 == 1))
-        };
         let turned = |handle: Handle| {
-            let (axis, high) = side(handle.axis, handle.high);
+            let (axis, high) = self.side(handle.axis, handle.high);
             let aside = handle.aside.map(|(own, end, halves)| {
-                let (axis, end) = side(own, end);
+                let (axis, end) = self.side(own, end);
                 (axis, end, halves)
             });
             Handle { axis, high, aside, ..handle }
@@ -268,6 +330,7 @@ impl Document {
             quarter: UNTURNED,
             flip: 0,
             mirror: 0,
+            trim: UNCUT,
             colour,
             material: 0,
         });
@@ -303,6 +366,8 @@ impl Document {
             placed.grid = grid;
         }
         placed.form.settle();
+        // The cuts kept are those that can be made in the form as it is now.
+        placed.trim = placed.cut().1;
         // Only a form that left its grid can have left it empty.
         if placed.grid != grid {
             self.drop_empty_grids();
@@ -391,6 +456,74 @@ mod tests {
 
     const QUARTER_Z: Turn =
         [0.0, 0.0, std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2];
+
+    fn volume(bricks: &[Brick]) -> i64 {
+        bricks.iter().map(Brick::volume6).sum()
+    }
+
+    /// A sphere with its upper half cut off is a dome: half the sphere,
+    /// from the ground to its middle. The cut is the form's own, so it is
+    /// flipped and turned with the form, and taking it away gives the
+    /// whole sphere back.
+    #[test]
+    fn a_cut_hides_a_part_of_a_form_and_goes_where_the_form_goes() {
+        let mut document = Document::of(Form::new("sphere").unwrap());
+        let whole = document.forms()[0];
+        let half = whole.cut_from(2, true, 16);
+        document.change(0, |placed| placed.trim = half);
+        let dome = document.forms()[0];
+        assert_eq!(dome.trim, [[0, 0], [0, 0], [0, 16]], "cut where asked");
+        assert_eq!(volume(&dome.bricks()) * 2, volume(&whole.bricks()));
+        assert_eq!(dome.bounds(), ([-16, -16, 0], [16, 16, 16]));
+        // Flipped, it is a bowl: the same half, the other way up.
+        document.change(0, |placed| placed.flip = 0b100);
+        let bowl = document.forms()[0];
+        assert_eq!(bowl.bounds(), ([-16, -16, 16], [16, 16, 32]));
+        assert_eq!(volume(&bowl.bricks()), volume(&dome.bricks()));
+        // Turned a quarter about x, its flat face is at a side.
+        document.change(0, |placed| (placed.flip, placed.quarter) = (0, quarter(0)));
+        let turned = document.forms()[0];
+        let (low, high) = turned.bounds();
+        assert_eq!([0, 1, 2].map(|a| high[a] - low[a]).iter().filter(|s| **s == 16).count(), 1);
+        let bricks = turned.bricks();
+        let reach = |axis: usize| {
+            let ends = bricks.iter().map(|b| (b.min[axis], b.max()[axis]));
+            ends.fold((i32::MAX, i32::MIN), |(low, high), (a, b)| (low.min(a), high.max(b)))
+        };
+        assert_eq!(
+            [0, 1, 2].map(reach),
+            [0, 1, 2].map(|a| (low[a], high[a])),
+            "the box is the bricks'"
+        );
+        // A cut asked of a side as the form stands is that side's.
+        assert_eq!(turned.cut_from(2, true, 0), turned.trim, "its top is not the cut side now");
+        document.change(0, |placed| placed.trim = UNCUT);
+        assert_eq!(volume(&document.forms()[0].bricks()), volume(&whole.bricks()));
+    }
+
+    /// A form of sloped bricks is cut at the nearest plane that goes
+    /// through none of them the wrong way, and the cut kept is that one:
+    /// asking for it again changes nothing. Something is always left.
+    #[test]
+    fn a_cut_that_cannot_be_made_is_made_at_the_nearest_that_can() {
+        for key in Form::KEYS {
+            let mut document = Document::of(Form::new(key).unwrap());
+            let whole = document.forms()[0];
+            for trim in [[[5, 0], [0, 0], [0, 0]], [[0, 0], [0, 2], [0, 7]], [[900, 900]; 3]] {
+                document.change(0, |placed| placed.trim = trim);
+                let made = document.forms()[0];
+                document.change(0, |placed| placed.trim = made.trim);
+                assert_eq!(document.forms()[0], made, "{key}: the cut kept is the cut made");
+                let (low, high) = made.bounds();
+                assert!((0..3).all(|a| high[a] > low[a]), "{key}: something is left");
+                assert!(volume(&made.bricks()) <= volume(&whole.bricks()));
+            }
+        }
+        // A cube is cut exactly where asked.
+        let mut document = Document::of(cube(10, 10, 10));
+        document.change(0, |placed| placed.trim = [[3, 2], [0, 0], [0, 4]]);
+        assert_eq!(volume(&document.forms()[0].bricks()), 6 * 5 * 10 * 6);
+    }
 
     #[test]
     fn forms_keep_their_ids_and_an_empty_grid_goes() {

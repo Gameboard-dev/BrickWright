@@ -7,7 +7,7 @@
 //! only grows or only lessens (see [`Revolve::spans`]).
 //!
 //! It is built by the numbered cuts of [`crate::numbered`], whole, with no
-//! steps, as the ellipsoid is. Seen from above every level is a circle,
+//! steps, as the sphere is. Seen from above every level is a circle,
 //! `x² + y² <= r²`: a sum of one term for each axis. So x and y are cut as
 //! a sphere's are, at distances numbered 0 to `K` with cut `i` at
 //! `R sqrt(i / K)`, where `R` is the radius at the widest level. The
@@ -131,7 +131,7 @@ impl Revolve {
 
     /// A dot on each side and one on the top.
     pub fn handles(&self) -> Vec<Handle> {
-        super::sized_handles()
+        super::sized_handles(1)
     }
 
     /// Its radii where it is widest, and how far its axis is from a
@@ -181,7 +181,7 @@ impl Revolve {
     }
 
     /// What decides how many numbers it is cut into, as for an
-    /// ellipsoid: its least radius, and a hollow one's thickness.
+    /// sphere: its least radius, and a hollow one's thickness.
     fn round(&self) -> Round {
         let wall = (self.hollow != 0).then_some(self.thickness as f64);
         Round { least: self.least(), wall }
@@ -279,7 +279,7 @@ impl Revolve {
     /// Its solid: bricks, as the numbered cuts give them.
     ///
     /// A hollow one is the solid less the corners its wall's numbers or
-    /// more under the surface, as a hollow ellipsoid is. Its inside is
+    /// more under the surface, as a hollow sphere is. Its inside is
     /// then round at every level too. A level with no more rings than the
     /// wall has numbers is solid: a point is, and so is a narrow neck.
     pub fn solid(&self, colour: [u8; 4]) -> Solid {

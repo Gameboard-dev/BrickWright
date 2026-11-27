@@ -17,17 +17,18 @@
 pub mod arch;
 pub mod circle;
 pub mod cube;
-pub mod ellipsoid;
 pub mod pyramid;
 pub mod revolve;
+pub mod sphere;
 
 pub use arch::Arch;
 pub use circle::Circle;
 pub use cube::Cube;
-pub use ellipsoid::Ellipsoid;
 pub use pyramid::Pyramid;
 pub use revolve::Revolve;
+pub use sphere::Sphere;
 
+use crate::knife::Trim;
 use crate::solid::{build, Solid};
 use crate::Brick;
 use std::cell::RefCell;
@@ -111,18 +112,18 @@ impl Handle {
     }
 }
 
-/// The dots of a form whose settings 1, 2 and 3 are its sizes along x, y
-/// and z, and which stands on the ground: one on each side and one on the
-/// top. Each moves its own side and leaves the opposite side where it is.
-/// With Shift, all three sizes are made the dot's own, and the form grows
-/// about its middle.
-fn sized_handles() -> Vec<Handle> {
-    const EVEN: &[(usize, i64)] = &[(1, 2), (2, 2), (3, 2)];
-    const OTHERS: [&[usize]; 3] = [&[2, 3], &[1, 3], &[1, 2]];
+/// The dots of a form that stands on the ground and whose sizes along x,
+/// y and z are three settings in a row, the first of them setting 0 or 1:
+/// one on each side and one on the top. Each moves its own side and leaves
+/// the opposite side where it is. With Shift, all three sizes are made the
+/// dot's own, and the form grows about its middle.
+fn sized_handles(first: usize) -> Vec<Handle> {
+    const EVEN: [&[(usize, i64)]; 2] = [&[(0, 2), (1, 2), (2, 2)], &[(1, 2), (2, 2), (3, 2)]];
+    const OTHERS: [[&[usize]; 3]; 2] = [[&[1, 2], &[0, 2], &[0, 1]], [&[2, 3], &[1, 3], &[1, 2]]];
     let side = |axis: usize, high| Handle {
-        even: EVEN,
-        alike: OTHERS[axis],
-        ..Handle::new(axis + 1, axis, high)
+        even: EVEN[first],
+        alike: OTHERS[first][axis],
+        ..Handle::new(first + axis, axis, high)
     };
     vec![side(0, false), side(0, true), side(1, false), side(1, true), side(2, true)]
 }
@@ -257,12 +258,23 @@ macro_rules! forms {
     };
 }
 
-forms!(Cube, Circle, Arch, Pyramid, Ellipsoid, Revolve);
+forms!(Cube, Circle, Arch, Pyramid, Sphere, Revolve);
 
 /// How many forms' boxes are kept (see [`Form::bounds`]).
 const KEEP: usize = 8;
 
 impl Form {
+    /// The form's solid, made ready for the knife to cut as `trim` says. A
+    /// sphere puts cuts of its own where the knife's are to go, so that
+    /// they can be anywhere. Any other form is as it always is, and the
+    /// knife cuts it at the nearest plane it can.
+    pub fn solid_for(&self, colour: [u8; 4], trim: &Trim) -> Solid {
+        match self {
+            Form::Sphere(sphere) => sphere.solid_for(colour, trim),
+            _ => self.solid(colour),
+        }
+    }
+
     pub fn bricks(&self, colour: [u8; 4]) -> Vec<Brick> {
         build(&self.solid(colour))
     }
@@ -272,7 +284,7 @@ impl Form {
     ///
     /// The window asks this of the selected form many times a frame, for
     /// its dots and its rulers, and the answer comes from building the
-    /// solid, which for a large ellipsoid is tens of thousands of bricks.
+    /// solid, which for a large sphere is tens of thousands of bricks.
     /// So the boxes of the last few forms asked about are kept, by thread.
     pub fn bounds(&self) -> ([i32; 3], [i32; 3]) {
         type Bounds = ([i32; 3], [i32; 3]);

@@ -140,15 +140,10 @@
         }
       }
     },
-    "ellipsoid": {
-      "name": "Ellipsoid",
-      "help": "A ball, a dome (its lower half) or a segment (the slice of it between two level cuts). The three sizes are always the whole ball's: a dome and a segment are that ball with parts cut away, and what is left stays where it was. With all three sizes alike it is a sphere, and sizes that differ make it longer one way than another. It is built of flat facets with no steps, and can be hollow.",
+    "sphere": {
+      "name": "Sphere",
+      "help": "A ball. With all three sizes alike it is a sphere, and sizes that differ make it longer one way than another. It is built of flat facets with no steps, and can be hollow. For a dome, slice it in half with the knife.",
       "settings": {
-        "kind": {
-          "label": "Kind",
-          "unit": "",
-          "help": "Whole is the whole ball. Dome is the ball with its upper half cut off: the lower half, where it was, with a flat face on top. Segment is the slice left when a part is cut off flat below, above, or both: a cap, a bowl or a band. Changing the kind moves and stretches nothing, and changing back to Whole gives the same ball."
-        },
         "width": {
           "label": "Size along X",
           "unit": "microbricks",
@@ -164,31 +159,19 @@
         "height": {
           "label": "Height",
           "unit": "microbricks",
-          "help": "How high the whole ball is, from its lowest point to its highest, before anything is cut off. A dome is half as high.",
+          "help": "How high it is, from its lowest point to its highest.",
           "limit": "A hollow one needs room for its wall and a space inside, so it is at least 24 high: a lower one is raised to that."
         },
         "hollow": {
           "label": "Hollow",
           "unit": "",
-          "help": "Only its surface: a wall round a space. A dome is open at its top, and a segment at its cuts."
+          "help": "Only its surface: a wall round a space. Cut with the knife, it is open where it is cut."
         },
         "thickness": {
           "label": "Thickness",
           "unit": "microbricks",
           "help": "How thick a hollow one's wall is, where it is narrowest. Where its sizes differ, the wall is thicker the same way the solid is longer. A thin wall on a large solid is built of many more, smaller bricks.",
           "limit": "The wall is a whole number of the layers the solid is cut into, at least 3 of them, with at least 3 left for the space inside. A thickness between two such is built as the nearer, and one thinner or thicker than those allow as the thinnest or thickest that can be."
-        },
-        "below": {
-          "label": "Cut off below",
-          "unit": "microbricks",
-          "help": "For a segment: how much of the height is cut off flat at the bottom. What is left stays where it was, that far above the ball's foot.",
-          "limit": "A flat face can only be where the solid is cut into layers, which are far apart near the middle of its height and close together near its top and bottom. What is cut off is moved to the nearest such place, and to less where it would leave nothing."
-        },
-        "above": {
-          "label": "Cut off above",
-          "unit": "microbricks",
-          "help": "For a segment: how much of the height is cut off flat at the top.",
-          "limit": "A flat face can only be where the solid is cut into layers, which are far apart near the middle of its height and close together near its top and bottom. What is cut off is moved to the nearest such place, and to less where it would leave nothing."
         }
       }
     },
@@ -268,6 +251,11 @@
     "material": "What the form's bricks are made of in the game, from the game's own list. Plastic is the usual one. Every other material has a slider of its own beneath, from 0 to 10, as in the game. The editor's view draws every material alike for now.",
     "left_out": "{count} bricks of this file are kinds the editor has no shape for, and were left out. They are listed by the game's own name for them, with how many of each.",
     "left_apart": "{count} bricks stand on grids of their own in this file, such as a vehicle's or a part of a build at an angle. Those are not read yet, and were left out.",
+    "knife": "A tool that cuts the selected form flat. Press it, then draw a line across the form: the form is cut along that line, straight through along the nearest of its grid's axes, and the smaller side is left out. What is cut off is hidden, not lost: Uncut brings it back, and so does Ctrl+Z.",
+    "knife_hint": "Draw a line across the selected form to cut it there. The smaller side is cut off.",
+    "half": "Cuts the upper half off the selected form: a sphere becomes a dome. Turn or flip the form to keep another half.",
+    "cut": "How many microbricks the knife has cut off each side of the form, along the form's own x, y and z: off its low side, and off its high side. A sphere can be cut anywhere. Any other form is cut at the nearest place that goes through none of its sloped bricks the wrong way, and the number shown is where that was.",
+    "uncut": "Takes every cut away, so that the form is whole again.",
     "multi_select": "A tool for selecting several forms. Press it, then drag in the view to draw a rectangle: every form whose middle is in it is selected with those already selected, and the tool goes off. While it is on, a click on a form adds it to the selection or lets it go. Within a grid these are single forms, from any grids. For whole grids, a form stands for every form on its grid. Press it again to put it away.",
     "working": "Not done: a file is still being opened or saved. Wait for its bar at the top right to finish, then try again.",
     "building": "Building the form"

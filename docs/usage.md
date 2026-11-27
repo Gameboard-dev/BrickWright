@@ -33,7 +33,7 @@ All sizes and places are in microbricks.
 
 ## Scenes
 
-A cube, a circle, an arch, a pyramid, an ellipsoid or a revolve is a form to edit. A form is written as its name, then its settings in the order the panel lists them: numbers joined by `x`, and a word such as `round` or `y` set off by colons. The other three are bricks shown beside the forms, for measuring and testing.
+A cube, a circle, an arch, a pyramid, a sphere or a revolve is a form to edit. A form is written as its name, then its settings in the order the panel lists them: numbers joined by `x`, and a word such as `round` or `y` set off by colons. The other three are bricks shown beside the forms, for measuring and testing.
 
 | `--scene` | What it is |
 |---|---|
@@ -50,11 +50,9 @@ A cube, a circle, an arch, a pyramid, an ellipsoid or a revolve is a form to edi
 | `pyramid:24x24x16x1` | The same as `pyramid`, hollow: the last number is 1 for hollow and 0 for solid. |
 | `pyramid:circle:48x48x32` | A pyramid on a circle (a cone) 48 across and 32 high. |
 | `pyramid:triangle:48x42x30` | A pyramid on a triangle with sides of 48, 30 high. The middle number is set from the first. |
-| `ellipsoid` | A sphere 32 across. |
-| `ellipsoid:whole:48x32x24` | A sphere of those sizes along x and y and that height: an ellipsoid. |
-| `ellipsoid:dome:48x48x48` | A dome: the lower half of a ball 48 across, 24 high. |
-| `ellipsoid:segment:80x80x80x0x4x50x0` | A segment: a sphere 80 across with 50 cut off below and 0 above, which leaves a cap 30 high, 50 above the ball's foot. The 0 and 4 before them are hollow and the wall's thickness. |
-| `ellipsoid:whole:120x120x120x1x6` | A hollow sphere with a wall 6 thick: the last two numbers are 1 for hollow and the wall's thickness. |
+| `sphere` | A sphere 32 across. |
+| `sphere:48x32x24` | A sphere of those sizes along x and y and that height. |
+| `sphere:120x120x120x1x6` | A hollow sphere with a wall 6 thick: the last two numbers are 1 for hollow and the wall's thickness. |
 | `revolve` | A pointed dome 48 across and 40 high. |
 | `revolve:onion:64x64x90x70` | A revolve of that kind, size along x and y, height and neck. The kinds are `pointed`, `onion`, `vase` and `frustum`. The neck is how wide the narrow part is, in hundredths of the widest. |
 | `revolve:pointed:64x64x56x60x1x4` | A hollow pointed dome with a wall 4 thick: the last two numbers are 1 for hollow and the wall's thickness. |
@@ -93,6 +91,7 @@ Changed keys are kept in `controls.json` in the program's own folder (`%LOCALAPP
 | ` (the key under Escape) | Opens the console at the top left of the view, and closes it. Commands are typed in it: `/mirror x`, `/grid 2`, `/help` for the list. |
 | Ctrl+Z, Ctrl+Y | Undo and redo. |
 | Delete | Removes every selected form. |
+| The Knife button, then drag across the selected form | Cuts the form flat along the line drawn, and leaves out the smaller side. The tool then goes off. |
 | The Multi-select button, then drag or click | A drag draws a rectangle and selects every form whose middle is in it, with those already selected; the tool then goes off. While it is on, a click on a form adds it or lets it go. For whole grids, every form on each grid. |
 | Ctrl+C | Copies the selected forms, to paste in the editor, and puts them on the clipboard as a prefab to paste in Brickadia. |
 | Ctrl+V | Adds what was copied beside where it was copied from, and selects it. |
