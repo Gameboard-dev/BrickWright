@@ -673,6 +673,33 @@ mod tests {
         assert!(red(middle(&red_cube_shrunk(&gpu, 1, 2))), "{}", gpu.name);
     }
 
+    /// Every sample count the Graphics menu offers can be drawn with, in a
+    /// window's format and a picture's. Windows' software renderer once
+    /// offered 8, which its card can do but the device had not been opened
+    /// for, and the program stopped at the first frame.
+    #[test]
+    fn every_sample_count_offered_can_be_drawn() {
+        let mut cards = vec![pollster::block_on(Gpu::hidden(false)).expect("a graphics card")];
+        #[cfg(windows)]
+        cards.push(warp());
+        for gpu in &cards {
+            for format in [wgpu::TextureFormat::Bgra8UnormSrgb, Offscreen::FORMAT] {
+                for samples in Allowed::of(gpu, format).samples {
+                    let graphics = Graphics { samples, shrink: 1, shadows: false };
+                    let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
+                    let mut renderer = Renderer::with(gpu, format, graphics);
+                    let target = Offscreen::of(gpu, format, SIZE);
+                    let mut encoder = gpu.device.create_command_encoder(&Default::default());
+                    let camera = Camera::orbit(Vec3::ZERO, 0.5, 0.4, 40.0);
+                    renderer.draw(gpu, &mut encoder, &target.view, SIZE, &camera);
+                    gpu.queue.submit([encoder.finish()]);
+                    let error = pollster::block_on(scope.pop());
+                    assert!(error.is_none(), "{} {format:?} {samples}: {error:?}", gpu.name);
+                }
+            }
+        }
+    }
+
     /// Windows' own software renderer, as a computer with no card has it.
     #[cfg(windows)]
     fn warp() -> Gpu {

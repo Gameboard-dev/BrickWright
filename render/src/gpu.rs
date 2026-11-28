@@ -124,6 +124,11 @@ impl Gpu {
                 // The card's own limits, not WebGPU's lowest: a large
                 // landscape's tiles are larger than the lowest allows.
                 required_limits: adapter.limits(),
+                // What the card itself can do with each texture format, where
+                // it can say: without it the device is held to what WebGPU
+                // promises every card, 1 and 4 samples a pixel, whatever the
+                // card offers (see `samples`).
+                required_features: adapter.features() & ADAPTER_FORMATS,
                 ..Default::default()
             })
             .await
@@ -153,11 +158,25 @@ impl Gpu {
         format: wgpu::TextureFormat,
         depth: wgpu::TextureFormat,
     ) -> bool {
-        [format, depth].iter().all(|format| {
-            self.adapter.get_texture_format_features(*format).flags.sample_count_supported(samples)
-        })
+        // What the device was opened with decides, not what the card could
+        // do: a device opened without the card's own format features
+        // refuses a pipeline of any sample count past WebGPU's promise.
+        let features = self.device.features();
+        let can = |format: wgpu::TextureFormat| match features.contains(ADAPTER_FORMATS) {
+            true => self.adapter.get_texture_format_features(format),
+            false => format.guaranteed_format_features(features),
+        };
+        let resolves = samples == 1
+            || can(format).flags.contains(wgpu::TextureFormatFeatureFlags::MULTISAMPLE_RESOLVE);
+        resolves
+            && [format, depth].into_iter().all(|f| can(f).flags.sample_count_supported(samples))
     }
 }
+
+/// The feature that lets a device use what its card can do with a texture
+/// format past what WebGPU promises every card, such as 8 samples a pixel.
+/// [wgpu's documentation of it](https://docs.rs/wgpu/30.0.2/wgpu/struct.Features.html#associatedconstant.TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES).
+const ADAPTER_FORMATS: wgpu::Features = wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES;
 
 /// An instance that looks for cards of these backends only.
 pub(crate) fn instance(backends: wgpu::Backends) -> wgpu::Instance {
