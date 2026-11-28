@@ -493,8 +493,15 @@ impl Editor {
                 self.selected = self.selected.filter(|selected| *selected != id);
             }
             Command::Shape { id, form } => {
-                let shaped = self.document.change(id, |placed| placed.form = form);
-                shaped.ok_or_else(|| missing(id))?;
+                // The form stays resting where it was: a new shape whose
+                // foot is higher or lower in its own frame, as a bell's
+                // is than a vase's, would else float or sink.
+                let foot =
+                    |document: &Document| document.get(id).map(|placed| placed.bounds().0[2]);
+                let was = foot(&self.document).ok_or_else(|| missing(id))?;
+                self.document.change(id, |placed| placed.form = form);
+                let now = foot(&self.document).unwrap_or(was);
+                self.document.change(id, |placed| placed.at[2] += was - now);
             }
             Command::Set { id, key, value } => {
                 let form = self.document.get(id).ok_or_else(|| missing(id))?.form;
@@ -605,6 +612,26 @@ mod tests {
 
     fn set(id: u32, key: &str, value: i64) -> Command {
         Command::Set { id, key: key.into(), value }
+    }
+
+    /// A form given a new shape stays resting where it was. A revolve is
+    /// added as a vase, whose foot is 2 above its own origin; made a bell,
+    /// whose foot is at its origin, it is on the ground as the vase was.
+    #[test]
+    fn a_new_shape_rests_where_the_old_one_did() {
+        use brickwright_core::form::{revolve::PRESETS, Form};
+        let mut editor = Editor::default();
+        let id = add(&mut editor, "revolve", None);
+        let foot = |editor: &Editor| {
+            let placed = editor.document.get(id).unwrap();
+            (placed.at[2] + placed.bounds().0[2], placed.bounds().0[2])
+        };
+        let (rests, own) = foot(&editor);
+        let Form::Revolve(vase) = editor.document.get(id).unwrap().form else { panic!() };
+        let bell = PRESETS.iter().find(|preset| preset.0 == "bell").unwrap().1;
+        editor.apply(Command::Shape { id, form: Form::Revolve(vase.preset(bell)) }).unwrap();
+        assert_ne!(foot(&editor).1, own, "a bell's foot is not where a vase's is");
+        assert_eq!(foot(&editor).0, rests);
     }
 
     /// Two pyramids on triangles, a whole number of microbricks apart

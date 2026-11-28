@@ -77,18 +77,17 @@ form! {
 
 /// Outlines to start from, each by its key: the control points in turn,
 /// each a distance from the axis and a height, and how thick a wall suits
-/// it. A hat is a thin shell, open underneath for a head, and a vase has
-/// a thick wall. Choosing one sets the points and the wall's thickness
+/// it: a vortex is a thin shell, and a vase has a thick wall. Choosing one sets the points and the wall's thickness
 /// and nothing else, and both can then be changed as before. They are in
 /// the order of the alphabet, as the panel lists them.
 pub const PRESETS: [(&str, [[i64; 2]; POINTS], i64); 7] = [
     ("bell", [[30, 0], [21, 12], [14, 22], [0, 44]], 8),
     ("bowl", [[0, 0], [22, 6], [29, 18], [30, 24]], 8),
     ("bulbous", [[16, 0], [22, 6], [28, 22], [0, 56]], 8),
-    ("sombrero", [[0, 30], [16, 4], [30, 7], [36, 12]], 3),
+    ("jet", [[0, 46], [19, 13], [24, 26], [36, 12]], 8),
     ("tube", [[20, 0], [20, 6], [20, 20], [20, 40]], 8),
     ("vase", [[7, 2], [22, 32], [13, 48], [21, 60]], 8),
-    ("vortex", [[16, 0], [11, 10], [16, 29], [40, 48]], 4),
+    ("vortex", [[21, 2], [9, 14], [16, 29], [40, 48]], 4),
 ];
 
 /// How far the surface may step along the side of a finer square of cuts,
@@ -962,8 +961,7 @@ mod tests {
     /// side of any lattice line is never a microbrick apart.
     #[test]
     fn the_surface_is_flush_where_finer_bricks_meet_coarser() {
-        for key in ["sombrero", "bell"] {
-            let (_, points, thickness) = *PRESETS.iter().find(|preset| preset.0 == key).unwrap();
+        for (key, points, thickness) in [("hat", OUTLINES[6].1, 3), ("bell", preset("bell"), 8)] {
             let made = Revolve { hollow: 1, thickness, ..Revolve::default() }.preset(points);
             let (bricks, reach) = (made.solid([0; 4]).bricks, made.reach());
             // Either side of the line a whole number along x, and along y,
@@ -1210,7 +1208,7 @@ mod tests {
                         && crate::shape::shape(b.shape).unwrap().holds(ext, at)
                 })
             };
-            for z in 0..48 {
+            for z in points[0][1]..48 {
                 assert!(!held(0, z), "{points:?}: the axis is filled at height {z}");
                 assert!((0..40).any(|x| held(x, z)), "{points:?}: no wall at height {z}");
             }
@@ -1225,8 +1223,7 @@ mod tests {
     /// than a microbrick too high or too low.
     #[test]
     fn a_hats_surface_is_where_its_outline_is() {
-        let hat =
-            Revolve { hollow: 1, thickness: 3, ..Revolve::default() }.preset(preset("sombrero"));
+        let hat = Revolve { hollow: 1, thickness: 3, ..Revolve::default() }.preset(OUTLINES[6].1);
         let (bricks, outline) = (hat.solid([0; 4]).bricks, hat.outline());
         let held = |p: [i64; 3]| {
             bricks.iter().any(|b| {
