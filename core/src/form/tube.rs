@@ -9,9 +9,11 @@
 //! microbrick further in than the last. So the tube is as round from
 //! above as a flat band is, at any size.
 //!
-//! **The outlines.** An outline is on the lattice, and every sloped edge
-//! of it rises or runs one microbrick: an edge goes `a` along and 1 up,
-//! or 1 along and `a` up (see [`Quarter`]). The next outline in is the
+//! **The outlines.** An outline is on the lattice, with its corners on
+//! the oval and its edges turning one way all along, so it has no bumps
+//! (see [`Quarter`]). Most edges cross one row or one column. Where the
+//! oval's slope lies between two such, an edge crosses more: 5 along and
+//! 2 down, where 3 and 2 by turns would be a kink at every corner. The next outline in is the
 //! same edges moved one microbrick: an edge that runs along x moves along
 //! y, and one that runs along y moves along x. Each edge then stays on
 //! the lattice and keeps its slope, so every outline is as smooth as the
@@ -59,42 +61,63 @@ const CHAMFER: f64 = 0.293;
 /// axis, round to its side, on the x axis, as the steps from each corner
 /// to the next. First the edges that go some microbricks along x and one
 /// down, then those at 45 degrees, then those that go one along x and
-/// some down. Every corner is within half a microbrick of the oval.
+/// some down. Every corner is within half a microbrick of the oval, and
+/// the edges turn one way all along.
 #[derive(Clone, Debug, PartialEq)]
 struct Quarter {
     /// How high its top is.
     top: i32,
-    /// How far along x each of the first edges goes.
-    shallow: Vec<i32>,
+    /// How far along x and how far down each of the first edges goes:
+    /// further along than down.
+    shallow: Vec<[i32; 2]>,
     /// How many edges at 45 degrees follow them.
     diagonal: i32,
-    /// How far down each of the last edges goes.
-    steep: Vec<i32>,
+    /// The same for each of the last edges: further down than along.
+    steep: Vec<[i32; 2]>,
 }
 
-/// Whole steps that follow a curve: `targets` is how far the curve has
-/// gone at each step, and the steps add up to within half a microbrick of
-/// it at every one. `None` if a step would be less than a microbrick.
+/// Edges that follow a curve and turn one way: `target` is how far the
+/// curve has gone after so many rows, there are `rows` in all, and each
+/// edge crosses one of `rises` rows. Each is how far the edge goes, and
+/// how many rows it crosses. Every corner is within half a microbrick of
+/// the curve, since each is the curve's own place at its row, to the
+/// nearest lattice point. `None` if an edge would go less far than it
+/// crosses rows.
 ///
-/// Rounding each place on its own gives steps that change at nearly every
-/// one, as 3, 2, 3, 2 where the curve goes two and a half: an outline
-/// that turns back and forth at every corner. So a step is as long as the
-/// last, as long as that keeps within the half microbrick, and changes
-/// only when it must: 3, 3, 2, 2. The outline is as near the curve and
-/// has half as many turns, and its longer straight runs are fewer and
-/// larger bricks.
-fn steady(targets: impl Iterator<Item = f64>) -> Option<Vec<i32>> {
-    let (mut at, mut steps) = (0, Vec::<i32>::new());
-    for target in targets {
-        let kept = steps.last().filter(|step| ((at + **step) as f64 - target).abs() <= 0.5);
-        let step = kept.copied().unwrap_or(target.round() as i32 - at);
-        if step < 1 {
-            return None;
-        }
-        at += step;
-        steps.push(step);
+/// A curve that goes two and a half microbricks a row cannot be followed
+/// by edges of a row each without turning back and forth, 3 then 2 then
+/// 3: each change is a small kink, and the outline is bumpy. An edge that
+/// crosses two rows and goes five follows it straight. So at each corner
+/// the next edge is the one, of those the rises allow, that turns least
+/// from the last without turning back: the gentlest slope that is no
+/// gentler than the curve has yet been. A longer edge is taken only
+/// where a shorter would turn back.
+fn follows(target: impl Fn(i32) -> f64, rows: i32, rises: &[i32]) -> Option<Vec<[i32; 2]>> {
+    let (mut edges, mut at, mut done) = (Vec::<[i32; 2]>::new(), 0, 0);
+    while done < rows {
+        let fits = rises.iter().filter(|rise| done + **rise <= rows);
+        let options: Vec<[i32; 2]> = fits
+            .filter_map(|&rise| {
+                let far = target(done + rise).round() as i32 - at;
+                (far >= rise).then_some([far, rise])
+            })
+            .collect();
+        // Whether one edge goes further for its rows than another: the
+        // edges go less far a row as the curve steepens, and never more.
+        let further = |one: &[i32; 2], other: &[i32; 2]| one[0] * other[1] - other[0] * one[1];
+        let onward = |edge: &&[i32; 2]| edges.last().is_none_or(|last| further(edge, last) <= 0);
+        let order = |one: &&[i32; 2], other: &&[i32; 2]| {
+            further(one, other).cmp(&0).then(other[1].cmp(&one[1]))
+        };
+        let next = match options.iter().filter(onward).max_by(order) {
+            Some(next) => *next,
+            // None turns onward: the one that turns back least.
+            None => *options.iter().min_by(order)?,
+        };
+        (at, done) = (at + next[0], done + next[1]);
+        edges.push(next);
     }
-    Some(steps)
+    Some(edges)
 }
 
 impl Quarter {
@@ -102,21 +125,25 @@ impl Quarter {
     /// least `least` edges at 45 degrees, or `None` if the lattice has no
     /// room for it.
     ///
-    /// Every corner of the first edges is at a whole height, and every
-    /// corner of the last at a whole distance along x, each within half a
-    /// microbrick of the oval (see [`steady`]): the outline is the oval's
-    /// own at any size. The 45 degree stretch is put where the oval is at
-    /// 45 degrees. A chord so short stands off the oval by a small part
-    /// of a microbrick.
+    /// Every corner is within half a microbrick of the oval, and the
+    /// edges turn one way all along where the lattice allows (see
+    /// [`follows`]): the outline is the oval's own at any size, with no
+    /// bumps. An edge may cross as many rows as divide `chamfer`, the
+    /// depth of the chamfer it is to carry, since an edge is built
+    /// between as many outlines at once as it crosses rows. The 45 degree
+    /// stretch is put where the oval is at 45 degrees. A chord so short
+    /// stands off the oval by a small part of a microbrick.
     ///
     /// A circle is the same across its diagonal, so its 45 degree stretch
     /// is chosen to be so too, and its last edges are found from the x
     /// axis inward as its first are from the y axis.
-    fn of(radii: [i32; 2], least: i32) -> Option<Quarter> {
+    fn of(radii: [i32; 2], least: i32, chamfer: i32) -> Option<Quarter> {
         let [a, b] = radii.map(f64::from);
         if a < 1.0 || b < 1.0 {
             return None;
         }
+        let rises: Vec<i32> =
+            (1..=chamfer.max(1)).filter(|rise| chamfer.max(1) % rise == 0).collect();
         let along = |y: i32| a * (1.0 - (y as f64 / b).powi(2)).max(0.0).sqrt();
         let down = |x: i32| b * (1.0 - (x as f64 / a).powi(2)).max(0.0).sqrt();
         // The quarter whose 45 degree stretch begins at this height and is
@@ -133,14 +160,13 @@ impl Quarter {
             }
             // Each run of edges from its own axis inward to the stretch,
             // whose two ends are on the lattice already.
-            let shallow = steady((from..radii[1]).rev().map(|height| match height == from {
-                true => begins as f64,
-                false => along(height),
-            }))?;
-            let mut steep = steady((x..radii[0]).rev().map(|far| match far == x {
-                true => y as f64,
-                false => down(far),
-            }))?;
+            let (rows, columns) = (radii[1] - from, radii[0] - x);
+            let across = |row: i32| if row == rows { begins as f64 } else { along(radii[1] - row) };
+            let up =
+                |column: i32| if column == columns { y as f64 } else { down(radii[0] - column) };
+            let shallow = follows(across, rows, &rises)?;
+            let mut steep: Vec<[i32; 2]> =
+                follows(up, columns, &rises)?.into_iter().map(|[far, rise]| [rise, far]).collect();
             steep.reverse();
             Some((off, Quarter { top: radii[1], shallow, diagonal, steep }))
         };
@@ -164,9 +190,8 @@ impl Quarter {
 
     /// Its corners, from the top round to the side.
     fn corners(&self) -> Vec<Point> {
-        let shallow = self.shallow.iter().map(|step| [*step, 1]);
         let diagonal = (0..self.diagonal).map(|_| [1, 1]);
-        let steep = self.steep.iter().map(|step| [1, *step]);
+        let (shallow, steep) = (self.shallow.iter().copied(), self.steep.iter().copied());
         let mut at = [0, self.top];
         let mut corners = vec![at];
         for [along, down] in shallow.chain(diagonal).chain(steep) {
@@ -225,9 +250,9 @@ impl Outline {
 struct Side {
     /// The corners of each outline, the wall's first.
     corners: Vec<Vec<Point>>,
-    /// How far each edge of the first part goes along x, and each of the
-    /// last part down.
-    steps: [Vec<i32>; 2],
+    /// How far along x and how far down each edge of the first part
+    /// goes, and each of the last part.
+    steps: [Vec<[i32; 2]>; 2],
     /// How many edges are at 45 degrees at the wall, and how many more
     /// with each outline in: one fewer, or one more.
     diagonal: i32,
@@ -282,6 +307,18 @@ impl Side {
         Some(([from[0], to[1]], [to[0] - from[0], from[1] - to[1]]))
     }
 
+    /// How many outlines an edge is built between at the least: as many
+    /// as the rows it crosses, or the columns if it is one of the last
+    /// part. Its box at one outline lies clear of its box that many
+    /// outlines on.
+    fn rise(&self, part: usize, at: usize) -> i32 {
+        match part {
+            0 => self.steps[0][at][1],
+            2 => self.steps[1][at][0],
+            _ => 1,
+        }
+    }
+
     /// The one box that edges in a line cross together in an outline.
     fn span(&self, run: &Run, inset: i32) -> Option<(Point, Point)> {
         let (first, last) = (run.edges.start, run.edges.end - 1);
@@ -314,7 +351,8 @@ impl Side {
         for (part, steps) in [(0, &self.steps[0]), (2, &self.steps[1])] {
             let mut from = 0;
             for line in steps.chunk_by(|a, b| a == b) {
-                squares(part, from..from + line.len(), 0..chamfer, &mut runs);
+                let rise = line[0][if part == 0 { 1 } else { 0 }];
+                squares(part, from..from + line.len(), rise, 0..chamfer, &mut runs);
                 from += line.len();
             }
         }
@@ -328,9 +366,9 @@ impl Side {
                 (1..lines)
                     .map(|line| whole(count - (line + 1) * deep..count - line * deep, true, true)),
             );
-            squares(1, 0..count - lines * deep, 0..chamfer, &mut runs);
+            squares(1, 0..count - lines * deep, 1, 0..chamfer, &mut runs);
         } else {
-            squares(1, 0..count, 0..chamfer, &mut runs);
+            squares(1, 0..count, 1, 0..chamfer, &mut runs);
             runs.push(whole(count..count + deep, false, true));
         }
         runs
@@ -338,29 +376,34 @@ impl Side {
 }
 
 /// Cuts a line of edges over a stretch of outlines into runs that are
-/// square: see [`Side::runs`].
+/// square: see [`Side::runs`]. Each edge is built between `rise` outlines
+/// at the least, so a run of so many edges is between that many times as
+/// many outlines.
 fn squares(
     part: usize,
     edges: std::ops::Range<usize>,
+    rise: i32,
     outlines: std::ops::Range<i32>,
     runs: &mut Vec<Run>,
 ) {
-    let size = (edges.len() as i32).min(outlines.len() as i32);
-    if size == 0 {
+    let count = (edges.len() as i32).min(outlines.len() as i32 / rise);
+    if count == 0 {
         return;
     }
+    let size = count * rise;
     // The outlines left over are those nearest the wall.
     let first = outlines.start + outlines.len() as i32 % size;
-    let lines = edges.len() / size as usize;
+    let lines = edges.len() / count as usize;
     for from in (first..outlines.end).step_by(size as usize) {
         for line in 0..lines {
-            let begins = edges.start + line * size as usize;
-            let edges = begins..begins + size as usize;
+            let begins = edges.start + line * count as usize;
+            let edges = begins..begins + count as usize;
             runs.push(Run { part, edges, from, size, under: true, over: true });
         }
     }
-    squares(part, edges.start + lines * size as usize..edges.end, first..outlines.end, runs);
-    squares(part, edges, outlines.start..first, runs);
+    let rest = edges.start + lines * count as usize..edges.end;
+    squares(part, rest, rise, first..outlines.end, runs);
+    squares(part, edges, rise, outlines.start..first, runs);
 }
 
 /// A brick over a box of the plane/// A brick over a box of the plane, from one height to another, with
@@ -428,10 +471,10 @@ pub(crate) fn ring(
     let inner = outer.map(|side| side - thick);
     // A band that reaches the centre has no hole.
     let hole = match inner[0] > 0 && inner[1] > 0 {
-        true => Some(Quarter::of(inner.map(|side| side + own), own)?.grown(-own)?),
+        true => Some(Quarter::of(inner.map(|side| side + own), own, chamfer)?.grown(-own)?),
         false => None,
     };
-    let rim = Quarter::of(outer.map(|side| side - own), chamfer - own)?.grown(own)?;
+    let rim = Quarter::of(outer.map(|side| side - own), chamfer - own, chamfer)?.grown(own)?;
     let wall = Outline { outer: rim, hole };
     let top = wall.within(chamfer)?;
     let mut bricks: Vec<Brick> = top
@@ -476,11 +519,14 @@ pub(crate) fn ring(
         // the wall's own height up through every run whose two boxes it
         // is clear of, being further in than both.
         let most = [side.steps[0].len(), (side.diagonal + chamfer) as usize, side.steps[1].len()];
-        for (part, at) in (0..3).flat_map(|part| (0..most[part]).map(move |at| (part, at))) {
+        let edges = (0..3).flat_map(|part| (0..most[part]).map(move |at| (part, at)));
+        for (part, at) in edges {
             let mut over: Vec<&Run> =
                 runs.iter().filter(|run| run.part == part && run.edges.contains(&at)).collect();
             over.sort_by_key(|run| run.from);
-            for inset in 0..=chamfer {
+            // An edge's boxes lie one clear of the next at every so many
+            // outlines as it is built between.
+            for inset in (0..=chamfer).step_by(side.rise(part, at) as usize) {
                 let Some((low, ext)) = side.edge(part, at, inset) else { continue };
                 let inside = |(from, size): (Point, Point)| {
                     (0..2).all(|k| from[k] <= low[k] && low[k] + ext[k] <= from[k] + size[k])
@@ -523,32 +569,44 @@ pub(crate) fn ring(
 mod tests {
     use super::*;
 
-    /// A quarter's outline goes from its top to its side with every edge
-    /// a microbrick along or a microbrick down, and never more than half
-    /// a microbrick from the oval at a corner, at any size, but along its
-    /// 45 degree stretch, whose chord is a little inside. A circle's is
-    /// the same across its diagonal.
+    /// A quarter's outline goes from its top to its side, never more than
+    /// half a microbrick from the oval at a corner, at any size, but
+    /// along its 45 degree stretch, whose chord is a little inside. Its
+    /// edges turn one way all along: each goes less far for the rows it
+    /// crosses than the one before, or as far, and never further. A
+    /// circle's is the same across its diagonal.
     #[test]
-    fn a_quarter_is_the_ovals_own_outline_at_any_size() {
+    fn a_quarter_is_the_ovals_own_outline_with_no_bump() {
         let sizes = [
-            ([28, 28], 2),
-            ([70, 70], 6),
-            ([42, 28], 2),
-            ([9, 30], 1),
-            ([5, 5], 0),
-            ([400, 400], 6),
+            ([28, 28], 2, 2),
+            ([45, 45], 5, 5),
+            ([70, 70], 6, 6),
+            ([42, 28], 2, 2),
+            ([9, 30], 1, 1),
+            ([5, 5], 0, 1),
+            ([106, 106], 4, 4),
+            ([215, 215], 9, 9),
+            ([420, 420], 12, 12),
         ];
-        for (radii, least) in sizes {
-            let quarter = Quarter::of(radii, least).expect("it has room");
+        for (radii, least, chamfer) in sizes {
+            let quarter = Quarter::of(radii, least, chamfer).expect("it has room");
             let corners = quarter.corners();
             assert_eq!((corners[0], corners[corners.len() - 1]), ([0, radii[1]], [radii[0], 0]));
             assert!(quarter.diagonal >= least, "{radii:?}: {}", quarter.diagonal);
-            assert!(quarter.shallow.iter().chain(&quarter.steep).all(|step| *step >= 1));
             for [x, y] in &corners {
                 let far = (*x as f64 / radii[0] as f64).hypot(*y as f64 / radii[1] as f64);
                 let off = (far - 1.0).abs() * radii[0].min(radii[1]) as f64;
                 assert!(off < 1.0, "{radii:?}: ({x}, {y}) is {off:.2} off the oval");
             }
+            // Each edge's slope, as a turn from level: they only grow.
+            let slopes: Vec<f64> = corners
+                .windows(2)
+                .map(|pair| {
+                    ((pair[0][1] - pair[1][1]) as f64).atan2((pair[1][0] - pair[0][0]) as f64)
+                })
+                .collect();
+            let back = slopes.windows(2).filter(|pair| pair[0] > pair[1] + 1e-9).count();
+            assert_eq!(back, 0, "{radii:?}: {back} of {} corners turn back", slopes.len());
             if radii[0] == radii[1] {
                 let turned: Vec<Point> = corners.iter().rev().map(|[x, y]| [*y, *x]).collect();
                 assert_eq!(corners, turned, "{radii:?}");
@@ -566,8 +624,8 @@ mod tests {
         {
             let outer = radius - thick / 2 + thick;
             let chamfer = ((CHAMFER * thick as f64).round() as i32).min((thick - 1) / 2);
-            let rim = Quarter::of([outer; 2], chamfer).unwrap();
-            let hole = Quarter::of([outer - thick; 2], 0).unwrap();
+            let rim = Quarter::of([outer; 2], chamfer, chamfer).unwrap();
+            let hole = Quarter::of([outer - thick; 2], 0, chamfer).unwrap();
             let worst = |quarter: &Quarter, radius: f64| {
                 let corners = quarter.corners();
                 let mut far: (f64, f64) = (0.0, 0.0);
@@ -600,6 +658,8 @@ mod tests {
             ([42, 28], 8, 6),
             ([20, 20], 3, 3),
             ([14, 14], 14, 8),
+            ([45, 45], 16, 19),
+            ([62, 62], 20, 14),
         ] {
             let solid = ring(outer, thick, deep, &[], [0; 4]).expect("it has room");
             let bricks = &solid.bricks;
