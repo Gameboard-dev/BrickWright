@@ -167,15 +167,24 @@ impl Stand {
     }
 
     /// How far the pointer has pulled a handle's dot: along the dot's own
-    /// axis, outward, and along its second axis if it has one, towards
-    /// where that makes its second setting more.
-    fn pulled(&self, view: &View, placed: &Placed, handle: Handle, at: Vec2) -> [f32; 2] {
+    /// axis, outward; along its second axis if it has one, towards where
+    /// that makes its second setting more; and away from the point the
+    /// form grows from (see [`Stand::grows_from`]).
+    fn pulled(&self, view: &View, placed: &Placed, handle: Handle, at: Vec2) -> [f32; 3] {
         let (dot, outward, _) = self.side(placed, handle);
         let second = handle.also.map_or(0.0, |(_, axis, more)| {
             let way = self.turn * AXES[axis] * if more { 1.0 } else { -1.0 };
             view.along(at, dot, way)
         });
-        [view.along(at, dot, outward), second]
+        let away = (dot - self.grows_from()).try_normalize().unwrap_or(outward);
+        [view.along(at, dot, outward), second, view.along(at, dot, away)]
+    }
+
+    /// The point a form grows from when it is resized in proportion: its
+    /// own origin, which is a revolve's axis at the ground, and a circle's
+    /// and a pyramid's middle at their foot.
+    fn grows_from(&self) -> Vec3 {
+        self.point(Vec3::ZERO)
     }
 
     /// Where a handle's dot is: off the middle of its side, clear of the
@@ -309,7 +318,7 @@ enum Drag {
     /// A side of a form by its white dot. With Shift held, the form is
     /// resized evenly. `from` is where along the dot's axis it was taken
     /// hold of, and where along its second axis if it has one.
-    Side { handle: Handle, from: [f32; 2], was: Placed, stand: Stand, begun: bool },
+    Side { handle: Handle, from: [f32; 3], was: Placed, stand: Stand, begun: bool },
 }
 
 #[derive(Default)]
@@ -1041,6 +1050,10 @@ impl Viewport {
             Drag::Side { handle, from, was, stand, begun } => {
                 let now = stand.pulled(view, was, *handle, at);
                 let [cells, second] = [0, 1].map(|way| (now[way] - from[way]).round() as i64);
+                // How far the dot is from the point the form grows from,
+                // and how much further the pointer has taken it.
+                let reach = (stand.side(was, *handle).0 - stand.grows_from()).length();
+                let away = now[2] - from[2];
                 // The dot's own setting, or with Shift the settings that
                 // resize the form evenly: each by its own gain. They are
                 // set together, so the form is settled once.
@@ -1057,23 +1070,12 @@ impl Viewport {
                 }
                 let mut form = from;
                 if shift && handle.scaled {
-                    // In proportion: as many times what it was as the
-                    // dot's own setting is, or its second where its own
-                    // is nothing, as a revolve's point on the axis has
-                    // only a height. The own setting grows as fast as
-                    // Shift grows it: a pyramid's base by two a
-                    // microbrick, one side out and the other as far.
-                    let (own, by) = match (from.get(handle.setting), handle.also) {
-                        (0, Some((also, ..))) => (from.get(also), second),
-                        // A torus's side stretches it by nothing as it
-                        // starts: it is its radius that is resized.
-                        (0, None) => (changed.first().map_or(0, |even| from.get(even.0)), cells),
-                        (own, _) => {
-                            let rate = changed.iter().find(|even| even.0 == handle.setting);
-                            (own, cells * rate.map_or(1, |even| even.1))
-                        }
-                    };
-                    let times = (own + by).max(1) as f64 / own.max(1) as f64;
+                    // In proportion, about the point the form grows from:
+                    // as many times what it was as the dot is now further
+                    // from that point. A drag away from it is larger and
+                    // towards it smaller, whichever way that is on the
+                    // screen.
+                    let times = ((reach + away) / reach.max(1.0)).max(0.05) as f64;
                     for &(setting, _) in changed {
                         form.set(setting, (from.get(setting) as f64 * times).round() as i64);
                     }
@@ -1908,6 +1910,42 @@ mod tests {
             assert!((after.get(setting) as f64 - wanted).abs() <= 0.5, "setting {setting}");
         }
         assert_eq!(after.get(9), before.form.get(9), "its wall is as thick as it was");
+        // Dragged towards the point it grows from, the axis at the ground,
+        // it is smaller, whichever way that is on the screen: its crown's
+        // dot, on the axis up top, dragged down.
+        let placed = rig.cube();
+        let (low, high) = placed.bounds();
+        let at = vec3(placed.at);
+        rig.fly = Fly::framing(vec3(low) + at, vec3(high) + at, [35.0, 30.0, 1.2]);
+        let crown = placed.handles().into_iter().find(|h| h.setting == 0).unwrap();
+        let (dot, _) = rig.dot(&placed, crown);
+        let ground = rig.stand().point(Vec3::ZERO);
+        rig.drag(rig.at(dot), rig.at(dot + (ground - dot) * 0.3), true);
+        let shrunk = rig.cube().form;
+        assert!(
+            shrunk.get(1) < placed.form.get(1) && shrunk.get(6) < placed.form.get(6),
+            "smaller"
+        );
+    }
+
+    /// With Shift, a revolve's dot dragged down, towards the ground it
+    /// grows from, makes it smaller: the vase's lip, out from the axis and
+    /// high up, seen from above.
+    #[test]
+    fn with_shift_a_revolve_dragged_down_is_smaller() {
+        let mut rig = Rig::new();
+        let mut vase = Form::new("revolve").unwrap();
+        [7, 2, 22, 32, 13, 48, 21, 60].into_iter().enumerate().for_each(|(at, v)| vase.set(at, v));
+        rig.editor = Editor::new(Document::of(vase), Vec::new());
+        let placed = rig.cube();
+        let (low, high) = placed.bounds();
+        let at = vec3(placed.at);
+        rig.fly = Fly::framing(vec3(low) + at, vec3(high) + at, [35.0, 30.0, 1.2]);
+        let lip = placed.handles().into_iter().find(|h| h.setting == 6).unwrap();
+        let (dot, _) = rig.dot(&placed, lip);
+        rig.drag(rig.at(dot), rig.at(dot - Vec3::Z * 12.0), true);
+        let after = rig.cube().form;
+        assert!(after.get(7) < 60 && after.get(6) < 21, "{} {}", after.get(6), after.get(7));
     }
 
     #[test]
@@ -2305,18 +2343,25 @@ mod tests {
         [(1, 40), (2, 24), (3, 16)].into_iter().for_each(|(at, size)| form.set(at, size));
         rig.editor = Editor::new(Document::of(form), Vec::new());
         assert_eq!(rig.settings::<4>(), [0, 40, 24, 16]);
-        // A side's dot: its side out by 3 and the other as far, 24 to 30,
-        // which is a quarter more; all three sizes a quarter more, about
-        // the middle, so the foot goes down as far as the apex goes up.
+        // A side's dot pulled out: all three sizes grow alike, so the
+        // shape is kept, to the nearest microbrick.
+        let kept = |sizes: [i64; 4]| {
+            let times = sizes[1] as f64 / 40.0;
+            [24.0, 16.0]
+                .iter()
+                .zip(&sizes[2..])
+                .all(|(was, now)| (was * times - *now as f64).abs() <= 1.0)
+        };
         rig.pull(|h| h.axis == 1 && h.high, 3.0, true);
-        assert_eq!(rig.settings::<4>(), [0, 50, 30, 20], "the shape kept");
-        assert_eq!(rig.cube().at, [0, 0, -2]);
-        // The apex's dot: 20 to 24 high, a fifth more every way.
+        let grown = rig.settings::<4>();
+        assert!(grown[1] > 40 && kept(grown), "{grown:?}");
+        // The apex's dot: larger again, every way.
         rig.pull(|h| h.axis == 2, 2.0, true);
-        assert_eq!(rig.settings::<4>(), [0, 60, 36, 24]);
+        let again = rig.settings::<4>();
+        assert!(again[1] > grown[1] && again[3] > grown[3] && kept(again), "{again:?}");
         // Without Shift a side's dot is its own size alone.
         rig.pull(|h| h.axis == 0 && h.high, 4.0, false);
-        assert_eq!(rig.settings::<4>(), [0, 64, 36, 24]);
+        assert_eq!(rig.settings::<4>(), [0, again[1] + 4, again[2], again[3]]);
     }
 
     #[test]
