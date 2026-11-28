@@ -2209,32 +2209,60 @@
         }
       }
     },
-    "pyramid": {
-      "name": "Pyramid",
-      "help": "Slopes from a base on the ground up to an apex: on a rectangle, a circle or a triangle. It can be hollow.",
+    "cone": {
+      "name": "Cone",
+      "help": "A round base on the ground, narrowing to an apex. It is built as circles of lessening radius, one on another and all as high as each other, so its side is even steps. It can be hollow.",
       "settings": {
-        "kind": {
-          "label": "Base",
-          "unit": "",
-          "help": "The shape of the base. Square is a rectangle, built exactly of the game's corner bricks. Circle is a cone, built as circles of lessening radius, one on another and all as high as each other, so its side is even steps. Triangle has three equal sides, one of them along x. Each of its faces is flat, on a grid of its own that lies in the face, so it is a shell and not solid, and its height is the nearest to the Height that a whole number of microbricks up the slope gives."
-        },
         "width": {
           "label": "Size along X",
           "unit": "microbricks",
-          "help": "How long the base is along x. An odd size puts the apex over the middle of a microbrick, which gives the pyramid a ridge one microbrick wide.",
-          "limit": "On a triangle, the size along x must be even, so that the apex is over a whole microbrick of each face: an odd size is raised by one. Hollow on a square, the wall is whole steps of the slope, so half of each base size and the height must share a divisor from 2 to 16: sizes that share none are moved to the nearest that do. Hollow on a circle, the cone must be at least 12 across each way and 6 high, to have room for its wall and a space inside."
+          "help": "How long the base is along x. With a different size along y the base is an oval.",
+          "limit": "Hollow, the cone must be at least 12 across each way and 6 high, to have room for its wall and a space inside."
         },
         "depth": {
           "label": "Size along Y",
           "unit": "microbricks",
-          "help": "How long the base is along y. An odd size gives the pyramid a ridge one microbrick wide. A triangle's is set from its size along x, so that its three sides are equal.",
-          "limit": "On a triangle, the size along y is not free: it is set from the size along x so that the three sides are equal, which is the size along x times 0.866, rounded. Hollow on a square, the wall is whole steps of the slope, so half of each base size and the height must share a divisor from 2 to 16: sizes that share none are moved to the nearest that do. Hollow on a circle, the cone must be at least 12 across each way and 6 high."
+          "help": "How long the base is along y.",
+          "limit": "Hollow, the cone must be at least 12 across each way and 6 high."
         },
         "height": {
           "label": "Height",
           "unit": "microbricks",
           "help": "How high the apex is above the base.",
-          "limit": "Hollow on a square, the wall is whole steps of the slope, so half of each base size and the height must share a divisor from 2 to 16: sizes that share none are moved to the nearest that do. Hollow on a circle, the cone must be at least 6 high and 12 across each way, to have room for its wall and a space inside."
+          "limit": "Hollow, the cone must be at least 6 high and 12 across each way."
+        },
+        "hollow": {
+          "label": "Hollow",
+          "help": "Leaves only the cone's surface, open underneath, with a lid at its top. A cone too small for a wall and a space inside is made large enough."
+        }
+      }
+    },
+    "pyramid": {
+      "name": "Pyramid",
+      "help": "Slopes from a base on the ground up to an apex: on a rectangle or a triangle. It can be hollow.",
+      "settings": {
+        "kind": {
+          "label": "Base",
+          "unit": "",
+          "help": "The shape of the base. Square is a rectangle, built exactly of the game's corner bricks. Triangle has three equal sides, one of them along x. Each of its faces is flat, on a grid of its own that lies in the face, so it is a shell and not solid, and its height is the nearest to the Height that a whole number of microbricks up the slope gives."
+        },
+        "width": {
+          "label": "Size along X",
+          "unit": "microbricks",
+          "help": "How long the base is along x. An odd size puts the apex over the middle of a microbrick, which gives the pyramid a ridge one microbrick wide.",
+          "limit": "On a triangle, the size along x must be even, so that the apex is over a whole microbrick of each face: an odd size is raised by one. Hollow on a square, the wall is whole steps of the slope, so half of each base size and the height must share a divisor from 2 to 16: sizes that share none are moved to the nearest that do."
+        },
+        "depth": {
+          "label": "Size along Y",
+          "unit": "microbricks",
+          "help": "How long the base is along y. An odd size gives the pyramid a ridge one microbrick wide. A triangle's is set from its size along x, so that its three sides are equal.",
+          "limit": "On a triangle, the size along y is not free: it is set from the size along x so that the three sides are equal, which is the size along x times 0.866, rounded. Hollow on a square, the wall is whole steps of the slope, so half of each base size and the height must share a divisor from 2 to 16: sizes that share none are moved to the nearest that do."
+        },
+        "height": {
+          "label": "Height",
+          "unit": "microbricks",
+          "help": "How high the apex is above the base.",
+          "limit": "Hollow on a square, the wall is whole steps of the slope, so half of each base size and the height must share a divisor from 2 to 16: sizes that share none are moved to the nearest that do."
         },
         "hollow": {
           "label": "Hollow",

@@ -617,12 +617,18 @@ mod tests {
     #[test]
     fn grids_that_are_alike_are_made_one() {
         let mut editor = Editor::default();
+        // On a triangle, 24 wide and 16 high.
+        let size = |editor: &mut Editor, id: u32| {
+            for (key, value) in [("kind", 1), ("width", 24), ("height", 16)] {
+                editor.apply(set(id, key, value)).unwrap();
+            }
+        };
         let first = add(&mut editor, "pyramid", None);
-        editor.apply(set(first, "kind", 2)).unwrap();
+        size(&mut editor, first);
         let one = editor.build();
         assert_eq!((one.bricks.len(), one.turned.len(), one.len()), (0, 6, 12));
         let second = add(&mut editor, "pyramid", Some(0));
-        editor.apply(set(second, "kind", 2)).unwrap();
+        size(&mut editor, second);
         let two = editor.build();
         assert_eq!((two.turned.len(), two.len()), (10, 24), "no brick lost");
         let sizes: Vec<usize> = two.turned.iter().map(|grid| grid.bricks.len()).collect();

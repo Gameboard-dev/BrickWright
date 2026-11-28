@@ -33,7 +33,7 @@ All sizes and places are in microbricks.
 
 ## Scenes
 
-A cube, a circle, an arch, a spline, a pyramid, a sphere or a revolve is a form to edit. A form is written as its name, then its settings in the order the panel lists them: numbers joined by `x`, and a word such as `round` or `y` set off by colons. The other three are bricks shown beside the forms, for measuring and testing.
+A cube, a circle, a torus, an arch, a spline, a Bézier path, a pyramid, a cone, a sphere or a revolve is a form to edit. A form is written as its name, then its settings in the order the panel lists them: numbers joined by `x`, and a word such as `round` or `y` set off by colons. The other three are bricks shown beside the forms, for measuring and testing.
 
 | `--scene` | What it is |
 |---|---|
@@ -54,12 +54,13 @@ A cube, a circle, an arch, a spline, a pyramid, a sphere or a revolve is a form 
 | `spline:4x4x1x1:none:3x-20x0x50x0x20x90x20x0x50` | Thickness, depth, closed (`1`) or open, filled or not, the radial profile (`none` or `bands`), the number of points, then each point's x, y and pull (0 to 100, 50 for an even pull): here a filled loop by three points, the second pulling the curve close. |
 | `bezier` | A Bézier path 8 thick: an arch through three anchors. |
 | `bezier:6x2x0x0:none:2x-20x0x0x0x0x20x20x0x0x20x0x0` | Thickness, depth, closed or open, filled or not, the radial profile, the number of anchors, then for each anchor its x and y, where the handle the curve arrives by is from it (x, y), and where the handle it leaves by is. |
-| `pyramid` | A pyramid 24 by 24 at its base and 16 high. |
+| `pyramid` | A pyramid 5 by 5 at its base and 4 high. |
 | `pyramid:25x17x12` | A pyramid of that base and height. |
-| `pyramid:24x24x16x1` | The same as `pyramid`, hollow: the last number is 1 for hollow and 0 for solid. |
-| `pyramid:circle:48x48x32` | A pyramid on a circle (a cone) 48 across and 32 high. |
+| `pyramid:24x24x16x1` | A pyramid 24 by 24 and 16 high, hollow: the last number is 1 for hollow and 0 for solid. |
+| `cone` | A cone 24 across and 16 high. |
+| `cone:48x48x32x1` | A cone 48 across and 32 high, hollow: the last number is 1 for hollow and 0 for solid. |
 | `pyramid:triangle:48x42x30` | A pyramid on a triangle with sides of 48, 30 high. The middle number is set from the first. |
-| `sphere` | A sphere 32 across. |
+| `sphere` | A sphere 16 across: a radius of 8. |
 | `sphere:48x32x24` | A sphere of those sizes along x and y and that height. |
 | `sphere:120x120x120x1x6` | A hollow sphere with a wall 6 thick: the last two numbers are 1 for hollow and the wall's thickness. |
 | `sphere:64x64x64x0x4x0x100x0x100x50x100` | A dome: after hollow and thickness come the cuts, each a block as six numbers: where it begins and ends along x, then y, then z, in hundredths. This one is the whole ball along x and y and its upper half along z. Every form ends with four such blocks, and all zeros is no block. |

@@ -188,7 +188,7 @@ mod tests {
         for form in ["arch", "pyramid"] {
             editor.apply(Command::Add { form: form.into(), grid: None, at: None }).unwrap();
         }
-        editor.apply(Command::Set { id: 1, key: "kind".into(), value: 2 }).unwrap();
+        editor.apply(Command::Set { id: 1, key: "kind".into(), value: 1 }).unwrap();
         editor.apply(Command::TurnGrid { grid: 1, turn: [0.0, 0.0, 0.6, 0.8] }).unwrap();
         editor.apply(Command::Material { id: 0, material: 1 }).unwrap();
         let bytes = super::super::prefab_bytes(&editor.build()).unwrap();

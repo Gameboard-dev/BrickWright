@@ -17,6 +17,7 @@
 pub mod arch;
 pub mod bezier;
 pub mod circle;
+pub mod cone;
 pub mod cube;
 pub mod profile;
 pub mod pyramid;
@@ -28,6 +29,7 @@ mod tube;
 pub use arch::Arch;
 pub use bezier::Bezier;
 pub use circle::{Circle, Torus};
+pub use cone::Cone;
 pub use cube::Cube;
 pub use pyramid::Pyramid;
 pub use revolve::Revolve;
@@ -426,7 +428,7 @@ macro_rules! forms {
     };
 }
 
-forms!(Cube, Circle, Torus, Arch, Spline, Bezier, Pyramid, Sphere, Revolve);
+forms!(Cube, Circle, Torus, Arch, Spline, Bezier, Pyramid, Cone, Sphere, Revolve);
 
 /// How many forms' boxes are kept (see [`Form::bounds`]).
 const KEEP: usize = 8;

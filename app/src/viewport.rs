@@ -1992,7 +1992,7 @@ mod tests {
     fn with_shift_a_pyramid_is_made_square_or_grown_every_way() {
         let mut rig = Rig::new();
         let mut form = Form::new("pyramid").unwrap();
-        form.set(1, 40);
+        [(1, 40), (2, 24), (3, 16)].into_iter().for_each(|(at, size)| form.set(at, size));
         rig.editor = Editor::new(Document::of(form), Vec::new());
         assert_eq!(rig.settings::<4>(), [0, 40, 24, 16]);
         // A dot of the shorter side: as long both ways as that side is,

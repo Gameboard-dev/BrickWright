@@ -29,11 +29,11 @@ form! {
     /// A ball, which can be longer one way than another.
     Sphere, "sphere", cut {
         /// Its size along x, in microbricks.
-        width: SIZE => 32,
+        width: SIZE => 16,
         /// Its size along y.
-        depth: SIZE => 32,
+        depth: SIZE => 16,
         /// Its height.
-        height: SIZE => 32,
+        height: SIZE => 16,
         /// Whether it is only its surface.
         hollow: Kind::Flag => 0,
         /// How thick a hollow one's wall is where it is narrowest.
