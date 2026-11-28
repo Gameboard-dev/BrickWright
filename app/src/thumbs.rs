@@ -98,11 +98,11 @@ impl Thumbs {
         self.editor.document = Document::of(form);
         self.stage.sync(&self.editor, gpu, &mut self.renderer);
         let (low, high) = self.renderer.bounds().expect("a form has bricks");
-        // Framed as the box, moved by how far from its middle the camera
-        // looks.
+        // Framed round where the camera looks, which may be off the box's
+        // middle, and as much larger as takes the whole box in still.
         let (angles, aim) = view(low.to_array(), high.to_array());
         let aim = brickwright_render::glam::Vec3::from(aim);
-        let camera = Fly::framing(low + aim, high + aim, angles).camera();
+        let camera = Fly::framing(low + aim - aim.abs(), high + aim + aim.abs(), angles).camera();
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         self.renderer.draw(gpu, &mut encoder, &drawn, (SIDE, SIDE), &camera);
         // Sent at once: the camera is written to the card when the frame

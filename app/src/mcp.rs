@@ -319,8 +319,7 @@ fn update_grid(editor: &mut Editor, arguments: &Value) -> Result<String, String>
     keys(arguments, &["grid", "at", "turn"])?;
     let grid = grid_id(arguments.get("grid").unwrap_or(&Value::Null))?;
     let mut commands = Vec::new();
-    // The turn first: a level grid stands on whole microbricks, so whether
-    // the place is rounded depends on the turn.
+    // The turn first, then the place, which is exact.
     if let Some(turn) = arguments.get("turn") {
         let turn = saves::turn(turn)
             .ok_or("turn should be four numbers, a quaternion x, y, z, w; 0, 0, 0, 1 is level.")?;
@@ -543,15 +542,16 @@ mod tests {
         assert!(workspace_of(&mut editor)["bricks"].as_u64().unwrap() > 50, "turned grids count");
         tool(&mut editor, "undo", json!({})).unwrap();
         assert!(editor.document.grid(0).unwrap().is_level());
-        // Level, it stands on whole microbricks.
+        // Any place at all; off whole microbricks, a grid is its own.
         tool(&mut editor, "update_grid", json!({"grid": 0, "at": [1.4, 2.6, 10]})).unwrap();
-        assert_eq!(editor.document.grid(0).unwrap().at, [1.0, 3.0, 10.0]);
+        let grid = *editor.document.grid(0).unwrap();
+        assert!(grid.at == [1.4, 2.6, 10.0] && !grid.is_level(), "{grid:?}");
 
         // A form moved onto a grid of its own stays where it stands.
         tool(&mut editor, "update_form", json!({"id": 1, "own_grid": true})).unwrap();
         let own = editor.document.get(1).unwrap().grid;
         assert_ne!(own, 0);
-        assert_eq!(editor.document.grid(own).unwrap().at, [1.0, 3.0, 10.0]);
+        assert_eq!(editor.document.grid(own).unwrap().at, [1.4, 2.6, 10.0]);
     }
 
     fn workspace_of(editor: &mut Editor) -> Value {

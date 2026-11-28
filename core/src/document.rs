@@ -75,9 +75,12 @@ pub struct Grid {
 }
 
 impl Grid {
-    /// Whether the grid is the world's own: not turned.
+    /// Whether the grid is the world's own: not turned, and on whole
+    /// microbricks, so that its bricks are on the world's lattice. A grid
+    /// at any other place, or turned, goes to the game as a grid of its
+    /// own.
     pub fn is_level(&self) -> bool {
-        self.turn == UPRIGHT
+        self.turn == UPRIGHT && self.at.iter().all(|v| v.fract() == 0.0)
     }
 
     /// A point of the grid, in the world.
@@ -86,19 +89,25 @@ impl Grid {
         [v[0] + self.at[0], v[1] + self.at[1], v[2] + self.at[2]]
     }
 
-    /// Holds the grid to what a grid may be: a sound turn, within reach,
-    /// and on whole microbricks while it is level.
+    /// Holds the grid to what a grid may be: a sound turn, and within
+    /// reach. Its place is any place: see [`kept`] for keeping it on the
+    /// world's lattice.
     fn settle(&mut self) {
         self.turn = sound(self.turn);
-        let level = self.is_level();
-        self.at = self.at.map(|v| {
-            let v = if v.is_finite() { v.clamp(-(REACH as f32), REACH as f32) } else { 0.0 };
-            if level {
-                v.round()
-            } else {
-                v
-            }
-        });
+        self.at =
+            self.at
+                .map(|v| if v.is_finite() { v.clamp(-(REACH as f32), REACH as f32) } else { 0.0 });
+    }
+}
+
+/// Where a grid with this turn is put when it is moved to `at` by a drag:
+/// an unturned grid on whole microbricks, so that it stays the world's
+/// own (see [`Grid::is_level`]), and a turned one anywhere. A place typed
+/// in is put exactly where it says.
+pub fn kept(turn: Turn, at: [f32; 3]) -> [f32; 3] {
+    match sound(turn) == UPRIGHT {
+        true => at.map(f32::round),
+        false => at,
     }
 }
 
@@ -473,10 +482,15 @@ mod tests {
     }
 
     #[test]
-    fn a_level_grid_stands_on_whole_microbricks_and_a_turned_one_anywhere() {
+    fn a_grid_goes_anywhere_and_is_level_only_upright_on_whole_microbricks() {
         let mut document = Document::of(cube(2, 2, 2));
         document.change_grid(0, |grid| grid.at = [1.4, -2.6, 7.5]);
-        assert_eq!(document.grid(0).unwrap().at, [1.0, -3.0, 8.0]);
+        let grid = *document.grid(0).unwrap();
+        assert_eq!(grid.at, [1.4, -2.6, 7.5], "a grid goes where it is put");
+        assert!(!grid.is_level(), "off the world's lattice, a grid is its own");
+        assert_eq!(kept(grid.turn, grid.at), [1.0, -3.0, 8.0], "dragged, it keeps to it");
+        document.change_grid(0, |grid| grid.at = [1.0, -3.0, 8.0]);
+        assert!(document.grid(0).unwrap().is_level());
         document
             .change_grid(0, |grid| (grid.turn, grid.at) = ([0.0, 0.0, 3.0, 3.0], [1.4, -2.6, 7.5]));
         let grid = *document.grid(0).unwrap();
@@ -484,13 +498,9 @@ mod tests {
         assert_eq!(grid.at, [1.4, -2.6, 7.5], "a turned grid is free");
         for bad in [[0.0; 4], [f32::NAN, 0.0, 0.0, 1.0], [f32::INFINITY; 4]] {
             document.change_grid(0, |grid| grid.turn = bad);
-            assert!(document.grid(0).unwrap().is_level(), "{bad:?}");
+            assert_eq!(document.grid(0).unwrap().turn, UPRIGHT, "{bad:?} is no turn");
         }
-        assert_eq!(
-            document.grid(0).unwrap().at,
-            [1.0, -3.0, 8.0],
-            "level again, on the lattice again"
-        );
+        assert_eq!(document.grid(0).unwrap().at, [1.4, -2.6, 7.5], "where it was put");
         assert!(!document.change_grid(9, |_| ()));
     }
 

@@ -40,7 +40,7 @@ use crate::panel::Panel;
 use crate::stage::{Hit, Stage, CARRIED};
 use crate::turning::{about_upright, along, face_at, standing, up_of, FACES, HOLD};
 use crate::view::View;
-use brickwright_core::document::{Document, Grid, Placed, UPRIGHT};
+use brickwright_core::document::{kept, Document, Grid, Placed, UPRIGHT};
 use brickwright_core::form::{Form, Handle};
 use brickwright_render::glam::{Quat, Vec2, Vec3};
 use brickwright_render::{ball, line, Mark};
@@ -974,7 +974,7 @@ impl Viewport {
                     // A whole grid goes where the pointer does in the
                     // world, with everything on it.
                     Some(grid) => {
-                        let to = (Vec3::from(grid.at) + by).to_array();
+                        let to = kept(grid.turn, (Vec3::from(grid.at) + by).to_array());
                         change(editor, begun, Command::MoveGrid { grid: grid.id, at: to });
                     }
                     // The pointer's move in the world, as a move on the grid.
@@ -994,9 +994,9 @@ impl Viewport {
                         change(editor, begun, Command::Move { id: placed.id, at: to });
                     }
                     // Any place at all; a level grid then keeps to whole
-                    // microbricks, which the document sees to.
+                    // microbricks.
                     None => {
-                        let to = (Vec3::from(was.at) + *along * far).to_array();
+                        let to = kept(was.turn, (Vec3::from(was.at) + *along * far).to_array());
                         change(editor, begun, Command::MoveGrid { grid: was.id, at: to });
                     }
                 }
@@ -1008,7 +1008,7 @@ impl Viewport {
                 change(editor, begun, Command::TurnGrid { grid: was.id, turn: turn.to_array() });
                 // The grid turns about the middle of what is on it, not
                 // about its origin: it is moved so that the middle stays.
-                let to = (*centre - turn * *middle).to_array();
+                let to = kept(turn.to_array(), (*centre - turn * *middle).to_array());
                 change(editor, begun, Command::MoveGrid { grid: was.id, at: to });
             }
             Drag::Side { handle, from, was, stand, begun } => {

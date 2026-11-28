@@ -287,7 +287,8 @@ mod tests {
     fn forms_and_exports_are_read() {
         let scene = |line: &str| parsed(line).unwrap().unwrap().scene;
         use brickwright_core::form::{Circle, Cube};
-        assert_eq!(scene("--scene cube"), Scene::Form(Form::Cube(Cube::default())));
+        let starts = crate::previews::Previews::default().form("cube").unwrap();
+        assert_eq!(scene("--scene cube"), Scene::Form(starts), "as the cube starts");
         let sized = Cube { width: 17, depth: 4, height: 9, ..Default::default() };
         assert_eq!(scene("--scene cube:17x4x9"), Scene::Form(Form::Cube(sized)));
         let ring = Circle { radius: 30, thickness: 5, depth: 6, ..Circle::default() };

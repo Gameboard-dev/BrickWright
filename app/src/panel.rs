@@ -10,7 +10,7 @@ use crate::controls::Controls;
 use crate::editor::{Command, Editor};
 use crate::ui::Tip;
 use crate::{text, ui};
-use brickwright_core::document::Placed;
+use brickwright_core::document::{Grid, Placed};
 use brickwright_core::form::{Form, Kind, Revolve};
 
 /// How high a grid's list of forms is before it scrolls, in points: about
@@ -421,36 +421,11 @@ impl Panel {
         let level = grid.is_level();
         ui.strong(format!("Grid {}", grid.id)).tip(text::panel("grid"));
         ui.small(text::panel(if level { "grid_level" } else { "grid_turned" }));
-        ui.horizontal(|ui| {
-            ui.label("Place").tip(text::panel("grid_place"));
-            // A level grid's place is its origin's. A turned grid's origin
-            // is wherever the turning left it, which says little, so its
-            // place is given as the middle of what is on it, and for z as
-            // its lowest point: 0 is then resting on the ground.
-            let rests =
-                editor.document.grid_bounds(grid.id).filter(|_| !level).map(|(low, high)| {
-                    let middle: [f32; 3] = std::array::from_fn(|a| (low[a] + high[a]) as f32 / 2.0);
-                    let [x, y, _] = grid.in_world(middle);
-                    [x, y, editor.document.grid_foot(&grid).unwrap_or(grid.at[2])]
-                });
-            let shown = rests.unwrap_or(grid.at);
-            let mut moved = shown;
-            let (mut changed, mut dragging) = (false, false);
-            for (axis, value) in ["x ", "y ", "z "].into_iter().zip(&mut moved) {
-                // A level grid stands on whole microbricks; a turned one
-                // anywhere.
-                let drag = egui::DragValue::new(value).prefix(axis);
-                let drag =
-                    if level { drag.fixed_decimals(0) } else { drag.max_decimals(2).speed(0.25) };
-                let response = ui.add(drag).tip(text::panel("grid_place"));
-                changed |= response.changed();
-                dragging |= response.dragged() && !response.drag_started();
-            }
-            if changed {
-                let at = std::array::from_fn(|a| grid.at[a] + moved[a] - shown[a]);
-                self.apply(editor, Command::MoveGrid { grid: grid.id, at }, !dragging);
-            }
-        });
+        // Its place, where whole grids are worked on: to any place at all,
+        // typed or dragged. Within a grid, its forms are moved and not it.
+        if self.whole {
+            self.grid_place(ui, editor, &grid);
+        }
         ui.horizontal(|ui| {
             let own = ui.add_enabled(shared, egui::Button::new("Own grid"));
             let tip = text::panel("own_grid");
@@ -461,6 +436,38 @@ impl Panel {
             let tip = text::panel("level");
             if levelled.tip(&tip).clicked() {
                 self.apply(editor, Command::LevelGrid { grid: grid.id }, true);
+            }
+        });
+    }
+
+    /// A grid's place, as numbers. A level grid's place is its origin's. A
+    /// turned grid's origin is wherever the turning left it, which says
+    /// little, so its place is given as the middle of what is on it, and
+    /// for z as its lowest point: 0 is then resting on the ground. Either
+    /// goes exactly where the numbers say, to a hundredth of a microbrick:
+    /// a grid off the world's lattice goes to the game as a grid of its own.
+    fn grid_place(&mut self, ui: &mut egui::Ui, editor: &mut Editor, grid: &Grid) {
+        ui.horizontal(|ui| {
+            ui.label("Place").tip(text::panel("grid_place"));
+            let rests = editor.document.grid_bounds(grid.id).filter(|_| !grid.is_level()).map(
+                |(low, high)| {
+                    let middle: [f32; 3] = std::array::from_fn(|a| (low[a] + high[a]) as f32 / 2.0);
+                    let [x, y, _] = grid.in_world(middle);
+                    [x, y, editor.document.grid_foot(grid).unwrap_or(grid.at[2])]
+                },
+            );
+            let shown = rests.unwrap_or(grid.at);
+            let mut moved = shown;
+            let (mut changed, mut dragging) = (false, false);
+            for (axis, value) in ["x ", "y ", "z "].into_iter().zip(&mut moved) {
+                let drag = egui::DragValue::new(value).prefix(axis).max_decimals(2).speed(0.25);
+                let response = ui.add(drag).tip(text::panel("grid_place"));
+                changed |= response.changed();
+                dragging |= response.dragged() && !response.drag_started();
+            }
+            if changed {
+                let at = std::array::from_fn(|a| grid.at[a] + moved[a] - shown[a]);
+                self.apply(editor, Command::MoveGrid { grid: grid.id, at }, !dragging);
             }
         });
     }

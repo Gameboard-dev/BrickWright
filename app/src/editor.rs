@@ -576,11 +576,13 @@ impl Editor {
                     let local: [f32; 3] = std::array::from_fn(|a| (low[a] + high[a]) as f32 / 2.0);
                     (local, was.in_world(local))
                 });
+                // On whole microbricks: the world's own grid again.
                 self.document.change_grid(grid, |g| {
                     g.turn = UPRIGHT;
                     if let Some((local, world)) = middle {
                         g.at = std::array::from_fn(|a| world[a] - local[a]);
                     }
+                    g.at = g.at.map(f32::round);
                 });
             }
             Command::OwnGrid { id } => {
@@ -728,6 +730,7 @@ mod tests {
     fn undo_and_redo_walk_the_documents_history() {
         let mut editor = Editor::default();
         let cube = add(&mut editor, "cube", None);
+        let started = editor.document.get(cube).unwrap().form.get(0);
         editor.apply(set(cube, "width", 40)).unwrap();
         editor.apply(Command::Move { id: cube, at: [5, 6, 7] }).unwrap();
         let end = editor.document.clone();
@@ -735,7 +738,7 @@ mod tests {
         editor.apply(Command::Undo).unwrap();
         assert_eq!(editor.document.get(cube).unwrap().at, [0; 3]);
         editor.apply(Command::Undo).unwrap();
-        assert_eq!(editor.document.get(cube).unwrap().form.get(0), 17);
+        assert_eq!(editor.document.get(cube).unwrap().form.get(0), started);
         editor.apply(Command::Undo).unwrap();
         assert!(editor.document.forms().is_empty() && !editor.can_undo());
         assert_eq!(editor.selected, None, "a form that is gone is not selected");
@@ -753,20 +756,22 @@ mod tests {
     fn a_drag_is_one_step_of_undo() {
         let mut editor = Editor::default();
         let cube = add(&mut editor, "cube", None);
-        editor.apply(set(cube, "width", 18)).unwrap();
-        for width in 19..60 {
+        let started = editor.document.get(cube).unwrap().form.get(0);
+        editor.apply(set(cube, "width", started + 1)).unwrap();
+        for width in started + 2..60 {
             editor.apply_more(set(cube, "width", width)).unwrap();
         }
         assert_eq!(editor.document.get(cube).unwrap().form.get(0), 59);
         editor.apply(Command::Undo).unwrap();
-        assert_eq!(editor.document.get(cube).unwrap().form.get(0), 17);
+        assert_eq!(editor.document.get(cube).unwrap().form.get(0), started);
     }
 
     #[test]
     fn a_change_that_changes_nothing_is_no_step() {
         let mut editor = Editor::default();
         let cube = add(&mut editor, "cube", None);
-        editor.apply(set(cube, "width", 17)).unwrap();
+        let started = editor.document.get(cube).unwrap().form.get(0);
+        editor.apply(set(cube, "width", started)).unwrap();
         editor.apply(Command::Select(Some(cube))).unwrap();
         editor.apply(Command::Undo).unwrap();
         assert!(editor.document.forms().is_empty(), "the one step was adding the cube");

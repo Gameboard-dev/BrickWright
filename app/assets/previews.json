@@ -1,6 +1,6 @@
 {
-  "arch": { "view": [0, 1, 0] },
-  "bezier": { "view": [0, 0, 1] },
+  "arch": { "view": [0, -1, 0] },
+  "bezier": { "view": [1, -1, 1] },
   "circle": {
     "view": [0, 0, 1],
     "settings": {
@@ -16,7 +16,14 @@
       "height": 26
     }
   },
-  "cube": { "view": [-1, 1, 1] },
+  "cube": {
+    "view": [1, -1, 1],
+    "settings": {
+      "width": 7,
+      "depth": 8,
+      "height": 7
+    }
+  },
   "pyramid": {
     "view": [1, 0, 0],
     "settings": {
@@ -28,7 +35,7 @@
   },
   "revolve": { "view": [0, 1, 0] },
   "sphere": { "view": [0, 1, 0] },
-  "spline": { "view": [0, 0, 1] },
+  "spline": { "view": [1, -1, 1] },
   "torus": {
     "view": [0, 0, 1],
     "settings": {

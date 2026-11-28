@@ -332,12 +332,15 @@ pub fn toward(view: [i8; 3], half: [f32; 3]) -> [f32; 3] {
 }
 
 /// How far from the middle of a box `half` its size each way the camera
-/// looks, at `view` of it: a quarter of the box's height towards the top
-/// if it is above the middle, and towards the foot if below. A vase
-/// pictured from the top's edge is then seen with its neck and lip in the
-/// middle of the picture; from its side, it is looked at square.
+/// looks, at `view` of it. A tall box, taller than it is wide and deep, is
+/// looked at a quarter of its height towards the top if the camera is
+/// above its middle, and towards the foot if below: a vase pictured from
+/// the top's edge is seen with its neck and lip in the middle of the
+/// picture. Any other is looked at in its middle, so that a cube is
+/// centred in its picture.
 pub fn aim(view: [i8; 3], half: [f32; 3]) -> [f32; 3] {
-    [0.0, 0.0, view[2] as f32 * half[2] / 2.0]
+    let tall = half[2] > half[0].max(half[1]);
+    [0.0, 0.0, if tall { view[2] as f32 * half[2] / 2.0 } else { 0.0 }]
 }
 
 /// Every place round a box the camera may be at (see [`is_view`]): the
