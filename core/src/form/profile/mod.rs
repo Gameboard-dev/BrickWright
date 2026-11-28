@@ -4,13 +4,15 @@
 //! round tube, or by level bands that step in towards its top and its
 //! foot. A circle, an arch and a spline are bands.
 
-/// The profiles a band can have, as a setting's words, and the same
-/// without the round tube for the forms that are not yet built as one.
+pub(crate) mod rounded;
+pub(crate) mod tube;
+
+/// The profiles a band can have, as a setting's words, and the place of
+/// each among them.
 pub const PROFILES: &[&str] = &["none", "tube", "bands"];
-pub const STEPPED: &[&str] = &["none", "bands"];
 pub const NONE: i64 = 0;
-/// The round tube's place among [`PROFILES`].
 pub const TUBE: i64 = 1;
+pub const BANDS: i64 = 2;
 
 /// The level layers a band is built of, from its foot up: each from one
 /// height to another, and how wide the band is there. Every layer is as
@@ -46,18 +48,30 @@ pub fn layers(stepped: bool, thickness: i64, depth: i64) -> Vec<(i32, i32, i64)>
     layers
 }
 
-/// The slabs of a band that lies flat: one to each of its [`layers`],
-/// with the region the band is where it is that wide.
+/// The solid of a band that lies flat, with the region the band is where
+/// it is so wide: a slab to each of its [`layers`], or as a round tube,
+/// its outlines stacked and joined by sloped bricks (see
+/// [`rounded`]). A tube the lattice has no room for is built in
+/// stepped bands.
 pub fn band(
-    stepped: bool,
+    profile: i64,
     thickness: i64,
     depth: i64,
     colour: [u8; 4],
     region: impl Fn(i64) -> crate::region::Region,
-) -> Vec<crate::solid::Slab> {
+) -> crate::solid::Solid {
+    let rounded = (profile == TUBE).then(|| {
+        let chamfer = tube::chamfer(thickness as i32, depth as i32);
+        let pieces = crate::solid::pieces(&region(thickness));
+        rounded::band(&pieces, chamfer, depth as i32, colour)
+    });
+    if let Some(bricks) = rounded.flatten() {
+        return crate::solid::Solid { bricks: crate::merge::merge(bricks), ..Default::default() };
+    }
     let slab =
         |(from, to, width)| crate::solid::Slab { region: region(width), axis: 2, from, to, colour };
-    layers(stepped, thickness, depth).into_iter().map(slab).collect()
+    let slabs = layers(profile != NONE, thickness, depth).into_iter().map(slab).collect();
+    crate::solid::Solid::of(slabs)
 }
 
 #[cfg(test)]

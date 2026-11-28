@@ -89,7 +89,6 @@ fn cross(a: [i64; 2], b: [i64; 2]) -> i64 {
 /// of each: the edges of every piece, less the edges two pieces share,
 /// joined end to end, with the points along straight stretches left out.
 /// `None` if an outline touches itself.
-#[cfg(test)]
 pub(crate) fn outlines(pieces: &[Piece]) -> Option<Vec<Vec<Point>>> {
     outlines_of(pieces, &[])
 }

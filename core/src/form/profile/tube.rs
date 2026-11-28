@@ -473,7 +473,14 @@ fn squares(
 
 /// A brick over a box of the plane/// A brick over a box of the plane, from one height to another, with
 /// these corners of the box at its foot and these at its top.
-fn brick(low: Point, ext: Point, heights: [i32; 2], foot: u8, top: u8, colour: [u8; 4]) -> Brick {
+pub(super) fn brick(
+    low: Point,
+    ext: Point,
+    heights: [i32; 2],
+    foot: u8,
+    top: u8,
+    colour: [u8; 4],
+) -> Brick {
     let mask = foot | top << 4;
     debug_assert!(shape(mask).is_some(), "{mask:#x} is no brick's shape");
     Brick {
@@ -497,6 +504,14 @@ fn brick(low: Point, ext: Point, heights: [i32; 2], foot: u8, top: u8, colour: [
 /// torus fits a circle of its size, and the flat top is wider at the
 /// diagonals than at the axes by 0.59 of the chamfer's depth.
 const ROUND_AT: f64 = 0.0;
+
+/// How deep the chamfer of a band this thick and this deep is:
+/// [`CHAMFER`] of the lesser of the two, and no more than leaves a
+/// microbrick of the top and half the depth.
+pub(crate) fn chamfer(thick: i32, deep: i32) -> i32 {
+    let chamfer = (CHAMFER * thick.min(deep) as f64).round() as i32;
+    chamfer.min((thick - 1) / 2).min(deep / 2)
+}
 
 /// The solid of an oval band as a round tube: `outer` is how far its
 /// outer edge is from the centre along x and along y, and it is `thick`
@@ -522,8 +537,7 @@ pub(crate) fn ring(
     holes: &[Hole],
     colour: [u8; 4],
 ) -> Option<Solid> {
-    let chamfer = ((CHAMFER * thick.min(deep) as f64).round() as i32).min((thick - 1) / 2);
-    let chamfer = chamfer.min(deep / 2);
+    let chamfer = chamfer(thick, deep);
     if chamfer < 1 {
         return None;
     }

@@ -10,7 +10,7 @@
 //! The arch can stand on straight legs: the opening and the band then begin
 //! that far above the ground, and go straight down to it.
 
-use super::profile::{self, layers, STEPPED};
+use super::profile::{self, layers, PROFILES};
 use super::{form, Handle, Kind};
 use crate::merge::LONGEST;
 use crate::region::Region;
@@ -43,7 +43,7 @@ form! {
         /// at 100.
         fullness: Kind::Whole { min: 0, max: 100 } => 50; if |form| form.kind == CURVED,
         /// The section across the band.
-        profile: Kind::Choice(STEPPED) => profile::NONE,
+        profile: Kind::Choice(PROFILES) => profile::NONE,
     }
 }
 
@@ -145,9 +145,58 @@ impl Arch {
         None
     }
 
-    /// Its solid: its slabs.
+    /// Its solid: its slabs, or as a round tube, its outlines stacked and
+    /// joined by sloped bricks (see [`profile::rounded`]). A tube the
+    /// lattice has no room for is built in stepped bands.
     pub fn solid(&self, colour: [u8; 4]) -> Solid {
-        crate::solid::cut(Solid::of(self.slabs(colour)), &self.blocks())
+        let whole = match self.profile == profile::TUBE {
+            true => self.tube(colour),
+            false => None,
+        };
+        crate::solid::cut(whole.unwrap_or_else(|| Solid::of(self.slabs(colour))), &self.blocks())
+    }
+
+    /// The arch as a round tube. The tube is built lying flat, and stood
+    /// up: its height along z, and its depth along y, centred.
+    fn tube(&self, colour: [u8; 4]) -> Option<Solid> {
+        let (thick, deep) = (self.thickness as i32, self.depth as i32);
+        let chamfer = profile::tube::chamfer(thick, deep);
+        let pieces = crate::solid::pieces(&self.region(0));
+        let flat = profile::rounded::band(&pieces, chamfer, deep, colour)?;
+        let front = -(deep / 2);
+        let stood = |brick: crate::Brick| crate::Brick {
+            min: [brick.min[0], front + brick.min[2], brick.min[1]],
+            ext: [brick.ext[0], brick.ext[2], brick.ext[1]],
+            // Each corner's place along y and along z change places.
+            shape: (0..8u8)
+                .filter(|corner| brick.shape >> corner & 1 == 1)
+                .fold(0, |mask, c| mask | 1 << (c & 1 | (c & 2) << 1 | (c & 4) >> 1)),
+            ..brick
+        };
+        let bricks = crate::merge::merge(flat.into_iter().map(stood).collect());
+        Some(Solid { bricks, ..Solid::default() })
+    }
+
+    /// The band `inset` in from both its edges, as a region of its plane:
+    /// its feet on the ground.
+    fn region(&self, inset: i64) -> Region {
+        let (half, rise) = (self.span as f64 / 2.0, self.rise as f64);
+        // The opening's feet are on lattice lines, so the opening is as
+        // wide as asked: an odd span has its middle half a microbrick over.
+        // On legs, the curve begins that far up, and there is nothing
+        // outside its ends, so the legs go straight down from them.
+        let (middle, legs) = (half - (self.span / 2) as f64, self.legs as f64);
+        let under = |out: f64| Region::Under {
+            curve: curve(self.kind, self.fullness, half, rise, out)
+                .iter()
+                .map(|p| [p[0] + middle, p[1] + legs])
+                .collect(),
+        };
+        let whole = under((self.thickness - inset) as f64);
+        match self.filled != 0 {
+            true => whole,
+            false => Region::Less(Box::new(whole), Box::new(under(inset as f64))),
+        }
     }
 
     /// A dot on each side for the span, on the top for the rise, on each
@@ -180,32 +229,17 @@ impl Arch {
         [vec![span(false), span(true), rise], depths.to_vec(), legs.to_vec()].concat()
     }
 
-    /// The arch's slab: its feet on the ground, its depth centred.
+    /// The arch's slabs: its depth centred. One to each layer of the band
+    /// (see [`layers`]): a layer narrower than the band is in from both
+    /// its edges.
     pub fn slabs(&self, colour: [u8; 4]) -> Vec<Slab> {
         let front = -(self.depth as i32 / 2);
-        let (half, rise) = (self.span as f64 / 2.0, self.rise as f64);
-        // The opening's feet are on lattice lines, so the opening is as
-        // wide as asked: an odd span has its middle half a microbrick over.
-        // On legs, the curve begins that far up, and there is nothing
-        // outside its ends, so the legs go straight down from them.
-        let (middle, legs) = (half - (self.span / 2) as f64, self.legs as f64);
-        let under = |out: f64| Region::Under {
-            curve: curve(self.kind, self.fullness, half, rise, out)
-                .iter()
-                .map(|p| [p[0] + middle, p[1] + legs])
-                .collect(),
-        };
-        // One slab to each layer of the band (see [`layers`]): a layer
-        // narrower than the band is in from both its edges.
-        let slab = |(from, to, width): (i32, i32, i64)| {
-            let inset = ((self.thickness - width) / 2) as f64;
-            let whole = under(self.thickness as f64 - inset);
-            let region = if self.filled != 0 {
-                whole
-            } else {
-                Region::Less(Box::new(whole), Box::new(under(inset)))
-            };
-            Slab { region, axis: 1, from: front + from, to: front + to, colour }
+        let slab = |(from, to, width): (i32, i32, i64)| Slab {
+            region: self.region((self.thickness - width) / 2),
+            axis: 1,
+            from: front + from,
+            to: front + to,
+            colour,
         };
         layers(self.profile != profile::NONE, self.thickness, self.depth)
             .into_iter()
@@ -219,6 +253,30 @@ mod tests {
     use super::*;
     use crate::solid::build;
     use crate::Brick;
+
+    /// As a round tube an arch is its own mirror image left to right, of
+    /// either kind and with an odd span, is as large as the plain arch,
+    /// and has sloped bricks along its band.
+    #[test]
+    fn a_round_tube_is_its_own_mirror_image() {
+        for (kind, rise, span) in
+            [(CURVED, 30, 40), (POINTED, 40, 40), (CURVED, 30, 41), (POINTED, 36, 40)]
+        {
+            let plain = Arch { kind, rise, span, thickness: 8, depth: 8, ..Arch::default() };
+            let made = Arch { profile: profile::TUBE, ..plain };
+            let bricks = made.tube([0; 4]).expect("it has room").bricks;
+            assert!(bricks.iter().any(|brick| brick.shape != 0xff), "{kind} {span} {rise}");
+            let set: std::collections::HashSet<Brick> = bricks.iter().copied().collect();
+            let mirrored = |brick: &Brick| set.contains(&brick.across(0, (span % 2) as i32));
+            assert!(bricks.iter().all(mirrored), "{kind} {span} {rise}: not its own mirror image");
+            // A pointed crown is blunted by the chamfer that goes round
+            // it, and so is a little lower.
+            let ((low, high), (under, over)) =
+                (crate::form::Form::Arch(made).bounds(), crate::form::Form::Arch(plain).bounds());
+            assert_eq!((low, &high[..2]), (under, &over[..2]), "{kind} {span} {rise}");
+            assert!((0..=2).contains(&(over[2] - high[2])), "{kind} {span} {rise}: {high:?}");
+        }
+    }
 
     fn arch(kind: i64) -> Arch {
         Arch { kind, ..Arch::default() }
@@ -240,7 +298,7 @@ mod tests {
     #[test]
     fn stepped_bands_narrow_towards_the_front_and_the_back() {
         let plain = Arch { thickness: 10, depth: 12, ..Arch::default() };
-        let stepped = Arch { profile: 1, ..plain };
+        let stepped = Arch { profile: profile::BANDS, ..plain };
         let (was, now) = (build(&plain.solid([0; 4])), build(&stepped.solid([0; 4])));
         let exact = |b: &[Brick]| b.iter().map(Brick::volume6).sum::<i64>();
         let share = exact(&now) as f64 / exact(&was) as f64;

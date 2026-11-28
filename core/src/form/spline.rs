@@ -2,7 +2,7 @@
 //! points, lying on the ground. A winding wall, a path, and the outline of
 //! a pond are splines. It is stood upright by turning it, as any form is.
 
-use super::profile::{self, band, STEPPED};
+use super::profile::{self, band, PROFILES};
 use super::{form, Form, Handle, Kind};
 use crate::curve::{self, Point};
 use crate::merge::LONGEST;
@@ -45,7 +45,7 @@ form! {
         /// Whether what a closed curve goes round is filled in.
         filled: Kind::Flag => 0; if |form| form.closed != 0,
         /// The section across the band.
-        profile: Kind::Choice(STEPPED) => profile::NONE,
+        profile: Kind::Choice(PROFILES) => profile::NONE,
         /// How many control points the curve has. It is as many as it is
         /// set to: none is added or moved but by setting this. It starts
         /// with six, which draw it round two bends, as a river meanders.
@@ -389,9 +389,9 @@ impl Spline {
 
     /// Its solid: its band (see [`band`]), less the blocks cut out of it.
     pub fn solid(&self, colour: [u8; 4]) -> Solid {
-        let stepped = self.profile != profile::NONE;
-        let slabs = band(stepped, self.thickness, self.depth, colour, |width| self.region(width));
-        crate::solid::cut(Solid::of(slabs), &self.blocks())
+        let band =
+            band(self.profile, self.thickness, self.depth, colour, |width| self.region(width));
+        crate::solid::cut(band, &self.blocks())
     }
 }
 
@@ -442,7 +442,12 @@ mod tests {
     /// and narrower at its top and its foot, by as much either side.
     #[test]
     fn stepped_bands_narrow_towards_the_top_and_the_foot() {
-        let band = Spline { thickness: 12, depth: 12, profile: 1, ..made(&[[-30, 0], [30, 0]]) };
+        let band = Spline {
+            thickness: 12,
+            depth: 12,
+            profile: profile::BANDS,
+            ..made(&[[-30, 0], [30, 0]])
+        };
         let bricks = build(&band.solid([0; 4]));
         let wide = |z: i32| {
             let at = bricks.iter().filter(|b| b.min[2] <= z && z < b.max()[2]);

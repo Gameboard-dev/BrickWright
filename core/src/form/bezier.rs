@@ -9,7 +9,7 @@
 //! handles can make a corner there, or a curve as tight or as wide as
 //! wanted.
 
-use super::profile::{self, band, STEPPED};
+use super::profile::{self, band, PROFILES};
 use super::{form, Form, Handle, Kind};
 use crate::curve::{self, Point};
 use crate::merge::LONGEST;
@@ -46,7 +46,7 @@ form! {
         /// Whether what a closed curve goes round is filled in.
         filled: Kind::Flag => 0; if |form| form.closed != 0,
         /// The section across the band.
-        profile: Kind::Choice(STEPPED) => profile::NONE,
+        profile: Kind::Choice(PROFILES) => profile::NONE,
         /// How many anchors the curve has.
         points: Kind::Whole { min: 2, max: MOST as i64 } => 4,
         /// Where each anchor is from the form's own middle, along x and
@@ -398,9 +398,9 @@ impl Bezier {
 
     /// Its solid: its band (see [`band`]), less the blocks cut out of it.
     pub fn solid(&self, colour: [u8; 4]) -> Solid {
-        let stepped = self.profile != profile::NONE;
-        let slabs = band(stepped, self.thickness, self.depth, colour, |width| self.region(width));
-        crate::solid::cut(Solid::of(slabs), &self.blocks())
+        let band =
+            band(self.profile, self.thickness, self.depth, colour, |width| self.region(width));
+        crate::solid::cut(band, &self.blocks())
     }
 }
 

@@ -2,8 +2,9 @@
 //! torus, which is a circle whose band is a round tube. Each is stood
 //! upright by turning it, as any form is.
 
+use super::profile::tube;
 use super::profile::{self, layers, PROFILES, TUBE};
-use super::{form, tube, Handle, Kind, Setting};
+use super::{form, Handle, Kind, Setting};
 use crate::merge::LONGEST;
 use crate::region::Region;
 use crate::solid::{Slab, Solid};
