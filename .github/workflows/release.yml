@@ -45,7 +45,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force out | Out-Null
-          Compress-Archive -Path target/dist/brickwright.exe, README.md -DestinationPath "out/Brickwright-$env:VERSION-windows-x86_64.zip"
+          Compress-Archive -Path target/dist/brickwright.exe, README.md, LICENSE -DestinationPath "out/Brickwright-$env:VERSION-windows-x86_64.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -75,7 +75,7 @@ jobs:
           dir="Brickwright-$VERSION-linux-x86_64"
           mkdir -p "$dir"
           install -m 755 target/dist/brickwright "$dir/brickwright"
-          install -m 644 packaging/linux/brickwright.desktop app/assets/icon-256.png README.md "$dir/"
+          install -m 644 packaging/linux/brickwright.desktop app/assets/icon-256.png README.md LICENSE "$dir/"
           tar -czf "out/$dir.tar.gz" "$dir"
           # The .deb: the same, where Debian puts them. Vulkan's loader is
           # what it needs besides the C library; the window systems and
@@ -84,6 +84,7 @@ jobs:
           install -D -m 755 target/dist/brickwright "$root/usr/bin/brickwright"
           install -D -m 644 packaging/linux/brickwright.desktop "$root/usr/share/applications/brickwright.desktop"
           install -D -m 644 app/assets/icon-256.png "$root/usr/share/icons/hicolor/256x256/apps/brickwright.png"
+          install -D -m 644 LICENSE "$root/usr/share/doc/brickwright/copyright"
           mkdir -p "$root/DEBIAN"
           size=$(du -sk "$root/usr" | cut -f1)
           printf '%s\n' \
@@ -136,6 +137,7 @@ jobs:
           app="Brickwright.app/Contents"
           mkdir -p "$app/MacOS" "$app/Resources" out
           install -m 755 brickwright "$app/MacOS/brickwright"
+          install -m 644 LICENSE "$app/Resources/LICENSE"
           sed "s/VERSION/$VERSION/g" packaging/macos/Info.plist > "$app/Info.plist"
           # The icon, at each size macOS asks for, from the largest picture.
           mkdir icon.iconset

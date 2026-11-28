@@ -34,8 +34,9 @@ pub struct Dev {
     /// What else a hidden screenshot shows: rulers, arrows, rings, the
     /// controls menu and the tools.
     pub show: Vec<String>,
-    /// Whether the card is opened only as Windows' software renderer, to
-    /// see the program as a computer with no card sees it.
+    /// Whether only a software renderer is opened (WARP on Windows,
+    /// lavapipe on Linux), to see the program as a computer with no card
+    /// sees it.
     pub software: bool,
 }
 

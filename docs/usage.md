@@ -89,7 +89,7 @@ What a build for development takes as well:
 | `--no-vsync` | Draws as fast as the card can, not at the screen's rate. For measuring frame times in the window. |
 | `--spin` | Turns the camera steadily, so that frames are drawn without input. For measuring frame times. |
 | `--smoke` | A self-test of the window: opens it without showing it, draws 60 frames while turning the camera, prints the frame time and closes. |
-| `--software` | Draws with Windows' own software renderer, which draws on the processor, as on a computer with no graphics card: to check that the editor still works there and says so. Elsewhere, with the system's own software renderer if it has one. |
+| `--software` | Draws on the processor, as a computer with no graphics card does, to check that the editor still works there and says so: with WARP on Windows and Mesa's lavapipe on Linux. Metal has no software renderer, so on macOS it stops with a message. |
 
 | `--scene` | What it is |
 |---|---|
