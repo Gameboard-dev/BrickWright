@@ -1095,12 +1095,12 @@
     },
     "revolve": {
       "name": "Revolve",
-      "help": "An outline turned round an upright axis: a bowl, a bell, a dome, a vase, a cone, or a hat whose brim dips and turns up. Three control points each say how far the surface is from the axis and how high, and a smooth curve goes through them in turn. Each has a dot on the form: drag it out and in, and up and down. With Shift, every point that is off the axis moves out or in with it. Hollow, it is a wall along the curve; not hollow, it is all that lies between the curve and the axis. It is built of flat facets with no steps.",
+      "help": "An outline turned round an upright axis: a bowl, a bell, a dome, a vase, a cone, or a hat whose brim dips and turns up. Four control points each say how far the surface is from the axis and how high, and a smooth curve goes through them in turn. Each has a dot on the form: drag it out and in, and up and down. With Shift, every point that is off the axis moves out or in with it. Hollow, it is a wall along the curve; not hollow, it is all that lies between the curve and the axis. It is built of flat facets with no steps.",
       "settings": {
         "radius_1": {
           "label": "Radius 1",
           "unit": "microbricks",
-          "help": "How far the surface is from the axis at the first control point. Where an end of the curve is on the axis, at 0, the curve meets the axis level, so the surface is round there and not a point."
+          "help": "How far the surface is from the axis at the first control point. Where an end of the curve is on the axis, at 0, the surface comes to a blunt point there."
         },
         "height_1": {
           "label": "Height 1",
@@ -1110,7 +1110,7 @@
         "radius_2": {
           "label": "Radius 2",
           "unit": "microbricks",
-          "help": "How far the surface is from the axis at the second control point. Where an end of the curve is on the axis, at 0, the curve meets the axis level, so the surface is round there and not a point."
+          "help": "How far the surface is from the axis at the second control point. Where an end of the curve is on the axis, at 0, the surface comes to a blunt point there."
         },
         "height_2": {
           "label": "Height 2",
@@ -1120,12 +1120,22 @@
         "radius_3": {
           "label": "Radius 3",
           "unit": "microbricks",
-          "help": "How far the surface is from the axis at the third control point. Where an end of the curve is on the axis, at 0, the curve meets the axis level, so the surface is round there and not a point."
+          "help": "How far the surface is from the axis at the third control point. Where an end of the curve is on the axis, at 0, the surface comes to a blunt point there."
         },
         "height_3": {
           "label": "Height 3",
           "unit": "microbricks",
           "help": "How high the third control point is above the ground. The points need not rise in turn: one lower than its neighbours makes a dip."
+        },
+        "radius_4": {
+          "label": "Radius 4",
+          "unit": "microbricks",
+          "help": "How far the surface is from the axis at the fourth control point. Where an end of the curve is on the axis, at 0, the surface comes to a blunt point there."
+        },
+        "height_4": {
+          "label": "Height 4",
+          "unit": "microbricks",
+          "help": "How high the fourth control point is above the ground. The points need not rise in turn: one lower than its neighbours makes a dip."
         },
         "hollow": {
           "label": "Hollow",
@@ -1332,9 +1342,10 @@
     "cut_add": "Adds a cut. It begins as 0 to 100 every way, which cuts nothing: change its numbers to say what it takes out.",
     "cut_remove": "Takes this cut away: what it hid is back.",
     "cut_share": "A place along this axis, in hundredths of the form's size: 0 is its low side and 100 its high side. A cube, a circle and an arch are cut exactly here. A sphere and a revolve are too, where the lattice has room; a pyramid on a rectangle loses the bricks whose middles are in the block.",
-    "preset": "Outlines to start from. Choosing one moves the three control points to that outline and changes nothing else: Hollow, Thickness and the cuts stay. The dots can then be dragged as before.",
+    "preset": "Outlines to start from. Choosing one moves the four control points to that outline and changes nothing else: Hollow, Thickness and the cuts stay. The dots can then be dragged as before.",
     "preset_sombrero": "Sombrero",
     "preset_onion": "Onion dome",
+    "preset_vase": "Vase",
     "preset_bowl": "Bowl",
     "preset_cone": "Cone",
     "preset_tube": "Tube",

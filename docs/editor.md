@@ -41,7 +41,7 @@ A spline's control points each have a dot over them on the band's top, which is 
 
 A spline whose curve comes back close beside itself leaves a slot between its two legs too narrow to build with a smooth outline. Such a place is passed over: as the dot is dragged through it the spline stays as it last was, and it follows the pointer again once the legs are well apart or run together as one.
 
-**Preset**, which a revolve has, is a list of outlines to start from: sombrero, onion dome, bowl, cone, tube and vortex. Choosing one moves the three control points to that outline and changes nothing else, and the dots can then be dragged as before.
+**Preset**, which a revolve has, is a list of outlines to start from: sombrero, onion dome, vase, bowl, cone, tube and vortex. Choosing one moves the four control points to that outline and changes nothing else, and the dots can then be dragged as before.
 
 **Cut**, which every form has, is a list of blocks cut out of the form. Each cut is a box, given as where it begins and ends along x, y and z, in hundredths of the form's size: 0 is the form's low side that way and 100 its high side. Add cut makes one that is 0 to 100 every way, which is the whole form and cuts nothing until a number is changed: 50 to 100 along z then takes off the upper half. A circle and an arch show only the two axes of their face, since their depth is a setting of its own. A cut that is 50 to 100 along both x and y, and the whole height, takes out a quarter; a second cut can take out another. There can be four, each with a small x that takes it away. What a cut takes out is hidden, not lost, and the rest stays where it was. A row of the table says when its setting is used, and a row that says nothing is always shown.
 

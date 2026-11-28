@@ -58,9 +58,9 @@ A cube, a circle, an arch, a spline, a pyramid, a sphere or a revolve is a form 
 | `sphere:120x120x120x1x6` | A hollow sphere with a wall 6 thick: the last two numbers are 1 for hollow and the wall's thickness. |
 | `sphere:64x64x64x0x4x0x100x0x100x50x100` | A dome: after hollow and thickness come the cuts, each a block as six numbers: where it begins and ends along x, then y, then z, in hundredths. This one is the whole ball along x and y and its upper half along z. Every form ends with four such blocks, and all zeros is no block. |
 | `revolve` | A hat that is a wall 8 thick: a crown, and a brim that dips and turns up. |
-| `revolve:30x0x14x22x0x44` | A revolve through three control points in turn, each a distance from the axis and then a height. Here a bell. |
-| `revolve:0x30x16x4x36x12` | A hat: a crown on the axis, a brim that dips to 4 high and turns up to 12 at its rim. |
-| `revolve:12x0x26x30x14x70x0` | A solid vase: the 0 after the points is for not hollow. With `1` and a number after it, a wall of that thickness. |
+| `revolve:30x0x21x12x14x22x0x44` | A revolve through four control points in turn, each a distance from the axis and then a height. Here a bell. |
+| `revolve:0x30x16x4x30x7x36x12` | A hat: a crown on the axis, a brim that dips to 4 high and turns up to 12 at its rim. |
+| `revolve:16x0x30x26x14x58x22x72x0` | A solid vase, with a belly, a neck and a lip: the 0 after the points is for not hollow. With `1` and a number after it, a wall of that thickness. |
 | `synthetic` | A generated landscape. |
 | `shapes` | Every brick shape in every pose, to compare with the game. |
 | `<path>` | A raw brick file (`.bwraw`). |

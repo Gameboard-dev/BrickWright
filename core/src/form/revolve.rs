@@ -2,7 +2,7 @@
 //! a vase, a cone, a cylinder and a hat with its brim turned up are all
 //! revolves.
 //!
-//! The outline is a smooth curve through three control points, each a
+//! The outline is a smooth curve through four control points, each a
 //! distance from the axis and a height (see [`Revolve::outline`]). The
 //! solid is what lies between the curve and the axis, the curve being
 //! closed from each of its ends to the axis (see [`Revolve::closed`]).
@@ -45,7 +45,7 @@ use crate::Brick;
 use std::collections::BTreeMap;
 
 /// How many control points the outline has.
-const POINTS: usize = 3;
+const POINTS: usize = 4;
 
 // The control points are set by their dots: the panel does not list them.
 const RADIUS: Kind = Kind::Unseen { min: 0, max: LONGEST as i64 / 2 };
@@ -59,11 +59,13 @@ form! {
         radius_1: RADIUS => 0,
         /// How high the first control point is above the ground.
         height_1: HEIGHT => 30,
-        /// The same for the second control point, and for the third.
+        /// The same for each control point after it.
         radius_2: RADIUS => 16,
         height_2: HEIGHT => 4,
-        radius_3: RADIUS => 36,
-        height_3: HEIGHT => 12,
+        radius_3: RADIUS => 30,
+        height_3: HEIGHT => 7,
+        radius_4: RADIUS => 36,
+        height_4: HEIGHT => 12,
         /// Whether it is a wall along its outline, and not all that lies
         /// between the outline and the axis.
         hollow: Kind::Flag => 1,
@@ -73,16 +75,17 @@ form! {
     }
 }
 
-/// Outlines to start from, each by its key: the three control points in
-/// turn, each a distance from the axis and a height. Choosing one sets the
+/// Outlines to start from, each by its key: the control points in turn,
+/// each a distance from the axis and a height. Choosing one sets the
 /// points and nothing else, and the points can then be moved as before.
-pub const PRESETS: [(&str, [[i64; 2]; POINTS]); 6] = [
-    ("sombrero", [[0, 30], [16, 4], [36, 12]]),
-    ("onion", [[16, 0], [28, 22], [0, 56]]),
-    ("bowl", [[0, 0], [22, 6], [30, 24]]),
-    ("cone", [[30, 0], [15, 30], [0, 60]]),
-    ("tube", [[20, 0], [20, 20], [20, 40]]),
-    ("vortex", [[10, 0], [14, 30], [40, 48]]),
+pub const PRESETS: [(&str, [[i64; 2]; POINTS]); 7] = [
+    ("sombrero", [[0, 30], [16, 4], [30, 7], [36, 12]]),
+    ("onion", [[16, 0], [22, 6], [28, 22], [0, 56]]),
+    ("vase", [[16, 0], [30, 26], [14, 58], [22, 72]]),
+    ("bowl", [[0, 0], [22, 6], [29, 18], [30, 24]]),
+    ("cone", [[30, 0], [20, 20], [15, 30], [0, 60]]),
+    ("tube", [[20, 0], [20, 6], [20, 20], [20, 40]]),
+    ("vortex", [[10, 0], [9, 9], [14, 30], [40, 48]]),
 ];
 
 /// How far clear of the surface a control point's dot stands, in
@@ -218,7 +221,7 @@ impl Revolve {
     pub fn handles(&self) -> Vec<Handle> {
         // The radii that Shift changes together, by which points are off
         // the axis: bit 0 for the first.
-        const EVEN: [&[(usize, i64)]; 8] = [
+        const EVEN: [&[(usize, i64)]; 1 << POINTS] = [
             &[],
             &[(0, 1)],
             &[(2, 1)],
@@ -227,6 +230,14 @@ impl Revolve {
             &[(0, 1), (4, 1)],
             &[(2, 1), (4, 1)],
             &[(0, 1), (2, 1), (4, 1)],
+            &[(6, 1)],
+            &[(0, 1), (6, 1)],
+            &[(2, 1), (6, 1)],
+            &[(0, 1), (2, 1), (6, 1)],
+            &[(4, 1), (6, 1)],
+            &[(0, 1), (4, 1), (6, 1)],
+            &[(2, 1), (4, 1), (6, 1)],
+            &[(0, 1), (2, 1), (4, 1), (6, 1)],
         ];
         let off = |point: &usize| self.get(2 * point) > 0;
         let off_axis = (0..POINTS).filter(off).fold(0, |bits, point| bits | 1 << point);
@@ -258,14 +269,15 @@ impl Revolve {
     /// points in turn.
     ///
     /// Between two control points the curve is a cubic that leaves the one
-    /// and arrives at the other along given directions. At the middle
-    /// point the direction is the one half way between the straight lines
-    /// to its two neighbours, so the curve turns evenly through it. At an
-    /// end off the axis it carries straight on from the way it came. At an
-    /// end on the axis it sets off half way between level and straight for
-    /// the middle point. Level, the surface would be round there, as the
-    /// top of a ball is; straight, it would be as sharp as a cone's tip.
-    /// Between the two it is a blunt point, as the crown of a sombrero is.
+    /// and arrives at the other along given directions. At a point between
+    /// two others the direction is the one half way between the straight
+    /// lines to its two neighbours, so the curve turns evenly through it.
+    /// At an end off the axis it carries straight on from the way it came.
+    /// At an end on the axis it sets off half way between level and
+    /// straight for the next point. Level, the surface would be round
+    /// there, as the top of a ball is; straight, it would be as sharp as a
+    /// cone's tip. Between the two it is a blunt point, as the crown of a
+    /// sombrero is.
     /// https://en.wikipedia.org/wiki/Cubic_Hermite_spline
     ///
     /// The curve is held to its own side of the axis.
@@ -276,17 +288,23 @@ impl Revolve {
             let far = out.hypot(up).max(1e-9);
             ([out / far, up / far], far)
         };
-        let chords = [towards(points[0], points[1]), towards(points[1], points[2])];
+        let chords: [(Point, f64); POINTS - 1] =
+            std::array::from_fn(|span| towards(points[span], points[span + 1]));
         let unit = |way: Point| towards([0.0; 2], way).0;
-        let middle = unit([0, 1].map(|part| chords[0].0[part] + chords[1].0[part]));
+        let between =
+            |at: usize| unit([0, 1].map(|part| chords[at - 1].0[part] + chords[at].0[part]));
         // An end's direction: half way between the chord and level if it is
         // on the axis; or the chord's own turned back by as much as the
-        // middle's direction is turned from it.
-        let end = |at: Point, chord: Point| match at[0] == 0.0 {
+        // direction at the point beside it is turned from it.
+        let end = |at: usize, chord: Point, beside: usize| match points[at][0] == 0.0 {
             true => unit([chord[0] + chord[0].signum(), chord[1]]),
-            false => unit([0, 1].map(|part| 2.0 * chord[part] - middle[part])),
+            false => unit([0, 1].map(|part| 2.0 * chord[part] - between(beside)[part])),
         };
-        let ways = [end(points[0], chords[0].0), middle, end(points[2], chords[1].0)];
+        let ways: [Point; POINTS] = std::array::from_fn(|at| match at {
+            0 => end(0, chords[0].0, 1),
+            at if at == POINTS - 1 => end(at, chords[at - 1].0, at - 1),
+            at => between(at),
+        });
         let mut outline: Vec<Point> = vec![points[0]];
         for span in 0..POINTS - 1 {
             let (from, to, far) = (points[span], points[span + 1], chords[span].1);
@@ -770,13 +788,13 @@ mod tests {
     /// Outlines to try: a dome, a bell, a vase, a cone, a cylinder, a
     /// ball, and a hat whose brim dips and turns up.
     const OUTLINES: [(&str, [[i64; 2]; POINTS]); 7] = [
-        ("dome", [[24, 0], [20, 24], [0, 40]]),
-        ("bell", [[30, 0], [14, 22], [0, 44]]),
-        ("vase", [[12, 0], [26, 30], [14, 70]]),
-        ("cone", [[30, 0], [15, 30], [0, 60]]),
-        ("cylinder", [[20, 0], [20, 20], [20, 40]]),
-        ("ball", [[0, 0], [24, 24], [0, 48]]),
-        ("hat", [[0, 30], [16, 4], [36, 12]]),
+        ("dome", [[24, 0], [24, 11], [20, 24], [0, 40]]),
+        ("bell", [[30, 0], [21, 12], [14, 22], [0, 44]]),
+        ("vase", [[12, 0], [26, 30], [21, 57], [14, 70]]),
+        ("cone", [[30, 0], [20, 20], [15, 30], [0, 60]]),
+        ("cylinder", [[20, 0], [20, 6], [20, 20], [20, 40]]),
+        ("ball", [[0, 0], [24, 24], [10, 43], [0, 48]]),
+        ("hat", [[0, 30], [16, 4], [30, 7], [36, 12]]),
     ];
 
     /// Every outline to start from builds, hollow as it is added.
@@ -873,19 +891,19 @@ mod tests {
     #[test]
     fn a_hollow_one_is_a_wall_along_its_outline() {
         let wall = |points| Revolve { hollow: 1, ..made(points) }.solid([0; 4]).bricks;
-        let tube = wall([[20, 0], [20, 20], [20, 40]]);
+        let tube = wall(OUTLINES[4].1);
         // Radii 12 to 20, and 40 high.
         let truly = std::f64::consts::PI * (20.0f64.powi(2) - 12.0f64.powi(2)) * 40.0;
         let share = volume(&tube) / truly;
         assert!((0.8..1.2).contains(&share), "{share:.3} of a tube");
-        let dome = wall([[24, 0], [20, 24], [0, 40]]);
+        let dome = wall(OUTLINES[0].1);
         let by_axis = |b: &Brick| (0..3).all(|a| b.min[a] <= 0 && b.max()[a] >= 1);
         assert!(!dome.iter().any(by_axis), "a dome is open underneath");
         for z in 0..40 {
             assert!(dome.iter().any(|b| b.min[2] <= z && z < b.max()[2]), "nothing at {z}");
         }
         // A hat's wall follows its dip: it is thin where the brim is low.
-        let hat = wall([[0, 30], [16, 4], [36, 12]]);
+        let hat = wall(OUTLINES[6].1);
         let top = |x: i32| {
             let over = |b: &&Brick| (0..2).all(|a| b.min[a] <= [x, 0][a] && [x, 0][a] < b.max()[a]);
             hat.iter().filter(over).map(|b| b.max()[2]).max()
@@ -899,7 +917,7 @@ mod tests {
     /// at its foot: every box at the dip is filled to its corners.
     #[test]
     fn a_dip_is_built_as_a_dip() {
-        let hat = made([[0, 30], [16, 4], [36, 12]]);
+        let hat = made(OUTLINES[6].1);
         let bricks = hat.solid([0; 4]).bricks;
         let holds = |p: [i32; 3]| {
             bricks.iter().any(|b| (0..3).all(|a| b.min[a] <= p[a] && p[a] < b.max()[a]))
@@ -917,10 +935,10 @@ mod tests {
     /// dot where it is, which moves it both ways.
     #[test]
     fn it_is_given_some_width_and_each_point_has_a_dot() {
-        let mut flat = made([[0, 30], [0, 10], [0, 11]]);
+        let mut flat = made([[0, 30], [0, 10], [0, 11], [0, 12]]);
         flat.settle();
-        assert_eq!(flat.points(), [[0.0, 30.0], [1.0, 10.0], [0.0, 11.0]]);
-        let dome = Revolve { hollow: 1, ..made([[24, 0], [20, 24], [0, 40]]) };
+        assert_eq!(flat.points(), [[0.0, 30.0], [1.0, 10.0], [0.0, 11.0], [0.0, 12.0]]);
+        let dome = Revolve { hollow: 1, ..made(OUTLINES[0].1) };
         let dots = dome.handles();
         assert_eq!(dots.len(), POINTS);
         for (point, dot) in dots.iter().enumerate() {
@@ -931,7 +949,7 @@ mod tests {
             let from = dome.points()[point];
             let far = (stands[0] - from[0]).hypot(stands[1] - from[1]);
             assert!(far > 1.0 && far < 4.0, "point {point}: {far}");
-            assert_eq!(dot.even, &[(0, 1), (2, 1)], "Shift moves the points off the axis");
+            assert_eq!(dot.even, &[(0, 1), (2, 1), (4, 1)], "Shift moves the points off the axis");
         }
     }
 
@@ -943,10 +961,10 @@ mod tests {
     #[test]
     fn a_walls_bricks_are_all_by_its_outline() {
         let shapes = [
-            ("funnel", [[70, 60], [20, 20], [45, 30]]),
-            ("hourglass", [[40, 60], [18, 30], [40, 14]]),
-            ("ball", [[14, 0], [50, 50], [0, 100]]),
-            ("hat", [[0, 30], [16, 4], [36, 12]]),
+            ("funnel", [[70, 60], [20, 20], [38, 23], [45, 30]]),
+            ("hourglass", [[40, 60], [18, 30], [32, 16], [40, 14]]),
+            ("ball", [[14, 0], [32, 13], [50, 50], [0, 100]]),
+            ("hat", OUTLINES[6].1),
         ];
         for (name, points) in shapes {
             let wall = Revolve { hollow: 1, ..made(points) };
@@ -968,7 +986,11 @@ mod tests {
     /// thinner than its bricks need, every other brick is sunk into it.
     #[test]
     fn a_thin_steep_wall_has_a_smooth_face() {
-        let wall = Revolve { hollow: 1, thickness: 4, ..made([[100, 0], [112, 40], [100, 80]]) };
+        let wall = Revolve {
+            hollow: 1,
+            thickness: 4,
+            ..made([[100, 0], [108, 20], [112, 40], [100, 80]])
+        };
         let (bricks, outline) = (wall.solid([0; 4]).bricks, wall.outline());
         let holds = |p: [f64; 3]| {
             bricks.iter().any(|b| {
