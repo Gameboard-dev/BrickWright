@@ -79,24 +79,41 @@ impl Fly {
             Fly { eye: Vec3::ZERO, heading, tilt, velocity: Vec3::ZERO, pivot: Vec3::ZERO };
         let (ahead, up) = fly.facing();
         let right = ahead.cross(up);
-        // Across, up and along the way it looks: the least and the most.
+        // Each point across, up and along the way it looks.
+        let on = |point: &Vec3| Vec3::new(right.dot(*point), up.dot(*point), ahead.dot(*point));
         let mut low = Vec3::splat(f32::INFINITY);
         let mut high = Vec3::splat(f32::NEG_INFINITY);
         for point in points {
-            let on = Vec3::new(right.dot(*point), up.dot(*point), ahead.dot(*point));
-            (low, high) = (low.min(on), high.max(on));
+            (low, high) = (low.min(on(point)), high.max(on(point)));
         }
-        let middle = (low + high) / 2.0;
-        fly.pivot = right * middle.x + up * middle.y + ahead * middle.z;
+        let mut middle = (low + high) / 2.0;
         // A point a way across, or up, from the middle, and so far nearer
         // than it, is in the picture if the camera is far enough back for
         // the half of the field of view to reach it.
         let reach = (Camera::FOV / 2.0).tan() / MARGIN;
-        let back = points.iter().fold(1.0f32, |back, point| {
-            let off = Vec3::new(right.dot(*point), up.dot(*point), ahead.dot(*point)) - middle;
-            back.max(off.x.abs().max(off.y.abs()) / reach - off.z)
-        });
-        fly.eye = fly.pivot - ahead * back;
+        let back = |middle: Vec3| {
+            points.iter().fold(1.0f32, |back, point| {
+                let off = on(point) - middle;
+                back.max(off.x.abs().max(off.y.abs()) / reach - off.z)
+            })
+        };
+        // Seen in perspective what is nearer looks larger, so the points
+        // are not even about their middle in the picture: the middle is
+        // moved, a few times over, by as far off the picture's middle as
+        // the camera sees them.
+        for _ in 0..4 {
+            let far = back(middle);
+            let mut seen = [f32::INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::NEG_INFINITY];
+            for point in points {
+                let off = on(point) - middle;
+                let (x, y) = (off.x / (far + off.z), off.y / (far + off.z));
+                seen = [seen[0].min(x), seen[1].max(x), seen[2].min(y), seen[3].max(y)];
+            }
+            middle.x += (seen[0] + seen[1]) / 2.0 * far;
+            middle.y += (seen[2] + seen[3]) / 2.0 * far;
+        }
+        fly.pivot = right * middle.x + up * middle.y + ahead * middle.z;
+        fly.eye = fly.pivot - ahead * back(middle);
         fly
     }
 
@@ -188,6 +205,39 @@ impl Fly {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use brickwright_render::glam::Vec2;
+
+    /// Fitted to the corners of a thin arch seen from a corner, the camera
+    /// has every corner in the picture, and the picture's middle is the
+    /// middle of where they fall in it, to within a hundredth of it.
+    #[test]
+    fn a_fitted_picture_is_full_and_centred() {
+        let corners: Vec<Vec3> = (0..8)
+            .map(|c| {
+                Vec3::new([-24.0, 24.0][c & 1], [-3.0, 3.0][c >> 1 & 1], [0.0, 34.0][c >> 2 & 1])
+            })
+            .collect();
+        for view in [[-70.0, 35.0], [-45.0, 35.0], [0.0, 0.0], [30.0, 80.0]] {
+            let fly = Fly::fitting(&corners, view);
+            let seen = crate::view::View::new(&fly.camera(), Vec2::splat(200.0));
+            let at: Vec<_> =
+                corners.iter().map(|c| seen.on_screen(*c).expect("in front")).collect();
+            let (low, high) =
+                at.iter().fold((Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)), |(l, h), p| {
+                    (l.min(*p), h.max(*p))
+                });
+            assert!(
+                low.min_element() >= 0.0 && high.max_element() <= 200.0,
+                "{view:?}: {low} {high}"
+            );
+            let middle = (low + high) / 2.0;
+            assert!((middle.x - 100.0).abs() < 2.0, "{view:?}: across {middle}");
+            assert!(
+                (middle.y - 100.0).abs() < 2.0 || (high.y - low.y) < (high.x - low.x),
+                "{view:?}: up {middle}"
+            );
+        }
+    }
 
     fn fly() -> Fly {
         Fly::framing(Vec3::ZERO, Vec3::splat(10.0), [40.0, 30.0, 1.0])

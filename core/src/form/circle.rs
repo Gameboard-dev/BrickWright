@@ -16,8 +16,9 @@ form! {
     /// A ring, or a disc where the band reaches the centre. Stretched
     /// along x or y it is an oval.
     Circle, "circle", cut flat 2 {
-        /// The radius of the circle the band follows, in microbricks.
-        radius: Kind::Whole { min: 1, max: LONGEST as i64 / 2 } => 24,
+        /// The radius of the circle the band follows, in microbricks. The
+        /// panel shows it while the circle is round.
+        radius: Kind::Whole { min: 1, max: LONGEST as i64 / 2 } => 24; if |form| form.wide == form.long,
         /// The band's width in the circle's plane: half of it inside the
         /// circle, rounded down, and the rest outside. Where that reaches
         /// the centre there is no hole left, and the circle is a disc.
@@ -26,9 +27,12 @@ form! {
         depth: Kind::Whole { min: 1, max: LONGEST as i64 } => 4,
         /// How much further than its radius the circle reaches along x,
         /// and along y: less than nothing where it is squeezed. Both are
-        /// set by dragging the dots on its sides.
-        wide: Kind::Unseen { min: -STRETCH, max: STRETCH } => 0,
-        long: Kind::Unseen { min: -STRETCH, max: STRETCH } => 0,
+        /// set by dragging the dots on its sides. While the circle is
+        /// stretched, which is while the two differ, the panel shows them
+        /// in its radius's place, as how far the oval reaches along x and
+        /// along y.
+        wide: Kind::Plus { of: 0, min: -STRETCH, max: STRETCH } => 0; if |form| form.wide != form.long,
+        long: Kind::Plus { of: 0, min: -STRETCH, max: STRETCH } => 0; if |form| form.wide != form.long,
         /// The section across the band. As a round tube the circle is a
         /// torus.
         profile: Kind::Choice(PROFILES) => profile::NONE,
@@ -98,8 +102,16 @@ impl Circle {
     /// A circle reaches at least one microbrick each way, however far its
     /// sides are dragged in. A round tube is three microbricks thick at
     /// the least and two deep: room for a chamfer and a top.
+    ///
+    /// A circle stretched alike both ways is round: its stretch is made
+    /// its radius, so that a round circle has none and the panel shows its
+    /// one radius.
     pub fn settle(&mut self) {
         self.hold_cuts();
+        if self.wide == self.long && self.wide != 0 {
+            self.radius = Self::SETTINGS[0].kind.clamp(self.radius + self.wide);
+            (self.wide, self.long) = (0, 0);
+        }
         let least = 1 - self.radius;
         (self.wide, self.long) = (self.wide.max(least), self.long.max(least));
         if self.profile == TUBE {
@@ -417,6 +429,14 @@ mod tests {
         let round = oval.unstretched().unwrap();
         assert_eq!((round.radius, round.wide, round.long), (32, 0, 0));
         assert_eq!(round.unstretched(), None, "a round circle has no stretch to take away");
+        // Stretched alike both ways, it is round: a larger radius.
+        let mut even = Circle { wide: 5, long: 5, ..Circle::default() };
+        even.settle();
+        assert_eq!((even.radius, even.wide, even.long), (29, 0, 0));
+        let form = crate::form::Form::Circle(even);
+        assert!(form.uses(0) && !form.uses(3) && !form.uses(4), "one radius shown");
+        let form = crate::form::Form::Circle(oval);
+        assert!(!form.uses(0) && form.uses(3) && form.uses(4), "x and y shown");
         // Squeezed further than it has radius, it still reaches a cell.
         let mut thin = Circle { wide: -500, ..Circle::default() };
         thin.settle();

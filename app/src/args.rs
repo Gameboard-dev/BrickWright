@@ -199,9 +199,9 @@ fn form(parts: &[&str]) -> Option<Result<Form, String>> {
             Some(value) if setting.kind.clamp(value) == value => form.set(i, value),
             _ => {
                 let allowed = match setting.kind {
-                    Kind::Whole { min, max } | Kind::Unseen { min, max } => {
-                        format!("a whole number from {min} to {max}")
-                    }
+                    Kind::Whole { min, max }
+                    | Kind::Unseen { min, max }
+                    | Kind::Plus { min, max, .. } => format!("a whole number from {min} to {max}"),
                     Kind::Choice(words) => format!("one of {}", words.join(", ")),
                     Kind::Flag => "0 or 1".into(),
                 };

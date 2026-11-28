@@ -236,6 +236,9 @@ impl Panel {
             self.rulers ^= ruler.clicked();
             let fit = ui::tool(ui, "Reset Camera", false).tip(text::panel("fit"));
             self.fit |= fit.clicked();
+            let multi =
+                ui::tool(ui, "Multi-select", self.selecting).tip(text::panel("multi_select"));
+            self.selecting ^= multi.clicked();
         });
         // What a file opened had that the editor could not take.
         if let Some((kinds, apart)) = &self.left_out {
@@ -323,7 +326,6 @@ impl Panel {
                 .response
                 .tip(text::panel("work_on"));
         });
-        ui.toggle_value(&mut self.selecting, "Multi-select").tip(text::panel("multi_select"));
         ui.separator();
 
         // Each grid's forms, by name and then by number.
@@ -589,7 +591,21 @@ impl Panel {
                         .id_salt((id, section))
                         .show(ui, |ui| rows.for_each(|i| self.row(ui, editor, id, form, i)));
                 }
-                None => rows.for_each(|i| self.row(ui, editor, id, form, i)),
+                None => {
+                    // A row that is shown added to another is shown just
+                    // after it: a circle's X and Y in its radius's place.
+                    let plus = |i: &usize| matches!(settings[*i].kind, Kind::Plus { .. });
+                    let after = |of: usize| {
+                        let to = move |i: &usize| matches!(settings[*i].kind, Kind::Plus { of: o, .. } if o == of);
+                        rows.clone().filter(to)
+                    };
+                    let order: Vec<usize> = rows
+                        .clone()
+                        .filter(|i| !plus(i))
+                        .flat_map(|i| std::iter::once(i).chain(after(i)))
+                        .collect();
+                    order.into_iter().for_each(|i| self.row(ui, editor, id, form, i))
+                }
             }
         }
     }
@@ -697,6 +713,17 @@ impl Panel {
                             }
                         });
                     (value != before, false)
+                }
+                // Shown as itself and its other setting, and set by what is
+                // typed less that one.
+                Kind::Plus { of, min, max } => {
+                    let base = form.get(of);
+                    let mut shown = value + base;
+                    let unit = format!(" {}", words("unit"));
+                    let drag = ui::number(&mut shown).range(min + base..=max + base).suffix(unit);
+                    let response = ui.add(drag).tip(words("help"));
+                    value = shown - base;
+                    (response.changed(), response.dragged() && !response.drag_started())
                 }
                 Kind::Unseen { .. } => return,
                 Kind::Flag => {

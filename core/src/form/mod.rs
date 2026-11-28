@@ -58,6 +58,11 @@ pub enum Kind {
     /// A whole number that the panel does not show: it is set by dragging
     /// a dot on the form, and kept in saves like any other.
     Unseen { min: i64, max: i64 },
+    /// A whole number the panel shows added to setting `of` of the same
+    /// table, and sets by what is typed less that one: a circle's stretch
+    /// along x is shown as how far it reaches along x, its radius and the
+    /// stretch. It is kept, and given to MCP, as itself.
+    Plus { of: usize, min: i64, max: i64 },
     /// One of a list of words.
     Choice(&'static [&'static str]),
     /// On or off.
@@ -68,7 +73,9 @@ impl Kind {
     /// The nearest value this kind allows.
     pub fn clamp(self, value: i64) -> i64 {
         match self {
-            Kind::Whole { min, max } | Kind::Unseen { min, max } => value.clamp(min, max),
+            Kind::Whole { min, max } | Kind::Unseen { min, max } | Kind::Plus { min, max, .. } => {
+                value.clamp(min, max)
+            }
             Kind::Choice(words) => value.clamp(0, words.len() as i64 - 1),
             Kind::Flag => (value != 0) as i64,
         }

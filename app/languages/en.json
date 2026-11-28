@@ -28,7 +28,7 @@
         "radius": {
           "label": "Radius",
           "unit": "microbricks",
-          "help": "The radius of the circle the band follows. Changing it grows the circle evenly, and keeps any stretch it has."
+          "help": "The radius of the circle the band follows, while the circle is round. Stretched by its side dots into an oval, it shows X and Y in its place: how far it reaches along each."
         },
         "thickness": {
           "label": "Thickness",
@@ -41,16 +41,16 @@
           "help": "How deep the band is: its height as it lies flat."
         },
         "wide": {
-          "label": "Stretch along X",
+          "label": "X",
           "unit": "microbricks",
-          "help": "How much further than its radius the circle reaches along x: less than nothing where it is squeezed. In the editor it is set by dragging the dots on the circle's x sides.",
-          "limit": "A circle reaches at least one microbrick each way, so it cannot be squeezed along x by as much as its radius or more: the stretch is held to 1 less than the radius, below nothing."
+          "help": "How far the circle reaches from its middle along x, to the middle of its band, while it is stretched into an oval. Made the same as along y, the circle is round again, and Radius is shown in place of X and Y. In the editor it is set by dragging the dots on the circle's x sides.",
+          "limit": "A circle reaches at least one microbrick each way along x."
         },
         "long": {
-          "label": "Stretch along Y",
+          "label": "Y",
           "unit": "microbricks",
-          "help": "How much further than its radius the circle reaches along y. In the editor it is set by dragging the dots on the circle's y sides.",
-          "limit": "A circle reaches at least one microbrick each way, so it cannot be squeezed along y by as much as its radius or more: the stretch is held to 1 less than the radius, below nothing."
+          "help": "How far the circle reaches from its middle along y, to the middle of its band, while it is stretched into an oval. Made the same as along x, the circle is round again, and Radius is shown in place of X and Y. In the editor it is set by dragging the dots on the circle's y sides.",
+          "limit": "A circle reaches at least one microbrick each way along y."
         }
       }
     },
@@ -61,7 +61,7 @@
         "radius": {
           "label": "Radius",
           "unit": "microbricks",
-          "help": "The radius of the circle the tube follows. Changing it grows the torus evenly, and keeps any stretch it has."
+          "help": "The radius of the circle the band follows, while the torus is round. Stretched by its side dots into an oval, it shows X and Y in its place: how far it reaches along each."
         },
         "thickness": {
           "label": "Thickness",
@@ -74,16 +74,16 @@
           "help": "How deep the tube is: its height as it lies flat. A round tube is 2 microbricks deep at the least."
         },
         "wide": {
-          "label": "Stretch along X",
+          "label": "X",
           "unit": "microbricks",
-          "help": "How much further than its radius the torus reaches along x: less than nothing where it is squeezed. In the editor it is set by dragging the dots on the torus's x sides.",
-          "limit": "A torus reaches at least one microbrick each way, so it cannot be squeezed along x by as much as its radius or more: the stretch is held to 1 less than the radius, below nothing."
+          "help": "How far the torus reaches from its middle along x, to the middle of its band, while it is stretched into an oval. Made the same as along y, the torus is round again, and Radius is shown in place of X and Y. In the editor it is set by dragging the dots on the torus's x sides.",
+          "limit": "A torus reaches at least one microbrick each way along x."
         },
         "long": {
-          "label": "Stretch along Y",
+          "label": "Y",
           "unit": "microbricks",
-          "help": "How much further than its radius the torus reaches along y. In the editor it is set by dragging the dots on the torus's y sides.",
-          "limit": "A torus reaches at least one microbrick each way, so it cannot be squeezed along y by as much as its radius or more: the stretch is held to 1 less than the radius, below nothing."
+          "help": "How far the torus reaches from its middle along y, to the middle of its band, while it is stretched into an oval. Made the same as along x, the torus is round again, and Radius is shown in place of X and Y. In the editor it is set by dragging the dots on the torus's y sides.",
+          "limit": "A torus reaches at least one microbrick each way along y."
         }
       }
     },

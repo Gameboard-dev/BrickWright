@@ -187,7 +187,9 @@ pub fn tools() -> Value {
         forms += &format!(" {key} ({}):", text::form_help(key));
         for setting in form.settings() {
             let range = match setting.kind {
-                Kind::Whole { min, max } | Kind::Unseen { min, max } => {
+                Kind::Whole { min, max }
+                | Kind::Unseen { min, max }
+                | Kind::Plus { min, max, .. } => {
                     format!("a whole number from {min} to {max}, usually {}", setting.usual)
                 }
                 Kind::Choice(words) => format!(

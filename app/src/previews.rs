@@ -317,16 +317,23 @@ fn write_into(previews: &Previews, path: &std::path::Path, key: &str) -> Result<
 /// camera is at `view` (see [`is_view`]) of a box `half` its size each way
 /// from its middle.
 ///
-/// Along each axis the way is more the thinner the box is that way, by one
-/// over the square root of its half size, so that a corner or an edge is
-/// seen leaning towards the box's thinnest sides: those are the faces
-/// that show a flat form. A cube's corner is seen along its diagonal, 45
-/// degrees round and 35 up. An arch, 6 deep and 48 across, is seen from
-/// its top corner 20 degrees round from its front, and a path lying flat
-/// from well above it, where the box's own corner would see either nearly
-/// edge on. A face is seen square, whatever the box.
+/// Round the upright, a corner or a side edge is seen leaning towards the
+/// box's thinner side, by one over the square root of its half size along
+/// x and along y, so that the face that shows a flat form is seen: an
+/// arch, 6 deep and 48 across, is seen from its top corner 20 degrees
+/// round from its front. How high the camera is, it is as for a cube: a
+/// corner from 35 degrees up and a top edge from 45, so that a form lying
+/// flat, such as a path, is still seen as a corner sees it. A face is
+/// seen square, whatever the box.
 pub fn toward(view: [i8; 3], half: [f32; 3]) -> [f32; 3] {
-    std::array::from_fn(|a| view[a] as f32 / half[a].max(0.5).sqrt())
+    let [x, y, z] = view.map(f32::from);
+    let leaning = [x / half[0].max(0.5).sqrt(), y / half[1].max(0.5).sqrt()];
+    let round = leaning[0].hypot(leaning[1]);
+    let level = x.hypot(y);
+    match round > 0.0 {
+        true => [leaning[0] / round * level, leaning[1] / round * level, z],
+        false => [0.0, 0.0, z],
+    }
 }
 
 /// Every place round a box the camera may be at (see [`is_view`]): the
@@ -416,13 +423,12 @@ mod tests {
         // An arch's top corner leans towards its front, its thinnest side.
         let [turn, _] = corner_of(&read, "arch", [-24.0, -3.0, 0.0], [24.0, 3.0, 34.0]);
         assert!((-75.0..-65.0).contains(&turn), "an arch's corner from {turn} degrees round");
-        // A flat form's corner is seen from well above it, not edge on as
-        // its box's own corner is: a box 48 by 48 by 1 from more than 60
-        // degrees up, where its own corner is less than one.
+        // A flat form's corner is seen as a cube's is, 35 degrees up, not
+        // edge on as its box's own corner would see it.
         let mut corner = read.clone();
         corner.set(&Form::new("spline").unwrap(), [1, -1, 1]);
         let [_, tilt] = corner.view("spline", [0.0, 0.0, 0.0], [48.0, 48.0, 1.0]);
-        assert!(tilt > 60.0, "a path's corner from {tilt} degrees up");
+        assert!((tilt - 35.26).abs() < 0.01, "a path's corner from {tilt} degrees up");
         // A form's settings as its table has them are not written.
         previews.set(&Form::new("cube").unwrap(), [1, -1, 1]);
         assert!(previews.text().contains("\"cube\": { \"view\": [1, -1, 1] }"));

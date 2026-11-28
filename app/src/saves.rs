@@ -42,7 +42,7 @@ pub const MOST_BYTES: u64 = 8 << 20;
 /// A setting's value as JSON: a number, a choice's word, or true and false.
 pub fn value_out(kind: Kind, value: i64) -> Value {
     match kind {
-        Kind::Whole { .. } | Kind::Unseen { .. } => json!(value),
+        Kind::Whole { .. } | Kind::Unseen { .. } | Kind::Plus { .. } => json!(value),
         Kind::Choice(words) => json!(words[value as usize]),
         Kind::Flag => json!(value != 0),
     }
@@ -51,7 +51,7 @@ pub fn value_out(kind: Kind, value: i64) -> Value {
 /// A setting's value from JSON, or what it should have been.
 pub fn value_in(kind: Kind, value: &Value) -> Result<i64, String> {
     let found = match kind {
-        Kind::Whole { min, max } | Kind::Unseen { min, max } => {
+        Kind::Whole { min, max } | Kind::Unseen { min, max } | Kind::Plus { min, max, .. } => {
             value.as_i64().filter(|v| (min..=max).contains(v))
         }
         Kind::Choice(words) => value
@@ -61,7 +61,7 @@ pub fn value_in(kind: Kind, value: &Value) -> Result<i64, String> {
         Kind::Flag => value.as_bool().map(i64::from),
     };
     found.ok_or_else(|| match kind {
-        Kind::Whole { min, max } | Kind::Unseen { min, max } => {
+        Kind::Whole { min, max } | Kind::Unseen { min, max } | Kind::Plus { min, max, .. } => {
             format!("a whole number from {min} to {max}")
         }
         Kind::Choice(words) => format!("one of \"{}\"", words.join("\", \"")),
