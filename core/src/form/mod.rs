@@ -137,6 +137,10 @@ pub struct Handle {
     /// one to: a spline's control point to the one before it, and a
     /// path's handle to its anchor.
     pub tied: Option<usize>,
+    /// Whether the dot is shown only while the dot it is tied to is the
+    /// one chosen, or it is itself: a path's handles are shown for one
+    /// anchor at a time, the one being worked on.
+    pub folded: bool,
     /// Whether Shift changes the `even` settings in proportion, and not
     /// each by its gain: each is made as many times what it was as the
     /// dot's own setting is, or where that is nothing, its second
@@ -170,6 +174,7 @@ impl Handle {
             stands: None,
             wheel: None,
             tied: None,
+            folded: false,
             scaled: false,
             sizing: false,
         }

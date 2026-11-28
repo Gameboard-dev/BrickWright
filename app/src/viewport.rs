@@ -189,14 +189,21 @@ impl Stand {
     /// seen there: a dot behind the form is not taken hold of through it.
     /// Of several dots within reach it is the nearest, so that of a
     /// spline's dots close together the one pointed at is taken.
-    fn dot_under(&self, view: &View, stage: &Stage, placed: &Placed, at: Vec2) -> Option<Handle> {
+    fn dot_under(
+        &self,
+        view: &View,
+        stage: &Stage,
+        placed: &Placed,
+        chosen: Option<(u32, usize)>,
+        at: Vec2,
+    ) -> Option<Handle> {
         let off = |handle: &Handle| {
             let dot = self.dot(view, placed, *handle);
             let far = view.on_screen(dot).map(|p| (p - at).length())?;
             (far <= REACH.max(DOT) && !Stand::hidden(view, stage, dot)).then_some(far)
         };
         let within =
-            placed.handles().into_iter().filter_map(|handle| Some((off(&handle)?, handle)));
+            dots(placed, chosen).into_iter().filter_map(|handle| Some((off(&handle)?, handle)));
         within.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, handle)| handle)
     }
 
@@ -303,6 +310,16 @@ pub struct Viewport {
     /// How far the wheel has turned towards the chosen point's next
     /// step, in notches.
     turned: f32,
+}
+
+/// The dots of a form that are shown and can be taken hold of: all of
+/// them, but that a dot folded away is there only while the dot it is
+/// tied to is the one chosen.
+fn dots(placed: &Placed, chosen: Option<(u32, usize)>) -> Vec<Handle> {
+    let shown = |handle: &Handle| {
+        !handle.folded || handle.tied.is_some_and(|tied| chosen == Some((placed.id, tied)))
+    };
+    placed.handles().into_iter().filter(shown).collect()
 }
 
 /// The chosen control point's dot, if its form is the one selected.
@@ -534,13 +551,18 @@ impl Viewport {
             // any dot, arrow or form under the pointer.
             self.drag = match panel.selecting {
                 true => Drag::Box { from: at, moved: 0.0 },
-                false => press(editor, stage, &view, at, shift, whole, arrows, rings),
+                false => press(editor, stage, &view, self.chosen, at, shift, whole, arrows, rings),
             };
-            // A dot with a pull, taken hold of, is the control point
-            // chosen. A press on anything else lets the point go, and
-            // the wheel moves the view again.
+            // A control point's dot, taken hold of, is the point chosen:
+            // a dot that moves two ways, or one of the dots tied to it
+            // and shown with it, as a path's handles are. A press on
+            // anything else lets the point go: its handles are put away,
+            // and the wheel moves the view again.
             (self.chosen, self.turned) = match self.drag {
-                Drag::Side { handle, was, .. } if handle.wheel.is_some() => {
+                Drag::Side { handle, was, .. } if handle.folded => {
+                    (handle.tied.map(|anchor| (was.id, anchor)), 0.0)
+                }
+                Drag::Side { handle, was, .. } if handle.also.is_some() => {
                     (Some((was.id, handle.setting)), 0.0)
                 }
                 _ => (None, 0.0),
@@ -619,7 +641,8 @@ impl Viewport {
         // and a dot is lit.
         let held = match (self.drag, at) {
             (Drag::Nothing, Some(at)) if over_view => {
-                grip(editor, stage, &view, at, whole, arrows, rings).map(|grip| (grip, false))
+                grip(editor, stage, &view, self.chosen, at, whole, arrows, rings)
+                    .map(|grip| (grip, false))
             }
             (Drag::Side { .. } | Drag::Arrow { .. } | Drag::Ring { .. }, _) => {
                 Some((self.drag, true))
@@ -647,7 +670,8 @@ impl Viewport {
         self.measured = self.measured.filter(|(placed, _)| rulers && now == Some(*placed));
         let brick = self.measured.map(|(_, hit)| hit);
         let chosen = chosen_dot(editor, self.chosen).map(|(.., handle)| handle);
-        let shown = Shown { whole, rulers, brick, arrows, rings, chosen };
+        let picked = self.chosen;
+        let shown = Shown { whole, rulers, brick, arrows, rings, chosen, picked };
         draw(&painter, &mut self.marks, scale, lit, &view, editor, stage, shown);
         if holding && !whole {
             faces(&painter, &view, editor, ray);
@@ -914,6 +938,9 @@ struct Shown {
     rings: bool,
     /// The control point chosen, whose pull a double arrow shows.
     chosen: Option<Handle>,
+    /// The control point chosen, by its form and its dot's setting: the
+    /// dots folded away with it are shown.
+    picked: Option<(u32, usize)>,
 }
 
 /// Where the arrows stand and the three ways they point. For a whole grid
@@ -973,6 +1000,7 @@ fn grip(
     editor: &Editor,
     stage: &Stage,
     view: &View,
+    chosen: Option<(u32, usize)>,
     at: Vec2,
     whole: bool,
     arrows: bool,
@@ -1037,7 +1065,7 @@ fn grip(
             }
         }
         // A whole grid has no dots: they are a form's.
-        if let Some(handle) = stand.dot_under(view, stage, &placed, at).filter(|_| !whole) {
+        if let Some(handle) = stand.dot_under(view, stage, &placed, chosen, at).filter(|_| !whole) {
             let from = stand.pulled(view, &placed, handle, at);
             return Some(Drag::Side { handle, from, was: placed, stand, begun: false });
         }
@@ -1050,13 +1078,14 @@ fn press(
     editor: &Editor,
     stage: &Stage,
     view: &View,
+    chosen: Option<(u32, usize)>,
     at: Vec2,
     shift: bool,
     whole: bool,
     arrows: bool,
     rings: bool,
 ) -> Drag {
-    if let Some(grip) = grip(editor, stage, view, at, whole, arrows, rings) {
+    if let Some(grip) = grip(editor, stage, view, chosen, at, whole, arrows, rings) {
         return grip;
     }
     let ray = view.ray(at);
@@ -1128,7 +1157,7 @@ fn draw(
     stage: &Stage,
     shown: Shown,
 ) {
-    let Shown { whole, rulers, brick, arrows, rings, chosen } = shown;
+    let Shown { whole, rulers, brick, arrows, rings, chosen, picked } = shown;
     let Some((placed, grid, stand)) = selected(editor) else { return };
     let point = |world: Vec3| view.on_screen(world).map(|p| egui::pos2(p.x, p.y));
     if rulers {
@@ -1148,7 +1177,7 @@ fn draw(
     }
     // The dots: balls the card draws, and hides where the form is in
     // front. The one under the pointer is lit.
-    for handle in placed.handles().into_iter().filter(|_| !whole) {
+    for handle in dots(&placed, picked).into_iter().filter(|_| !whole) {
         let looks = if handle.sizing { SIZING_LOOKS } else { DOT_LOOKS };
         let (colour, opaque) = looks[(Some(handle) == lit) as usize];
         marks.push(ball(stand.dot(view, &placed, handle), 2.0 * DOT * scale, colour, opaque));
@@ -1157,7 +1186,7 @@ fn draw(
         // The thin lines that tie one dot to another: a spline's control
         // points in turn, which its curve is drawn towards and not
         // through, and a path's handles to their anchors.
-        let dots = placed.handles();
+        let dots = dots(&placed, picked);
         let dot = |handle: &Handle| point(stand.dot(view, &placed, *handle));
         for handle in &dots {
             let other = dots.iter().find(|other| Some(other.setting) == handle.tied);
@@ -1580,6 +1609,40 @@ mod tests {
                 break;
             }
         }
+    }
+
+    /// A path's handles are put away until their anchor is chosen: a
+    /// drag where a handle's dot would be takes hold of no handle. With
+    /// the anchor chosen, by taking hold of its dot, the handle's dot is
+    /// there and moves the handle alone, and the anchor stays chosen. A
+    /// press on another dot puts the handles away again.
+    #[test]
+    fn a_paths_handles_are_shown_for_the_anchor_chosen() {
+        let mut rig = Rig::new();
+        rig.editor = Editor::new(Document::of(Form::new("bezier").unwrap()), Vec::new());
+        let before = rig.cube();
+        rig.editor.apply(Command::Choose { ids: vec![before.id], toggle: false }).unwrap();
+        // The second anchor's x, and the x of the handle it leaves by.
+        let (anchor, leaves) = (6 + 6, 6 + 6 + 4);
+        let handles =
+            |rig: &Rig| -> [i64; 2] { [leaves, leaves + 1].map(|at| rig.cube().form.get(at)) };
+        rig.pull(|h| h.setting == leaves, 6.0, false);
+        assert_eq!(handles(&rig), [12, 0], "put away, it is not taken hold of");
+        rig.editor = Editor::new(Document::of(before.form), Vec::new());
+        let id = rig.cube().id;
+        rig.editor.apply(Command::Choose { ids: vec![id], toggle: false }).unwrap();
+        rig.pull(|h| h.setting == anchor, 3.0, false);
+        assert_eq!(handles(&rig), [12, 0], "the anchor moved, and its handles with it");
+        rig.pull(|h| h.setting == leaves, 6.0, false);
+        let moved = handles(&rig);
+        assert!(moved[0] > 14, "the handle moved: {moved:?}");
+        rig.pull(|h| h.setting == leaves, 4.0, false);
+        assert!(handles(&rig)[0] > moved[0], "its anchor is still the one chosen");
+        // The depth's dot is no part of the anchor: the handles go away.
+        rig.pull(|h| h.sizing && h.setting == 1, 2.0, false);
+        let put_away = handles(&rig);
+        rig.pull(|h| h.setting == leaves, 6.0, false);
+        assert_eq!(handles(&rig), put_away);
     }
 
     /// With Shift, a torus's side resizes all of it in proportion, made

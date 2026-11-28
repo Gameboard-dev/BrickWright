@@ -368,7 +368,8 @@ impl Bezier {
 
     /// A dot at each anchor, which moves it and its handles with it, and
     /// a dot at each handle, joined to its anchor by a thin line, which
-    /// moves that handle alone. An open path's first anchor has no handle
+    /// moves that handle alone. A handle's dot is shown only while its
+    /// anchor is the one chosen, so that the path is not a crowd of dots. An open path's first anchor has no handle
     /// to arrive by, and its last none to leave by. The dots stand at the
     /// height of the band's top.
     ///
@@ -385,7 +386,7 @@ impl Bezier {
             for (handle, used) in [(2, closed || at > 0), (4, closed || at + 1 < count)] {
                 let place = [anchor[0] + anchor[handle], anchor[1] + anchor[handle + 1]];
                 let dot = Handle::over(first + handle, place, low, high);
-                dots.extend(used.then_some(Handle { tied: Some(first), ..dot }));
+                dots.extend(used.then_some(Handle { tied: Some(first), folded: true, ..dot }));
             }
         }
         let depth = Handle { sizing: true, ..Handle::new(1, 2, true) };
@@ -472,7 +473,7 @@ mod tests {
         let dots = path.handles();
         // Three anchors, four handles in use, and the two sizes.
         assert_eq!(dots.len(), 3 + 4 + 2);
-        let tied = dots.iter().filter(|dot| dot.tied.is_some()).count();
+        let tied = dots.iter().filter(|dot| dot.tied.is_some() && dot.folded).count();
         assert_eq!(tied, 4);
         let closed = Bezier { closed: 1, ..path };
         assert_eq!(closed.handles().len(), 3 + 6 + 2);
