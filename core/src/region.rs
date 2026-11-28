@@ -57,26 +57,6 @@ fn within(corners: &[[f64; 2]], p: [f64; 2]) -> bool {
     inside
 }
 
-/// How far a point is from a path of points, and whether the point of the
-/// path nearest it is an end that the point is beyond: past the line
-/// across the path there.
-fn off(path: &[[f64; 2]], p: [f64; 2]) -> (f64, bool) {
-    let mut nearest = (f64::INFINITY, false);
-    for (at, pair) in path.windows(2).enumerate() {
-        let (a, b) = (pair[0], pair[1]);
-        let (step, to) = ([b[0] - a[0], b[1] - a[1]], [p[0] - a[0], p[1] - a[1]]);
-        let long = step[0] * step[0] + step[1] * step[1];
-        let along = (to[0] * step[0] + to[1] * step[1]) / long.max(1e-12);
-        let on = along.clamp(0.0, 1.0);
-        let far = (to[0] - on * step[0]).hypot(to[1] - on * step[1]);
-        if far < nearest.0 {
-            let beyond = (at == 0 && along < 0.0) || (at == path.len() - 2 && along > 1.0);
-            nearest = (far, beyond);
-        }
-    }
-    nearest
-}
-
 /// How far a point is from the line across each end of a path, the
 /// nearer of the two.
 fn off_ends(path: &[[f64; 2]], p: [f64; 2]) -> f64 {
@@ -91,6 +71,8 @@ fn off_ends(path: &[[f64; 2]], p: [f64; 2]) -> f64 {
 
 /// How near a curve a point is taken to be on it, in microbricks.
 const ON_THE_CURVE: f64 = 1e-9;
+
+use crate::curve::off;
 
 impl Region {
     /// Negative inside the region, zero on its edge, positive outside. Only

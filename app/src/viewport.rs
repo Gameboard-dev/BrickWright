@@ -59,6 +59,8 @@ const CASE: f32 = 0.5;
 /// How far off the camera takes the scene to be where the pointer is on
 /// nothing, in microbricks: for sliding and for the wheel.
 const FAR: f32 = 100.0;
+/// How far the wheel scrolls for one notch, in points.
+const NOTCH: f32 = 50.0;
 
 /// How wide the lines of a grid's frame are, in points, while grids are
 /// looked into.
@@ -261,8 +263,9 @@ enum Drag {
     Ring { was: Grid, middle: Vec3, centre: Vec3, axis: usize, from: f32, begun: bool },
     /// A side of a form by its white dot. With Shift held, the form is
     /// resized evenly. `from` is where along the dot's axis it was taken
-    /// hold of, and where along its second axis if it has one.
-    Side { handle: Handle, from: [f32; 2], was: Placed, stand: Stand, begun: bool },
+    /// hold of, and where along its second axis if it has one. `turned` is
+    /// how many notches the wheel has been turned with the dot held.
+    Side { handle: Handle, from: [f32; 2], was: Placed, stand: Stand, turned: f32, begun: bool },
 }
 
 #[derive(Default)]
@@ -451,9 +454,17 @@ impl Viewport {
         };
         if let (true, Some(at)) = (over_view, at) {
             let scroll = ctx.input(|input| input.smooth_scroll_delta.y);
-            if scroll != 0.0 {
-                let (ray, depth) = under(at);
-                fly.zoom_by(scroll / 50.0, ray, depth);
+            match &mut self.drag {
+                // With a dot held that the wheel has a setting for, the
+                // wheel changes that and the view stays where it is.
+                Drag::Side { handle, turned, .. } if handle.wheel.is_some() => {
+                    *turned += scroll / NOTCH
+                }
+                _ if scroll != 0.0 => {
+                    let (ray, depth) = under(at);
+                    fly.zoom_by(scroll / NOTCH, ray, depth);
+                }
+                _ => {}
             }
             if pointer.button_pressed(egui::PointerButton::Middle) {
                 self.depth = under(at).1;
@@ -763,7 +774,7 @@ impl Viewport {
                 let to = (*centre - turn * *middle).to_array();
                 change(editor, begun, Command::MoveGrid { grid: was.id, at: to });
             }
-            Drag::Side { handle, from, was, stand, begun } => {
+            Drag::Side { handle, from, was, stand, turned, begun } => {
                 let now = stand.pulled(view, was, *handle, at);
                 let [cells, second] = [0, 1].map(|way| (now[way] - from[way]).round() as i64);
                 // The dot's own setting, or with Shift the settings that
@@ -786,6 +797,9 @@ impl Viewport {
                 }
                 if let Some((setting, ..)) = handle.also.filter(|_| !shift) {
                     form.set(setting, from.get(setting) + second);
+                }
+                if let Some((setting, gain)) = handle.wheel {
+                    form.set(setting, from.get(setting) + gain * turned.round() as i64);
                 }
                 let id = was.id;
                 change(editor, begun, Command::Shape { id, form });
@@ -950,7 +964,8 @@ fn grip(
         // A whole grid has no dots: they are a form's.
         if let Some(handle) = stand.dot_under(view, stage, &placed, at).filter(|_| !whole) {
             let from = stand.pulled(view, &placed, handle, at);
-            return Some(Drag::Side { handle, from, was: placed, stand, begun: false });
+            let turned = 0.0;
+            return Some(Drag::Side { handle, from, was: placed, stand, turned, begun: false });
         }
     }
     None
@@ -1354,17 +1369,60 @@ mod tests {
         rig.editor = Editor::new(Document::of(Form::new("spline").unwrap()), Vec::new());
         let id = rig.cube().id;
         rig.editor.apply(Command::Choose { ids: vec![id], toggle: false }).unwrap();
-        let points = |rig: &Rig| rig.cube().form.get(5);
-        let (before, last) = (rig.cube().form, 6 + 2 * 3);
+        let points = |rig: &Rig| rig.cube().form.get(4);
+        let (before, last) = (rig.cube().form, 5 + 3 * 3);
         assert_eq!(points(&rig), 4);
         rig.pull(|h| h.setting == last, 40.0, false);
         let after = rig.cube().form;
         // The point pulled is still the last, with new ones before it.
-        let end = after.get(6 + 2 * (points(&rig) as usize - 1));
+        let end = after.get(5 + 3 * (points(&rig) as usize - 1));
         assert!(end > before.get(last) + 30, "{end}");
         assert!(points(&rig) > 4, "{} points", points(&rig));
         rig.editor.apply(Command::Undo).unwrap();
         assert_eq!(rig.cube().form, before);
+    }
+
+    /// With a spline's dot held, the wheel smooths its point and the view
+    /// stays where it is. Let go, the spline keeps its rounded bend with
+    /// nothing left smoothed, and the whole is one step to undo.
+    #[test]
+    fn the_wheel_smooths_a_splines_point_while_its_dot_is_held() {
+        let mut rig = Rig::new();
+        rig.editor = Editor::new(Document::of(Form::new("spline").unwrap()), Vec::new());
+        let before = rig.cube();
+        rig.editor.apply(Command::Choose { ids: vec![before.id], toggle: false }).unwrap();
+        // The second point's x, and its smoothing two places on.
+        let second = 5 + 3;
+        let handle = before.handles().into_iter().find(|h| h.setting == second).unwrap();
+        let at = rig.at(rig.dot(&before, handle).0);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        let wheel = egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, 6.0 * NOTCH),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: Default::default(),
+        };
+        let eye = rig.view().eye;
+        rig.frame(vec![egui::Event::PointerMoved(at)], false);
+        rig.frame(vec![button(true)], false);
+        rig.frame(vec![wheel], false);
+        for _ in 0..30 {
+            rig.frame(Vec::new(), false);
+        }
+        let held = rig.cube().form;
+        assert!(held.get(second + 2) >= 50, "smoothed {}", held.get(second + 2));
+        assert_eq!((held.get(second), rig.view().eye), (before.form.get(second), eye));
+        rig.frame(vec![button(false)], false);
+        let after = rig.cube().form;
+        assert!(after != before.form && (0..64).all(|point| after.get(5 + 3 * point + 2) == 0));
+        rig.editor.apply(Command::Undo).unwrap();
+        assert_eq!(rig.cube().form, before.form);
     }
 
     #[test]

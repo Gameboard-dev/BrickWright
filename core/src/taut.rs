@@ -41,10 +41,11 @@
 //!
 //! Every choice is made from the outline's own geometry, never from the
 //! direction it is walked in, so a region that is its own mirror image
-//! still comes out as one. Where the taut loops cannot be filled cleanly (a
-//! band or a slot so thin that two ramps want one cell), they are filled
-//! with less done to them. Where the loops cannot be traced (an outline
-//! that touches itself), the pieces are returned as they came.
+//! still comes out as one. Where the loops cannot be traced or filled
+//! cleanly (an outline that touches itself, or a band or a slot so thin
+//! that two ramps want one cell), the pieces are returned as they came,
+//! and the region is said not to fit: a form whose setting brought that
+//! about passes the setting over.
 
 use crate::quantise::{Laid, Piece};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -54,21 +55,18 @@ type Point = [i32; 2];
 /// The true region the pieces were laid from: whether a point is in it.
 type Inside<'a> = &'a dyn Fn([f64; 2]) -> bool;
 
-/// The pieces with their outlines pulled taut, or as they were where that
-/// cannot be done cleanly. `inside` is the true region, which is asked
-/// where a long edge might be a curve or might be straight.
-pub(crate) fn taut(laid: impl Into<Laid>, inside: Inside) -> Vec<Piece> {
+/// The pieces with their outlines pulled taut, and whether that could be
+/// done cleanly: where it could not, they are as they were. `inside` is
+/// the true region, which is asked where a long edge might be a curve or
+/// might be straight.
+pub(crate) fn taut(laid: impl Into<Laid>, inside: Inside) -> (Vec<Piece>, bool) {
     let laid = laid.into();
-    let Some(traced) = outlines_of(&laid.pieces, &laid.seams) else { return laid.all() };
-    let smoothed: Vec<Vec<Point>> = traced.iter().map(|ring| smooth(ring, inside)).collect();
-    // Where the taut outlines cannot be filled, as where two edges of a
-    // narrow slot each want a long wedge through the same cells, the
-    // outlines are filled with less done to them: first with their
-    // wedges left unjoined, then as they were traced. Each still gives
-    // large rectangles, where the pieces as they came are single cells.
-    let tried = [joined(&smoothed), Some(smoothed), joined(&traced), Some(traced)];
-    let filled = tried.into_iter().flatten().find_map(|loops| fill(&loops));
-    filled.unwrap_or_else(|| laid.all())
+    let smoothed = outlines_of(&laid.pieces, &laid.seams).and_then(|loops| {
+        let loops: Vec<Vec<Point>> = loops.iter().map(|ring| smooth(ring, inside)).collect();
+        fill(&joined(&loops)?)
+    });
+    let fits = smoothed.is_some();
+    (smoothed.unwrap_or_else(|| laid.all()), fits)
 }
 
 /// The pieces of a region whose outline is already on the lattice: loops
@@ -1095,7 +1093,7 @@ mod tests {
             }
         }
         assert_eq!(
-            crate::quantise::shape_of(&taut(stairs.clone(), &|_| false)),
+            crate::quantise::shape_of(&taut(stairs.clone(), &|_| false).0),
             crate::quantise::shape_of(&stairs)
         );
     }
@@ -1110,7 +1108,7 @@ mod tests {
         let mut pieces: Vec<Piece> = (0..12).flat_map(|x| [cell(x, 0), cell(x, 1)]).collect();
         pieces.extend((0..4).map(|x| cell(x, 2)));
         pieces.push(Piece { low: [4, 2], ext: [1, 1], corners: 0b0111 });
-        let made = taut(pieces.clone(), &|_| false);
+        let (made, _) = taut(pieces.clone(), &|_| false);
         let slope: Vec<&Piece> = made.iter().filter(|p| p.corners != 0xf).collect();
         assert_eq!(slope.len(), 1, "{slope:?}");
         assert!(slope[0].ext[0] > 1 && slope[0].ext[1] == 1, "one ramp, a cell high: {slope:?}");
@@ -1131,7 +1129,7 @@ mod tests {
     #[test]
     fn pieces_that_meet_at_a_corner_come_back_unchanged() {
         let pinched = vec![cell(0, 0), cell(1, 1)];
-        assert_eq!(taut(pinched.clone(), &|_| false), pinched);
+        assert_eq!(taut(pinched.clone(), &|_| false), (pinched, false));
     }
 
     /// Joining wedges moves no edge: a disc and a ring fill the same cells

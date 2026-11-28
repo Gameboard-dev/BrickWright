@@ -272,26 +272,29 @@ pub fn build(solid: &Solid) -> Vec<Brick> {
 /// How many regions' pieces are kept for asking again.
 const KEPT: usize = 8;
 
+/// A region's pieces, and whether it fits the lattice.
+type Laid = (Vec<Piece>, bool);
+
 thread_local! {
-    /// The regions laid last, each with its pieces, the latest last. A
+    /// The regions laid last, each as it was laid, the latest last. A
     /// form whose depth or colour changes has the outline it had, and
     /// its pieces are found here and not laid again. Each thread keeps its
     /// own, so nothing is shared or locked.
-    static LAID: std::cell::RefCell<Vec<(Region, Vec<Piece>)>> = const { std::cell::RefCell::new(Vec::new()) };
+    static LAID: std::cell::RefCell<Vec<(Region, Laid)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// A region as pieces on the lattice. A region of straight edges between
+/// A region laid on the lattice. A region of straight edges between
 /// lattice points is exact already, and is cut into pieces as it stands. A
 /// region with curves is laid on the lattice by the one rule for them.
-pub fn pieces(region: &Region) -> Vec<Piece> {
-    let kept = |laid: &Vec<(Region, Vec<Piece>)>| {
-        laid.iter().find(|(known, _)| known == region).map(|(_, pieces)| pieces.clone())
+fn laid(region: &Region) -> Laid {
+    let kept = |laid: &Vec<(Region, Laid)>| {
+        laid.iter().find(|(known, _)| known == region).map(|(_, laid)| laid.clone())
     };
-    if let Some(pieces) = LAID.with_borrow(kept) {
-        return pieces;
+    if let Some(laid) = LAID.with_borrow(kept) {
+        return laid;
     }
     let exact = region.outline().and_then(|loops| crate::taut::exact(&loops));
-    let pieces = exact.unwrap_or_else(|| {
+    let made = exact.map(|pieces| (pieces, true)).unwrap_or_else(|| {
         let (low, high) = region.bounds();
         // Two cells of margin: the quantiser needs to see past every edge.
         let (low, high) = ([low[0] - 2, low[1] - 2], [high[0] + 2, high[1] + 2]);
@@ -301,9 +304,22 @@ pub fn pieces(region: &Region) -> Vec<Piece> {
         if laid.len() == KEPT {
             laid.remove(0);
         }
-        laid.push((region.clone(), pieces.clone()));
+        laid.push((region.clone(), made.clone()));
     });
-    pieces
+    made
+}
+
+/// A region as pieces on the lattice.
+pub fn pieces(region: &Region) -> Vec<Piece> {
+    laid(region).0
+}
+
+/// Whether a region fits the lattice: whether its outline could be pulled
+/// taut. One that does not is built of single cells along its curves, as
+/// where two edges of a narrow slot each want a long wedge through the
+/// same cells.
+pub fn fits(region: &Region) -> bool {
+    laid(region).1
 }
 
 /// A solid seen across a plane: the plane across which coordinate `axis`

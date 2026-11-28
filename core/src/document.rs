@@ -295,11 +295,12 @@ impl Document {
     }
 
     /// Changes the form `id` with `change`, then holds it to what a form
-    /// may be and settles it. `None` if there is no such form.
+    /// may be and settles it. A shape it cannot be built in is passed
+    /// over: it keeps the shape it had. `None` if there is no such form.
     pub fn change(&mut self, id: u32, change: impl FnOnce(&mut Placed)) -> Option<()> {
         let grids = &self.grids;
         let placed = self.forms.iter_mut().find(|placed| placed.id == id)?;
-        let grid = placed.grid;
+        let (grid, was) = (placed.grid, placed.form);
         change(placed);
         placed.id = id;
         placed.at = placed.at.map(|v| v.clamp(-REACH, REACH));
@@ -310,6 +311,9 @@ impl Document {
             placed.grid = grid;
         }
         placed.form.settle();
+        if placed.form != was && !placed.form.builds() {
+            placed.form = was;
+        }
         // Only a form that left its grid can have left it empty.
         if placed.grid != grid {
             self.drop_empty_grids();
@@ -439,6 +443,33 @@ mod tests {
         let Form::Arch(arch) = placed.form else { panic!("an arch") };
         assert_eq!(arch.rise, 20, "too low to be pointed: raised");
         assert!(document.change(999, |_| ()).is_none());
+    }
+
+    /// A shape a form cannot be built in is passed over: a spline set to
+    /// come back close beside itself keeps the shape it had, and one set
+    /// to a shape it can be built in takes it.
+    #[test]
+    fn a_shape_that_cannot_be_built_is_passed_over() {
+        let mut document = Document::of(Form::new("spline").unwrap());
+        let (id, was) = (document.forms()[0].id, document.forms()[0].form);
+        let out = [[-60, 0], [-40, 20], [-20, 0], [10, -10], [40, -20], [70, -30], [100, -40]];
+        let near = [[71, -27], [41, -17], [11, -7], [-10, 20], [10, 40], [40, 45], [70, 40]];
+        let through = |points: Vec<[i64; 2]>| {
+            move |placed: &mut Placed| {
+                let place = |key: String| placed.form.index(&key).expect("a spline's setting");
+                let count = place("points".into());
+                let each = points.iter().enumerate().flat_map(|(at, [x, y])| {
+                    [(place(format!("x_{}", at + 1)), *x), (place(format!("y_{}", at + 1)), *y)]
+                });
+                let set: Vec<(usize, i64)> = each.collect();
+                placed.form.set(count, points.len() as i64);
+                set.into_iter().for_each(|(setting, value)| placed.form.set(setting, value));
+            }
+        };
+        document.change(id, through(out.into_iter().chain(near).collect()));
+        assert_eq!(document.forms()[0].form, was);
+        document.change(id, through(out.to_vec()));
+        assert_ne!(document.forms()[0].form, was);
     }
 
     #[test]

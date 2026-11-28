@@ -54,12 +54,15 @@ const WHOLE: u8 = 0xf;
 /// point nearer than that is in the region or out of it as the point is.
 /// It lets the cells far from every edge go unasked, which is nearly all
 /// of them in a large form. Nothing may be answered where it is not known.
+///
+/// With the pieces comes whether the region fits the lattice: whether its
+/// outline could be pulled taut (see [`crate::taut`]).
 pub fn quantise(
     low: [i32; 2],
     high: [i32; 2],
     inside: impl Fn([f64; 2]) -> bool,
     far: impl Fn([f64; 2]) -> f64,
-) -> Vec<Piece> {
+) -> (Vec<Piece>, bool) {
     crate::taut::taut(laid(low, high, &inside, far), &inside)
 }
 
@@ -505,6 +508,7 @@ mod tests {
             |p| region.holds(p),
             |p| region.far(p),
         )
+        .0
     }
 
     /// Skipping the cells far from the edge changes nothing: the same

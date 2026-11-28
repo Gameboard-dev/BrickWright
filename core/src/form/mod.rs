@@ -129,6 +129,9 @@ pub struct Handle {
     /// control point moves along x and y, and its dot stands on the
     /// band's top.
     pub stands: Option<(usize, bool)>,
+    /// A setting the wheel changes while the dot is held, and by how much
+    /// for each notch: a spline's control point is smoothed so.
+    pub wheel: Option<(usize, i64)>,
 }
 
 impl Handle {
@@ -146,13 +149,24 @@ impl Handle {
             inset: 0,
             also: None,
             stands: None,
+            wheel: None,
         }
     }
 }
 
 impl Form {
+    /// Whether the form can be built as it is set, where settling it
+    /// cannot tell: a spline that comes back close beside itself cannot.
+    /// A change that leaves a form so is passed over.
+    pub fn builds(&self) -> bool {
+        match self {
+            Form::Spline(spline) => spline.builds(),
+            _ => true,
+        }
+    }
+
     /// The form as it is left when a drag of one of its dots ends: a
-    /// spline is given points along its long stretches then.
+    /// spline's points are set evenly along it then.
     pub fn rested(&self) -> Form {
         match self {
             Form::Spline(spline) => Form::Spline(spline.spaced()),
