@@ -354,7 +354,8 @@ pub fn given_up(gpu: &Gpu, renderer: &Renderer) -> Vec<String> {
     if gpu.fallbacks.contains(&Fallback::Software) {
         words.retain(|w| *w != crate::text::notice("directx"));
     }
-    if !renderer.smooth() {
+    // Drawing in software leaves edges jagged too, and says so already.
+    if !renderer.smooth() && !gpu.fallbacks.contains(&Fallback::Software) {
         words.push(crate::text::notice("unsmoothed"));
     }
     words

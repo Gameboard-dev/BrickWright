@@ -129,7 +129,20 @@ impl Gpu {
             .await
             .map_err(|e| format!("the graphics card {} refused to start ({e})", info.name))?;
         let name = format!("{} ({:?})", info.name, info.backend);
+        let mut fallbacks = fallbacks;
+        // A card that is the processor, as a Linux computer with no card
+        // but Mesa's lavapipe has, is drawing in software however it was
+        // opened.
+        if info.device_type == wgpu::DeviceType::Cpu && !fallbacks.contains(&Fallback::Software) {
+            fallbacks.push(Fallback::Software);
+        }
         Ok(Gpu { adapter, device, queue, name, fallbacks })
+    }
+
+    /// Whether the card is the processor: a software renderer, WARP or
+    /// lavapipe, for which each pixel drawn costs time.
+    pub fn software(&self) -> bool {
+        self.fallbacks.contains(&Fallback::Software)
     }
 
     /// Whether the card can smooth edges by drawing `samples` samples a

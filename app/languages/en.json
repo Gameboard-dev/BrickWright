@@ -2513,7 +2513,7 @@
   },
   "notices": {
     "directx": "Vulkan is not on this computer, so DirectX 12 draws instead. Everything works, though the window may open more slowly.",
-    "software": "No graphics card here can draw, so the processor draws instead. Everything works, but slowly: keep forms small, or update the graphics driver.",
+    "software": "No graphics card here can draw, so the processor draws instead: the view is drawn at half its size, with jagged edges, to keep up, and the panel stays sharp. Everything works, but large forms are slow; update the graphics driver if this computer has a card.",
     "unsmoothed": "This graphics card cannot smooth the edges of bricks, so they are drawn jagged. What is built is the same."
   }
 }

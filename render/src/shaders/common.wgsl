@@ -12,7 +12,8 @@ struct Globals {
     // where the camera is
     eye: vec4<f32>,
     // x: the size of the ground's grid cells in microbricks, 0 for no grid.
-    // yz: the size of the picture in pixels.
+    // yz: the size of the scene in pixels.
+    // w: 1 where bricks cast shadows, 0 where no shadow map is drawn.
     grid: vec4<f32>,
 }
 
@@ -23,6 +24,9 @@ struct Globals {
 // How much of the sun reaches a point: 1 in the open, 0 in shadow, between
 // at a shadow's edge (the sampler compares four texels and blends).
 fn sunlight(at: vec3<f32>, normal: vec3<f32>) -> f32 {
+    if globals.grid.w < 0.5 {
+        return 1.0;
+    }
     // Stepping off the face along its normal keeps a face from shadowing
     // itself where the map's texels are coarser than the screen's.
     let p = globals.sun_proj * vec4<f32>(at + normal * 0.6, 1.0);

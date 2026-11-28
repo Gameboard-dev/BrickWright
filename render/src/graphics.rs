@@ -1,0 +1,108 @@
+//! How the picture is drawn: what the editor's Graphics menu chooses among,
+//! within what the card can do.
+//!
+//! Three things can be chosen. How many samples a pixel has, which smooths
+//! the edges of bricks: more costs a graphics card little and a processor a
+//! great deal. How many times smaller each way than the picture the scene
+//! is drawn and then stretched over it: a quarter of the pixels is a
+//! quarter of the work for a processor, at the cost of a coarser picture.
+//! And whether bricks cast shadows.
+//!
+//! What the card can do is found when it is opened ([`Allowed::of`]): the
+//! sample counts it can draw into the picture's format and the depth's,
+//! and whether its shadows come out right. They do not on DirectX 12 yet:
+//! the ground there comes out shadowed where nothing casts a shadow, so
+//! shadows are not offered on it.
+
+use crate::Gpu;
+
+/// The depth format of the picture, which a sample count must suit too.
+const DEPTH: wgpu::TextureFormat = crate::pipelines::DEPTH;
+
+/// What the picture is drawn with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Graphics {
+    /// How many samples a pixel has: 1, 2, 4 or 8, as the card offers.
+    pub samples: u32,
+    /// How many times smaller each way than the picture the scene is
+    /// drawn: 1 for the picture's own size, up to [`MOST_SHRINK`].
+    pub shrink: u32,
+    /// Whether bricks cast shadows.
+    pub shadows: bool,
+}
+
+/// The most times smaller each way the scene may be drawn: a sixteenth of
+/// the pixels, past which a form is too coarse to work on.
+pub const MOST_SHRINK: u32 = 4;
+
+/// The sample counts any card might offer, fewest first.
+const SAMPLE_COUNTS: [u32; 4] = [1, 2, 4, 8];
+
+/// What a card can do.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Allowed {
+    /// The sample counts it can draw, fewest first; 1 always.
+    pub samples: Vec<u32>,
+    /// Whether its shadows come out right.
+    pub shadows: bool,
+    /// Whether it draws on the processor, where each pixel costs time.
+    pub software: bool,
+}
+
+impl Allowed {
+    /// What the card can do, drawing pictures of `format`.
+    pub fn of(gpu: &Gpu, format: wgpu::TextureFormat) -> Allowed {
+        let samples =
+            SAMPLE_COUNTS.into_iter().filter(|n| *n == 1 || gpu.samples(*n, format, DEPTH));
+        Allowed {
+            samples: samples.collect(),
+            shadows: gpu.adapter.get_info().backend != wgpu::Backend::Dx12,
+            software: gpu.software(),
+        }
+    }
+
+    /// The best for this card: on a graphics card four samples a pixel
+    /// (the most there are under four if it has not four), the scene at
+    /// the picture's size, and shadows; on the processor, one sample, the
+    /// scene drawn half as large each way, and shadows where they come
+    /// out right. One cube on Windows' software renderer then takes 12 ms
+    /// a frame at 1600 by 900, where it took 50.
+    pub fn best(&self) -> Graphics {
+        let most = if self.software { 1 } else { 4 };
+        let samples = self.samples.iter().copied().filter(|n| *n <= most).max().unwrap_or(1);
+        let shrink = if self.software { 2 } else { 1 };
+        Graphics { samples, shrink, shadows: self.shadows }
+    }
+
+    /// `asked`, held to what the card can do: the most samples it offers
+    /// up to those asked for, the shrink within its range, and shadows only
+    /// where they come out right.
+    pub fn hold(&self, asked: Graphics) -> Graphics {
+        let samples = self.samples.iter().copied().filter(|n| *n <= asked.samples).max();
+        Graphics {
+            samples: samples.unwrap_or(1),
+            shrink: asked.shrink.clamp(1, MOST_SHRINK),
+            shadows: asked.shadows && self.shadows,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_asked_is_held_to_what_the_card_can_do() {
+        let card = Allowed { samples: vec![1, 2, 4], shadows: true, software: false };
+        let best = card.best();
+        assert_eq!(best, Graphics { samples: 4, shrink: 1, shadows: true });
+        let asked = Graphics { samples: 8, shrink: 9, shadows: true };
+        assert_eq!(card.hold(asked), Graphics { samples: 4, shrink: MOST_SHRINK, shadows: true });
+        let asked = Graphics { samples: 3, shrink: 0, shadows: false };
+        assert_eq!(card.hold(asked), Graphics { samples: 2, shrink: 1, shadows: false });
+        // Windows' software renderer: no samples to spare, shadows not right.
+        let warp = Allowed { samples: vec![1, 4], shadows: false, software: true };
+        assert_eq!(warp.best(), Graphics { samples: 1, shrink: 2, shadows: false });
+        assert!(!warp.hold(Graphics { samples: 4, shrink: 1, shadows: true }).shadows);
+    }
+}

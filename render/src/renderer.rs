@@ -11,8 +11,9 @@
 //! tile, the sides that face away.
 
 use crate::camera::out_of_view;
-use crate::pipelines::{Pipelines, DEPTH, GLOBALS, SAMPLES, TILE_BYTES};
+use crate::pipelines::{Pipelines, DEPTH, GLOBALS, TILE_BYTES};
 use crate::tiles::{tiles, GROUPS};
+use crate::{Allowed, Graphics};
 use crate::{Camera, Gpu, Sun};
 use brickwright_core::Brick;
 use glam::{Mat4, Vec3};
@@ -106,15 +107,26 @@ struct Set {
 }
 
 /// What the picture is drawn into before it is averaged into the target:
-/// colour and depth with [`SAMPLES`] samples a pixel, or with one sample
+/// colour and depth with the samples a pixel `Graphics` says, or with one sample
 /// depth alone, the colour being drawn into the target itself; remade when
 /// the size
 /// changes.
 struct Targets {
+    /// The size of the picture asked for.
     size: (u32, u32),
-    /// The samples, averaged into the target; none with one sample a pixel.
+    /// The samples, averaged into the scene; none with one sample a pixel.
     colour: Option<wgpu::TextureView>,
+    /// The scene drawn smaller than the picture, and what the upscale
+    /// reads it through; none where the scene is drawn at the picture's
+    /// size, straight into it.
+    smaller: Option<(wgpu::TextureView, wgpu::BindGroup)>,
     depth: wgpu::TextureView,
+}
+
+/// A picture's size made `shrink` times smaller each way, rounded up, so
+/// that stretched back it covers the whole picture.
+fn shrunk(size: (u32, u32), shrink: u32) -> (u32, u32) {
+    (size.0.div_ceil(shrink).max(1), size.1.div_ceil(shrink).max(1))
 }
 
 /// The tiles' matrices on the card: one slot per tile, in the order
@@ -151,22 +163,24 @@ pub struct Renderer {
     /// The marks of the next frame. Drawing a frame takes them: whoever
     /// wants marks gives them afresh for each.
     pub marks: Vec<Mark>,
+    /// What the picture is drawn with (see [`crate::graphics`]). The panel
+    /// over a scene drawn smaller is drawn at the picture's own size.
+    graphics: Graphics,
 }
 
 impl Renderer {
-    /// A renderer that draws pictures of `format`.
+    /// A renderer that draws pictures of `format`, as is best for the
+    /// card (see [`Allowed::best`]).
     pub fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Renderer {
-        let smooth = gpu.samples(SAMPLES, format, DEPTH);
-        Renderer::with_samples(gpu, format, if smooth { SAMPLES } else { 1 })
+        Renderer::with(gpu, format, Allowed::of(gpu, format).best())
     }
 
-    /// A renderer that draws `samples` samples a pixel: [`SAMPLES`] where
-    /// the card can, and one where it cannot, with the edges of bricks
-    /// unsmoothed.
-    pub(crate) fn with_samples(gpu: &Gpu, format: wgpu::TextureFormat, samples: u32) -> Renderer {
+    /// A renderer that draws as `graphics` says, which the card must be
+    /// able to do (see [`Allowed::hold`]).
+    pub fn with(gpu: &Gpu, format: wgpu::TextureFormat, graphics: Graphics) -> Renderer {
         let alignment = gpu.device.limits().min_uniform_buffer_offset_alignment as u64;
         Renderer {
-            fixed: Pipelines::new(gpu, format, samples),
+            fixed: Pipelines::new(gpu, format, graphics),
             stride: TILE_BYTES.next_multiple_of(alignment),
             slots: None,
             targets: None,
@@ -178,6 +192,7 @@ impl Renderer {
             ground: true,
             grid: 0.0,
             marks: Vec::new(),
+            graphics,
         }
     }
 
@@ -247,7 +262,23 @@ impl Renderer {
     /// Whether the edges of bricks are smoothed: the card can draw
     /// several samples a pixel.
     pub fn smooth(&self) -> bool {
-        self.fixed.samples > 1
+        self.graphics.samples > 1
+    }
+
+    /// What the picture is drawn with.
+    pub fn graphics(&self) -> Graphics {
+        self.graphics
+    }
+
+    /// Draws from now on as `graphics` says, which the card must be able to
+    /// do (see [`Allowed::hold`]). What depends on it is made again: the
+    /// pipelines, which a sample count is part of, and what is drawn into.
+    pub fn set_graphics(&mut self, gpu: &Gpu, graphics: Graphics) {
+        if graphics != self.graphics {
+            self.fixed = Pipelines::new(gpu, self.fixed.format, graphics);
+            self.graphics = graphics;
+            (self.targets, self.slots, self.stale) = (None, None, true);
+        }
     }
 
     /// Moves or turns set `id` without giving its bricks again.
@@ -400,8 +431,15 @@ impl Renderer {
         globals[36..52].copy_from_slice(&view_proj.inverse().to_cols_array());
         globals[52..55].copy_from_slice(&camera.eye.to_array());
         globals[56] = self.grid;
-        (globals[57], globals[58]) = (size.0 as f32, size.1 as f32);
-        let marks = std::mem::take(&mut self.marks);
+        // The scene's own size: the picture's, or smaller in software.
+        let inner = shrunk(size, self.graphics.shrink);
+        // Whether the shadow map is read: none is drawn without shadows.
+        globals[59] = self.graphics.shadows as u32 as f32;
+        (globals[57], globals[58]) = (inner.0 as f32, inner.1 as f32);
+        // A mark's width is in pixels of the scene, which a smaller scene
+        // stretches: it is drawn as many fewer, to be as wide as asked.
+        let mut marks = std::mem::take(&mut self.marks);
+        marks.iter_mut().for_each(|mark| mark[3] /= self.graphics.shrink as f32);
         gpu.queue.write_buffer(&self.fixed.globals, 0, bytemuck::cast_slice(&globals));
 
         let depth_pass = |view, clear| wgpu::RenderPassDepthStencilAttachment {
@@ -412,7 +450,7 @@ impl Renderer {
             }),
             stencil_ops: None,
         };
-        if remake_shadows {
+        if remake_shadows && self.graphics.shadows {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("shadow"),
                 color_attachments: &[],
@@ -430,34 +468,53 @@ impl Renderer {
 
         if self.targets.as_ref().is_none_or(|targets| targets.size != size) {
             // The picture is drawn with several samples a pixel and then
-            // averaged into `target`, which smooths the edges of bricks.
-            let view = |label, format| {
+            // averaged into `target`, which smooths the edges of bricks; or
+            // in software, into a smaller scene that is then stretched.
+            let view = |label, format, samples, usage| {
                 let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
                     label: Some(label),
                     size: wgpu::Extent3d {
-                        width: size.0,
-                        height: size.1,
+                        width: inner.0,
+                        height: inner.1,
                         depth_or_array_layers: 1,
                     },
                     mip_level_count: 1,
-                    sample_count: self.fixed.samples,
+                    sample_count: samples,
                     dimension: wgpu::TextureDimension::D2,
                     format,
-                    usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                    usage,
                     view_formats: &[],
                 });
                 texture.create_view(&Default::default())
             };
-            let colour = (self.fixed.samples > 1).then(|| view("samples", self.fixed.format));
-            self.targets = Some(Targets { size, colour, depth: view("depth", DEPTH) });
+            let drawn = wgpu::TextureUsages::RENDER_ATTACHMENT;
+            let samples = self.fixed.samples;
+            let colour = (samples > 1).then(|| view("samples", self.fixed.format, samples, drawn));
+            let smaller = (inner != size).then(|| {
+                let usage = drawn | wgpu::TextureUsages::TEXTURE_BINDING;
+                let scene = view("smaller scene", self.fixed.format, 1, usage);
+                let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("upscale"),
+                    layout: &self.fixed.upscale_layout,
+                    entries: &[wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(&scene),
+                    }],
+                });
+                (scene, group)
+            });
+            let depth = view("depth", DEPTH, samples, drawn);
+            self.targets = Some(Targets { size, colour, smaller, depth });
         }
         let targets = self.targets.as_ref().expect("made above");
+        // Where the scene ends up: the picture, or the smaller scene.
+        let scene = targets.smaller.as_ref().map_or(target, |(scene, _)| scene);
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("lit"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: targets.colour.as_ref().unwrap_or(target),
+                view: targets.colour.as_ref().unwrap_or(scene),
                 depth_slice: None,
-                resolve_target: targets.colour.as_ref().map(|_| target),
+                resolve_target: targets.colour.as_ref().map(|_| scene),
                 ops: wgpu::Operations {
                     load: wgpu::LoadOp::Clear(self.sky),
                     // Only the averaged picture is kept, where there are
@@ -507,6 +564,26 @@ impl Renderer {
             pass.set_pipeline(&self.fixed.marks);
             pass.draw(0..4, 0..marks.len() as u32);
         }
+        drop(pass);
+        // A smaller scene is stretched over the picture.
+        if let Some((_, group)) = &targets.smaller {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("upscale"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: target,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(self.sky),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.fixed.upscale);
+            pass.set_bind_group(0, group, &[]);
+            pass.draw(0..3, 0..1);
+        }
         drawn
     }
 }
@@ -530,7 +607,14 @@ mod tests {
     /// A picture of a red cube in the middle of the view, drawn with
     /// `samples` samples a pixel, as rows of RGBA.
     fn red_cube(gpu: &Gpu, samples: u32) -> Vec<u8> {
-        let mut renderer = Renderer::with_samples(gpu, Offscreen::FORMAT, samples);
+        red_cube_shrunk(gpu, samples, 1)
+    }
+
+    /// The same, with the scene drawn `shrink` times smaller each way and
+    /// stretched over the picture.
+    fn red_cube_shrunk(gpu: &Gpu, samples: u32, shrink: u32) -> Vec<u8> {
+        let graphics = Graphics { samples, shrink, shadows: true };
+        let mut renderer = Renderer::with(gpu, Offscreen::FORMAT, graphics);
         let brick = Brick {
             min: [-5; 3],
             ext: [10; 3],
@@ -562,7 +646,7 @@ mod tests {
     #[test]
     fn one_sample_a_pixel_draws_the_same_picture() {
         let gpu = pollster::block_on(Gpu::hidden(false)).expect("these tests need a graphics card");
-        let (smooth, plain) = (red_cube(&gpu, SAMPLES), red_cube(&gpu, 1));
+        let (smooth, plain) = (red_cube(&gpu, 4), red_cube(&gpu, 1));
         assert!(
             red(middle(&smooth)) && red(middle(&plain)),
             "{:?} {:?}",
@@ -579,10 +663,90 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn the_software_renderer_draws_the_picture() {
+        let gpu = warp();
+        assert!(gpu.software(), "{} is the processor", gpu.name);
+        // As a computer with no card draws: one sample a pixel, the scene
+        // drawn smaller and stretched.
+        let renderer = Renderer::new(&gpu, Offscreen::FORMAT);
+        let best = Graphics { samples: 1, shrink: 2, shadows: false };
+        assert_eq!(renderer.graphics(), best, "no shadows on DirectX 12 yet");
+        assert!(red(middle(&red_cube_shrunk(&gpu, 1, 2))), "{}", gpu.name);
+    }
+
+    /// Windows' own software renderer, as a computer with no card has it.
+    #[cfg(windows)]
+    fn warp() -> Gpu {
         let instance = crate::gpu::instance(wgpu::Backends::DX12);
         let open = crate::gpu::Gpu::open(&instance, None, true, vec![crate::Fallback::Software]);
-        let gpu = pollster::block_on(open).expect("Windows has a software renderer");
-        let samples = if gpu.samples(SAMPLES, Offscreen::FORMAT, DEPTH) { SAMPLES } else { 1 };
-        assert!(red(middle(&red_cube(&gpu, samples))), "{}", gpu.name);
+        pollster::block_on(open).expect("Windows has a software renderer")
+    }
+
+    /// A scene drawn smaller covers the whole picture when it is stretched,
+    /// however the picture's sides divide: it is the same picture, coarser.
+    #[test]
+    fn a_smaller_scene_stretched_is_the_same_picture() {
+        assert_eq!(shrunk((1600, 900), 2), (800, 450));
+        assert_eq!(shrunk((1601, 901), 2), (801, 451), "rounded up, to cover the last pixel");
+        assert_eq!(shrunk((1, 1), 2), (1, 1));
+        let gpu = pollster::block_on(Gpu::hidden(false)).expect("these tests need a graphics card");
+        let (whole, stretched) = (red_cube_shrunk(&gpu, 1, 1), red_cube_shrunk(&gpu, 1, 2));
+        assert!(red(middle(&stretched)));
+        // Away from the cube's edges, every pixel is as it was: the sky in
+        // the corners, the cube in the middle.
+        let pixel = |picture: &[u8], x: u32, y: u32| {
+            let at = 4 * (y * SIZE.0 + x) as usize;
+            [picture[at], picture[at + 1], picture[at + 2]]
+        };
+        for (x, y) in [(2, 2), (SIZE.0 - 3, SIZE.1 - 3), (SIZE.0 / 2, SIZE.1 / 2)] {
+            let (a, b) = (pixel(&whole, x, y), pixel(&stretched, x, y));
+            assert!(a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 3), "{x},{y}: {a:?} {b:?}");
+        }
+    }
+
+    /// How long a frame takes in Windows' software renderer, at the usual
+    /// window's size, for one cube, a large sphere and a large ring. A
+    /// measurement, run by hand: `cargo test --release -p brickwright-render
+    /// software_frames -- --ignored --nocapture`. It fails above 40 ms a
+    /// frame, far over what it takes (12 to 17 ms here), to catch a change
+    /// that makes software drawing as slow again as it was (50 ms for one
+    /// cube, and 134 ms with a filtered stretch).
+    #[cfg(windows)]
+    #[test]
+    #[ignore]
+    fn software_frames_are_quick() {
+        use brickwright_core::form::{Form, UNPAINTED};
+        let gpu = warp();
+        let size = (1600, 900);
+        let target = Offscreen::new(&gpu, size);
+        let mut sphere = Form::new("sphere").unwrap();
+        (0..3).for_each(|axis| sphere.set(axis, 160));
+        let mut ring = Form::new("circle").unwrap();
+        ring.set(0, 200);
+        let scenes = [("cube", Form::new("cube").unwrap()), ("sphere", sphere), ("ring", ring)];
+        for (name, form) in scenes {
+            let bricks = form.bricks(UNPAINTED);
+            let seen = brickwright_core::faces::seen(&bricks);
+            let mut renderer = Renderer::new(&gpu, Offscreen::FORMAT);
+            renderer.set_bricks(&gpu, 0, &bricks, &seen, Mat4::IDENTITY);
+            let (low, high) = renderer.bounds().expect("bricks");
+            let mut times: Vec<f64> = (0..40)
+                .map(|frame| {
+                    let turn = frame as f32 * 0.05;
+                    let reach = (high - low).length().max(20.0);
+                    let camera = Camera::orbit((low + high) / 2.0, turn, 0.5, 1.6 * reach);
+                    let start = std::time::Instant::now();
+                    let mut encoder = gpu.device.create_command_encoder(&Default::default());
+                    renderer.draw(&gpu, &mut encoder, &target.view, size, &camera);
+                    let sent = gpu.queue.submit([encoder.finish()]);
+                    let wait = wgpu::PollType::Wait { submission_index: Some(sent), timeout: None };
+                    gpu.device.poll(wait).expect("the frame is finished");
+                    start.elapsed().as_secs_f64() * 1000.0
+                })
+                .collect();
+            times.sort_by(f64::total_cmp);
+            let median = times[times.len() / 2];
+            println!("{name}: {} bricks, median {median:.1} ms a frame", bricks.len());
+            assert!(median < 40.0, "{name}: {median:.1} ms a frame in software");
+        }
     }
 }

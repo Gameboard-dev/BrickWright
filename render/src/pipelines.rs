@@ -8,10 +8,6 @@ pub(crate) const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// (a landscape 1000 by 800, corner to corner) a texel is a third of a
 /// microbrick, so a shadow's edge is not visibly stepped.
 const SHADOW_SIZE: u32 = 4096;
-/// How many samples a pixel of the picture has, where the card can: four
-/// smooths the edges of bricks. WebGPU promises it, but a card opened some
-/// other way may not offer it, and then a pixel has one sample.
-pub(crate) const SAMPLES: u32 = 4;
 /// The bytes of one mark (see [`crate::Mark`]).
 const MARK_BYTES: u64 = 48;
 
@@ -24,6 +20,11 @@ pub(crate) struct Pipelines {
     pub format: wgpu::TextureFormat,
     /// How many samples a pixel has: [`SAMPLES`], or one.
     pub samples: u32,
+    /// Stretches a scene drawn `shrink` times smaller than the picture
+    /// over it (see `shaders/upscale.wgsl`), and the layout of the scene it
+    /// is given.
+    pub upscale: wgpu::RenderPipeline,
+    pub upscale_layout: wgpu::BindGroupLayout,
     /// Draws the picture: faces lit by the sun and the sky.
     pub lit: wgpu::RenderPipeline,
     /// Draws the shadow map: the same faces from the sun, depth only.
@@ -49,7 +50,8 @@ pub const GLOBALS: usize = 60;
 const GLOBALS_BYTES: u64 = 4 * GLOBALS as u64;
 
 impl Pipelines {
-    pub fn new(gpu: &Gpu, format: wgpu::TextureFormat, samples: u32) -> Pipelines {
+    pub fn new(gpu: &Gpu, format: wgpu::TextureFormat, graphics: crate::Graphics) -> Pipelines {
+        let samples = graphics.samples;
         let device = &gpu.device;
         // Each shader is its own file, with the file of what they share put
         // before it: WGSL has no way for one file to name another.
@@ -267,6 +269,57 @@ impl Pipelines {
             cache: None,
         });
 
+        // The upscale: the smaller scene, read pixel by pixel, and one
+        // triangle over the picture. Its shader is made alone: it has no
+        // use for the scene's globals, whose bindings its own would meet.
+        let upscale_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("upscale"),
+            source: wgpu::ShaderSource::Wgsl(include_str!("shaders/upscale.wgsl").into()),
+        });
+        let upscale_layout = layout(
+            "upscale",
+            &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            }],
+        );
+        let upscale_pipeline_layout =
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("upscale"),
+                bind_group_layouts: &[Some(&upscale_layout)],
+                immediate_size: 0,
+            });
+        let upscale = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("upscale"),
+            layout: Some(&upscale_pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &upscale_shader,
+                entry_point: Some("upscale_vertex"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &upscale_shader,
+                entry_point: Some("upscale_fragment"),
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants: &[("shrink", graphics.shrink as f64)],
+                    ..Default::default()
+                },
+                targets: &[Some(format.into())],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+
         let globals = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("globals"),
             size: GLOBALS_BYTES,
@@ -319,6 +372,8 @@ impl Pipelines {
         Pipelines {
             format,
             samples,
+            upscale,
+            upscale_layout,
             lit,
             shadow,
             ground,

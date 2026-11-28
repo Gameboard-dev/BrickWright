@@ -10,6 +10,7 @@
 
 pub mod camera;
 mod gpu;
+pub mod graphics;
 // Reading a picture back waits for the card, which a browser forbids.
 #[cfg(not(target_arch = "wasm32"))]
 mod offscreen;
@@ -20,6 +21,7 @@ pub mod tiles;
 pub use camera::{Camera, Sun};
 pub use glam;
 pub use gpu::{Fallback, Gpu};
+pub use graphics::{Allowed, Graphics};
 #[cfg(not(target_arch = "wasm32"))]
 pub use offscreen::Offscreen;
 pub use renderer::{ball, line, Drawn, Mark, Renderer, Rows, Slice};
