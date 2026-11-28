@@ -19,6 +19,7 @@ pub mod circle;
 pub mod cube;
 pub mod pyramid;
 pub mod revolve;
+pub mod rounding;
 pub mod sphere;
 pub mod spline;
 

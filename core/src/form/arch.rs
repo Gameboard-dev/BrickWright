@@ -10,6 +10,7 @@
 //! The arch can stand on straight legs: the opening and the band then begin
 //! that far above the ground, and go straight down to it.
 
+use super::rounding::{self, layers, STEPPED};
 use super::{form, Handle, Kind};
 use crate::merge::LONGEST;
 use crate::region::Region;
@@ -41,6 +42,8 @@ form! {
         /// the round arch at 50, and upright sides under a flatter head
         /// at 100.
         fullness: Kind::Whole { min: 0, max: 100 } => 50; if |form| form.kind == CURVED,
+        /// How the band's section is rounded.
+        rounding: Kind::Choice(STEPPED) => rounding::NONE,
     }
 }
 
@@ -179,8 +182,7 @@ impl Arch {
 
     /// The arch's slab: its feet on the ground, its depth centred.
     pub fn slabs(&self, colour: [u8; 4]) -> Vec<Slab> {
-        let from = -(self.depth as i32 / 2);
-        let slab = |region| Slab { region, axis: 1, from, to: from + self.depth as i32, colour };
+        let front = -(self.depth as i32 / 2);
         let (half, rise) = (self.span as f64 / 2.0, self.rise as f64);
         // The opening's feet are on lattice lines, so the opening is as
         // wide as asked: an odd span has its middle half a microbrick over.
@@ -193,13 +195,19 @@ impl Arch {
                 .map(|p| [p[0] + middle, p[1] + legs])
                 .collect(),
         };
-        let whole = under(self.thickness as f64);
-        let region = if self.filled != 0 {
-            whole
-        } else {
-            Region::Less(Box::new(whole), Box::new(under(0.0)))
+        // One slab to each layer of the band (see [`layers`]): a layer
+        // narrower than the band is in from both its edges.
+        let slab = |(from, to, width): (i32, i32, i64)| {
+            let inset = ((self.thickness - width) / 2) as f64;
+            let whole = under(self.thickness as f64 - inset);
+            let region = if self.filled != 0 {
+                whole
+            } else {
+                Region::Less(Box::new(whole), Box::new(under(inset)))
+            };
+            Slab { region, axis: 1, from: front + from, to: front + to, colour }
         };
-        vec![slab(region)]
+        layers(self.rounding, self.thickness, self.depth).into_iter().map(slab).collect()
     }
 }
 
@@ -221,6 +229,22 @@ mod tests {
             .map(|b| share(b) * b.ext.iter().map(|&e| e as f64).product::<f64>())
             .sum();
         volume / depth as f64
+    }
+
+    /// In stepped bands, an arch is as large as it was, its face is the
+    /// same at half its depth, and its front and back are narrower: there
+    /// is less of it.
+    #[test]
+    fn stepped_bands_narrow_towards_the_front_and_the_back() {
+        let plain = Arch { thickness: 10, depth: 12, ..Arch::default() };
+        let stepped = Arch { rounding: 1, ..plain };
+        let (was, now) = (build(&plain.solid([0; 4])), build(&stepped.solid([0; 4])));
+        let exact = |b: &[Brick]| b.iter().map(Brick::volume6).sum::<i64>();
+        let share = exact(&now) as f64 / exact(&was) as f64;
+        // An oval is pi / 4 of the rectangle round it.
+        assert!((share - std::f64::consts::FRAC_PI_4).abs() < 0.08, "{share:.3}");
+        let bounds = |arch: Arch| crate::form::Form::Arch(arch).bounds();
+        assert_eq!(bounds(stepped), bounds(plain));
     }
 
     #[test]

@@ -18,11 +18,16 @@ fn text() -> &'static Value {
     })
 }
 
+/// The words at a path of keys, if there are any.
+fn found(path: &[&str]) -> Option<String> {
+    let found = path.iter().try_fold(text(), |value, key| value.get(key));
+    found.and_then(Value::as_str).map(String::from)
+}
+
 /// The words at a path of keys, or the path itself if there are none, so
 /// that a missing word shows in the panel and not as a blank.
 fn at(path: &[&str]) -> String {
-    let found = path.iter().try_fold(text(), |value, key| value.get(key));
-    found.and_then(Value::as_str).map_or_else(|| path.join("."), String::from)
+    found(path).unwrap_or_else(|| path.join("."))
 }
 
 /// A form's name, as "Cube".
@@ -38,13 +43,17 @@ pub fn form_help(form: &str) -> String {
 /// that several forms have alike, as each has its cuts, has its words
 /// once, under `settings`, unless a form has its own.
 pub fn setting(form: &str, key: &str, what: &str) -> String {
-    let own = ["forms", form, "settings", key, what];
-    let found = |path: &[&str]| path.iter().try_fold(text(), |value, key| value.get(key)).is_some();
-    if found(&own) {
-        at(&own)
-    } else {
-        at(&["settings", key, what])
-    }
+    let shared = ["settings", key, what];
+    found(&["forms", form, "settings", key, what]).unwrap_or_else(|| at(&shared))
+}
+
+/// The name of one of the words a setting chooses among, where it has
+/// one: otherwise the word itself, which is what saves and MCP call it.
+pub fn choice(form: &str, key: &str, word: &str) -> String {
+    let named = |path: &[&str]| found(path);
+    named(&["forms", form, "settings", key, "choices", word])
+        .or_else(|| named(&["settings", key, "choices", word]))
+        .unwrap_or_else(|| word.into())
 }
 
 /// The panel's own help, by key.

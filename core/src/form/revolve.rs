@@ -328,85 +328,13 @@ impl Revolve {
     /// How far from the axis it reaches, on the lattice: the curve can
     /// swell past its control points.
     fn reach(&self) -> i64 {
-        let widest = self.outline().iter().map(|point| point[0]).fold(0.0, f64::max);
-        (widest.round() as i64).max(1)
+        reach(&self.outline())
     }
 
     /// The lowest lattice plane it reaches down to.
     fn foot(&self) -> i64 {
         let lowest = self.closed().iter().map(|point| point[1]).fold(f64::INFINITY, f64::min);
         lowest.round() as i64
-    }
-
-    /// The cuts along x and along y, as distances from the axis: first
-    /// those of the whole revolve, then those of each square about the axis
-    /// that is cut finer than the last, as far as the square's side. Each
-    /// has every other one of its cuts where the last has one, and its
-    /// numbers count twice as fast. Nothing if the lattice has no room.
-    ///
-    /// The whole is cut into as many numbers as a sphere as wide, or as
-    /// many fewer as the lattice has room for, with a cut held at each of
-    /// `held` (the sides of the blocks cut out of it) if there is room for
-    /// that too. A square is cut finer if it is small enough that twice
-    /// its numbers are no more than a sphere as wide as the square would
-    /// have, and if the outline is steep in its outer half: the largest
-    /// such square, each time. So where the surface is steep by the axis the
-    /// cuts are about as fine as they would be for a revolve that reached
-    /// only that far, and the finest square is a few microbricks across.
-    ///
-    /// Where a finer square meets the coarser boxes round it, the two
-    /// surfaces can differ by a microbrick, which shows as a line. So a
-    /// square is not cut finer for a surface that is nearly level there,
-    /// as the top of a dome is, which the coarser cuts follow well, and
-    /// the outermost square of a hat ends where its crown levels out
-    /// into its brim.
-    fn grid(&self, held: &[f64]) -> Vec<Vec<f64>> {
-        let reach = self.reach() as f64;
-        let wanted = |reach: f64| Round { least: reach, wall: None }.wanted();
-        // Cuts out to `side` whose numbers each stand for `share` of the
-        // whole's, with a cut at each of `fixed`.
-        let plan = |side: f64, count: usize, share: f64, fixed: &[f64]| {
-            SLACKS
-                .into_iter()
-                .find_map(|slack| numbered::cuts(reach, side, 0.0, count, 0.0, share, slack, fixed))
-        };
-        let whole = |count: usize| {
-            let share = 1.0 / count as f64;
-            plan(reach, count, share, held).or_else(|| plan(reach, count, share, &[]))
-        };
-        let mut levels: Vec<Vec<f64>> =
-            (1..=wanted(reach)).rev().find_map(whole).into_iter().collect();
-        // Whether the outline is steep in the outer half of a square with
-        // this side: its steps that lie between half that distance from
-        // the axis and all of it rise and fall, added up, by more than
-        // half as much as they go out and in. A ball's are nearly level
-        // there, at its top and at its foot. The outline is as good as
-        // steep where it ends off the axis, since the solid ends there:
-        // that is the rim of a hole, which wants to be round.
-        let outline = self.outline();
-        let steep = |side: f64| {
-            let within = |point: &Point| side / 2.0 <= point[0] && point[0] <= side;
-            let steps = outline.windows(2).filter(|pair| within(&pair[0]) && within(&pair[1]));
-            let (out, up) = steps.fold((0.0, 0.0), |(out, up), pair| {
-                (out + (pair[1][0] - pair[0][0]).abs(), up + (pair[1][1] - pair[0][1]).abs())
-            });
-            let ends = [outline[0], outline[outline.len() - 1]];
-            up > out / 2.0 || ends.iter().any(|end| end[0] > 0.0 && within(end))
-        };
-        while let Some(last) = levels.last() {
-            let share = 1.0 / ((levels[0].len() - 1) << levels.len()) as f64;
-            // The square out to cut `to` of the last, cut twice as fine.
-            let finer = |to: usize| {
-                let cuts = plan(last[to], 2 * to, share, &last[1..to])
-                    .filter(|_| 2 * to <= wanted(last[to]) && steep(last[to]))?;
-                (0..=to).all(|cut| cuts[2 * cut] == last[cut]).then_some(cuts)
-            };
-            match (1..last.len() - 1).rev().find_map(finer) {
-                Some(cuts) => levels.push(cuts),
-                None => break,
-            }
-        }
-        levels
     }
 
     /// The heights at which a ring this `far` from the axis goes into a
@@ -514,6 +442,115 @@ impl Revolve {
         heights
     }
 
+    /// What is turned round the axis to make it.
+    fn turned(&self) -> Turned {
+        Turned {
+            outline: self.outline(),
+            closed: self.closed(),
+            wall: (self.hollow != 0).then_some(self.thickness as f64),
+            blocks: self.blocks(),
+        }
+    }
+
+    /// Its solid: see [`Turned::solid`].
+    pub fn solid(&self, colour: [u8; 4]) -> Solid {
+        self.turned().solid(colour)
+    }
+}
+
+/// How far from the axis an outline reaches, on the lattice.
+fn reach(outline: &[Point]) -> i64 {
+    let widest = outline.iter().map(|point| point[0]).fold(0.0, f64::max);
+    (widest.round() as i64).max(1)
+}
+
+/// A curve turned round the upright axis: what a revolve is built from,
+/// and a circle whose band is a round tube.
+pub(crate) struct Turned {
+    /// The curve the surface follows, by which its steepness is judged
+    /// and along which a wall is built.
+    pub outline: Vec<Point>,
+    /// The loop round the solid's half section: the outline, closed.
+    pub closed: Vec<Point>,
+    /// How thick a wall along the outline it is, if it is one, and not
+    /// all that the loop goes round.
+    pub wall: Option<f64>,
+    /// The blocks cut out of it.
+    pub blocks: [crate::solid::Block; super::BLOCKS],
+}
+
+impl Turned {
+    /// The cuts along x and along y, as distances from the axis: first
+    /// those of the whole revolve, then those of each square about the axis
+    /// that is cut finer than the last, as far as the square's side. Each
+    /// has every other one of its cuts where the last has one, and its
+    /// numbers count twice as fast. Nothing if the lattice has no room.
+    ///
+    /// The whole is cut into as many numbers as a sphere as wide, or as
+    /// many fewer as the lattice has room for, with a cut held at each of
+    /// `held` (the sides of the blocks cut out of it) if there is room for
+    /// that too. A square is cut finer if it is small enough that twice
+    /// its numbers are no more than a sphere as wide as the square would
+    /// have, and if the outline is steep in its outer half: the largest
+    /// such square, each time. So where the surface is steep by the axis the
+    /// cuts are about as fine as they would be for a revolve that reached
+    /// only that far, and the finest square is a few microbricks across.
+    ///
+    /// Where a finer square meets the coarser boxes round it, the two
+    /// surfaces can differ by a microbrick, which shows as a line. So a
+    /// square is not cut finer for a surface that is nearly level there,
+    /// as the top of a dome is, which the coarser cuts follow well, and
+    /// the outermost square of a hat ends where its crown levels out
+    /// into its brim.
+    fn grid(&self, held: &[f64]) -> Vec<Vec<f64>> {
+        let reach = reach(&self.outline) as f64;
+        let wanted = |reach: f64| Round { least: reach, wall: None }.wanted();
+        // Cuts out to `side` whose numbers each stand for `share` of the
+        // whole's, with a cut at each of `fixed`.
+        let plan = |side: f64, count: usize, share: f64, fixed: &[f64]| {
+            SLACKS
+                .into_iter()
+                .find_map(|slack| numbered::cuts(reach, side, 0.0, count, 0.0, share, slack, fixed))
+        };
+        let whole = |count: usize| {
+            let share = 1.0 / count as f64;
+            plan(reach, count, share, held).or_else(|| plan(reach, count, share, &[]))
+        };
+        let mut levels: Vec<Vec<f64>> =
+            (1..=wanted(reach)).rev().find_map(whole).into_iter().collect();
+        // Whether the outline is steep in the outer half of a square with
+        // this side: its steps that lie between half that distance from
+        // the axis and all of it rise and fall, added up, by more than
+        // half as much as they go out and in. A ball's are nearly level
+        // there, at its top and at its foot. The outline is as good as
+        // steep where it ends off the axis, since the solid ends there:
+        // that is the rim of a hole, which wants to be round.
+        let outline = &self.outline;
+        let steep = |side: f64| {
+            let within = |point: &Point| side / 2.0 <= point[0] && point[0] <= side;
+            let steps = outline.windows(2).filter(|pair| within(&pair[0]) && within(&pair[1]));
+            let (out, up) = steps.fold((0.0, 0.0), |(out, up), pair| {
+                (out + (pair[1][0] - pair[0][0]).abs(), up + (pair[1][1] - pair[0][1]).abs())
+            });
+            let ends = [outline[0], outline[outline.len() - 1]];
+            up > out / 2.0 || ends.iter().any(|end| end[0] > 0.0 && within(end))
+        };
+        while let Some(last) = levels.last() {
+            let share = 1.0 / ((levels[0].len() - 1) << levels.len()) as f64;
+            // The square out to cut `to` of the last, cut twice as fine.
+            let finer = |to: usize| {
+                let cuts = plan(last[to], 2 * to, share, &last[1..to])
+                    .filter(|_| 2 * to <= wanted(last[to]) && steep(last[to]))?;
+                (0..=to).all(|cut| cuts[2 * cut] == last[cut]).then_some(cuts)
+            };
+            match (1..last.len() - 1).rev().find_map(finer) {
+                Some(cuts) => levels.push(cuts),
+                None => break,
+            }
+        }
+        levels
+    }
+
     /// Its solid: bricks, a box of the cuts at a time.
     ///
     /// Where a block is cut out of it (see [`crate::solid::holes`]), cuts
@@ -521,13 +558,13 @@ impl Revolve {
     /// and along x and y by rings being held there. So no brick lies
     /// across a side of the block, where the lattice has room for that.
     pub fn solid(&self, colour: [u8; 4]) -> Solid {
-        let reach = self.reach();
-        let (outline, closed) = (self.outline(), self.closed());
+        let reach = reach(&self.outline);
+        let (outline, closed) = (&self.outline, &self.closed);
         let heights = closed.iter().map(|point| point[1]);
         let (low, high) = heights.fold((f64::MAX, f64::MIN), |(a, b), z| (a.min(z), b.max(z)));
         let (low, high) = (low.round() as i32, high.round() as i32);
         let far = reach as i32;
-        let holes = crate::solid::holes([-far, -far, low], [far, far, high], &self.blocks());
+        let holes = crate::solid::holes([-far, -far, low], [far, far, high], &self.blocks);
         // The blocks' sides along x and y, as distances from the axis, and
         // across z.
         let sides = holes.iter().flat_map(|hole| hole[..2].iter().flatten());
@@ -584,10 +621,10 @@ impl Revolve {
                 return Vec::new();
             }
             let far = radius(ring).clamp(1e-6, (widest - 1e-6).max(1e-6));
-            let solid = Self::crossings(&closed, far);
-            let mut runs = match self.hollow {
-                0 => solid,
-                _ => Self::walled(&outline, &solid, far, self.thickness as f64, apart),
+            let solid = Revolve::crossings(closed, far);
+            let mut runs = match self.wall {
+                None => solid,
+                Some(thick) => Revolve::walled(outline, &solid, far, thick, apart),
             };
             // A run is a microbrick high at least. Where the solid thins
             // to an edge, as at the rim of a flared foot, its true height

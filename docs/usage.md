@@ -42,12 +42,14 @@ A cube, a circle, an arch, a spline, a pyramid, a sphere or a revolve is a form 
 | `circle` | A ring of radius 24, lying flat. |
 | `circle:24x4x4` | A ring of that radius, thickness and depth. |
 | `circle:24x4x4x14x0` | The same stretched 14 further along x, and 0 along y: an oval. |
+| `circle:24x12x12x0x0:tube` | A torus: the last word is the rounding of the band's section, `none`, `bands` (stepped bands) or `tube` (a round tube). |
 | `arch` | A round arch 40 wide and 30 high: a half circle on legs 10 long. |
 | `arch:pointed:40x40x0x4x6` | An arch of that kind, span, rise, length of legs, thickness and depth. The kinds are `curved` and `pointed`. |
 | `arch:curved:40x20x10x4x6:1` | A half circle on legs 10 long, filled (`1`) or open (`0`). |
 | `arch:curved:40x30x0x4x6x0x80` | A curved arch with full shoulders: the last number is its fullness, from 0 (a parabola) through 50 (the round arch) to 100 (upright sides under a flatter head). The 0 before it is for not filled. |
+| `arch:curved:40x30x0x10x12x0x50:bands` | The same arch with a thicker band in stepped bands: the last word is the rounding, `none` or `bands`. |
 | `spline` | A band 8 thick and 1 deep, as a footpath is, along a curve through four points. |
-| `spline:4x4x1x1x3x-20x0x0x0x20x0x20x0x50` | Thickness, depth, closed (`1`) or open, filled or not, the number of points, then each point's x, y and smoothing (0 to 100): here a filled loop by three points, the last half smoothed. |
+| `spline:4x4x1x1:none:3x-20x0x0x0x20x0x20x0x50` | Thickness, depth, closed (`1`) or open, filled or not, the rounding (`none` or `bands`), the number of points, then each point's x, y and smoothing (0 to 100): here a filled loop by three points, the last half smoothed. |
 | `pyramid` | A pyramid 24 by 24 at its base and 16 high. |
 | `pyramid:25x17x12` | A pyramid of that base and height. |
 | `pyramid:24x24x16x1` | The same as `pyramid`, hollow: the last number is 1 for hollow and 0 for solid. |

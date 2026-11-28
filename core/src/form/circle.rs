@@ -1,6 +1,8 @@
 //! The circle: a flat band round a circle, lying on the ground. It is stood
 //! upright by turning it, as any form is.
 
+use super::revolve::Turned;
+use super::rounding::{self, layers, ROUNDINGS, TUBE};
 use super::{form, Handle, Kind};
 use crate::merge::LONGEST;
 use crate::region::Region;
@@ -26,20 +28,45 @@ form! {
         /// set by dragging the dots on its sides.
         wide: Kind::Unseen { min: -STRETCH, max: STRETCH } => 0,
         long: Kind::Unseen { min: -STRETCH, max: STRETCH } => 0,
+        /// How the band's section is rounded. As a round tube the circle
+        /// is a torus.
+        rounding: Kind::Choice(ROUNDINGS) => rounding::NONE,
     }
 }
 
 impl Circle {
-    /// A circle reaches at least one microbrick each way, however far its
-    /// sides are dragged in.
     /// Its solid: its slabs.
+    ///
+    /// As a round tube it is its section turned round the upright axis
+    /// through its centre: an oval as wide as the band and as deep, which
+    /// the revolve's own bricks follow (see [`Turned`]).
     pub fn solid(&self, colour: [u8; 4]) -> Solid {
-        crate::solid::cut(Solid::of(self.slabs(colour)), &self.blocks())
+        if self.rounding != TUBE {
+            return crate::solid::cut(Solid::of(self.slabs(colour)), &self.blocks());
+        }
+        let radii = [self.thickness as f64 / 2.0, self.depth as f64 / 2.0];
+        let middle = (self.radius - self.thickness / 2) as f64 + radii[0];
+        // The oval's points, from its outer side round over its top, and
+        // its first again. A band that reaches the centre ends there.
+        let steps = 4 * crate::curve::FINE;
+        let oval: Vec<[f64; 2]> = (0..=steps)
+            .map(|step| (step % steps) as f64 / steps as f64 * std::f64::consts::TAU)
+            .map(|turn| [(middle + radii[0] * turn.cos()).max(0.0), radii[1] * (1.0 + turn.sin())])
+            .collect();
+        Turned { outline: oval.clone(), closed: oval, wall: None, blocks: self.blocks() }
+            .solid(colour)
     }
 
+    /// A circle reaches at least one microbrick each way, however far its
+    /// sides are dragged in. A round tube is the same all the way round,
+    /// so it is not stretched.
     pub fn settle(&mut self) {
         self.hold_cuts();
-        (self.wide, self.long) = (self.wide.max(1 - self.radius), self.long.max(1 - self.radius));
+        let least = if self.rounding == TUBE { 0 } else { 1 - self.radius };
+        (self.wide, self.long) = (self.wide.max(least), self.long.max(least));
+        if self.rounding == TUBE {
+            (self.wide, self.long) = (0, 0);
+        }
     }
 
     /// The circle made round again, if it is stretched: as wide both ways
@@ -52,7 +79,9 @@ impl Circle {
     /// A dot on each of its four sides, which stretches it along that
     /// axis, and one on its top for the depth. With Shift, a side's dot
     /// changes the radius instead, which grows the circle evenly along x
-    /// and y and leaves its thickness and its depth alone.
+    /// and y and leaves its thickness and its depth alone. A round tube is
+    /// not stretched, so its sides' dots change its radius with or
+    /// without Shift.
     pub fn handles(&self) -> Vec<Handle> {
         const EVEN: &[(usize, i64)] = &[(0, 1)];
         // The circle grows about its centre, so each side's dot moves the
@@ -65,10 +94,18 @@ impl Circle {
         // The depth rises from the ground. With Shift it grows as far
         // downward as upward, about the circle's middle.
         let depth = Handle { even: &[(2, 2)], ..Handle::new(2, 2, true) };
-        vec![side(3, 0, false), side(3, 0, true), side(4, 1, false), side(4, 1, true), depth]
+        let [wide, long] = if self.rounding == TUBE { [0, 0] } else { [3, 4] };
+        vec![
+            side(wide, 0, false),
+            side(wide, 0, true),
+            side(long, 1, false),
+            side(long, 1, true),
+            depth,
+        ]
     }
 
-    /// The circle's slab: centred on the origin and lying on the ground.
+    /// The circle's slabs, one to each layer of its band (see
+    /// [`layers`]): centred on the origin and lying on the ground.
     /// The centre is on a lattice point, so the band is the same in all
     /// eight directions, or in four where it is stretched.
     pub fn slabs(&self, colour: [u8; 4]) -> Vec<Slab> {
@@ -77,8 +114,6 @@ impl Circle {
         // axes. An edge half a cell out would be rounded outward on both
         // sides and make the band a cell too wide.
         let reach = [self.radius + self.wide, self.radius + self.long];
-        let inner = reach.map(|r| (r - self.thickness / 2) as f64);
-        let outer = inner.map(|r| r + self.thickness as f64);
         let centre = [0.0, 0.0];
         // Round, it is a disc, which is kept as one: a circle is a centre
         // and a radius.
@@ -89,12 +124,19 @@ impl Circle {
                 Region::Oval { centre, radii }
             }
         };
-        let region = if inner[0] > 0.0 && inner[1] > 0.0 {
-            Region::Less(Box::new(oval(outer)), Box::new(oval(inner)))
-        } else {
-            oval(outer)
+        let slab = |(from, to, width): (i32, i32, i64)| {
+            // A layer narrower than the band is in from both its edges.
+            let inner =
+                reach.map(|r| (r - self.thickness / 2 + (self.thickness - width) / 2) as f64);
+            let outer = inner.map(|r| r + width as f64);
+            let region = if inner[0] > 0.0 && inner[1] > 0.0 {
+                Region::Less(Box::new(oval(outer)), Box::new(oval(inner)))
+            } else {
+                oval(outer)
+            };
+            Slab { region, axis: 2, from, to, colour }
         };
-        vec![Slab { region, axis: 2, from: 0, to: self.depth as i32, colour }]
+        layers(self.rounding, self.thickness, self.depth).into_iter().map(slab).collect()
     }
 }
 
@@ -112,6 +154,33 @@ mod tests {
     fn volume(bricks: &[Brick]) -> f64 {
         let share = |b: &Brick| if b.shape == 0xff { 1.0 } else { 0.5 };
         bricks.iter().map(|b| share(b) * b.ext.iter().map(|&e| e as f64).product::<f64>()).sum()
+    }
+
+    /// Rounded either way, the band's section is the oval that fits in
+    /// it: the circle is as large as it was, and has nearly the volume of
+    /// a torus. A round tube has no level top to its bricks but at its
+    /// crown and its foot, and is not stretched: its sides' dots change
+    /// its radius.
+    #[test]
+    fn a_rounded_band_is_a_torus() {
+        let exact = |b: &[Brick]| b.iter().map(Brick::volume6).sum::<i64>() as f64 / 6.0;
+        for rounding in [1, TUBE] {
+            let circle =
+                Circle { radius: 60, thickness: 20, depth: 20, rounding, ..Circle::default() };
+            let made = bricks(circle);
+            // https://en.wikipedia.org/wiki/Torus#Geometry
+            let torus = 2.0 * std::f64::consts::PI.powi(2) * 60.0 * 10.0 * 10.0;
+            let share = exact(&made) / torus;
+            assert!((share - 1.0).abs() < 0.06, "rounding {rounding}: {share:.3}");
+            let form = crate::form::Form::Circle(circle);
+            assert_eq!(form.bounds(), ([-70, -70, 0], [70, 70, 20]), "rounding {rounding}");
+        }
+        let mut tube = Circle { wide: 9, long: -4, rounding: TUBE, ..Circle::default() };
+        tube.settle();
+        assert_eq!((tube.wide, tube.long), (0, 0));
+        assert!(tube.handles()[..4].iter().all(|dot| dot.setting == 0));
+        let sloped = bricks(tube).iter().filter(|b| b.shape != 0xff).count();
+        assert!(sloped * 2 > bricks(tube).len(), "{sloped} sloped bricks");
     }
 
     #[test]

@@ -1291,6 +1291,16 @@
     },
     "cut_4_z_to": {
       "help": "Where the block of cut 4 ends along z, in hundredths of the form's size along z. It is never less than where the block begins."
+    },
+    "rounding": {
+      "label": "Rounding",
+      "unit": "",
+      "help": "How the band's section is rounded. A band is as wide as its Thickness and as deep as its Depth, and its section is that rectangle unless it is rounded to the oval that just fits in it. Stepped bands builds the oval of level bands that step in towards its top and its foot. Round tube builds it smooth, with sloped bricks: a circle is then a torus, and it is not stretched, so its sides' dots change its radius. An arch and a spline have no round tube yet.",
+      "choices": {
+        "none": "None",
+        "bands": "Stepped bands",
+        "tube": "Round tube"
+      }
     }
   },
   "panel": {

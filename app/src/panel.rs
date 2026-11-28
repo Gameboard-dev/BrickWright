@@ -605,11 +605,12 @@ impl Panel {
                 }
                 Kind::Choice(choices) => {
                     let before = value;
+                    let named = |choice: &str| text::choice(key, setting.key, choice);
                     egui::ComboBox::from_id_salt((id, setting.key))
-                        .selected_text(choices[value as usize])
+                        .selected_text(named(choices[value as usize]))
                         .show_ui(ui, |ui| {
                             for (at, choice) in choices.iter().enumerate() {
-                                ui.selectable_value(&mut value, at as i64, *choice);
+                                ui.selectable_value(&mut value, at as i64, named(choice));
                             }
                         });
                     (value != before, false)

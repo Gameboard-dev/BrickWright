@@ -1369,13 +1369,13 @@ mod tests {
         rig.editor = Editor::new(Document::of(Form::new("spline").unwrap()), Vec::new());
         let id = rig.cube().id;
         rig.editor.apply(Command::Choose { ids: vec![id], toggle: false }).unwrap();
-        let points = |rig: &Rig| rig.cube().form.get(4);
-        let (before, last) = (rig.cube().form, 5 + 3 * 3);
+        let points = |rig: &Rig| rig.cube().form.get(5);
+        let (before, last) = (rig.cube().form, 6 + 3 * 3);
         assert_eq!(points(&rig), 4);
         rig.pull(|h| h.setting == last, 40.0, false);
         let after = rig.cube().form;
         // The point pulled is still the last, with new ones before it.
-        let end = after.get(5 + 3 * (points(&rig) as usize - 1));
+        let end = after.get(6 + 3 * (points(&rig) as usize - 1));
         assert!(end > before.get(last) + 30, "{end}");
         assert!(points(&rig) > 4, "{} points", points(&rig));
         rig.editor.apply(Command::Undo).unwrap();
@@ -1392,7 +1392,7 @@ mod tests {
         let before = rig.cube();
         rig.editor.apply(Command::Choose { ids: vec![before.id], toggle: false }).unwrap();
         // The second point's x, and its smoothing two places on.
-        let second = 5 + 3;
+        let second = 6 + 3;
         let handle = before.handles().into_iter().find(|h| h.setting == second).unwrap();
         let at = rig.at(rig.dot(&before, handle).0);
         let button = |pressed| egui::Event::PointerButton {
@@ -1420,7 +1420,7 @@ mod tests {
         assert_eq!((held.get(second), rig.view().eye), (before.form.get(second), eye));
         rig.frame(vec![button(false)], false);
         let after = rig.cube().form;
-        assert!(after != before.form && (0..64).all(|point| after.get(5 + 3 * point + 2) == 0));
+        assert!(after != before.form && (0..64).all(|point| after.get(6 + 3 * point + 2) == 0));
         rig.editor.apply(Command::Undo).unwrap();
         assert_eq!(rig.cube().form, before.form);
     }

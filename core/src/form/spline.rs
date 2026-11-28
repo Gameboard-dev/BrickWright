@@ -2,6 +2,7 @@
 //! on the ground. A winding wall, a path, and the outline of a pond are
 //! splines. It is stood upright by turning it, as any form is.
 
+use super::rounding::{self, layers, STEPPED};
 use super::{form, Form, Handle, Kind};
 use crate::curve::{self, Knot, Point};
 use crate::merge::LONGEST;
@@ -29,7 +30,7 @@ const NOTCH: i64 = 10;
 
 /// The place of the first control point's x in the table, and how many
 /// settings each point has: its x, its y, and its smoothing.
-const FIRST: usize = 5;
+const FIRST: usize = 6;
 const EACH: usize = 3;
 
 // The control points are set by their dots: the panel does not list them,
@@ -50,6 +51,8 @@ form! {
         closed: Kind::Flag => 0,
         /// Whether what a closed curve goes round is filled in.
         filled: Kind::Flag => 0; if |form| form.closed != 0,
+        /// How the band's section is rounded.
+        rounding: Kind::Choice(STEPPED) => rounding::NONE,
         /// How many control points the curve has.
         points: Kind::Unseen { min: 2, max: MOST as i64 } => 4,
         /// Where each control point is from the form's own middle, along
@@ -284,11 +287,11 @@ impl Spline {
         curve::spline(&self.knots(), self.closed != 0)
     }
 
-    /// The band, as a region of the curve's plane.
-    fn region(&self) -> Region {
+    /// The band where it is this wide, as a region of the curve's plane.
+    fn region(&self, width: i64) -> Region {
         Region::Along {
             path: self.curve(),
-            half: self.thickness as f64 / 2.0,
+            half: width as f64 / 2.0,
             filled: self.closed != 0 && self.filled != 0,
         }
     }
@@ -298,7 +301,7 @@ impl Spline {
     /// legs is too narrow for the long wedges each side of it wants, and
     /// the band could only be built of single cells there.
     pub fn builds(&self) -> bool {
-        crate::solid::fits(&self.region())
+        crate::solid::fits(&self.region(self.thickness))
     }
 
     /// Holds the settings to what can be built, and keeps the control
@@ -416,10 +419,13 @@ impl Spline {
         (0..self.points as usize).map(point).collect()
     }
 
-    /// Its solid: its slab, less the blocks cut out of it.
+    /// Its solid: a slab to each layer of its band (see [`layers`]), less
+    /// the blocks cut out of it.
     pub fn solid(&self, colour: [u8; 4]) -> Solid {
-        let slab = Slab { region: self.region(), axis: 2, from: 0, to: self.depth as i32, colour };
-        crate::solid::cut(Solid::of(vec![slab]), &self.blocks())
+        let slab =
+            |(from, to, width)| Slab { region: self.region(width), axis: 2, from, to, colour };
+        let slabs = layers(self.rounding, self.thickness, self.depth).into_iter().map(slab);
+        crate::solid::cut(Solid::of(slabs.collect()), &self.blocks())
     }
 }
 
@@ -464,6 +470,25 @@ mod tests {
             let share = volume(&build(&bent.solid([0; 4]))) / truly;
             assert!((0.9..1.1).contains(&share), "{thickness} thick: {share:.3}");
         }
+    }
+
+    /// In stepped bands, the band is as wide as asked at half its depth
+    /// and narrower at its top and its foot, by as much either side.
+    #[test]
+    fn stepped_bands_narrow_towards_the_top_and_the_foot() {
+        let band = Spline { thickness: 12, depth: 12, rounding: 1, ..made(&[[-30, 0], [30, 0]]) };
+        let bricks = build(&band.solid([0; 4]));
+        let wide = |z: i32| {
+            let at = bricks.iter().filter(|b| b.min[2] <= z && z < b.max()[2]);
+            let (low, high) = at.fold((i32::MAX, i32::MIN), |(low, high), b| {
+                (low.min(b.min[1]), high.max(b.max()[1]))
+            });
+            (low, high)
+        };
+        assert_eq!(wide(6), (-6, 6));
+        let (top, foot) = (wide(11), wide(0));
+        assert!(top == foot && top.0 == -top.1 && top.1 < 5 && top.1 > 0, "{top:?} {foot:?}");
+        assert_eq!(Form::Spline(band).bounds(), ([-30, -6, 0], [30, 6, 12]));
     }
 
     /// Closed, it is a loop with a hole in it; filled, it has none, and
