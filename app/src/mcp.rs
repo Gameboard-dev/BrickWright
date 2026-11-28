@@ -190,6 +190,7 @@ pub fn tools() -> Value {
                 Kind::Whole { min, max } | Kind::Unseen { min, max } => {
                     format!("a whole number from {min} to {max}, usually {}", setting.usual)
                 }
+                Kind::Percent => format!("a whole number from 0 to 100, usually {}", setting.usual),
                 Kind::Choice(words) => format!(
                     "one of \"{}\", usually \"{}\"",
                     words.join("\", \""),

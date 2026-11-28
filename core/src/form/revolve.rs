@@ -78,10 +78,11 @@ form! {
 /// Outlines to start from, each by its key: the control points in turn,
 /// each a distance from the axis and a height. Choosing one sets the
 /// points and nothing else, and the points can then be moved as before.
-pub const PRESETS: [(&str, [[i64; 2]; POINTS]); 7] = [
+pub const PRESETS: [(&str, [[i64; 2]; POINTS]); 8] = [
     ("sombrero", [[0, 30], [16, 4], [30, 7], [36, 12]]),
     ("onion", [[16, 0], [22, 6], [28, 22], [0, 56]]),
-    ("vase", [[16, 0], [30, 26], [14, 58], [22, 72]]),
+    ("bell", [[30, 0], [21, 12], [14, 22], [0, 44]]),
+    ("vase", [[10, 0], [18, 16], [8, 35], [13, 44]]),
     ("bowl", [[0, 0], [22, 6], [29, 18], [30, 24]]),
     ("cone", [[30, 0], [20, 20], [15, 30], [0, 60]]),
     ("tube", [[20, 0], [20, 6], [20, 20], [20, 40]]),
@@ -211,36 +212,18 @@ impl Revolve {
     }
 
     /// A dot for each control point. It moves out and in for the point's
-    /// distance from the axis, and up and down for its height. With Shift,
-    /// every point that is off the axis moves out or in with it, so the
-    /// whole revolve is made wider or narrower.
+    /// distance from the axis, and up and down for its height. With Shift
+    /// the whole revolve is resized: every point moves out from the axis
+    /// and up from the ground in proportion, as far as the dot does, so
+    /// the outline keeps its shape.
     ///
     /// The dot stands off its point, square to the outline there, by
     /// [`CLEAR`]: outward from the axis, or upward where the outline is
     /// level. On the point itself it would be half in the surface.
     pub fn handles(&self) -> Vec<Handle> {
-        // The radii that Shift changes together, by which points are off
-        // the axis: bit 0 for the first.
-        const EVEN: [&[(usize, i64)]; 1 << POINTS] = [
-            &[],
-            &[(0, 1)],
-            &[(2, 1)],
-            &[(0, 1), (2, 1)],
-            &[(4, 1)],
-            &[(0, 1), (4, 1)],
-            &[(2, 1), (4, 1)],
-            &[(0, 1), (2, 1), (4, 1)],
-            &[(6, 1)],
-            &[(0, 1), (6, 1)],
-            &[(2, 1), (6, 1)],
-            &[(0, 1), (2, 1), (6, 1)],
-            &[(4, 1), (6, 1)],
-            &[(0, 1), (4, 1), (6, 1)],
-            &[(2, 1), (4, 1), (6, 1)],
-            &[(0, 1), (2, 1), (4, 1), (6, 1)],
-        ];
-        let off = |point: &usize| self.get(2 * point) > 0;
-        let off_axis = (0..POINTS).filter(off).fold(0, |bits, point| bits | 1 << point);
+        // Every point's distance from the axis and its height.
+        const WHOLE: &[(usize, i64)] =
+            &[(0, 1), (1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (6, 1), (7, 1)];
         let (far, foot, outline) = (self.reach(), self.foot(), self.outline());
         let point = |point: usize| {
             // The way the outline runs through the point, from the points
@@ -255,7 +238,8 @@ impl Revolve {
             let stands = [outline[at][0] + square[0] * CLEAR, outline[at][1] + square[1] * CLEAR];
             Handle {
                 anchored: false,
-                even: EVEN[off_axis],
+                even: WHOLE,
+                scaled: true,
                 inset: far - stands[0].round() as i64,
                 aside: Some((2, false, 2 * (stands[1].round() as i64 - foot))),
                 also: Some((2 * point + 1, 2, true)),
@@ -573,53 +557,22 @@ impl Turned {
         held.dedup();
         let also: Vec<i32> = holes.iter().flat_map(|hole| hole[2]).collect();
         let levels = self.grid(&held);
-        let Some(last) = levels.len().checked_sub(1) else { return Solid::default() };
-        // Everything from here is counted in the numbers of the finest
-        // level: how many of them a level's cuts are apart, how many the
-        // side of its square is from the axis, and how many the rim is.
-        let step = |level: usize| 1usize << (last - level);
-        let side = |level: usize| (levels[level].len() - 1) * step(level);
-        let (rim, kinds) = (side(0), last + 1);
-        // The kind of the corner with these two numbers, as a key to its
-        // runs. Corners of a kind are alike: on one ring, among boxes of
-        // one level, which is the coarsest that is not wholly nearer the
-        // axis than the corner.
-        let corner = |a: usize, b: usize| {
-            let level = (0..=last).rev().find(|level| a.max(b) < side(*level)).unwrap_or(0);
-            (a + b) * kinds + level
-        };
-        // A box of a level, by which of the level's cuts it begins at along
-        // x and y: where it begins and ends along each, and its corners'
-        // kinds.
-        let placed = |level: usize, i: usize, j: usize| {
-            let at = |cut: usize| (levels[level][cut] as i32, cut * step(level));
-            let (x, y) = ([at(i), at(i + 1)], [at(j), at(j + 1)]);
-            let corners: [usize; 4] = std::array::from_fn(|c| corner(x[c & 1].1, y[c >> 1 & 1].1));
-            (x.map(|cut| cut.0), y.map(|cut| cut.0), corners)
-        };
-        // Whether a box is within the next level's square, and so has four
-        // boxes of that level in it.
-        let halved = |level: usize, i: usize, j: usize| {
-            levels.get(level + 1).is_some_and(|finer| i.max(j) < (finer.len() - 1) / 2)
-        };
-        // Every box of one quarter, the coarsest level's first.
-        let all = |level: usize| {
-            let count = levels[level].len() - 1;
-            (0..count).flat_map(move |i| (0..count).map(move |j| (level, i, j)))
-        };
-        let boxes: Vec<(usize, usize, usize)> = (0..=last).flat_map(all).collect();
+        // The rim's number, in the numbers of the finest level.
+        let rim =
+            (levels.first().map_or(1, |cuts| cuts.len() - 1) << levels.len().max(1) - 1) as f64;
         // Ring 0 is the axis itself, which the outline is closed along,
         // and the last ring is as far out as the outline reaches: each is
         // taken a hair inside, where it is plainly in or out.
         let widest = closed.iter().map(|point| point[0]).fold(0.0, f64::max);
-        let radius = |ring: f64| reach as f64 * (ring / rim as f64).sqrt();
-        // The runs of a ring, numbered in the finest numbers, where the
-        // next ring is `apart` from it. No ring past the rim is in the
-        // solid.
-        let trace = |ring: f64, apart: f64| -> Vec<i32> {
-            if ring > rim as f64 {
+        let radius = |ring: f64| reach as f64 * (ring / rim).sqrt();
+        // The runs of a ring, numbered in the finest numbers, among rings
+        // as far apart as the two of `between`. No ring past the rim is
+        // in the solid.
+        let trace = |ring: f64, between: [f64; 2]| -> Vec<i32> {
+            if ring > rim {
                 return Vec::new();
             }
+            let apart = (radius(between[1]) - radius(between[0])).abs();
             let far = radius(ring).clamp(1e-6, (widest - 1e-6).max(1e-6));
             let solid = Revolve::crossings(closed, far);
             let mut runs = match self.wall {
@@ -638,172 +591,226 @@ impl Turned {
             }
             runs
         };
-        let mut runs = Runs::new();
-        for kind in boxes.iter().flat_map(|&(level, i, j)| placed(level, i, j).2) {
-            let (ring, level) = ((kind / kinds) as f64, kind % kinds);
-            let apart = radius(ring + step(level) as f64) - radius(ring);
-            runs.entry(kind).or_insert_with(|| trace(ring, apart));
+        ringed([&levels, &levels], &trace, &also, &holes, colour)
+    }
+}
+
+/// The bricks of a solid whose every level is rings about an upright axis,
+/// a box of the cuts at a time: a revolve, and a torus.
+///
+/// `levels` is the cuts along x and those along y, as distances from the
+/// axis: first those of the whole, then those of each square about the
+/// axis that is cut finer than the last (see [`Turned::grid`]). The two
+/// have as many cuts at each level, and are the same unless the solid is
+/// longer one way than the other. The corner of cuts `a` and `b` is on
+/// ring `a + b`. `trace` gives the heights at which a ring goes into the
+/// solid and comes out of it, by the ring's number in the finest level's
+/// numbers, among rings as far apart as the two it is given. The column
+/// of every box is cut across at `also` as well, and what is in `holes`
+/// is taken out.
+pub(crate) fn ringed(
+    levels: [&[Vec<f64>]; 2],
+    trace: &dyn Fn(f64, [f64; 2]) -> Vec<i32>,
+    also: &[i32],
+    holes: &[crate::solid::Hole],
+    colour: [u8; 4],
+) -> Solid {
+    let Some(last) = levels[0].len().checked_sub(1) else { return Solid::default() };
+    // Everything from here is counted in the numbers of the finest
+    // level: how many of them a level's cuts are apart, how many the
+    // side of its square is from the axis, and how many the rim is.
+    let step = |level: usize| 1usize << (last - level);
+    let side = |level: usize| (levels[0][level].len() - 1) * step(level);
+    let kinds = last + 1;
+    // The kind of the corner with these two numbers, as a key to its
+    // runs. Corners of a kind are alike: on one ring, among boxes of
+    // one level, which is the coarsest that is not wholly nearer the
+    // axis than the corner.
+    let corner = |a: usize, b: usize| {
+        let level = (0..=last).rev().find(|level| a.max(b) < side(*level)).unwrap_or(0);
+        (a + b) * kinds + level
+    };
+    // A box of a level, by which of the level's cuts it begins at along
+    // x and y: where it begins and ends along each, and its corners'
+    // kinds.
+    let placed = |level: usize, i: usize, j: usize| {
+        let at = |axis: usize, cut: usize| (levels[axis][level][cut] as i32, cut * step(level));
+        let (x, y) = ([at(0, i), at(0, i + 1)], [at(1, j), at(1, j + 1)]);
+        let corners: [usize; 4] = std::array::from_fn(|c| corner(x[c & 1].1, y[c >> 1 & 1].1));
+        (x.map(|cut| cut.0), y.map(|cut| cut.0), corners)
+    };
+    // Whether a box is within the next level's square, and so has four
+    // boxes of that level in it.
+    let halved = |level: usize, i: usize, j: usize| {
+        levels[0].get(level + 1).is_some_and(|finer| i.max(j) < (finer.len() - 1) / 2)
+    };
+    // Every box of one quarter, the coarsest level's first.
+    let all = |level: usize| {
+        let count = levels[0][level].len() - 1;
+        (0..count).flat_map(move |i| (0..count).map(move |j| (level, i, j)))
+    };
+    let boxes: Vec<(usize, usize, usize)> = (0..=last).flat_map(all).collect();
+    let mut runs = Runs::new();
+    for kind in boxes.iter().flat_map(|&(level, i, j)| placed(level, i, j).2) {
+        let (ring, level) = ((kind / kinds) as f64, kind % kinds);
+        let next = ring + step(level) as f64;
+        runs.entry(kind).or_insert_with(|| trace(ring, [ring, next]));
+    }
+    // The heights a column is cut across at for the sake of one of its
+    // edges, between corners of these two kinds, besides those at
+    // which its corners go in and come out. Between two such heights,
+    // one of each corner, a brick's face is a straight slope from the
+    // one corner to the other. That is right where the surface slopes
+    // between the two rings, which it is taken to do if the ring half
+    // way between them goes in and comes out about half way between
+    // their heights: within a quarter of the way, and a microbrick
+    // for each height's rounding. Where it does not, the surface is a
+    // cliff between the rings: the column is then cut a microbrick
+    // inside each of the two heights, so that the slope is that short
+    // and what is past it is upright. Only where all three rings go in
+    // and come out as often can their heights be told apart so.
+    let steep = |one: usize, other: usize| -> Vec<i32> {
+        let of = |kind: usize| runs.get(&kind).map_or(&[][..], Vec::as_slice);
+        let rings = [one, other].map(|kind| (kind / kinds) as f64);
+        let between = trace((rings[0] + rings[1]) / 2.0, rings);
+        if of(one).len() != of(other).len() || between.len() != of(one).len() {
+            return Vec::new();
         }
-        // The heights a column is cut across at for the sake of one of its
-        // edges, between corners of these two kinds, besides those at
-        // which its corners go in and come out. Between two such heights,
-        // one of each corner, a brick's face is a straight slope from the
-        // one corner to the other. That is right where the surface slopes
-        // between the two rings, which it is taken to do if the ring half
-        // way between them goes in and comes out about half way between
-        // their heights: within a quarter of the way, and a microbrick
-        // for each height's rounding. Where it does not, the surface is a
-        // cliff between the rings: the column is then cut a microbrick
-        // inside each of the two heights, so that the slope is that short
-        // and what is past it is upright. Only where all three rings go in
-        // and come out as often can their heights be told apart so.
-        let steep = |one: usize, other: usize| -> Vec<i32> {
-            let of = |kind: usize| runs.get(&kind).map_or(&[][..], Vec::as_slice);
-            let rings = [one, other].map(|kind| (kind / kinds) as f64);
-            let apart = (radius(rings[1]) - radius(rings[0])).abs();
-            let between = trace((rings[0] + rings[1]) / 2.0, apart);
-            if of(one).len() != of(other).len() || between.len() != of(one).len() {
-                return Vec::new();
-            }
-            let pairs = of(one).iter().zip(of(other)).zip(&between);
-            let steep = pairs.filter(|((a, b), half)| {
-                (2 * **half - **a - **b).abs() > (**a - **b).abs() / 2 + 2
-            });
-            steep.flat_map(|((a, b), _)| [a.min(b) + 1, a.max(b) - 1]).collect()
-        };
-        // Many columns share an edge's two kinds, so each is worked out once.
-        let cliffs = std::cell::RefCell::new(BTreeMap::new());
-        let cliff = |one: usize, other: usize| -> Vec<i32> {
-            cliffs.borrow_mut().entry((one, other)).or_insert_with(|| steep(one, other)).clone()
-        };
-        // The pieces of an upright column of boxes, by the kinds of its
-        // four corners: each body of it, as bricks from one height to
-        // another with their shapes. Whole boxes one on another are one
-        // brick. Every column whose corners are of the same kinds is the
-        // same, and there are far fewer kinds of column than columns, so
-        // each is worked out once.
-        let column = |corners: [usize; 4]| -> Vec<Piece> {
-            let edges = [(0, 1), (0, 2), (1, 3), (2, 3)];
-            let cliffs: Vec<i32> =
-                edges.into_iter().flat_map(|(a, b)| cliff(corners[a], corners[b])).collect();
-            let across: Vec<i32> = cliffs.iter().chain(&also).copied().collect();
-            let of = |corner: usize| runs.get(&corners[corner]).map_or(&[][..], Vec::as_slice);
-            let all: Vec<Run> = (0..4)
-                .flat_map(|corner| {
-                    of(corner).chunks_exact(2).map(move |run| (corner, run[0], run[1]))
-                })
-                .collect();
-            let piece = |body: Vec<Run>| {
-                let (low, high) = body.iter().fold((i32::MAX, i32::MIN), |(low, high), run| {
-                    (low.min(run.1), high.max(run.2))
-                });
-                // It is one sheet if each corner is in it once, and no
-                // edge of it is a cliff.
-                let once = body.len() == 4 && (0..4).all(|c| body.iter().any(|run| run.0 == c));
-                let sloped = !cliffs.iter().any(|level| low < *level && *level < high);
-                let end =
-                    |c: usize| body.iter().find(|run| run.0 == c).map_or([0; 2], |r| [r.1, r.2]);
-                let sheet = (once && sloped).then(|| std::array::from_fn(end));
-                let mut bricks: Vec<(i32, i32, u8)> = Vec::new();
-                for pair in slabs(&body, &across).windows(2) {
-                    let ((low, under), (high, over)) = (pair[0], pair[1]);
-                    for &shape in pieces(under | over << 4) {
-                        match bricks.last_mut() {
-                            Some(last) if shape == CUBE && *last == (last.0, low, CUBE) => {
-                                last.1 = high
-                            }
-                            _ => bricks.push((low, high, shape)),
+        let pairs = of(one).iter().zip(of(other)).zip(&between);
+        let steep = pairs
+            .filter(|((a, b), half)| (2 * **half - **a - **b).abs() > (**a - **b).abs() / 2 + 2);
+        steep.flat_map(|((a, b), _)| [a.min(b) + 1, a.max(b) - 1]).collect()
+    };
+    // Many columns share an edge's two kinds, so each is worked out once.
+    let cliffs = std::cell::RefCell::new(BTreeMap::new());
+    let cliff = |one: usize, other: usize| -> Vec<i32> {
+        cliffs.borrow_mut().entry((one, other)).or_insert_with(|| steep(one, other)).clone()
+    };
+    // The pieces of an upright column of boxes, by the kinds of its
+    // four corners: each body of it, as bricks from one height to
+    // another with their shapes. Whole boxes one on another are one
+    // brick. Every column whose corners are of the same kinds is the
+    // same, and there are far fewer kinds of column than columns, so
+    // each is worked out once.
+    let column = |corners: [usize; 4]| -> Vec<Piece> {
+        let edges = [(0, 1), (0, 2), (1, 3), (2, 3)];
+        let cliffs: Vec<i32> =
+            edges.into_iter().flat_map(|(a, b)| cliff(corners[a], corners[b])).collect();
+        let across: Vec<i32> = cliffs.iter().chain(also).copied().collect();
+        let of = |corner: usize| runs.get(&corners[corner]).map_or(&[][..], Vec::as_slice);
+        let all: Vec<Run> = (0..4)
+            .flat_map(|corner| of(corner).chunks_exact(2).map(move |run| (corner, run[0], run[1])))
+            .collect();
+        let piece = |body: Vec<Run>| {
+            let (low, high) = body
+                .iter()
+                .fold((i32::MAX, i32::MIN), |(low, high), run| (low.min(run.1), high.max(run.2)));
+            // It is one sheet if each corner is in it once, and no
+            // edge of it is a cliff.
+            let once = body.len() == 4 && (0..4).all(|c| body.iter().any(|run| run.0 == c));
+            let sloped = !cliffs.iter().any(|level| low < *level && *level < high);
+            let end = |c: usize| body.iter().find(|run| run.0 == c).map_or([0; 2], |r| [r.1, r.2]);
+            let sheet = (once && sloped).then(|| std::array::from_fn(end));
+            let mut bricks: Vec<(i32, i32, u8)> = Vec::new();
+            for pair in slabs(&body, &across).windows(2) {
+                let ((low, under), (high, over)) = (pair[0], pair[1]);
+                for &shape in pieces(under | over << 4) {
+                    match bricks.last_mut() {
+                        Some(last) if shape == CUBE && *last == (last.0, low, CUBE) => {
+                            last.1 = high
                         }
+                        _ => bricks.push((low, high, shape)),
                     }
                 }
-                Piece { low, high, sheet, bricks }
-            };
-            bodies(&all).into_iter().map(piece).collect()
+            }
+            Piece { low, high, sheet, bricks }
         };
-        let mut columns: BTreeMap<[usize; 4], Vec<Piece>> = BTreeMap::new();
-        for &(level, i, j) in &boxes {
-            let corners = placed(level, i, j).2;
-            columns.entry(corners).or_insert_with(|| column(corners));
-        }
-        // Whether a box that has finer boxes in it can keep a piece of its
-        // own, from `low` to `high`, and leave them none of it: whether
-        // the finer cuts would add nothing to it. That is so if the piece
-        // is one sheet, and every corner of every finer box within the box
-        // goes into the solid and comes out, once, within half a microbrick of
-        // where the sheet's own faces are there. The top of a ball is kept by the coarsest
-        // boxes so, while the rim of a hole at its foot, in the same
-        // square, is built of the finest.
-        let keeps = |level: usize, i: usize, j: usize, low: i32, high: i32| -> bool {
-            let mut over = columns[&placed(level, i, j).2]
-                .iter()
-                .filter(|piece| piece.low <= high && low <= piece.high);
-            let (Some(piece), None) = (over.next(), over.next()) else { return false };
-            let Some(sheet) = piece.sheet else { return false };
-            let cuts = &levels[level];
-            // How far across the box a place is, along one axis.
-            let share = |at: f64, from: usize| (at - cuts[from]) / (cuts[from + 1] - cuts[from]);
-            (level + 1..=last).all(|finer| {
-                let (cuts, by) = (&levels[finer], step(finer));
-                // The level's cuts that are within the box, along one axis.
-                let within = |from: usize| {
-                    (from << (finer - level)..=(from + 1) << (finer - level))
-                        .filter(|cut| *cut < cuts.len())
-                };
-                within(i).all(|a| {
-                    within(j).all(|b| {
-                        let (along, up) = (share(cuts[a], i), share(cuts[b], j));
-                        // The sheet is two flat faces that meet along
-                        // the line between the two corners on one ring.
-                        let weights = match along + up <= 1.0 {
-                            true => [1.0 - along - up, along, up, 0.0],
-                            false => [0.0, 1.0 - up, 1.0 - along, along + up - 1.0],
-                        };
-                        let found =
-                            runs.get(&corner(a * by, b * by)).map_or(&[][..], Vec::as_slice);
-                        let mut by_it = found
-                            .chunks_exact(2)
-                            .filter(|run| run[0] <= piece.high && piece.low <= run[1]);
-                        let (Some(run), None) = (by_it.next(), by_it.next()) else { return false };
-                        (0..2).all(|end| {
-                            let flat: f64 = (0..4).map(|c| weights[c] * sheet[c][end] as f64).sum();
-                            (run[end] as f64 - flat).abs() <= 0.5
-                        })
+        bodies(&all).into_iter().map(piece).collect()
+    };
+    let mut columns: BTreeMap<[usize; 4], Vec<Piece>> = BTreeMap::new();
+    for &(level, i, j) in &boxes {
+        let corners = placed(level, i, j).2;
+        columns.entry(corners).or_insert_with(|| column(corners));
+    }
+    // Whether a box that has finer boxes in it can keep a piece of its
+    // own, from `low` to `high`, and leave them none of it: whether
+    // the finer cuts would add nothing to it. That is so if the piece
+    // is one sheet, and every corner of every finer box within the box
+    // goes into the solid and comes out, once, within half a microbrick of
+    // where the sheet's own faces are there. The top of a ball is kept by the coarsest
+    // boxes so, while the rim of a hole at its foot, in the same
+    // square, is built of the finest.
+    let keeps = |level: usize, i: usize, j: usize, low: i32, high: i32| -> bool {
+        let mut over = columns[&placed(level, i, j).2]
+            .iter()
+            .filter(|piece| piece.low <= high && low <= piece.high);
+        let (Some(piece), None) = (over.next(), over.next()) else { return false };
+        let Some(sheet) = piece.sheet else { return false };
+        // How far across the box a place is, along one axis.
+        let share = |axis: usize, at: f64, from: usize| {
+            let cuts = &levels[axis][level];
+            (at - cuts[from]) / (cuts[from + 1] - cuts[from])
+        };
+        (level + 1..=last).all(|finer| {
+            let (cuts, by) = ([0, 1].map(|axis| &levels[axis][finer]), step(finer));
+            // The level's cuts that are within the box, along one axis.
+            let within = |from: usize| {
+                (from << (finer - level)..=(from + 1) << (finer - level))
+                    .filter(|cut| *cut < cuts[0].len())
+            };
+            within(i).all(|a| {
+                within(j).all(|b| {
+                    let (along, up) = (share(0, cuts[0][a], i), share(1, cuts[1][b], j));
+                    // The sheet is two flat faces that meet along
+                    // the line between the two corners on one ring.
+                    let weights = match along + up <= 1.0 {
+                        true => [1.0 - along - up, along, up, 0.0],
+                        false => [0.0, 1.0 - up, 1.0 - along, along + up - 1.0],
+                    };
+                    let found = runs.get(&corner(a * by, b * by)).map_or(&[][..], Vec::as_slice);
+                    let mut by_it = found
+                        .chunks_exact(2)
+                        .filter(|run| run[0] <= piece.high && piece.low <= run[1]);
+                    let (Some(run), None) = (by_it.next(), by_it.next()) else { return false };
+                    (0..2).all(|end| {
+                        let flat: f64 = (0..4).map(|c| weights[c] * sheet[c][end] as f64).sum();
+                        (run[end] as f64 - flat).abs() <= 0.5
                     })
                 })
             })
-        };
-        // Each box builds the pieces of its column that no box it is in
-        // has kept: all of them if it has no finer boxes in it, and else
-        // those it can keep, the rest being left to the boxes inside it.
-        let mut bricks = Vec::new();
-        let mut open: Vec<(usize, usize, usize, Vec<[i32; 2]>)> =
-            all(0).map(|(level, i, j)| (level, i, j, Vec::new())).collect();
-        while let Some((level, i, j, mut kept)) = open.pop() {
-            let (x, y, corners) = placed(level, i, j);
-            let halved = halved(level, i, j);
-            for piece in &columns[&corners] {
-                let taken = kept.iter().any(|kept| kept[0] <= piece.high && piece.low <= kept[1]);
-                if taken || (halved && !keeps(level, i, j, piece.low, piece.high)) {
-                    continue;
-                }
-                if halved {
-                    kept.push([piece.low, piece.high]);
-                }
-                for &(from, to, shape) in &piece.bricks {
-                    let ext = [x[1] - x[0], y[1] - y[0], to - from].map(|e| e as u16);
-                    let brick = Brick { min: [x[0], y[0], from], ext, shape, material: 0, colour };
-                    // The other three quarters are this one's mirror images.
-                    let across = brick.across(0, 0);
-                    bricks.extend([brick, across, brick.across(1, 0), across.across(1, 0)]);
-                }
+        })
+    };
+    // Each box builds the pieces of its column that no box it is in
+    // has kept: all of them if it has no finer boxes in it, and else
+    // those it can keep, the rest being left to the boxes inside it.
+    let mut bricks = Vec::new();
+    let mut open: Vec<(usize, usize, usize, Vec<[i32; 2]>)> =
+        all(0).map(|(level, i, j)| (level, i, j, Vec::new())).collect();
+    while let Some((level, i, j, mut kept)) = open.pop() {
+        let (x, y, corners) = placed(level, i, j);
+        let halved = halved(level, i, j);
+        for piece in &columns[&corners] {
+            let taken = kept.iter().any(|kept| kept[0] <= piece.high && piece.low <= kept[1]);
+            if taken || (halved && !keeps(level, i, j, piece.low, piece.high)) {
+                continue;
             }
             if halved {
-                let inside = (0..4).map(|child| (2 * i + child % 2, 2 * j + child / 2));
-                open.extend(inside.map(|(i, j)| (level + 1, i, j, kept.clone())));
+                kept.push([piece.low, piece.high]);
+            }
+            for &(from, to, shape) in &piece.bricks {
+                let ext = [x[1] - x[0], y[1] - y[0], to - from].map(|e| e as u16);
+                let brick = Brick { min: [x[0], y[0], from], ext, shape, material: 0, colour };
+                // The other three quarters are this one's mirror images.
+                let across = brick.across(0, 0);
+                bricks.extend([brick, across, brick.across(1, 0), across.across(1, 0)]);
             }
         }
-        Solid { bricks: merge(crate::solid::trimmed(bricks, &holes)), ..Solid::default() }
+        if halved {
+            let inside = (0..4).map(|child| (2 * i + child % 2, 2 * j + child / 2));
+            open.extend(inside.map(|(i, j)| (level + 1, i, j, kept.clone())));
+        }
     }
+    Solid { bricks: merge(crate::solid::trimmed(bricks, holes)), ..Solid::default() }
 }
 
 #[cfg(test)]
@@ -986,7 +993,7 @@ mod tests {
             let from = dome.points()[point];
             let far = (stands[0] - from[0]).hypot(stands[1] - from[1]);
             assert!(far > 1.0 && far < 4.0, "point {point}: {far}");
-            assert_eq!(dot.even, &[(0, 1), (2, 1), (4, 1)], "Shift moves the points off the axis");
+            assert!(dot.scaled && dot.even.len() == 2 * POINTS, "Shift resizes all of it");
         }
     }
 

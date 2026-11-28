@@ -1,28 +1,32 @@
-//! Rounding: how the section across a band is rounded. A band is as wide
-//! as its thickness and as deep as its depth, and its section is that
-//! rectangle unless it is rounded to the oval that just fits in it: by
-//! level bands that step in towards its top and its foot, or as a round
-//! tube. A circle, an arch and a spline are bands.
+//! The radial profile: the section across a band. A band is as wide as
+//! its thickness and as deep as its depth, and its section is that
+//! rectangle unless it is rounded to the oval that just fits in it: as a
+//! round tube, or by level bands that step in towards its top and its
+//! foot. A circle, an arch and a spline are bands.
 
-/// The ways a band is rounded, as a setting's words, and the same without
-/// the round tube for the forms that are not yet built as one.
-pub const ROUNDINGS: &[&str] = &["none", "bands", "tube"];
+/// The profiles a band can have, as a setting's words, and the same
+/// without the round tube for the forms that are not yet built as one.
+pub const PROFILES: &[&str] = &["none", "tube", "bands"];
 pub const STEPPED: &[&str] = &["none", "bands"];
 pub const NONE: i64 = 0;
-pub const TUBE: i64 = 2;
+/// The round tube's place among [`PROFILES`].
+pub const TUBE: i64 = 1;
 
 /// The level layers a band is built of, from its foot up: each from one
 /// height to another, and how wide the band is there. Every layer is as
 /// much narrower on one side as on the other, so the band keeps its
 /// middle.
 ///
-/// A band that is not rounded is one layer. Rounded, a layer a microbrick
-/// deep is as wide as the oval is at the layer's middle height, to the
-/// nearest that leaves whole microbricks either side, and layers of one
-/// width that lie together are one.
+/// A band that is not `stepped` is one layer. Stepped, a layer a
+/// microbrick deep is as wide as the oval is at the layer's middle
+/// height, to the nearest that leaves whole microbricks either side, and
+/// layers of one width that lie together are one. A microbrick is the
+/// least a brick can be deep, so a band has no more steps than its depth
+/// has layers for: at a depth of 4 it has four layers, two widths, and
+/// one step each side of its top and of its foot.
 /// https://en.wikipedia.org/wiki/Ellipse#Standard_equation
-pub fn layers(rounding: i64, thickness: i64, depth: i64) -> Vec<(i32, i32, i64)> {
-    if rounding == NONE {
+pub fn layers(stepped: bool, thickness: i64, depth: i64) -> Vec<(i32, i32, i64)> {
+    if !stepped {
         return vec![(0, depth as i32, thickness)];
     }
     let half = depth as f64 / 2.0;
@@ -52,9 +56,9 @@ mod tests {
     /// eighth, since a layer is narrowed two microbricks at a time.
     #[test]
     fn the_layers_step_in_as_an_oval_does() {
-        assert_eq!(layers(NONE, 8, 20), [(0, 20, 8)]);
+        assert_eq!(layers(false, 8, 20), [(0, 20, 8)]);
         for (thickness, depth) in [(8, 20), (20, 8), (9, 9), (40, 41), (1, 6), (6, 1)] {
-            let layers = layers(1, thickness, depth);
+            let layers = layers(true, thickness, depth);
             assert_eq!((layers[0].0, layers[layers.len() - 1].1), (0, depth as i32));
             assert!(layers.windows(2).all(|pair| pair[0].1 == pair[1].0 && pair[0].2 != pair[1].2));
             let widths: Vec<i64> = layers.iter().map(|layer| layer.2).collect();

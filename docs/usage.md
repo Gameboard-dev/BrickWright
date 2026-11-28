@@ -42,14 +42,16 @@ A cube, a circle, an arch, a spline, a pyramid, a sphere or a revolve is a form 
 | `circle` | A ring of radius 24, lying flat. |
 | `circle:24x4x4` | A ring of that radius, thickness and depth. |
 | `circle:24x4x4x14x0` | The same stretched 14 further along x, and 0 along y: an oval. |
-| `circle:24x12x12x0x0:tube` | A torus: the last word is the rounding of the band's section, `none`, `bands` (stepped bands) or `tube` (a round tube). |
+| `circle:24x12x12x0x0:tube` | A torus: the last word is the radial profile of the band, `none`, `tube` (a round tube) or `bands` (stepped bands). |
+| `torus` | A torus of radius 24 whose tube is 8 across. |
+| `torus:24x8x8x14x0` | A torus of that radius, thickness and depth, stretched 14 further along x. |
 | `arch` | A round arch 40 wide and 30 high: a half circle on legs 10 long. |
 | `arch:pointed:40x40x0x4x6` | An arch of that kind, span, rise, length of legs, thickness and depth. The kinds are `curved` and `pointed`. |
 | `arch:curved:40x20x10x4x6:1` | A half circle on legs 10 long, filled (`1`) or open (`0`). |
 | `arch:curved:40x30x0x4x6x0x80` | A curved arch with full shoulders: the last number is its fullness, from 0 (a parabola) through 50 (the round arch) to 100 (upright sides under a flatter head). The 0 before it is for not filled. |
-| `arch:curved:40x30x0x10x12x0x50:bands` | The same arch with a thicker band in stepped bands: the last word is the rounding, `none` or `bands`. |
+| `arch:curved:40x30x0x10x12x0x50:bands` | The same arch with a thicker band in stepped bands: the last word is the radial profile, `none` or `bands`. |
 | `spline` | A band 8 thick and 1 deep, as a footpath is, along a curve through four points. |
-| `spline:4x4x1x1:none:3x-20x0x0x0x20x0x20x0x50` | Thickness, depth, closed (`1`) or open, filled or not, the rounding (`none` or `bands`), the number of points, then each point's x, y and smoothing (0 to 100): here a filled loop by three points, the last half smoothed. |
+| `spline:4x4x1x1:none:25x3x-20x0x0x0x20x0x20` | Thickness, depth, closed (`1`) or open, filled or not, the radial profile (`none` or `bands`), the Extent (0 to 100), the number of points, then each point's x and y: here a filled loop by three points. |
 | `pyramid` | A pyramid 24 by 24 at its base and 16 high. |
 | `pyramid:25x17x12` | A pyramid of that base and height. |
 | `pyramid:24x24x16x1` | The same as `pyramid`, hollow: the last number is 1 for hollow and 0 for solid. |
@@ -62,7 +64,7 @@ A cube, a circle, an arch, a spline, a pyramid, a sphere or a revolve is a form 
 | `revolve` | A hat that is a wall 8 thick: a crown, and a brim that dips and turns up. |
 | `revolve:30x0x21x12x14x22x0x44` | A revolve through four control points in turn, each a distance from the axis and then a height. Here a bell. |
 | `revolve:0x30x16x4x30x7x36x12` | A hat: a crown on the axis, a brim that dips to 4 high and turns up to 12 at its rim. |
-| `revolve:16x0x30x26x14x58x22x72x0` | A solid vase, with a belly, a neck and a lip: the 0 after the points is for not hollow. With `1` and a number after it, a wall of that thickness. |
+| `revolve:10x0x18x16x8x35x13x44x0` | A solid vase, with a belly, a neck and a lip: the 0 after the points is for not hollow. With `1` and a number after it, a wall of that thickness. |
 | `synthetic` | A generated landscape. |
 | `shapes` | Every brick shape in every pose, to compare with the game. |
 | `<path>` | A raw brick file (`.bwraw`). |

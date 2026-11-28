@@ -202,6 +202,7 @@ fn form(parts: &[&str]) -> Option<Result<Form, String>> {
                     Kind::Whole { min, max } | Kind::Unseen { min, max } => {
                         format!("a whole number from {min} to {max}")
                     }
+                    Kind::Percent => "a whole number from 0 to 100".into(),
                     Kind::Choice(words) => format!("one of {}", words.join(", ")),
                     Kind::Flag => "0 or 1".into(),
                 };

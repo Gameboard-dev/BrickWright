@@ -73,6 +73,9 @@ const DOT: f32 = 9.0;
 /// How far a dot's middle is from its side of the form, in points.
 const DOT_OFF: f32 = 20.0;
 const DOT_LOOKS: [([u8; 3], f32); 2] = [([60, 130, 255], 0.8), ([150, 200, 255], 1.0)];
+/// The same for a dot that sets a size of the whole form, where the
+/// form's other dots are control points: orange, to be told from them.
+const SIZING_LOOKS: [([u8; 3], f32); 2] = [([255, 140, 40], 0.8), ([255, 195, 130], 1.0)];
 const WHITE: egui::Color32 = egui::Color32::from_rgb(245, 245, 245);
 const INK: egui::Color32 = egui::Color32::from_rgb(30, 30, 30);
 /// The cube of faces: the face chosen, the others, and the outline of the
@@ -263,9 +266,8 @@ enum Drag {
     Ring { was: Grid, middle: Vec3, centre: Vec3, axis: usize, from: f32, begun: bool },
     /// A side of a form by its white dot. With Shift held, the form is
     /// resized evenly. `from` is where along the dot's axis it was taken
-    /// hold of, and where along its second axis if it has one. `turned` is
-    /// how many notches the wheel has been turned with the dot held.
-    Side { handle: Handle, from: [f32; 2], was: Placed, stand: Stand, turned: f32, begun: bool },
+    /// hold of, and where along its second axis if it has one.
+    Side { handle: Handle, from: [f32; 2], was: Placed, stand: Stand, begun: bool },
 }
 
 #[derive(Default)]
@@ -454,17 +456,9 @@ impl Viewport {
         };
         if let (true, Some(at)) = (over_view, at) {
             let scroll = ctx.input(|input| input.smooth_scroll_delta.y);
-            match &mut self.drag {
-                // With a dot held that the wheel has a setting for, the
-                // wheel changes that and the view stays where it is.
-                Drag::Side { handle, turned, .. } if handle.wheel.is_some() => {
-                    *turned += scroll / NOTCH
-                }
-                _ if scroll != 0.0 => {
-                    let (ray, depth) = under(at);
-                    fly.zoom_by(scroll / NOTCH, ray, depth);
-                }
-                _ => {}
+            if scroll != 0.0 {
+                let (ray, depth) = under(at);
+                fly.zoom_by(scroll / NOTCH, ray, depth);
             }
             if pointer.button_pressed(egui::PointerButton::Middle) {
                 self.depth = under(at).1;
@@ -774,7 +768,7 @@ impl Viewport {
                 let to = (*centre - turn * *middle).to_array();
                 change(editor, begun, Command::MoveGrid { grid: was.id, at: to });
             }
-            Drag::Side { handle, from, was, stand, turned, begun } => {
+            Drag::Side { handle, from, was, stand, begun } => {
                 let now = stand.pulled(view, was, *handle, at);
                 let [cells, second] = [0, 1].map(|way| (now[way] - from[way]).round() as i64);
                 // The dot's own setting, or with Shift the settings that
@@ -792,15 +786,30 @@ impl Viewport {
                     from.set(setting, from.get(handle.setting));
                 }
                 let mut form = from;
-                for &(setting, gain) in changed {
-                    form.set(setting, from.get(setting) + gain * cells);
+                if shift && handle.scaled {
+                    // In proportion: as many times what it was as the
+                    // dot's own setting is, or its second where its own
+                    // is nothing, as a revolve's point on the axis has
+                    // only a height.
+                    let (own, by) = match (from.get(handle.setting), handle.also) {
+                        (0, Some((also, ..))) => (from.get(also), second),
+                        (own, _) => (own, cells),
+                    };
+                    let times = (own + by).max(1) as f64 / own.max(1) as f64;
+                    for &(setting, _) in changed {
+                        form.set(setting, (from.get(setting) as f64 * times).round() as i64);
+                    }
+                } else {
+                    for &(setting, gain) in changed {
+                        form.set(setting, from.get(setting) + gain * cells);
+                    }
                 }
                 if let Some((setting, ..)) = handle.also.filter(|_| !shift) {
                     form.set(setting, from.get(setting) + second);
                 }
-                if let Some((setting, gain)) = handle.wheel {
-                    form.set(setting, from.get(setting) + gain * turned.round() as i64);
-                }
+                // What the drag does besides: a spline's dragged point
+                // takes its neighbours with it.
+                let form = form.dragged(&from);
                 let id = was.id;
                 change(editor, begun, Command::Shape { id, form });
                 if handle.anchored {
@@ -964,8 +973,7 @@ fn grip(
         // A whole grid has no dots: they are a form's.
         if let Some(handle) = stand.dot_under(view, stage, &placed, at).filter(|_| !whole) {
             let from = stand.pulled(view, &placed, handle, at);
-            let turned = 0.0;
-            return Some(Drag::Side { handle, from, was: placed, stand, turned, begun: false });
+            return Some(Drag::Side { handle, from, was: placed, stand, begun: false });
         }
     }
     None
@@ -1075,7 +1083,8 @@ fn draw(
     // The dots: balls the card draws, and hides where the form is in
     // front. The one under the pointer is lit.
     for handle in placed.handles().into_iter().filter(|_| !whole) {
-        let (colour, opaque) = DOT_LOOKS[(Some(handle) == lit) as usize];
+        let looks = if handle.sizing { SIZING_LOOKS } else { DOT_LOOKS };
+        let (colour, opaque) = looks[(Some(handle) == lit) as usize];
         marks.push(ball(stand.dot(view, &placed, handle), 2.0 * DOT * scale, colour, opaque));
     }
     if let Some((centre, ways)) = pointers(editor, whole, &placed, &grid, &stand).filter(|_| arrows)
@@ -1369,60 +1378,85 @@ mod tests {
         rig.editor = Editor::new(Document::of(Form::new("spline").unwrap()), Vec::new());
         let id = rig.cube().id;
         rig.editor.apply(Command::Choose { ids: vec![id], toggle: false }).unwrap();
-        let points = |rig: &Rig| rig.cube().form.get(5);
-        let (before, last) = (rig.cube().form, 6 + 3 * 3);
+        let points = |rig: &Rig| rig.cube().form.get(6);
+        let (before, last) = (rig.cube().form, 7 + 2 * 3);
         assert_eq!(points(&rig), 4);
         rig.pull(|h| h.setting == last, 40.0, false);
         let after = rig.cube().form;
         // The point pulled is still the last, with new ones before it.
-        let end = after.get(6 + 3 * (points(&rig) as usize - 1));
+        let end = after.get(7 + 2 * (points(&rig) as usize - 1));
         assert!(end > before.get(last) + 30, "{end}");
         assert!(points(&rig) > 4, "{} points", points(&rig));
         rig.editor.apply(Command::Undo).unwrap();
         assert_eq!(rig.cube().form, before);
     }
 
-    /// With a spline's dot held, the wheel smooths its point and the view
-    /// stays where it is. Let go, the spline keeps its rounded bend with
-    /// nothing left smoothed, and the whole is one step to undo.
+    /// A spline's dragged point takes its neighbours with it as far as
+    /// the spline's Extent reaches, and with none it moves alone. The
+    /// depth and the thickness have dots of their own.
     #[test]
-    fn the_wheel_smooths_a_splines_point_while_its_dot_is_held() {
+    fn a_splines_dragged_point_takes_its_neighbours_by_its_extent() {
+        let pulled = |extent: i64| {
+            let mut rig = Rig::new();
+            let mut spline = Form::new("spline").unwrap();
+            spline.set(5, extent);
+            rig.editor = Editor::new(Document::of(spline), Vec::new());
+            let before = rig.cube();
+            rig.editor.apply(Command::Choose { ids: vec![before.id], toggle: false }).unwrap();
+            // The second point's dot is taken hold of and moved, and
+            // not yet let go: the dots are set anew when it is.
+            let handle = before.handles().into_iter().find(|h| h.setting == 7 + 2).unwrap();
+            let (dot, outward) = rig.dot(&before, handle);
+            let (from, to) = (rig.at(dot), rig.at(dot + outward * 6.0));
+            let button = egui::Event::PointerButton {
+                pos: from,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: Default::default(),
+            };
+            rig.frame(vec![egui::Event::PointerMoved(from)], false);
+            rig.frame(vec![button], false);
+            for step in 1..=8 {
+                let at = from + (to - from) * (step as f32 / 8.0);
+                rig.frame(vec![egui::Event::PointerMoved(at)], false);
+            }
+            let held = rig.cube().form;
+            // The second point's x, and the third's.
+            [7 + 2, 7 + 4].map(|x| held.get(x) - before.form.get(x))
+        };
+        let (alone, together) = (pulled(0), pulled(100));
+        assert!(alone[0] > 3 && alone[1] == 0, "{alone:?}");
+        assert!(together[0] == alone[0] && together[1] > 0, "{together:?}");
+        assert!(together[1] < together[0], "{together:?}");
+        // The orange dots: the depth's and the thickness's.
         let mut rig = Rig::new();
         rig.editor = Editor::new(Document::of(Form::new("spline").unwrap()), Vec::new());
+        let id = rig.cube().id;
+        rig.editor.apply(Command::Choose { ids: vec![id], toggle: false }).unwrap();
+        rig.pull(|h| h.sizing && h.setting == 1, 3.0, false);
+        assert_eq!(rig.cube().form.get(1), 4, "the depth, from 1");
+        rig.pull(|h| h.sizing && h.setting == 0, 2.0, false);
+        assert_eq!(rig.cube().form.get(0), 12, "the thickness, from 8: half either side");
+    }
+
+    /// With Shift, a revolve's dot resizes the whole of it: every point
+    /// moves out from the axis and up from the ground in proportion.
+    #[test]
+    fn with_shift_a_revolves_dot_resizes_the_whole_of_it() {
+        let mut rig = Rig::new();
+        rig.editor = Editor::new(Document::of(Form::new("revolve").unwrap()), Vec::new());
         let before = rig.cube();
         rig.editor.apply(Command::Choose { ids: vec![before.id], toggle: false }).unwrap();
-        // The second point's x, and its smoothing two places on.
-        let second = 6 + 3;
-        let handle = before.handles().into_iter().find(|h| h.setting == second).unwrap();
-        let at = rig.at(rig.dot(&before, handle).0);
-        let button = |pressed| egui::Event::PointerButton {
-            pos: at,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: Default::default(),
-        };
-        let wheel = egui::Event::MouseWheel {
-            unit: egui::MouseWheelUnit::Point,
-            delta: egui::vec2(0.0, 6.0 * NOTCH),
-            phase: egui::TouchPhase::Move,
-            source: egui::MouseWheelSource::Wheel,
-            modifiers: Default::default(),
-        };
-        let eye = rig.view().eye;
-        rig.frame(vec![egui::Event::PointerMoved(at)], false);
-        rig.frame(vec![button(true)], false);
-        rig.frame(vec![wheel], false);
-        for _ in 0..30 {
-            rig.frame(Vec::new(), false);
-        }
-        let held = rig.cube().form;
-        assert!(held.get(second + 2) >= 50, "smoothed {}", held.get(second + 2));
-        assert_eq!((held.get(second), rig.view().eye), (before.form.get(second), eye));
-        rig.frame(vec![button(false)], false);
+        // The last point, at the brim's rim: 36 from the axis.
+        rig.pull(|h| h.setting == 6, 18.0, true);
         let after = rig.cube().form;
-        assert!(after != before.form && (0..64).all(|point| after.get(6 + 3 * point + 2) == 0));
-        rig.editor.apply(Command::Undo).unwrap();
-        assert_eq!(rig.cube().form, before.form);
+        let times = after.get(6) as f64 / before.form.get(6) as f64;
+        assert!(times > 1.3, "{times}");
+        for setting in 0..8 {
+            let wanted = before.form.get(setting) as f64 * times;
+            assert!((after.get(setting) as f64 - wanted).abs() <= 0.5, "setting {setting}");
+        }
+        assert_eq!(after.get(9), before.form.get(9), "its wall is as thick as it was");
     }
 
     #[test]

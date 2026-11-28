@@ -23,7 +23,7 @@
     },
     "circle": {
       "name": "Circle",
-      "help": "A flat band round a circle, lying on the ground: a ring. A band thick enough to reach the centre is a disc. Drag the dots on its sides to stretch it into an oval, and turn it to stand it upright.",
+      "help": "A flat band round a circle, lying on the ground: a ring. A band thick enough to reach the centre is a disc. Drag the dots on its sides to stretch it into an oval, and turn it to stand it upright. With Radial Profile set to Round Tube it is a torus.",
       "settings": {
         "radius": {
           "label": "Radius",
@@ -51,6 +51,40 @@
           "unit": "microbricks",
           "help": "How much further than its radius the circle reaches along y. In the editor it is set by dragging the dots on the circle's y sides.",
           "limit": "A circle reaches at least one microbrick each way, so it cannot be squeezed along y by as much as its radius or more: the stretch is held to 1 less than the radius, below nothing."
+        }
+      }
+    },
+    "torus": {
+      "name": "Torus",
+      "help": "A ring whose band is a round tube: a circle that starts with Radial Profile set to Round Tube. It has the circle's settings and its dots. Drag the dots on its sides to stretch it into an oval; the tube is then as thick as asked where the oval is narrowest, and thicker in proportion where it is longer. Turn it to stand it upright.",
+      "settings": {
+        "radius": {
+          "label": "Radius",
+          "unit": "microbricks",
+          "help": "The radius of the circle the tube follows. Changing it grows the torus evenly, and keeps any stretch it has."
+        },
+        "thickness": {
+          "label": "Thickness",
+          "unit": "microbricks",
+          "help": "How wide the tube is, across the ring. Half of it lies inside the circle, rounded down, and the rest outside. Where it reaches the centre the hole closes. A round tube is 3 microbricks thick at the least.",
+          "limit": "A round tube too thin for the grid to hold is built as the thinnest that can be, and Thickness shows that."
+        },
+        "depth": {
+          "label": "Depth",
+          "unit": "microbricks",
+          "help": "How deep the tube is: its height as it lies flat. As deep as it is thick, its section is a circle; otherwise an oval."
+        },
+        "wide": {
+          "label": "Stretch along X",
+          "unit": "microbricks",
+          "help": "How much further than its radius the torus reaches along x: less than nothing where it is squeezed. In the editor it is set by dragging the dots on the torus's x sides.",
+          "limit": "A torus reaches at least one microbrick each way, so it cannot be squeezed along x by as much as its radius or more: the stretch is held to 1 less than the radius, below nothing."
+        },
+        "long": {
+          "label": "Stretch along Y",
+          "unit": "microbricks",
+          "help": "How much further than its radius the torus reaches along y. In the editor it is set by dragging the dots on the torus's y sides.",
+          "limit": "A torus reaches at least one microbrick each way, so it cannot be squeezed along y by as much as its radius or more: the stretch is held to 1 less than the radius, below nothing."
         }
       }
     },
@@ -103,17 +137,17 @@
     },
     "spline": {
       "name": "Spline",
-      "help": "A flat band along a smooth curve by control points, lying on the ground: a winding wall or a path. Each point has a dot over it: drag it to move the point, and turn the wheel with it held to round off the bend there. When the dot is let go, the dots are set evenly along the whole curve, more of them the longer it is, so there is always one near to bend it by. A place where the curve would come back too close beside itself to be built smoothly is passed over. As a closed loop the curve comes back to its first point; filled as well, it is the shape the loop goes round. Turn it to stand it upright.",
+      "help": "A flat band along a smooth curve through control points, lying on the ground: a winding wall or a path. Each point has a blue dot over it: drag it to move the point. The points near it along the curve come with it, as far as Extent reaches, so a low Extent pulls out a sharp bend and a high one a long gentle bend. When the dot is let go, the dots are set evenly along the whole curve, more of them the longer it is, so there is always one near to bend it by. Two orange dots set sizes of the whole band: the one above its middle its Depth, and the one at its side its Thickness. A place where the curve would come back too close beside itself to be built smoothly is passed over. As a closed loop the curve comes back to its first point; filled as well, it is the shape the loop goes round. Turn it to stand it upright.",
       "settings": {
         "thickness": {
           "label": "Thickness",
           "unit": "microbricks",
-          "help": "How wide the band is in the curve's plane: half of it lies either side of the curve."
+          "help": "How wide the band is in the curve's plane: half of it lies either side of the curve. The orange dot at the band's side sets it too."
         },
         "depth": {
           "label": "Depth",
           "unit": "microbricks",
-          "help": "How deep the band is: its height as it lies flat."
+          "help": "How deep the band is: its height as it lies flat. The orange dot above the band's middle sets it too."
         },
         "closed": {
           "label": "Closed loop",
@@ -124,6 +158,11 @@
           "label": "Fill the area the curve encloses",
           "unit": "",
           "help": "Fills what a closed curve goes round: the floor of a pond, not only its bank."
+        },
+        "extent": {
+          "label": "Extent",
+          "unit": "%",
+          "help": "How far along the curve a dragged point takes the other points with it, either side of itself, as a share of the curve's length. At 0 the point moves alone, and pulled far it makes a sharp bend. Higher, the points beside it come most of the way and those farther along less, so the bend is longer and gentler. Points past the Extent stay where they are. It changes what the next drag does, not the curve as it is."
         },
         "points": {
           "label": "Points",
@@ -141,11 +180,6 @@
           "unit": "microbricks",
           "help": "Where control point 1 is along y, from the form's own middle."
         },
-        "smooth_1": {
-          "label": "Smoothing of point 1",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 1. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_2": {
           "label": "Point 2 along X",
           "unit": "microbricks",
@@ -155,11 +189,6 @@
           "label": "Point 2 along Y",
           "unit": "microbricks",
           "help": "Where control point 2 is along y, from the form's own middle."
-        },
-        "smooth_2": {
-          "label": "Smoothing of point 2",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 2. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_3": {
           "label": "Point 3 along X",
@@ -171,11 +200,6 @@
           "unit": "microbricks",
           "help": "Where control point 3 is along y, from the form's own middle."
         },
-        "smooth_3": {
-          "label": "Smoothing of point 3",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 3. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_4": {
           "label": "Point 4 along X",
           "unit": "microbricks",
@@ -185,11 +209,6 @@
           "label": "Point 4 along Y",
           "unit": "microbricks",
           "help": "Where control point 4 is along y, from the form's own middle."
-        },
-        "smooth_4": {
-          "label": "Smoothing of point 4",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 4. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_5": {
           "label": "Point 5 along X",
@@ -201,11 +220,6 @@
           "unit": "microbricks",
           "help": "Where control point 5 is along y, from the form's own middle."
         },
-        "smooth_5": {
-          "label": "Smoothing of point 5",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 5. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_6": {
           "label": "Point 6 along X",
           "unit": "microbricks",
@@ -215,11 +229,6 @@
           "label": "Point 6 along Y",
           "unit": "microbricks",
           "help": "Where control point 6 is along y, from the form's own middle."
-        },
-        "smooth_6": {
-          "label": "Smoothing of point 6",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 6. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_7": {
           "label": "Point 7 along X",
@@ -231,11 +240,6 @@
           "unit": "microbricks",
           "help": "Where control point 7 is along y, from the form's own middle."
         },
-        "smooth_7": {
-          "label": "Smoothing of point 7",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 7. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_8": {
           "label": "Point 8 along X",
           "unit": "microbricks",
@@ -245,11 +249,6 @@
           "label": "Point 8 along Y",
           "unit": "microbricks",
           "help": "Where control point 8 is along y, from the form's own middle."
-        },
-        "smooth_8": {
-          "label": "Smoothing of point 8",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 8. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_9": {
           "label": "Point 9 along X",
@@ -261,11 +260,6 @@
           "unit": "microbricks",
           "help": "Where control point 9 is along y, from the form's own middle."
         },
-        "smooth_9": {
-          "label": "Smoothing of point 9",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 9. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_10": {
           "label": "Point 10 along X",
           "unit": "microbricks",
@@ -275,11 +269,6 @@
           "label": "Point 10 along Y",
           "unit": "microbricks",
           "help": "Where control point 10 is along y, from the form's own middle."
-        },
-        "smooth_10": {
-          "label": "Smoothing of point 10",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 10. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_11": {
           "label": "Point 11 along X",
@@ -291,11 +280,6 @@
           "unit": "microbricks",
           "help": "Where control point 11 is along y, from the form's own middle."
         },
-        "smooth_11": {
-          "label": "Smoothing of point 11",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 11. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_12": {
           "label": "Point 12 along X",
           "unit": "microbricks",
@@ -305,11 +289,6 @@
           "label": "Point 12 along Y",
           "unit": "microbricks",
           "help": "Where control point 12 is along y, from the form's own middle."
-        },
-        "smooth_12": {
-          "label": "Smoothing of point 12",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 12. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_13": {
           "label": "Point 13 along X",
@@ -321,11 +300,6 @@
           "unit": "microbricks",
           "help": "Where control point 13 is along y, from the form's own middle."
         },
-        "smooth_13": {
-          "label": "Smoothing of point 13",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 13. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_14": {
           "label": "Point 14 along X",
           "unit": "microbricks",
@@ -335,11 +309,6 @@
           "label": "Point 14 along Y",
           "unit": "microbricks",
           "help": "Where control point 14 is along y, from the form's own middle."
-        },
-        "smooth_14": {
-          "label": "Smoothing of point 14",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 14. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_15": {
           "label": "Point 15 along X",
@@ -351,11 +320,6 @@
           "unit": "microbricks",
           "help": "Where control point 15 is along y, from the form's own middle."
         },
-        "smooth_15": {
-          "label": "Smoothing of point 15",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 15. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_16": {
           "label": "Point 16 along X",
           "unit": "microbricks",
@@ -365,11 +329,6 @@
           "label": "Point 16 along Y",
           "unit": "microbricks",
           "help": "Where control point 16 is along y, from the form's own middle."
-        },
-        "smooth_16": {
-          "label": "Smoothing of point 16",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 16. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_17": {
           "label": "Point 17 along X",
@@ -381,11 +340,6 @@
           "unit": "microbricks",
           "help": "Where control point 17 is along y, from the form's own middle."
         },
-        "smooth_17": {
-          "label": "Smoothing of point 17",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 17. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_18": {
           "label": "Point 18 along X",
           "unit": "microbricks",
@@ -395,11 +349,6 @@
           "label": "Point 18 along Y",
           "unit": "microbricks",
           "help": "Where control point 18 is along y, from the form's own middle."
-        },
-        "smooth_18": {
-          "label": "Smoothing of point 18",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 18. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_19": {
           "label": "Point 19 along X",
@@ -411,11 +360,6 @@
           "unit": "microbricks",
           "help": "Where control point 19 is along y, from the form's own middle."
         },
-        "smooth_19": {
-          "label": "Smoothing of point 19",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 19. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_20": {
           "label": "Point 20 along X",
           "unit": "microbricks",
@@ -425,11 +369,6 @@
           "label": "Point 20 along Y",
           "unit": "microbricks",
           "help": "Where control point 20 is along y, from the form's own middle."
-        },
-        "smooth_20": {
-          "label": "Smoothing of point 20",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 20. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_21": {
           "label": "Point 21 along X",
@@ -441,11 +380,6 @@
           "unit": "microbricks",
           "help": "Where control point 21 is along y, from the form's own middle."
         },
-        "smooth_21": {
-          "label": "Smoothing of point 21",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 21. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_22": {
           "label": "Point 22 along X",
           "unit": "microbricks",
@@ -455,11 +389,6 @@
           "label": "Point 22 along Y",
           "unit": "microbricks",
           "help": "Where control point 22 is along y, from the form's own middle."
-        },
-        "smooth_22": {
-          "label": "Smoothing of point 22",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 22. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_23": {
           "label": "Point 23 along X",
@@ -471,11 +400,6 @@
           "unit": "microbricks",
           "help": "Where control point 23 is along y, from the form's own middle."
         },
-        "smooth_23": {
-          "label": "Smoothing of point 23",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 23. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_24": {
           "label": "Point 24 along X",
           "unit": "microbricks",
@@ -485,11 +409,6 @@
           "label": "Point 24 along Y",
           "unit": "microbricks",
           "help": "Where control point 24 is along y, from the form's own middle."
-        },
-        "smooth_24": {
-          "label": "Smoothing of point 24",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 24. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_25": {
           "label": "Point 25 along X",
@@ -501,11 +420,6 @@
           "unit": "microbricks",
           "help": "Where control point 25 is along y, from the form's own middle."
         },
-        "smooth_25": {
-          "label": "Smoothing of point 25",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 25. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_26": {
           "label": "Point 26 along X",
           "unit": "microbricks",
@@ -515,11 +429,6 @@
           "label": "Point 26 along Y",
           "unit": "microbricks",
           "help": "Where control point 26 is along y, from the form's own middle."
-        },
-        "smooth_26": {
-          "label": "Smoothing of point 26",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 26. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_27": {
           "label": "Point 27 along X",
@@ -531,11 +440,6 @@
           "unit": "microbricks",
           "help": "Where control point 27 is along y, from the form's own middle."
         },
-        "smooth_27": {
-          "label": "Smoothing of point 27",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 27. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_28": {
           "label": "Point 28 along X",
           "unit": "microbricks",
@@ -545,11 +449,6 @@
           "label": "Point 28 along Y",
           "unit": "microbricks",
           "help": "Where control point 28 is along y, from the form's own middle."
-        },
-        "smooth_28": {
-          "label": "Smoothing of point 28",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 28. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_29": {
           "label": "Point 29 along X",
@@ -561,11 +460,6 @@
           "unit": "microbricks",
           "help": "Where control point 29 is along y, from the form's own middle."
         },
-        "smooth_29": {
-          "label": "Smoothing of point 29",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 29. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_30": {
           "label": "Point 30 along X",
           "unit": "microbricks",
@@ -575,11 +469,6 @@
           "label": "Point 30 along Y",
           "unit": "microbricks",
           "help": "Where control point 30 is along y, from the form's own middle."
-        },
-        "smooth_30": {
-          "label": "Smoothing of point 30",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 30. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_31": {
           "label": "Point 31 along X",
@@ -591,11 +480,6 @@
           "unit": "microbricks",
           "help": "Where control point 31 is along y, from the form's own middle."
         },
-        "smooth_31": {
-          "label": "Smoothing of point 31",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 31. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_32": {
           "label": "Point 32 along X",
           "unit": "microbricks",
@@ -605,11 +489,6 @@
           "label": "Point 32 along Y",
           "unit": "microbricks",
           "help": "Where control point 32 is along y, from the form's own middle."
-        },
-        "smooth_32": {
-          "label": "Smoothing of point 32",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 32. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_33": {
           "label": "Point 33 along X",
@@ -621,11 +500,6 @@
           "unit": "microbricks",
           "help": "Where control point 33 is along y, from the form's own middle."
         },
-        "smooth_33": {
-          "label": "Smoothing of point 33",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 33. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_34": {
           "label": "Point 34 along X",
           "unit": "microbricks",
@@ -635,11 +509,6 @@
           "label": "Point 34 along Y",
           "unit": "microbricks",
           "help": "Where control point 34 is along y, from the form's own middle."
-        },
-        "smooth_34": {
-          "label": "Smoothing of point 34",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 34. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_35": {
           "label": "Point 35 along X",
@@ -651,11 +520,6 @@
           "unit": "microbricks",
           "help": "Where control point 35 is along y, from the form's own middle."
         },
-        "smooth_35": {
-          "label": "Smoothing of point 35",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 35. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_36": {
           "label": "Point 36 along X",
           "unit": "microbricks",
@@ -665,11 +529,6 @@
           "label": "Point 36 along Y",
           "unit": "microbricks",
           "help": "Where control point 36 is along y, from the form's own middle."
-        },
-        "smooth_36": {
-          "label": "Smoothing of point 36",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 36. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_37": {
           "label": "Point 37 along X",
@@ -681,11 +540,6 @@
           "unit": "microbricks",
           "help": "Where control point 37 is along y, from the form's own middle."
         },
-        "smooth_37": {
-          "label": "Smoothing of point 37",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 37. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_38": {
           "label": "Point 38 along X",
           "unit": "microbricks",
@@ -695,11 +549,6 @@
           "label": "Point 38 along Y",
           "unit": "microbricks",
           "help": "Where control point 38 is along y, from the form's own middle."
-        },
-        "smooth_38": {
-          "label": "Smoothing of point 38",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 38. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_39": {
           "label": "Point 39 along X",
@@ -711,11 +560,6 @@
           "unit": "microbricks",
           "help": "Where control point 39 is along y, from the form's own middle."
         },
-        "smooth_39": {
-          "label": "Smoothing of point 39",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 39. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_40": {
           "label": "Point 40 along X",
           "unit": "microbricks",
@@ -725,11 +569,6 @@
           "label": "Point 40 along Y",
           "unit": "microbricks",
           "help": "Where control point 40 is along y, from the form's own middle."
-        },
-        "smooth_40": {
-          "label": "Smoothing of point 40",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 40. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_41": {
           "label": "Point 41 along X",
@@ -741,11 +580,6 @@
           "unit": "microbricks",
           "help": "Where control point 41 is along y, from the form's own middle."
         },
-        "smooth_41": {
-          "label": "Smoothing of point 41",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 41. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_42": {
           "label": "Point 42 along X",
           "unit": "microbricks",
@@ -755,11 +589,6 @@
           "label": "Point 42 along Y",
           "unit": "microbricks",
           "help": "Where control point 42 is along y, from the form's own middle."
-        },
-        "smooth_42": {
-          "label": "Smoothing of point 42",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 42. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_43": {
           "label": "Point 43 along X",
@@ -771,11 +600,6 @@
           "unit": "microbricks",
           "help": "Where control point 43 is along y, from the form's own middle."
         },
-        "smooth_43": {
-          "label": "Smoothing of point 43",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 43. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_44": {
           "label": "Point 44 along X",
           "unit": "microbricks",
@@ -785,11 +609,6 @@
           "label": "Point 44 along Y",
           "unit": "microbricks",
           "help": "Where control point 44 is along y, from the form's own middle."
-        },
-        "smooth_44": {
-          "label": "Smoothing of point 44",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 44. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_45": {
           "label": "Point 45 along X",
@@ -801,11 +620,6 @@
           "unit": "microbricks",
           "help": "Where control point 45 is along y, from the form's own middle."
         },
-        "smooth_45": {
-          "label": "Smoothing of point 45",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 45. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_46": {
           "label": "Point 46 along X",
           "unit": "microbricks",
@@ -815,11 +629,6 @@
           "label": "Point 46 along Y",
           "unit": "microbricks",
           "help": "Where control point 46 is along y, from the form's own middle."
-        },
-        "smooth_46": {
-          "label": "Smoothing of point 46",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 46. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_47": {
           "label": "Point 47 along X",
@@ -831,11 +640,6 @@
           "unit": "microbricks",
           "help": "Where control point 47 is along y, from the form's own middle."
         },
-        "smooth_47": {
-          "label": "Smoothing of point 47",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 47. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_48": {
           "label": "Point 48 along X",
           "unit": "microbricks",
@@ -845,11 +649,6 @@
           "label": "Point 48 along Y",
           "unit": "microbricks",
           "help": "Where control point 48 is along y, from the form's own middle."
-        },
-        "smooth_48": {
-          "label": "Smoothing of point 48",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 48. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_49": {
           "label": "Point 49 along X",
@@ -861,11 +660,6 @@
           "unit": "microbricks",
           "help": "Where control point 49 is along y, from the form's own middle."
         },
-        "smooth_49": {
-          "label": "Smoothing of point 49",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 49. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_50": {
           "label": "Point 50 along X",
           "unit": "microbricks",
@@ -875,11 +669,6 @@
           "label": "Point 50 along Y",
           "unit": "microbricks",
           "help": "Where control point 50 is along y, from the form's own middle."
-        },
-        "smooth_50": {
-          "label": "Smoothing of point 50",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 50. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_51": {
           "label": "Point 51 along X",
@@ -891,11 +680,6 @@
           "unit": "microbricks",
           "help": "Where control point 51 is along y, from the form's own middle."
         },
-        "smooth_51": {
-          "label": "Smoothing of point 51",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 51. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_52": {
           "label": "Point 52 along X",
           "unit": "microbricks",
@@ -905,11 +689,6 @@
           "label": "Point 52 along Y",
           "unit": "microbricks",
           "help": "Where control point 52 is along y, from the form's own middle."
-        },
-        "smooth_52": {
-          "label": "Smoothing of point 52",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 52. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_53": {
           "label": "Point 53 along X",
@@ -921,11 +700,6 @@
           "unit": "microbricks",
           "help": "Where control point 53 is along y, from the form's own middle."
         },
-        "smooth_53": {
-          "label": "Smoothing of point 53",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 53. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_54": {
           "label": "Point 54 along X",
           "unit": "microbricks",
@@ -935,11 +709,6 @@
           "label": "Point 54 along Y",
           "unit": "microbricks",
           "help": "Where control point 54 is along y, from the form's own middle."
-        },
-        "smooth_54": {
-          "label": "Smoothing of point 54",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 54. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_55": {
           "label": "Point 55 along X",
@@ -951,11 +720,6 @@
           "unit": "microbricks",
           "help": "Where control point 55 is along y, from the form's own middle."
         },
-        "smooth_55": {
-          "label": "Smoothing of point 55",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 55. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_56": {
           "label": "Point 56 along X",
           "unit": "microbricks",
@@ -965,11 +729,6 @@
           "label": "Point 56 along Y",
           "unit": "microbricks",
           "help": "Where control point 56 is along y, from the form's own middle."
-        },
-        "smooth_56": {
-          "label": "Smoothing of point 56",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 56. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_57": {
           "label": "Point 57 along X",
@@ -981,11 +740,6 @@
           "unit": "microbricks",
           "help": "Where control point 57 is along y, from the form's own middle."
         },
-        "smooth_57": {
-          "label": "Smoothing of point 57",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 57. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_58": {
           "label": "Point 58 along X",
           "unit": "microbricks",
@@ -995,11 +749,6 @@
           "label": "Point 58 along Y",
           "unit": "microbricks",
           "help": "Where control point 58 is along y, from the form's own middle."
-        },
-        "smooth_58": {
-          "label": "Smoothing of point 58",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 58. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_59": {
           "label": "Point 59 along X",
@@ -1011,11 +760,6 @@
           "unit": "microbricks",
           "help": "Where control point 59 is along y, from the form's own middle."
         },
-        "smooth_59": {
-          "label": "Smoothing of point 59",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 59. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_60": {
           "label": "Point 60 along X",
           "unit": "microbricks",
@@ -1025,11 +769,6 @@
           "label": "Point 60 along Y",
           "unit": "microbricks",
           "help": "Where control point 60 is along y, from the form's own middle."
-        },
-        "smooth_60": {
-          "label": "Smoothing of point 60",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 60. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_61": {
           "label": "Point 61 along X",
@@ -1041,11 +780,6 @@
           "unit": "microbricks",
           "help": "Where control point 61 is along y, from the form's own middle."
         },
-        "smooth_61": {
-          "label": "Smoothing of point 61",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 61. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_62": {
           "label": "Point 62 along X",
           "unit": "microbricks",
@@ -1055,11 +789,6 @@
           "label": "Point 62 along Y",
           "unit": "microbricks",
           "help": "Where control point 62 is along y, from the form's own middle."
-        },
-        "smooth_62": {
-          "label": "Smoothing of point 62",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 62. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         },
         "x_63": {
           "label": "Point 63 along X",
@@ -1071,11 +800,6 @@
           "unit": "microbricks",
           "help": "Where control point 63 is along y, from the form's own middle."
         },
-        "smooth_63": {
-          "label": "Smoothing of point 63",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 63. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
-        },
         "x_64": {
           "label": "Point 64 along X",
           "unit": "microbricks",
@@ -1085,17 +809,12 @@
           "label": "Point 64 along Y",
           "unit": "microbricks",
           "help": "Where control point 64 is along y, from the form's own middle."
-        },
-        "smooth_64": {
-          "label": "Smoothing of point 64",
-          "unit": "%",
-          "help": "How far the curve is let off going through control point 64. At 0 it goes through the point. At 100 the point is a Bézier handle that the curve is only drawn towards, so the bend there is rounded off. In the editor it is set by turning the wheel with the point's dot held."
         }
       }
     },
     "revolve": {
       "name": "Revolve",
-      "help": "An outline turned round an upright axis: a bowl, a bell, a dome, a vase, a cone, or a hat whose brim dips and turns up. Four control points each say how far the surface is from the axis and how high, and a smooth curve goes through them in turn. Each has a dot on the form: drag it out and in, and up and down. With Shift, every point that is off the axis moves out or in with it. Hollow, it is a wall along the curve; not hollow, it is all that lies between the curve and the axis. It is built of flat facets with no steps.",
+      "help": "An outline turned round an upright axis: a bowl, a bell, a dome, a vase, a cone, or a hat whose brim dips and turns up. Four control points each say how far the surface is from the axis and how high, and a smooth curve goes through them in turn. Each has a dot on the form: drag it out and in, and up and down. With Shift the whole revolve is resized: every point moves out from the axis and up from the ground in proportion, so the outline keeps its shape. Hollow, it is a wall along the curve; not hollow, it is all that lies between the curve and the axis. It is built of flat facets with no steps.",
       "settings": {
         "radius_1": {
           "label": "Radius 1",
@@ -1292,14 +1011,14 @@
     "cut_4_z_to": {
       "help": "Where the block of cut 4 ends along z, in hundredths of the form's size along z. It is never less than where the block begins."
     },
-    "rounding": {
-      "label": "Rounding",
+    "profile": {
+      "label": "Radial Profile",
       "unit": "",
-      "help": "How the band's section is rounded. A band is as wide as its Thickness and as deep as its Depth, and its section is that rectangle unless it is rounded to the oval that just fits in it. Stepped bands builds the oval of level bands that step in towards its top and its foot. Round tube builds it smooth, with sloped bricks: a circle is then a torus, and it is not stretched, so its sides' dots change its radius. An arch and a spline have no round tube yet.",
+      "help": "The section across the band. A band is as wide as its Thickness and as deep as its Depth, and with None its section is that rectangle. The other two round it to the oval that just fits in the rectangle. Round Tube builds the oval smooth, with sloped bricks: a circle is then a torus. Stepped Bands builds it of level bands, a microbrick deep each, that step in towards its top and its foot; a microbrick is the least a brick can be deep, so a band 4 deep has one step each side and a deeper band has more. An arch and a spline have no round tube yet.",
       "choices": {
         "none": "None",
-        "bands": "Stepped bands",
-        "tube": "Round tube"
+        "tube": "Round Tube",
+        "bands": "Stepped Bands"
       }
     }
   },
@@ -1355,6 +1074,7 @@
     "preset": "Outlines to start from. Choosing one moves the four control points to that outline and changes nothing else: Hollow, Thickness and the cuts stay. The dots can then be dragged as before.",
     "preset_sombrero": "Sombrero",
     "preset_onion": "Onion dome",
+    "preset_bell": "Bell",
     "preset_vase": "Vase",
     "preset_bowl": "Bowl",
     "preset_cone": "Cone",

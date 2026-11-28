@@ -17,14 +17,14 @@
 pub mod arch;
 pub mod circle;
 pub mod cube;
+pub mod profile;
 pub mod pyramid;
 pub mod revolve;
-pub mod rounding;
 pub mod sphere;
 pub mod spline;
 
 pub use arch::Arch;
-pub use circle::Circle;
+pub use circle::{Circle, Torus};
 pub use cube::Cube;
 pub use pyramid::Pyramid;
 pub use revolve::Revolve;
@@ -54,6 +54,9 @@ pub enum Kind {
     /// A whole number that the panel does not show: it is set by dragging
     /// a dot on the form, and kept in saves like any other.
     Unseen { min: i64, max: i64 },
+    /// A share in hundredths, from 0 to 100, which the panel shows as a
+    /// slider.
+    Percent,
     /// One of a list of words.
     Choice(&'static [&'static str]),
     /// On or off.
@@ -65,6 +68,7 @@ impl Kind {
     pub fn clamp(self, value: i64) -> i64 {
         match self {
             Kind::Whole { min, max } | Kind::Unseen { min, max } => value.clamp(min, max),
+            Kind::Percent => value.clamp(0, 100),
             Kind::Choice(words) => value.clamp(0, words.len() as i64 - 1),
             Kind::Flag => (value != 0) as i64,
         }
@@ -130,9 +134,16 @@ pub struct Handle {
     /// control point moves along x and y, and its dot stands on the
     /// band's top.
     pub stands: Option<(usize, bool)>,
-    /// A setting the wheel changes while the dot is held, and by how much
-    /// for each notch: a spline's control point is smoothed so.
-    pub wheel: Option<(usize, i64)>,
+    /// Whether Shift changes the `even` settings in proportion, and not
+    /// each by its gain: each is made as many times what it was as the
+    /// dot's own setting is, or its second setting where its own is
+    /// nothing. A revolve's control points all move out from the axis and
+    /// up from the ground together so, and it keeps its outline.
+    pub scaled: bool,
+    /// Whether the dot sets a size of the whole form, where the form's
+    /// other dots are control points: it is drawn in another colour, to
+    /// be told from them.
+    pub sizing: bool,
 }
 
 impl Handle {
@@ -150,7 +161,8 @@ impl Handle {
             inset: 0,
             also: None,
             stands: None,
-            wheel: None,
+            scaled: false,
+            sizing: false,
         }
     }
 }
@@ -163,6 +175,16 @@ impl Form {
         match self {
             Form::Spline(spline) => spline.builds(),
             _ => true,
+        }
+    }
+
+    /// The form as a drag of one of its dots leaves it at each step, from
+    /// what it was when the drag began: a spline's dragged point takes
+    /// its neighbours with it.
+    pub fn dragged(&self, was: &Form) -> Form {
+        match (self, was) {
+            (Form::Spline(now), Form::Spline(was)) => Form::Spline(now.pulled(was)),
+            _ => *self,
         }
     }
 
@@ -391,7 +413,7 @@ macro_rules! forms {
     };
 }
 
-forms!(Cube, Circle, Arch, Spline, Pyramid, Sphere, Revolve);
+forms!(Cube, Circle, Torus, Arch, Spline, Pyramid, Sphere, Revolve);
 
 /// How many forms' boxes are kept (see [`Form::bounds`]).
 const KEEP: usize = 8;
@@ -461,8 +483,11 @@ mod tests {
             assert_eq!(form.bounds(), (low, high), "{key}");
             // Dragging a handle a cell moves its side of the box that far.
             // A handle in from its side is on a part of the form that is
-            // not its widest, and moves that part alone.
-            for handle in form.handles().into_iter().filter(|handle| handle.inset == 0) {
+            // not its widest, and moves that part alone. A dot that
+            // sizes a band along a curve moves the box's side only where
+            // the curve runs along it, which the form's own tests see to.
+            let sides = |handle: &Handle| handle.inset == 0 && !handle.sizing;
+            for handle in form.handles().into_iter().filter(sides) {
                 let mut grown = form;
                 grown.set(handle.setting, form.get(handle.setting) + handle.gain);
                 let (was, now) = (form.bounds(), grown.bounds());

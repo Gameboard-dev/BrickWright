@@ -10,7 +10,7 @@
 //! The arch can stand on straight legs: the opening and the band then begin
 //! that far above the ground, and go straight down to it.
 
-use super::rounding::{self, layers, STEPPED};
+use super::profile::{self, layers, STEPPED};
 use super::{form, Handle, Kind};
 use crate::merge::LONGEST;
 use crate::region::Region;
@@ -42,8 +42,8 @@ form! {
         /// the round arch at 50, and upright sides under a flatter head
         /// at 100.
         fullness: Kind::Whole { min: 0, max: 100 } => 50; if |form| form.kind == CURVED,
-        /// How the band's section is rounded.
-        rounding: Kind::Choice(STEPPED) => rounding::NONE,
+        /// The section across the band.
+        profile: Kind::Choice(STEPPED) => profile::NONE,
     }
 }
 
@@ -207,7 +207,10 @@ impl Arch {
             };
             Slab { region, axis: 1, from: front + from, to: front + to, colour }
         };
-        layers(self.rounding, self.thickness, self.depth).into_iter().map(slab).collect()
+        layers(self.profile != profile::NONE, self.thickness, self.depth)
+            .into_iter()
+            .map(slab)
+            .collect()
     }
 }
 
@@ -237,7 +240,7 @@ mod tests {
     #[test]
     fn stepped_bands_narrow_towards_the_front_and_the_back() {
         let plain = Arch { thickness: 10, depth: 12, ..Arch::default() };
-        let stepped = Arch { rounding: 1, ..plain };
+        let stepped = Arch { profile: 1, ..plain };
         let (was, now) = (build(&plain.solid([0; 4])), build(&stepped.solid([0; 4])));
         let exact = |b: &[Brick]| b.iter().map(Brick::volume6).sum::<i64>();
         let share = exact(&now) as f64 / exact(&was) as f64;

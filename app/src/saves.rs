@@ -42,7 +42,7 @@ pub const MOST_BYTES: u64 = 8 << 20;
 /// A setting's value as JSON: a number, a choice's word, or true and false.
 pub fn value_out(kind: Kind, value: i64) -> Value {
     match kind {
-        Kind::Whole { .. } | Kind::Unseen { .. } => json!(value),
+        Kind::Whole { .. } | Kind::Unseen { .. } | Kind::Percent => json!(value),
         Kind::Choice(words) => json!(words[value as usize]),
         Kind::Flag => json!(value != 0),
     }
@@ -54,6 +54,7 @@ pub fn value_in(kind: Kind, value: &Value) -> Result<i64, String> {
         Kind::Whole { min, max } | Kind::Unseen { min, max } => {
             value.as_i64().filter(|v| (min..=max).contains(v))
         }
+        Kind::Percent => value.as_i64().filter(|v| (0..=100).contains(v)),
         Kind::Choice(words) => value
             .as_str()
             .and_then(|word| words.iter().position(|w| *w == word))
@@ -64,6 +65,7 @@ pub fn value_in(kind: Kind, value: &Value) -> Result<i64, String> {
         Kind::Whole { min, max } | Kind::Unseen { min, max } => {
             format!("a whole number from {min} to {max}")
         }
+        Kind::Percent => "a whole number from 0 to 100".into(),
         Kind::Choice(words) => format!("one of \"{}\"", words.join("\", \"")),
         Kind::Flag => "true or false".into(),
     })
