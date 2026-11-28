@@ -872,10 +872,13 @@ fn pointers(
 }
 
 /// The pointer to show over a ring, an arrow or a dot: the resize arrows
-/// that lie nearest the way it moves on the screen. A dot and an arrow
-/// move along a line; a ring moves along itself, round its middle.
+/// that lie nearest the way it moves on the screen. An arrow moves along
+/// a line, and so does a dot with one setting; a ring moves along itself,
+/// round its middle. A dot that moves two ways, as a spline's control
+/// point does, shows the four arrows of a move.
 fn pointer_for(view: &View, grip: &Drag, at: Option<Vec2>) -> Option<egui::CursorIcon> {
     let (from, along) = match *grip {
+        Drag::Side { handle, .. } if handle.also.is_some() => return Some(egui::CursorIcon::Move),
         Drag::Side { handle, was, stand, .. } => {
             let (from, along, _) = stand.side(&was, handle);
             (from, along)
@@ -1176,6 +1179,8 @@ mod tests {
         controls: Controls,
         /// The time egui is told, which each frame moves on.
         clock: f64,
+        /// The pointer the last frame asked for.
+        icon: egui::CursorIcon,
     }
 
     impl Rig {
@@ -1190,6 +1195,7 @@ mod tests {
                 panel: Panel::default(),
                 controls: Controls::default(),
                 clock: 0.0,
+                icon: egui::CursorIcon::Default,
             }
         }
 
@@ -1217,12 +1223,13 @@ mod tests {
             let input =
                 egui::RawInput { screen_rect: Some(rect), events, time, ..Default::default() };
             let stage = Stage::built(&self.editor);
-            let Rig { context, viewport, editor, fly, panel, controls, .. } = self;
+            let Rig { context, viewport, editor, fly, panel, controls, icon, .. } = self;
             let mut flying = false;
-            let _ = context.run_ui(input, |ui| {
+            let output = context.run_ui(input, |ui| {
                 flying =
                     viewport.show(ui.ctx(), rect, editor, &stage, fly, panel, controls, true, 0.016)
             });
+            *icon = output.platform_output.cursor_icon;
             flying
         }
 
@@ -1437,6 +1444,49 @@ mod tests {
         assert_eq!(rig.cube().form.get(1), 4, "the depth, from 1");
         rig.pull(|h| h.sizing && h.setting == 0, 2.0, false);
         assert_eq!(rig.cube().form.get(0), 12, "the thickness, from 8: half either side");
+    }
+
+    /// Over a dot that moves two ways, a spline's control point, the
+    /// pointer is the four arrows of a move, and stays so while the dot
+    /// is dragged. Over a dot with one setting it is the two arrows of a
+    /// resize.
+    #[test]
+    fn over_a_dot_that_moves_two_ways_the_pointer_is_the_move_arrows() {
+        let mut rig = Rig::new();
+        rig.editor = Editor::new(Document::of(Form::new("spline").unwrap()), Vec::new());
+        let placed = rig.cube();
+        rig.editor.apply(Command::Choose { ids: vec![placed.id], toggle: false }).unwrap();
+        let resizes = [
+            egui::CursorIcon::ResizeHorizontal,
+            egui::CursorIcon::ResizeVertical,
+            egui::CursorIcon::ResizeNwSe,
+            egui::CursorIcon::ResizeNeSw,
+        ];
+        // The sizes' dots first: the drag at the end changes the form.
+        let mut handles = placed.handles();
+        handles.sort_by_key(|handle| handle.also.is_some());
+        for handle in handles {
+            let (dot, outward) = rig.dot(&placed, handle);
+            let at = rig.at(dot);
+            rig.frame(vec![egui::Event::PointerMoved(at)], false);
+            rig.frame(Vec::new(), false);
+            match handle.also {
+                Some(_) => assert_eq!(rig.icon, egui::CursorIcon::Move, "a control point"),
+                None => assert!(resizes.contains(&rig.icon), "a size: {:?}", rig.icon),
+            }
+            if handle.also.is_some() {
+                let button = egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Default::default(),
+                };
+                rig.frame(vec![button], false);
+                rig.frame(vec![egui::Event::PointerMoved(rig.at(dot + outward * 2.0))], false);
+                assert_eq!(rig.icon, egui::CursorIcon::Move, "while it is dragged");
+                break;
+            }
+        }
     }
 
     /// With Shift, a revolve's dot resizes the whole of it: every point
