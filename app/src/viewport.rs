@@ -234,6 +234,19 @@ fn under(view: &View, at: Vec3) -> bool {
     view.eye.z > 0.0 && at.z < -0.05
 }
 
+/// Every form selected, each with its grid and how it stands: the one
+/// whose settings the panel shows last, so that it is drawn over the rest
+/// and taken hold of first where two are under the pointer alike.
+fn active(editor: &Editor) -> Vec<(Placed, Grid, Stand)> {
+    let others = editor.chosen().into_iter().filter(|id| Some(*id) != editor.selected);
+    let stands = |id: u32| {
+        let placed = *editor.document.get(id)?;
+        let grid = *editor.document.grid(placed.grid)?;
+        Some((placed, grid, Stand::of(&grid, &placed)))
+    };
+    others.chain(editor.selected).filter_map(stands).collect()
+}
+
 /// The selected form, its grid, and how it stands.
 fn selected(editor: &Editor) -> Option<(Placed, Grid, Stand)> {
     let placed = *editor.selected()?;
@@ -340,10 +353,10 @@ fn dots(placed: &Placed, chosen: Option<(u32, usize)>) -> Vec<Handle> {
     placed.handles().into_iter().filter(shown).collect()
 }
 
-/// The chosen control point's dot, if its form is the one selected.
+/// The chosen control point's dot, if its form is one of those selected.
 fn chosen_dot(editor: &Editor, chosen: Option<(u32, usize)>) -> Option<(Placed, Stand, Handle)> {
     let (id, setting) = chosen?;
-    let (placed, _, stand) = selected(editor).filter(|(placed, ..)| placed.id == id)?;
+    let (placed, _, stand) = active(editor).into_iter().find(|(placed, ..)| placed.id == id)?;
     let is = |handle: &Handle| handle.setting == setting && handle.wheel.is_some();
     Some((placed, stand, placed.handles().into_iter().find(is)?))
 }
@@ -635,19 +648,29 @@ impl Viewport {
             (true, Some(since)) => since,
             (false, Some(since)) => {
                 self.turning = None;
-                let turn = match (selected(editor).filter(|_| !whole), now - since < HOLD, ray) {
-                    // A tap: clockwise seen from above, or the other way
-                    // with Shift.
-                    (Some((placed, ..)), true, _) => Some((placed.id, about_upright(!shift))),
-                    (Some((placed, _, stand)), false, Some(ray)) => {
-                        let face = stand.face(&placed, &view, ray);
-                        Some((placed.id, standing(up_of(placed.quarter), face)))
-                    }
-                    _ => None,
-                };
-                if let Some((id, by)) = turn {
+                // Every form selected is turned, each by its own box.
+                let forms = if whole { Vec::new() } else { active(editor) };
+                let turns = forms.into_iter().filter_map(|(placed, _, stand)| {
+                    let by = match (now - since < HOLD, ray) {
+                        // A tap: clockwise seen from above, or the other
+                        // way with Shift.
+                        (true, _) => about_upright(!shift),
+                        (false, Some(ray)) => {
+                            standing(up_of(placed.quarter), stand.face(&placed, &view, ray))
+                        }
+                        (false, None) => return None,
+                    };
+                    Some(Command::Turn { id: placed.id, by })
+                });
+                let mut first = true;
+                for turn in turns.collect::<Vec<_>>() {
                     // Not refused: the form is there, and any turn is one.
-                    let _ = editor.apply(Command::Turn { id, by });
+                    // One step of undo for them all.
+                    let _ = if std::mem::take(&mut first) {
+                        editor.apply(turn)
+                    } else {
+                        editor.apply_more(turn)
+                    };
                 }
                 now
             }
@@ -739,7 +762,7 @@ impl Viewport {
                     Drag::Empty { moved } | Drag::Form { moved, .. } | Drag::Box { moved, .. }
                         if moved < CLICK =>
                     {
-                        click(editor, stage, &view, panel, at)
+                        click(editor, stage, &view, panel, at, shift)
                     }
                     // The forms whose middles are in the rectangle, or
                     // for whole grids every form of theirs.
@@ -815,7 +838,7 @@ impl Viewport {
             ctx.set_cursor_icon(icon);
         }
         let lit = match held {
-            Some((Drag::Side { handle, .. }, _)) => Some(handle),
+            Some((Drag::Side { handle, was, .. }, _)) => Some((was.id, handle)),
             _ => None,
         };
         let rulers = panel.rulers;
@@ -833,7 +856,7 @@ impl Viewport {
         let brick = self.measured.map(|(_, hit)| hit);
         let chosen = chosen_dot(editor, self.chosen).map(|(.., handle)| handle);
         let picked = self.chosen;
-        let shown = Shown { whole, rulers, brick, arrows, rings, chosen, picked };
+        let shown = Shown { whole, rulers, brick, arrows, rings, picked };
         draw(&painter, &mut self.marks, scale, lit, &view, editor, stage, shown);
         if holding && !whole {
             faces(&painter, &view, editor, ray);
@@ -1103,10 +1126,9 @@ struct Shown {
     brick: Option<Hit>,
     arrows: bool,
     rings: bool,
-    /// The control point chosen, whose pull a double arrow shows.
-    chosen: Option<Handle>,
-    /// The control point chosen, by its form and its dot's setting: the
-    /// dots folded away with it are shown.
+    /// The control point chosen, by its form and its dot's setting: a
+    /// double arrow shows its pull, and the dots folded away with it are
+    /// shown.
     picked: Option<(u32, usize)>,
 }
 
@@ -1174,70 +1196,59 @@ fn grip(
     rings: bool,
 ) -> Option<Drag> {
     let on_screen = |world: Vec3| view.on_screen(world);
-    if let Some((placed, grid, stand)) = selected(editor) {
-        // Of the rings, or of the arrows, the one nearest the press is
-        // taken: two of them often cross on the screen.
-        let nearest = |distances: [Option<f32>; 3]| {
-            let within = distances.into_iter().enumerate().filter_map(|(axis, d)| Some((axis, d?)));
-            within
-                .filter(|(_, d)| *d <= REACH)
-                .min_by(|a, b| a.1.total_cmp(&b.1))
-                .map(|(axis, _)| axis)
+    let all = active(editor);
+    let &(_, grid, _) = all.last()?;
+    // Of the rings, or of the arrows, the one nearest the press is taken:
+    // two of them often cross on the screen.
+    let nearest = |distances: [Option<f32>; 3]| {
+        let within = distances.into_iter().enumerate().filter_map(|(axis, d)| Some((axis, d?)));
+        within.filter(|(_, d)| *d <= REACH).min_by(|a, b| a.1.total_cmp(&b.1))
+    };
+    // The rings turn the selected form's grid.
+    if let Some((middle, centre)) = hub(&editor.document, &grid).filter(|_| rings) {
+        let size = (centre - view.eye).length();
+        let distance = |axis: usize| {
+            let points: Vec<Vec2> = ring(centre, axis, RING * size).filter_map(on_screen).collect();
+            points.windows(2).map(|pair| from_segment(at, pair[0], pair[1])).min_by(f32::total_cmp)
         };
-        if let Some((middle, centre)) = hub(&editor.document, &grid).filter(|_| arrows || rings) {
-            let size = (centre - view.eye).length();
-            if rings {
-                let distance = |axis: usize| {
-                    let points: Vec<Vec2> =
-                        ring(centre, axis, RING * size).filter_map(on_screen).collect();
-                    points
-                        .windows(2)
-                        .map(|pair| from_segment(at, pair[0], pair[1]))
-                        .min_by(f32::total_cmp)
-                };
-                if let Some(axis) = nearest([0, 1, 2].map(distance)) {
-                    if let Some(from) = angle(view, at, centre, axis) {
-                        return Some(Drag::Ring {
-                            was: grid,
-                            middle,
-                            centre,
-                            axis,
-                            from,
-                            begun: false,
-                        });
-                    }
-                }
+        if let Some((axis, _)) = nearest([0, 1, 2].map(distance)) {
+            if let Some(from) = angle(view, at, centre, axis) {
+                return Some(Drag::Ring { was: grid, middle, centre, axis, from, begun: false });
             }
         }
-        if let Some((centre, ways)) =
-            pointers(editor, whole, &placed, &grid, &stand).filter(|_| arrows)
-        {
+    }
+    // The arrows of the selected form's grid, or within a grid those of
+    // every form selected: the nearest.
+    let forms = if whole { &all[all.len() - 1..] } else { &all[..] };
+    if arrows {
+        let near = forms.iter().filter_map(|(placed, grid, stand)| {
+            let (centre, ways) = pointers(editor, whole, placed, grid, stand)?;
             let size = (centre - view.eye).length();
             let distance = |axis: usize| {
                 let (a, b) = (on_screen(centre)?, on_screen(centre + ways[axis] * ARROW * size)?);
                 Some(from_segment(at, a, b))
             };
-            if let Some(axis) = nearest([0, 1, 2].map(distance)) {
-                let (along, form) = (ways[axis], (!whole).then_some(placed));
-                let from = view.along(at, centre, along);
-                return Some(Drag::Arrow {
-                    was: grid,
-                    form,
-                    centre,
-                    axis,
-                    along,
-                    from,
-                    begun: false,
-                });
-            }
-        }
-        // A whole grid has no dots: they are a form's.
-        if let Some(handle) = stand.dot_under(view, stage, &placed, chosen, at).filter(|_| !whole) {
-            let from = stand.pulled(view, &placed, handle, at);
-            return Some(Drag::Side { handle, from, was: placed, stand, begun: false });
+            let (axis, far) = nearest([0, 1, 2].map(distance))?;
+            let (along, form) = (ways[axis], (!whole).then_some(*placed));
+            let from = view.along(at, centre, along);
+            Some((far, Drag::Arrow { was: *grid, form, centre, axis, along, from, begun: false }))
+        });
+        if let Some((_, drag)) = near.min_by(|a, b| a.0.total_cmp(&b.0)) {
+            return Some(drag);
         }
     }
-    None
+    // A whole grid has no dots: they are a form's. Of the dots of every
+    // form selected, the nearest.
+    if whole {
+        return None;
+    }
+    let near = all.iter().filter_map(|(placed, _, stand)| {
+        let handle = stand.dot_under(view, stage, placed, chosen, at)?;
+        let far = on_screen(stand.dot(view, placed, handle))?.distance(at);
+        let from = stand.pulled(view, placed, handle, at);
+        Some((far, Drag::Side { handle, from, was: *placed, stand: *stand, begun: false }))
+    });
+    near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, drag)| drag)
 }
 
 /// What a press at `at` takes hold of (see the top of this file).
@@ -1289,11 +1300,19 @@ fn own(file: &std::path::Path) -> bool {
 
 /// A click in the view: on a form, selects it, or takes its colour for the
 /// selected form if the panel's pick is on; on nothing, selects nothing.
-/// With the panel's tool on, the form is selected with those that are, or
-/// no longer. Where whole grids are worked on, a form stands for every
-/// form on its grid.
-fn click(editor: &mut Editor, stage: &Stage, view: &View, panel: &mut Panel, at: Vec2) {
-    let more = panel.selecting;
+/// With the panel's tool on, or Shift held, the form is selected with
+/// those that are, and is the one whose settings the panel shows; or, if
+/// it was selected, no longer. Where whole grids are worked on, a form
+/// stands for every form on its grid.
+fn click(
+    editor: &mut Editor,
+    stage: &Stage,
+    view: &View,
+    panel: &mut Panel,
+    at: Vec2,
+    shift: bool,
+) {
+    let more = panel.selecting || shift;
     let hit = stage.pick(view.eye, view.ray(at)).map(|hit| hit.id);
     let colour = hit.and_then(|id| editor.document.get(id)).map(|placed| placed.colour);
     let group = hit.map(|id| editor.group(id, panel.whole));
@@ -1318,14 +1337,15 @@ fn draw(
     painter: &egui::Painter,
     marks: &mut Vec<Mark>,
     scale: f32,
-    lit: Option<Handle>,
+    lit: Option<(u32, Handle)>,
     view: &View,
     editor: &Editor,
     stage: &Stage,
     shown: Shown,
 ) {
-    let Shown { whole, rulers, brick, arrows, rings, chosen, picked } = shown;
-    let Some((placed, grid, stand)) = selected(editor) else { return };
+    let Shown { whole, rulers, brick, arrows, rings, picked } = shown;
+    let all = active(editor);
+    let Some(&(placed, grid, stand)) = all.last() else { return };
     let point = |world: Vec3| view.on_screen(world).map(|p| egui::pos2(p.x, p.y));
     if rulers {
         // Along the whole form, or along the one brick being measured.
@@ -1342,36 +1362,41 @@ fn draw(
         };
         crate::ruler::draw(painter, marks, scale, world, place, seen, view.eye, low, high);
     }
-    // The dots: balls the card draws, and hides where the form is in
-    // front. The one under the pointer is lit.
-    for handle in dots(&placed, picked).into_iter().filter(|_| !whole) {
-        let looks = if handle.sizing { SIZING_LOOKS } else { DOT_LOOKS };
-        let (colour, opaque) = looks[(Some(handle) == lit) as usize];
-        marks.push(ball(stand.dot(view, &placed, handle), 2.0 * DOT * scale, colour, opaque));
-    }
-    if !whole {
+    // The dots of every form selected: balls the card draws, and hides
+    // where a form is in front. The one under the pointer is lit.
+    for (placed, _, stand) in all.iter().filter(|_| !whole) {
+        let dots = dots(placed, picked);
+        for handle in &dots {
+            let looks = if handle.sizing { SIZING_LOOKS } else { DOT_LOOKS };
+            let (colour, opaque) = looks[(Some((placed.id, *handle)) == lit) as usize];
+            marks.push(ball(stand.dot(view, placed, *handle), 2.0 * DOT * scale, colour, opaque));
+        }
         // The thin lines that tie one dot to another: a spline's control
         // points in turn, which its curve is drawn towards and not
         // through, and a path's handles to their anchors.
-        let dots = dots(&placed, picked);
-        let dot = |handle: &Handle| point(stand.dot(view, &placed, *handle));
+        let dot = |handle: &Handle| point(stand.dot(view, placed, *handle));
         for handle in &dots {
             let other = dots.iter().find(|other| Some(other.setting) == handle.tied);
             if let Some((from, to)) = other.and_then(|other| Some((dot(handle)?, dot(other)?))) {
                 painter.line_segment([from, to], egui::Stroke::new(1.0, WHITE.gamma_multiply(0.6)));
             }
         }
-        // The chosen point's double arrow.
-        let heads =
-            chosen.and_then(|handle| Some((dot(&handle)?, arrow(view, &placed, &stand, handle)?)));
+    }
+    // The chosen point's double arrow.
+    if let Some((placed, stand, handle)) = chosen_dot(editor, picked).filter(|_| !whole) {
+        let middle = point(stand.dot(view, &placed, handle));
+        let heads = middle.zip(arrow(view, &placed, &stand, handle));
         if let Some((middle, [from, to])) = heads {
             for head in [from, to].into_iter().filter_map(point) {
                 painter.arrow(middle, head - middle, egui::Stroke::new(2.5, WHITE));
             }
         }
     }
-    if let Some((centre, ways)) = pointers(editor, whole, &placed, &grid, &stand).filter(|_| arrows)
-    {
+    // The arrows of the selected form's grid, or within a grid those of
+    // every form selected.
+    let forms = if whole { &all[all.len() - 1..] } else { &all[..] };
+    for (placed, grid, stand) in forms.iter().filter(|_| arrows) {
+        let Some((centre, ways)) = pointers(editor, whole, placed, grid, stand) else { continue };
         let size = (centre - view.eye).length();
         for axis in 0..3 {
             let (Some(a), Some(b)) = (point(centre), point(centre + ways[axis] * ARROW * size))
@@ -1404,7 +1429,20 @@ fn draw(
 /// grid, the one the cursor chooses lit and named, the one it
 /// faces now outlined.
 fn faces(painter: &egui::Painter, view: &View, editor: &Editor, ray: Option<Vec3>) {
-    let Some((placed, _, stand)) = selected(editor) else { return };
+    for (placed, _, stand) in active(editor) {
+        faces_of(painter, view, &placed, &stand, ray);
+    }
+}
+
+/// The box of faces round one form (see [`faces`]).
+fn faces_of(
+    painter: &egui::Painter,
+    view: &View,
+    placed: &Placed,
+    stand: &Stand,
+    ray: Option<Vec3>,
+) {
+    let placed = *placed;
     let (middle, half) = stand.case(&placed);
     // With no cursor in the view, the way it faces now is the one chosen.
     let now = up_of(placed.quarter);
@@ -2395,6 +2433,45 @@ mod tests {
         let cube = rig.cube();
         assert_eq!((cube.at, cube.quarter), ([0, 0, 0], brickwright_core::shape::UPRIGHT));
         assert!(rig.editor.can_redo());
+    }
+
+    /// Shift and a click on a second form selects it with the first, and
+    /// shows its settings; the dots of both are there to take hold of,
+    /// and a tap of the turning key turns both. A click without Shift
+    /// selects the one clicked alone.
+    #[test]
+    fn forms_selected_together_each_have_their_dots_and_turn_together() {
+        let mut rig = Rig::new();
+        let first = rig.cube().id;
+        rig.editor.apply(Command::Choose { ids: vec![first], toggle: false }).unwrap();
+        let second = rig
+            .editor
+            .apply(Command::Add { form: "cube".into(), grid: Some(0), at: Some([20, 0, 0]) })
+            .unwrap()
+            .unwrap();
+        rig.editor.apply(Command::Select(Some(first))).unwrap();
+        let middle = |rig: &Rig, id: u32| {
+            let placed = *rig.editor.document.get(id).unwrap();
+            let (low, high) = placed.bounds();
+            rig.at(Stand::of(&rig.grid(), &placed).point((vec3(low) + vec3(high)) / 2.0))
+        };
+        let at = middle(&rig, second);
+        rig.drag(at, at, true);
+        assert_eq!(rig.editor.chosen(), [first, second].into_iter().collect());
+        assert_eq!(rig.editor.selected, Some(second), "the latest is the one shown");
+        // The first form's side dot, though its settings are not shown.
+        let width = rig.cube().form.get(0);
+        rig.pull(|h| h.axis == 0 && h.high, 4.0, false);
+        assert_eq!(rig.cube().form.get(0), width + 4, "the first form's dot takes hold");
+        assert_eq!(rig.editor.chosen().len(), 2, "still both");
+        rig.key(egui::Key::R, true);
+        rig.key(egui::Key::R, false);
+        for id in [first, second] {
+            assert_eq!(rig.editor.document.get(id).unwrap().quarter, about_upright(true), "{id}");
+        }
+        let at = middle(&rig, first);
+        rig.drag(at, at, false);
+        assert_eq!(rig.editor.chosen(), [first].into_iter().collect());
     }
 
     #[test]

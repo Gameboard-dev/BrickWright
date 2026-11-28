@@ -369,6 +369,7 @@ impl Panel {
             // A form's own settings are shown while forms are worked on.
             // For whole grids, only the grid's.
             if !self.whole {
+                self.tabs(ui, editor, placed.id);
                 self.settings(ui, editor, placed.id, placed.form);
                 self.place_and_colour(ui, editor, placed.id, placed.at, placed.colour);
                 if let Some(form) = placed.form.unstretched() {
@@ -514,6 +515,27 @@ impl Panel {
             );
             self.apply(editor, Command::MoveGrid { grid: grid.id, at }, false);
         });
+    }
+
+    /// A tab for each form selected, while more than one is: the one whose
+    /// settings are shown is lit, and a click on another shows its. A tab
+    /// is there while its form is selected.
+    fn tabs(&mut self, ui: &mut egui::Ui, editor: &mut Editor, shown: u32) {
+        let chosen = editor.chosen();
+        if chosen.len() < 2 {
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            for id in chosen {
+                let Some(placed) = editor.document.get(id) else { continue };
+                let name = format!("{} {id}", text::form_name(placed.form.key()));
+                let tab = ui.selectable_label(id == shown, name).tip(text::panel("tab"));
+                if tab.clicked() && id != shown {
+                    self.apply(editor, Command::Choose { ids: vec![id], toggle: false }, true);
+                }
+            }
+        });
+        ui.separator();
     }
 
     /// One row for each setting of the form's table.

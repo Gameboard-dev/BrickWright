@@ -2379,6 +2379,7 @@
     "grid": "A grid holds one form or several. The forms on a grid keep to its lattice: whole microbricks, and quarter turns. The grid itself can stand anywhere, at any angle, and carries its forms with it.",
     "grid_level": "Level: this grid is the world's own. It is not turned and stands on whole microbricks, and its bricks are saved as ordinary bricks.",
     "grid_turned": "Its own: this grid is turned, or is off the world's whole microbricks, and goes to the game as a frozen grid of its own, at this place and angle.",
+    "tab": "One of the forms selected. Click it to show its settings. Its dots are shown with every other form's selected. A click on a form without Shift, or on nothing, selects that alone.",
     "grid_turn": "The grid's turn, in degrees about x, y and z, each from -180 to 180: about x first, then y, then z, each about the world's axes. The grid turns about the middle of what is on it, which stays where it is. 0, 0, 0 is level.",
     "grid_place": "Where the grid stands in the world, in microbricks. A level grid keeps to whole microbricks. A turned grid can stand anywhere: its x and y are the middle of what is on it, and its z is the height of its lowest point above the ground, so z 0 rests it on the ground. Hold the arrows key in the view to move it along one axis.",
     "own_grid": "Moves this form onto a new grid of its own, exactly where it stands, so that it can be moved and turned apart from the forms it shared a grid with.",
