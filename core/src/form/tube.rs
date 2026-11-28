@@ -21,11 +21,11 @@
 //! a flat sloped face from where it is to where it moves to. That face
 //! passes through corners of two boxes: the box the edge crosses, where
 //! the brick under the face is a corner of the box, and the box the moved
-//! edge crosses, where it is the half of the box outside the moved edge,
-//! cut down to nothing at its outer corner. Neighbouring edges' faces
-//! meet along the lattice lines between their boxes, so the chamfer is
-//! one surface with no steps. All within the inner outline is whole
-//! bricks, laid as a flat band's are (see [`crate::taut::exact`]).
+//! edge crosses, where it is the box less a corner. Neighbouring edges'
+//! faces meet along the lattice lines between their boxes, so the chamfer
+//! is one surface with no steps. All within the top's outline is whole
+//! from foot to top, laid as a flat band's bricks are (see
+//! [`crate::taut::exact`]).
 //!
 //! **Where the two ways of moving meet.** Round a bend, edges that move
 //! along y give way to edges that move along x where the outline is at
@@ -215,6 +215,19 @@ fn brick(low: Point, ext: Point, heights: [i32; 2], foot: u8, top: u8, colour: [
     }
 }
 
+/// Which of a tube's outlines is the oval's own, as a share of the way
+/// from the widest, at the wall, to the narrowest, at the top: the others
+/// are that one moved, a microbrick an outline.
+///
+/// An edge moves a whole microbrick where the oval crosses an axis, and
+/// where the oval is at 45 degrees the same move is only `1 / sqrt(2)` of
+/// one across the edge. So the chamfer reaches less far in at the
+/// diagonals than at the axes, by 0.29 of its depth, and only one outline
+/// can be truly the oval's: the widest, and the top is then wider at the
+/// diagonals; or the top, and the tube is then narrower there seen from
+/// above. Half way shares the difference between the two.
+const ROUND_AT: f64 = 0.5;
+
 /// The solid of an oval band as a round tube: `outer` is how far its
 /// outer edge is from the centre along x and along y, and it is `thick`
 /// across and `deep`. It lies on the ground about the origin. `None` if
@@ -224,6 +237,14 @@ fn brick(low: Point, ext: Point, heights: [i32; 2], foot: u8, top: u8, colour: [
 /// stretched band is as thick where it crosses each axis. The chamfer is
 /// [`CHAMFER`] of the lesser of the band's two sizes, and leaves a
 /// microbrick of the top at least.
+///
+/// The bricks are as few as the faces allow. All within the top's outline
+/// is whole from the foot to the top, and is laid once, as a flat band is
+/// (see [`crate::taut::exact`]). Outside that, each outline's edges each
+/// cross a box of the lattice, and the tube is whole in that box between
+/// two heights: one brick. Above that is the brick the sloped face of
+/// the next outline out cuts a corner off, and above that the corner
+/// brick under this outline's own face; and the same below.
 pub(crate) fn ring(
     outer: [i32; 2],
     thick: i32,
@@ -236,50 +257,71 @@ pub(crate) fn ring(
     if chamfer < 1 {
         return None;
     }
+    // The outline that is the oval's own, and the widest from it. The
+    // outer edge has a 45 degree stretch to lose going in, and the hole's
+    // one to lose coming back out to the wall.
+    let own = (ROUND_AT * chamfer as f64).round() as i32;
     let inner = outer.map(|side| side - thick);
-    // The hole has room to grow, and the outer edge a 45 degree stretch
-    // to lose. A band that reaches the centre has no hole.
+    // A band that reaches the centre has no hole.
     let hole = match inner[0] > 0 && inner[1] > 0 {
-        true => Some(Quarter::of(inner, 0)?),
+        true => Some(Quarter::of(inner.map(|side| side + own), own)?.grown(-own)?),
         false => None,
     };
-    let wall = Outline { outer: Quarter::of(outer, chamfer)?, hole };
-    let mut bricks = Vec::new();
-    // What is whole from one height to another: the pieces of an outline.
-    let mut whole = |outline: &Outline, heights: [i32; 2]| -> Option<()> {
-        for piece in outline.pieces()? {
-            bricks.push(brick(piece.low, piece.ext, heights, piece.corners, piece.corners, colour));
+    let rim = Quarter::of(outer.map(|side| side - own), chamfer - own)?.grown(own)?;
+    let wall = Outline { outer: rim, hole };
+    let top = wall.within(chamfer)?;
+    let mut bricks: Vec<Brick> = top
+        .pieces()?
+        .into_iter()
+        .map(|piece| brick(piece.low, piece.ext, [0, deep], piece.corners, piece.corners, colour))
+        .collect();
+    // The corners of a box that an edge crosses: both ends of the edge.
+    const ALONG: u8 = 0b0110;
+    const BOX: u8 = 0b1111;
+    let mut quarter = Vec::new();
+    for level in 0..=chamfer {
+        // The tube is whole within this outline between these heights.
+        let (foot, head) = (chamfer - level, deep - chamfer + level);
+        for (low, ext, corner) in wall.within(level)?.edges() {
+            let mut push = |heights: [i32; 2], foot: u8, top: u8| {
+                if heights[1] > heights[0] {
+                    quarter.push(brick(low, ext, heights, foot, top, colour));
+                }
+            };
+            // The half of the box that is within the outline, and the
+            // half that is outside it.
+            let (within, outside) = (ALONG | 1 << corner, ALONG | 1 << (3 - corner));
+            match level {
+                // The widest: nothing is outside it.
+                0 => push([foot, head], within, within),
+                // The top: what is within it is laid already.
+                level if level == chamfer => {
+                    push([foot + 1, head - 1], outside, outside);
+                    push([head - 1, head], outside, ALONG);
+                }
+                // Between: the whole box, and over it the box less the
+                // corner that the face of the outline outside this cuts
+                // off.
+                _ => {
+                    push([foot + 1, head - 1], BOX, BOX);
+                    push([head - 1, head], BOX, within);
+                }
+            }
+            // Under this outline's own face: the half within it, coming
+            // to a point over its square corner.
+            if level < chamfer {
+                push([head, head + 1], within, 1 << corner);
+            }
         }
-        Some(())
-    };
-    if deep > 2 * chamfer {
-        whole(&wall, [chamfer, deep - chamfer])?;
     }
-    let mut sloped = Vec::new();
-    for level in 0..chamfer {
-        let (lower, upper) = (wall.within(level)?, wall.within(level + 1)?);
-        let heights = [deep - chamfer + level, deep - chamfer + level + 1];
-        // The foot's level is the top's, turned over.
-        whole(&upper, heights)?;
-        whole(&upper, [deep - heights[1], deep - heights[0]])?;
-        // Under each sloped face: in the box its edge crosses, the band's
-        // half of the box coming to a point over its square corner; and
-        // in the box the edge moves to, the other half of that box, as
-        // high as the face along the moved edge and nothing at the box's
-        // outer corner.
-        const ALONG: u8 = 0b0110;
-        for (low, ext, corner) in lower.edges() {
-            sloped.push(brick(low, ext, heights, ALONG | 1 << corner, 1 << corner, colour));
-        }
-        for (low, ext, corner) in upper.edges() {
-            sloped.push(brick(low, ext, heights, ALONG | 1 << (3 - corner), ALONG, colour));
-        }
-    }
-    // The other three quarters, and the foot.
-    for brick in sloped {
+    // The other three quarters, and the foot, which is the top turned
+    // over: a brick that is its own image turned over is there once.
+    for brick in quarter {
         let across = brick.across(0, 0);
         for brick in [brick, across, brick.across(1, 0), across.across(1, 0)] {
-            bricks.extend([brick, brick.across(2, deep)]);
+            let over = brick.across(2, deep);
+            bricks.push(brick);
+            bricks.extend((over != brick).then_some(over));
         }
     }
     Some(Solid { bricks: merge(crate::solid::trimmed(bricks, holes)), ..Solid::default() })
