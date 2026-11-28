@@ -319,16 +319,16 @@ fn write_into(previews: &Previews, path: &std::path::Path, key: &str) -> Result<
 /// camera is at `view` (see [`is_view`]) of a box `half` its size each way
 /// from its middle.
 ///
-/// The camera stands back from the box by as far as it takes to see all
-/// of it (see [`crate::fly::Fly::framing`]), and it is at that place of the
-/// box grown by that much each way. A cube's corner is then seen along
-/// its diagonal, as the cube's own corner is. A flat form's, such as a
-/// path's, is not seen nearly edge on, as its own corner would see it,
-/// but from about as high above it as the camera is far: the whole form
-/// is in the picture.
+/// Along each axis the way is more the thinner the box is that way, by one
+/// over the square root of its half size, so that a corner or an edge is
+/// seen leaning towards the box's thinnest sides: those are the faces
+/// that show a flat form. A cube's corner is seen along its diagonal, 45
+/// degrees round and 35 up. An arch, 6 deep and 48 across, is seen from
+/// its top corner 20 degrees round from its front, and a path lying flat
+/// from well above it, where the box's own corner would see either nearly
+/// edge on. A face is seen square, whatever the box.
 pub fn toward(view: [i8; 3], half: [f32; 3]) -> [f32; 3] {
-    let back = 2.0 * half.iter().map(|h| h * h).sum::<f32>().sqrt() * crate::fly::Fly::FITS;
-    std::array::from_fn(|a| view[a] as f32 * (half[a] + back))
+    std::array::from_fn(|a| view[a] as f32 / half[a].max(0.5).sqrt())
 }
 
 /// How far from the middle of a box `half` its size each way the camera
@@ -427,13 +427,16 @@ mod tests {
         assert!(BUILT_IN.contains("\"profile\": \"tube\""), "{BUILT_IN}");
         let [turn, tilt, _] = read.view("torus", [0.0; 3], [2.0; 3]).0;
         assert_eq!((turn, tilt), (0.0, 45.0), "from the middle of an edge");
+        // An arch's top corner leans towards its front, its thinnest side.
+        let [turn, _, _] = corner_of(&read, "arch", [-24.0, -3.0, 0.0], [24.0, 3.0, 34.0]);
+        assert!((-75.0..-65.0).contains(&turn), "an arch's corner from {turn} degrees round");
         // A flat form's corner is seen from well above it, not edge on as
-        // its box's own corner is: a box 48 by 48 by 1 from about 29
+        // its box's own corner is: a box 48 by 48 by 1 from more than 60
         // degrees up, where its own corner is less than one.
         let mut corner = read.clone();
         corner.set(&Form::new("spline").unwrap(), [1, -1, 1]);
         let [_, tilt, _] = corner.view("spline", [0.0, 0.0, 0.0], [48.0, 48.0, 1.0]).0;
-        assert!((25.0..36.0).contains(&tilt), "a path's corner from {tilt} degrees up");
+        assert!(tilt > 60.0, "a path's corner from {tilt} degrees up");
         // A form's settings as its table has them are not written.
         previews.set(&Form::new("cube").unwrap(), [1, -1, 1]);
         assert!(previews.text().contains("\"cube\": { \"view\": [1, -1, 1] }"));
@@ -465,6 +468,13 @@ mod tests {
             let why = Previews::read(&text).unwrap_err();
             assert!(why.contains(said), "{range}: {why}");
         }
+    }
+
+    /// A form's picture angles from its top corner in front, to the right.
+    fn corner_of(previews: &Previews, key: &str, low: [f32; 3], high: [f32; 3]) -> [f32; 3] {
+        let mut previews = previews.clone();
+        previews.set(&Form::new(key).unwrap(), [1, -1, 1]);
+        previews.view(key, low, high).0
     }
 
     /// Only the settings it takes to make a form again are kept: a path

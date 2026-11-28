@@ -164,12 +164,29 @@ pub fn bold_button(ui: &mut egui::Ui, word: &str) -> egui::Response {
     response
 }
 
-/// A tiny button that is the arrow of a list that folds: pointing down
-/// while the list is `open`, and aside while it is folded.
-pub fn fold(ui: &mut egui::Ui, open: bool) -> egui::Response {
-    let side = ui.spacing().icon_width;
-    let (_, response) = ui.allocate_exact_size(egui::Vec2::splat(side), egui::Sense::click());
-    egui::collapsing_header::paint_default_icon(ui, open as u8 as f32, &response);
+/// A box for a number, dragged or typed into. What is typed is taken when
+/// the box is left or Enter is pressed, not at each key: taken at each
+/// key, a number that is changed as it is set, as a grid's place or a
+/// setting held to what can be built, would be put back into the box
+/// while it is still being typed, and the next key typed into that.
+pub fn number<'a, Num: egui::emath::Numeric>(value: &'a mut Num) -> egui::DragValue<'a> {
+    egui::DragValue::new(value).update_while_editing(false)
+}
+
+/// A tiny button that folds lists away, as an editor's Collapse All does:
+/// a square with a short bar across its middle, brighter under the
+/// pointer.
+pub fn collapse(ui: &mut egui::Ui) -> egui::Response {
+    let side = ui.spacing().icon_width + 2.0;
+    let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(side), egui::Sense::click());
+    let colour = ui.style().interact(&response).fg_stroke.color;
+    let stroke = egui::Stroke::new(1.2, colour);
+    let square = rect.shrink(2.0);
+    ui.painter().rect_stroke(square, 2.0, stroke, egui::StrokeKind::Inside);
+    let bar = square.width() * 0.25;
+    let middle = square.center();
+    ui.painter()
+        .line_segment([middle - egui::vec2(bar, 0.0), middle + egui::vec2(bar, 0.0)], stroke);
     response
 }
 

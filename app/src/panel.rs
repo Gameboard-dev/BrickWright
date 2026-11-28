@@ -72,8 +72,6 @@ pub struct Panel {
     /// Whether whole grids are worked on in the view, and not the forms
     /// within one.
     pub whole: bool,
-    /// Whether the grids' lists of forms were last all folded away.
-    folded: bool,
     /// Whether the tool that selects several forms is on: the next drag in
     /// the view draws a rectangle, and a click adds a form or lets it go.
     pub selecting: bool,
@@ -113,7 +111,6 @@ impl Default for Panel {
             carried: None,
             new_grid: false,
             whole: false,
-            folded: false,
             debug: false,
             selecting: false,
             previewing: false,
@@ -339,14 +336,16 @@ impl Panel {
         forms.sort();
         let grids: Vec<(u32, bool)> =
             editor.document.grids().iter().map(|grid| (grid.id, grid.is_level())).collect();
-        // The arrow folds every grid's list away, or opens them all: for
-        // the one frame it is pressed, every list is told which.
+        // The button at the right folds every grid's list away: for the one
+        // frame it is pressed, every list is told so.
         let all = ui
             .horizontal(|ui| {
-                let pressed = ui::fold(ui, !self.folded).tip(text::panel("fold")).clicked();
                 ui.label("Grids").tip(text::panel("grid"));
-                self.folded ^= pressed;
-                pressed.then_some(!self.folded)
+                let right = egui::Layout::right_to_left(egui::Align::Center);
+                let pressed = ui
+                    .with_layout(right, |ui| ui::collapse(ui).tip(text::panel("fold")).clicked())
+                    .inner;
+                pressed.then_some(false)
             })
             .inner;
         for (grid, level) in grids {
@@ -440,8 +439,9 @@ impl Panel {
         });
     }
 
-    /// A grid's place, as numbers. A level grid's place is its origin's. A
-    /// turned grid's origin is wherever the turning left it, which says
+    /// A grid's place, as numbers. An unturned grid's place is its origin's,
+    /// wherever that is. A turned grid's origin is wherever the turning
+    /// left it, which says
     /// little, so its place is given as the middle of what is on it, and
     /// for z as its lowest point: 0 is then resting on the ground. Either
     /// goes exactly where the numbers say, to a hundredth of a microbrick:
@@ -449,18 +449,18 @@ impl Panel {
     fn grid_place(&mut self, ui: &mut egui::Ui, editor: &mut Editor, grid: &Grid) {
         ui.horizontal(|ui| {
             ui.label("Place").tip(text::panel("grid_place"));
-            let rests = editor.document.grid_bounds(grid.id).filter(|_| !grid.is_level()).map(
-                |(low, high)| {
+            let turned = grid.turn != brickwright_core::document::UPRIGHT;
+            let rests =
+                editor.document.grid_bounds(grid.id).filter(|_| turned).map(|(low, high)| {
                     let middle: [f32; 3] = std::array::from_fn(|a| (low[a] + high[a]) as f32 / 2.0);
                     let [x, y, _] = grid.in_world(middle);
                     [x, y, editor.document.grid_foot(grid).unwrap_or(grid.at[2])]
-                },
-            );
+                });
             let shown = rests.unwrap_or(grid.at);
             let mut moved = shown;
             let (mut changed, mut dragging) = (false, false);
             for (axis, value) in ["x ", "y ", "z "].into_iter().zip(&mut moved) {
-                let drag = egui::DragValue::new(value).prefix(axis).max_decimals(2).speed(0.25);
+                let drag = ui::number(value).prefix(axis).max_decimals(2).speed(0.25);
                 let response = ui.add(drag).tip(text::panel("grid_place"));
                 changed |= response.changed();
                 dragging |= response.dragged() && !response.drag_started();
@@ -566,7 +566,7 @@ impl Panel {
                     ui.label(axis);
                     for share in [pair, pair + 1] {
                         let mut value = form.get(share);
-                        let drag = egui::DragValue::new(&mut value).range(0..=100).suffix(" %");
+                        let drag = ui::number(&mut value).range(0..=100).suffix(" %");
                         let response = ui.add(drag).tip(text::panel("cut_share"));
                         if response.changed() {
                             let key = form.settings()[share].key.to_string();
@@ -616,10 +616,7 @@ impl Panel {
                     // A number being typed is taken when it is entered, not a
                     // digit at a time: on the way to 10, a 1 could be less
                     // than the form can build, and be put right too soon.
-                    let drag = egui::DragValue::new(&mut value)
-                        .range(min..=max)
-                        .suffix(unit)
-                        .update_while_editing(false);
+                    let drag = ui::number(&mut value).range(min..=max).suffix(unit);
                     let response = ui.add(drag).tip(words("help"));
                     (response.changed(), response.dragged() && !response.drag_started())
                 }
@@ -664,7 +661,7 @@ impl Panel {
             let mut moved = at;
             let (mut changed, mut dragging) = (false, false);
             for (axis, value) in ["x ", "y ", "z "].into_iter().zip(&mut moved) {
-                let drag = egui::DragValue::new(value).prefix(axis);
+                let drag = ui::number(value).prefix(axis);
                 let response = ui.add(drag).tip(text::panel("place"));
                 changed |= response.changed();
                 dragging |= response.dragged() && !response.drag_started();

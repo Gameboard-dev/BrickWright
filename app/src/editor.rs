@@ -516,7 +516,26 @@ impl Editor {
                         keys.join(", ")
                     )
                 })?;
-                self.document.change(id, |placed| placed.form.set(index, value));
+                let mut changed = form;
+                changed.set(index, value);
+                // A band's section rounded, by its Radial Profile, is round
+                // only as deep as it is thick: its depth is made its
+                // thickness. Made square again, its depth is what the form
+                // starts as. A band of a microbrick's depth, as a path
+                // starts, would show no rounding at all.
+                let profile = |form: &Form| form.index("profile").map(|at| form.get(at));
+                let (depth, thick) = (form.index("depth"), form.index("thickness"));
+                if let (Some(depth), Some(thick), true) =
+                    (depth, thick, profile(&changed) != profile(&form))
+                {
+                    let square = profile(&changed) == Some(brickwright_core::form::profile::NONE);
+                    let start = self
+                        .previews
+                        .form(form.key())
+                        .map_or(form.get(depth), |start| start.get(depth));
+                    changed.set(depth, if square { start } else { changed.get(thick) });
+                }
+                self.document.change(id, |placed| placed.form = changed);
             }
             Command::Move { id, at } => {
                 self.document.change(id, |placed| placed.at = at).ok_or_else(|| missing(id))?;
@@ -617,6 +636,33 @@ mod tests {
 
     fn set(id: u32, key: &str, value: i64) -> Command {
         Command::Set { id, key: key.into(), value }
+    }
+
+    /// A band's Radial Profile rounded makes it as deep as it is thick, and
+    /// made square again it is as deep as it starts: a path, which starts
+    /// a microbrick deep, would show no rounding otherwise.
+    #[test]
+    fn a_rounded_band_is_as_deep_as_it_is_thick() {
+        for key in ["spline", "bezier", "arch", "circle"] {
+            let mut editor = Editor::default();
+            let id = add(&mut editor, key, None);
+            let get = |editor: &Editor, name: &str| {
+                let form = editor.document.get(id).unwrap().form;
+                form.get(form.index(name).unwrap())
+            };
+            let (thick, deep) = (get(&editor, "thickness"), get(&editor, "depth"));
+            for profile in [1, 2] {
+                editor.apply(set(id, "profile", profile)).unwrap();
+                assert_eq!(get(&editor, "depth"), get(&editor, "thickness"), "{key} {profile}");
+                assert_eq!(get(&editor, "thickness"), thick.max(3), "{key}");
+            }
+            editor.apply(set(id, "profile", 0)).unwrap();
+            assert_eq!(
+                (get(&editor, "thickness"), get(&editor, "depth")),
+                (thick.max(3), deep),
+                "{key}"
+            );
+        }
     }
 
     /// A form given a new shape stays resting where it was. A revolve is

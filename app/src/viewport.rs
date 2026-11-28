@@ -409,17 +409,12 @@ const CORNER_REACH: f32 = 16.0;
 const EDGE_REACH: f32 = 10.0;
 
 /// The colour of the place on a form's box the pointer is over while its
-/// picture's place is chosen, and of the arrow that shows the camera.
+/// picture's place is chosen.
 const GLOW: [u8; 3] = [255, 196, 64];
-
-/// How long the arrow that shows the camera is, in microbricks, and how
-/// far from the box it ends.
-const CAMERA_ARROW: [f32; 2] = [10.0, 2.0];
 
 /// While the place the selected form's picture is taken from is chosen
 /// (see [`crate::previews`]): its box is drawn, the face, edge or corner
-/// the pointer is over glows with an arrow where the camera would be and
-/// the way it would look, and a click on it is the place. A click on
+/// the pointer is over glows, and a click on it is the place. A click on
 /// nothing, or Escape, stops. Returns whether the pointer is the
 /// chooser's: the view does nothing else with it then.
 #[allow(clippy::too_many_arguments)]
@@ -508,19 +503,6 @@ fn choose_preview(
                 marks.extend([glow(round[0], round[2]), glow(round[1], round[3])]);
             }
         }
-        // The camera: the way it is from the middle for the picture (see
-        // [`crate::previews::toward`]), looking back at the middle.
-        // Along the line the camera looks along, through where it aims.
-        let aim = stand.turn * Vec3::from(crate::previews::aim(place, half.to_array()));
-        let point = world(place) + aim;
-        let toward = Vec3::from(crate::previews::toward(place, half.to_array()));
-        let way = (stand.turn * toward).try_normalize().unwrap_or(Vec3::Z);
-        let [long, clear] = CAMERA_ARROW;
-        let (tail, tip) = (point + way * (clear + long), point + way * clear);
-        let across = way.cross(view.eye - tip).try_normalize().unwrap_or(Vec3::X);
-        let head =
-            |side: f32| line(tip, tip + (way * 0.9 + across * side * 0.5) * 2.5, 2.0 * FRAME, GLOW);
-        marks.extend([line(tail, tip, 2.0 * FRAME, GLOW), head(1.0), head(-1.0)]);
     }
     let corner = rect.left_bottom() + egui::vec2(14.0, -14.0);
     let words =

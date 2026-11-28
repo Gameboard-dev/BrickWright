@@ -2347,7 +2347,7 @@
     "profile": {
       "label": "Radial Profile",
       "unit": "",
-      "help": "The section across the band. A band is as wide as its Thickness and as deep as its Depth.\n- **None:** the section is that rectangle.\n- **Round Tube:** rounded with sloped bricks. The section is an octagon: an upright wall each side, a level top and foot, and a chamfer between. A circle is then a torus. The chamfer goes round every corner of an arch, a spline or a path, so their square corners are cut off by as much as the chamfer is deep, and a pointed arch's tip is a little blunter and lower.\n- **Stepped Bands:** the oval that fits in the rectangle, built of level bands a microbrick deep that step in towards the top and the foot. A microbrick is the least a brick can be deep, so a band 4 deep has one step each side, and a deeper band has more.",
+      "help": "The section across the band. A band is as wide as its Thickness and as deep as its Depth.\n- **None:** the section is that rectangle.\n- **Round Tube:** rounded with sloped bricks. The section is an octagon: an upright wall each side, a level top and foot, and a chamfer between. A circle is then a torus. The chamfer goes round every corner of an arch, a spline or a path, so their square corners are cut off by as much as the chamfer is deep, and a pointed arch's tip is a little blunter and lower.\n- **Stepped Bands:** the oval that fits in the rectangle, built of level bands a microbrick deep that step in towards the top and the foot. A microbrick is the least a brick can be deep, so a band 4 deep has one step each side, and a deeper band has more.\n\nChoosing Round Tube or Stepped Bands makes the band as deep as it is thick, so that its section is round; choosing None again puts its depth back to what the form starts as.",
       "choices": {
         "none": "None",
         "tube": "Round Tube",
@@ -2394,7 +2394,7 @@
     "work_on": "What the view's keys and the mouse act on. Within a grid: the selected form, which keeps to its grid's whole microbricks and quarter turns. Whole grids: the selected form's grid with everything on it, which can stand anywhere at any angle.",
     "work_within": "Clicking a form selects it. Dragging moves it on its grid by whole microbricks. Holding the arrows key shows arrows along the grid's axes that move it the same way. A tap of the turning key is a quarter turn, and holding it shows the box whose faces stand the form another way. The blue dots resize it.",
     "work_whole": "Clicking a form selects its whole grid. Dragging moves the grid, with everything on it, anywhere over the ground. Holding the arrows key shows arrows that move it along one axis of the world. Holding the turning key shows the rings, which turn it by any angle.",
-    "fold": "Folds every grid's list of forms away, or opens them all. Each grid's own arrow folds its list alone.",
+    "fold": "Collapse all: folds every grid's list of forms away. Each grid's own arrow opens or folds its list alone.",
     "material": "What the form's bricks are made of in the game, from the game's own list. Plastic is the usual one. Every other material has a slider of its own beneath, from 0 to 10, as in the game. The editor's view draws every material alike for now.",
     "left_out": "{count} bricks of this file are kinds the editor has no shape for, and were left out. They are listed by the game's own name for them, with how many of each.",
     "left_apart": "{count} bricks stand on grids of their own in this file, such as a vehicle's or a part of a build at an angle. Those are not read yet, and were left out.",
@@ -2527,7 +2527,8 @@
     }
   },
   "console": {
-    "hint": "Type a command and press Enter. /help lists them. Up and down bring back commands entered before. The key that opened this closes it.",
+    "hint": "Type a command, beginning with a slash, and press Enter. /help lists them. Up and down bring back commands entered before. The key that opened this closes it.",
+    "slash": "A command begins with a slash: type /help to list them.",
     "unknown": "\"{word}\" is not a command. Type /help to list the commands.",
     "axis": "/{word} needs one axis after it: x, y or z. For example, /{word} x.",
     "alone": "/{word} takes nothing after it. Type /{word} alone.",

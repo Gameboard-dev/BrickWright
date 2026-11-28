@@ -95,14 +95,22 @@ impl Thumbs {
             format: Some(DRAWN),
             ..Default::default()
         });
-        self.editor.document = Document::of(form);
+        // The form's own box, as it stands at the origin: the renderer's
+        // bounds are its tiles', which are on a lattice of their own and
+        // stand out past a small form further on one side than another,
+        // and the picture would not be taken of its middle.
+        let placed = Document::of(form);
+        let (low, high) = placed.forms()[0].bounds();
+        let corner = |v: [i32; 3]| brickwright_render::glam::Vec3::from(v.map(|c| c as f32));
+        let (low, high) = (corner(low), corner(high));
+        self.editor.document = placed;
         self.stage.sync(&self.editor, gpu, &mut self.renderer);
-        let (low, high) = self.renderer.bounds().expect("a form has bricks");
         // Framed round where the camera looks, which may be off the box's
-        // middle, and as much larger as takes the whole box in still.
+        // middle. The ball round the box that framing fits in the picture
+        // has room for that: a box's corners stand out past what is in it.
         let (angles, aim) = view(low.to_array(), high.to_array());
         let aim = brickwright_render::glam::Vec3::from(aim);
-        let camera = Fly::framing(low + aim - aim.abs(), high + aim + aim.abs(), angles).camera();
+        let camera = Fly::framing(low + aim, high + aim, angles).camera();
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         self.renderer.draw(gpu, &mut encoder, &drawn, (SIDE, SIDE), &camera);
         // Sent at once: the camera is written to the card when the frame

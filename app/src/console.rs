@@ -73,7 +73,12 @@ pub enum Asked {
 /// What a line of the console asks for, or why it asks for nothing, in
 /// words that say what to type. `selected` is the form it would act on.
 pub fn parse(line: &str, selected: Option<&Placed>) -> Result<Asked, String> {
-    let mut words = line.trim().trim_start_matches('/').split_whitespace();
+    // A command begins with a slash, so that what is typed is plainly a
+    // command and nothing else.
+    let Some(command) = line.trim().strip_prefix('/') else {
+        return Err(text::console("slash"));
+    };
+    let mut words = command.split_whitespace();
     let word = words.next().unwrap_or("").to_ascii_lowercase();
     let known = commands().find(|(name, _)| *name == word);
     let Some(&(name, takes)) = known else {
@@ -163,13 +168,13 @@ impl Console {
         self.open
     }
 
-    /// Opens the console with the slash every command begins with. What
-    /// was typed and answered before is still there.
+    /// Opens the console, its line empty. What was typed and answered
+    /// before is still there.
     pub fn open(&mut self) {
         if self.log.is_empty() {
             self.log.push(text::console("hint"));
         }
-        (self.open, self.line, self.unfocused) = (true, "/".into(), true);
+        (self.open, self.line, self.unfocused) = (true, String::new(), true);
     }
 
     /// The console, at the top left of `view`. Enter carries the line out
@@ -229,8 +234,7 @@ impl Console {
                     let shown = line.show(ui);
                     caret(ui, &shown);
                     let line = shown.response.response;
-                    // The caret goes to the end of what is there: after the
-                    // slash a command begins with, as it opens.
+                    // The caret goes to the end of what is there.
                     let to_end = |ui: &egui::Ui, words: &str| {
                         if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), line.id) {
                             let end = egui::text::CCursor::new(words.chars().count());
@@ -253,7 +257,7 @@ impl Console {
                     if back != self.back {
                         self.back = back;
                         let earlier = self.entered.len().checked_sub(back).filter(|_| back > 0);
-                        self.line = earlier.map_or("/".into(), |at| self.entered[at].clone());
+                        self.line = earlier.map_or_else(String::new, |at| self.entered[at].clone());
                         to_end(ui, &self.line);
                     }
                     entered = line.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
@@ -318,7 +322,7 @@ impl Console {
         let over = self.log.len().saturating_sub(KEPT);
         self.log.drain(..over);
         // The line is ready for the next command, with the keyboard.
-        (self.line, self.unfocused) = ("/".into(), true);
+        (self.line, self.unfocused) = (String::new(), true);
         done.ok()
     }
 }
@@ -326,7 +330,7 @@ impl Console {
 /// Of the height of the line typed on, how much is above the letters and
 /// how much below them: the caret is as tall as the letters, measured on
 /// the slash a command begins with.
-const CARET_ROOM: [f32; 2] = [0.24, 0.12];
+const CARET_ROOM: [f32; 2] = [0.17, 0.08];
 /// How far the caret stands clear of the letter before it, and how wide
 /// it is, in points.
 const CARET: [f32; 2] = [2.5, 1.5];
@@ -402,7 +406,9 @@ mod tests {
             Ok(Asked::Change(command)) => editor.apply(command).map(|_| ()),
             other => panic!("{line}: {other:?}"),
         };
-        run(&mut editor, " mirror X ").unwrap();
+        // A command begins with its slash; without it, it is no command.
+        assert_eq!(parse("mirror x", editor.selected()), Err(text::console("slash")));
+        run(&mut editor, " /mirror X ").unwrap();
         assert_eq!(editor.selected().unwrap().mirror, 0b001);
         run(&mut editor, "/mirror x").unwrap();
         assert_eq!(editor.selected().unwrap().mirror, 0, "typed again, it is taken back");
