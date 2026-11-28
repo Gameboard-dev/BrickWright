@@ -10,7 +10,7 @@ use crate::controls::Controls;
 use crate::editor::{Command, Editor};
 use crate::{text, ui};
 use brickwright_core::document::Placed;
-use brickwright_core::form::{Form, Kind};
+use brickwright_core::form::{Form, Kind, Revolve};
 
 /// How high a grid's list of forms is before it scrolls, in points: about
 /// eight rows.
@@ -466,19 +466,22 @@ impl Panel {
         let key = form.key();
         ui.strong(text::form_name(key));
         // A revolve's outlines to start from: choosing one sets its
-        // control points, which are then moved as before.
+        // control points and its wall's thickness, which are then changed
+        // as before.
         if let Form::Revolve(revolve) = form {
             ui.horizontal(|ui| {
                 ui.label("Preset").on_hover_text(text::panel("preset"));
                 egui::ComboBox::from_id_salt((id, "preset")).selected_text("Choose").show_ui(
                     ui,
                     |ui| {
-                        for (preset, points) in brickwright_core::form::revolve::PRESETS {
+                        for (preset, points, thickness) in brickwright_core::form::revolve::PRESETS
+                        {
                             if ui
                                 .selectable_label(false, text::panel(&format!("preset_{preset}")))
                                 .clicked()
                             {
-                                let form = Form::Revolve(revolve.preset(points));
+                                let shaped = Revolve { thickness, ..revolve.preset(points) };
+                                let form = Form::Revolve(shaped);
                                 self.apply(editor, Command::Shape { id, form }, true);
                             }
                         }
