@@ -27,6 +27,12 @@
 //! from foot to top, laid as a flat band's bricks are (see
 //! [`crate::taut::exact`]).
 //!
+//! Edges that lie in one line are built together where they can be: so
+//! many edges over as many outlines are one sloped face through the
+//! corners of a box that many times as large each way, and one brick
+//! under it where each alone would need that many squared (see
+//! [`Side::runs`]).
+//!
 //! **Where the two ways of moving meet.** Round a bend, edges that move
 //! along y give way to edges that move along x where the outline is at
 //! 45 degrees. An edge at 45 degrees moves either way alike, so it can
@@ -53,8 +59,7 @@ const CHAMFER: f64 = 0.293;
 /// axis, round to its side, on the x axis, as the steps from each corner
 /// to the next. First the edges that go some microbricks along x and one
 /// down, then those at 45 degrees, then those that go one along x and
-/// some down. The edges turn one way all along, so the outline has no
-/// dent.
+/// some down. Every corner is within half a microbrick of the oval.
 #[derive(Clone, Debug, PartialEq)]
 struct Quarter {
     /// How high its top is.
@@ -67,52 +72,76 @@ struct Quarter {
     steep: Vec<i32>,
 }
 
+/// Whole steps that follow a curve: `targets` is how far the curve has
+/// gone at each step, and the steps add up to within half a microbrick of
+/// it at every one. `None` if a step would be less than a microbrick.
+///
+/// Rounding each place on its own gives steps that change at nearly every
+/// one, as 3, 2, 3, 2 where the curve goes two and a half: an outline
+/// that turns back and forth at every corner. So a step is as long as the
+/// last, as long as that keeps within the half microbrick, and changes
+/// only when it must: 3, 3, 2, 2. The outline is as near the curve and
+/// has half as many turns, and its longer straight runs are fewer and
+/// larger bricks.
+fn steady(targets: impl Iterator<Item = f64>) -> Option<Vec<i32>> {
+    let (mut at, mut steps) = (0, Vec::<i32>::new());
+    for target in targets {
+        let kept = steps.last().filter(|step| ((at + **step) as f64 - target).abs() <= 0.5);
+        let step = kept.copied().unwrap_or(target.round() as i32 - at);
+        if step < 1 {
+            return None;
+        }
+        at += step;
+        steps.push(step);
+    }
+    Some(steps)
+}
+
 impl Quarter {
     /// The quarter of the oval with these radii along x and y, with at
     /// least `least` edges at 45 degrees, or `None` if the lattice has no
     /// room for it.
     ///
-    /// Every corner of the first edges is where the oval is at a whole
-    /// height, and every corner of the last where it is at a whole
-    /// distance along x, each to the nearest lattice point: the outline
-    /// is the oval's own, drawn through points of it. The 45 degree
-    /// stretch is put where the oval is at 45 degrees. A chord so short
-    /// stands off the oval by a small part of a microbrick.
-    ///
-    /// Rounding each corner on its own can leave the steps out of order,
-    /// a longer one after a shorter. They are put in order, which moves a
-    /// corner by a microbrick at most and takes the dents out.
+    /// Every corner of the first edges is at a whole height, and every
+    /// corner of the last at a whole distance along x, each within half a
+    /// microbrick of the oval (see [`steady`]): the outline is the oval's
+    /// own at any size. The 45 degree stretch is put where the oval is at
+    /// 45 degrees. A chord so short stands off the oval by a small part
+    /// of a microbrick.
     ///
     /// A circle is the same across its diagonal, so its 45 degree stretch
-    /// is chosen to be so too.
+    /// is chosen to be so too, and its last edges are found from the x
+    /// axis inward as its first are from the y axis.
     fn of(radii: [i32; 2], least: i32) -> Option<Quarter> {
         let [a, b] = radii.map(f64::from);
         if a < 1.0 || b < 1.0 {
             return None;
         }
-        let along = |y: i32| (a * (1.0 - (y as f64 / b).powi(2)).max(0.0).sqrt()).round() as i32;
-        let down = |x: i32| (b * (1.0 - (x as f64 / a).powi(2)).max(0.0).sqrt()).round() as i32;
+        let along = |y: i32| a * (1.0 - (y as f64 / b).powi(2)).max(0.0).sqrt();
+        let down = |x: i32| b * (1.0 - (x as f64 / a).powi(2)).max(0.0).sqrt();
         // The quarter whose 45 degree stretch begins at this height and is
         // this many edges long, and how far its end is from the oval.
         let made = |diagonal: i32, from: i32| -> Option<(i32, Quarter)> {
-            let (x, y) = (along(from) + diagonal, from - diagonal);
+            let begins = along(from).round() as i32;
+            let (x, y) = (begins + diagonal, from - diagonal);
             if y < 0 || from > radii[1] || x > radii[0] || (a == b && x != from) {
                 return None;
             }
-            let xs: Vec<i32> = (from..=radii[1]).rev().map(along).collect();
-            let mut ys: Vec<i32> = (x..=radii[0]).map(down).collect();
-            let off = (ys[0] - y).abs();
-            ys[0] = y;
-            if ys[ys.len() - 1] != 0 || off > 1 {
+            let off = (down(x).round() as i32 - y).abs();
+            if off > 1 || (x == radii[0] && y != 0) {
                 return None;
             }
-            let mut shallow: Vec<i32> = xs.windows(2).map(|pair| pair[1] - pair[0]).collect();
-            let mut steep: Vec<i32> = ys.windows(2).map(|pair| pair[0] - pair[1]).collect();
-            if shallow.iter().chain(&steep).any(|step| *step < 1) {
-                return None;
-            }
-            shallow.sort_unstable_by(|one, other| other.cmp(one));
-            steep.sort_unstable();
+            // Each run of edges from its own axis inward to the stretch,
+            // whose two ends are on the lattice already.
+            let shallow = steady((from..radii[1]).rev().map(|height| match height == from {
+                true => begins as f64,
+                false => along(height),
+            }))?;
+            let mut steep = steady((x..radii[0]).rev().map(|far| match far == x {
+                true => y as f64,
+                false => down(far),
+            }))?;
+            steep.reverse();
             Some((off, Quarter { top: radii[1], shallow, diagonal, steep }))
         };
         // Where the oval is at 45 degrees.
@@ -182,26 +211,159 @@ impl Outline {
         let loops: Vec<Vec<Point>> = std::iter::once(self.outer.ring()).chain(hole).collect();
         crate::taut::exact(&loops)
     }
+}
 
-    /// The boxes its edges cross in the quarter where x and y are both
-    /// more than nothing, each with the corner of the box that is in the
-    /// band there: the low corner under the outer edge, and the high
-    /// corner over the hole's.
-    fn edges(&self) -> Vec<(Point, Point, u8)> {
-        let boxes = |quarter: &Quarter, corner: u8| {
-            let corners = quarter.corners();
-            let edge = |pair: &[Point]| {
-                let (from, to) = (pair[0], pair[1]);
-                ([from[0], to[1]], [to[0] - from[0], from[1] - to[1]], corner)
-            };
-            corners.windows(2).map(edge).collect::<Vec<_>>()
+/// One edge of the band, its outer edge or its hole's, in the quarter
+/// where x and y are both more than nothing: its outline at the wall and
+/// at each microbrick of the chamfer in from there.
+///
+/// Its edges are in three parts: those that go some way along x and one
+/// down, those at 45 degrees, and those that go one along x and some way
+/// down. An edge is the same edge in every outline, a microbrick further
+/// in each time, but that the 45 degree part loses an edge with each
+/// outline of the outer edge, and gains one with each of the hole's.
+struct Side {
+    /// The corners of each outline, the wall's first.
+    corners: Vec<Vec<Point>>,
+    /// How far each edge of the first part goes along x, and each of the
+    /// last part down.
+    steps: [Vec<i32>; 2],
+    /// How many edges are at 45 degrees at the wall, and how many more
+    /// with each outline in: one fewer, or one more.
+    diagonal: i32,
+    grows: i32,
+    /// The corner of an edge's box that is in the band: the low one
+    /// under the outer edge, and the high one over the hole's.
+    corner: u8,
+}
+
+/// Edges of one part of a side that lie in one line, and the outlines
+/// they are built between as one: from the outline `from` in from the
+/// wall to the one `size` further in, and as many microbricks up. Under
+/// the one sloped face between the two are a brick in the box the edges
+/// cross at the first outline, and one in the box they cross at the
+/// second.
+struct Run {
+    part: usize,
+    edges: std::ops::Range<usize>,
+    from: i32,
+    size: i32,
+    /// Whether the edges are there at the first outline, and at the
+    /// second: a 45 degree edge the outer side loses is at the first
+    /// alone, and one the hole gains at the second alone.
+    under: bool,
+    over: bool,
+}
+
+impl Side {
+    fn of(wall: &Quarter, grows: i32, corner: u8, chamfer: i32) -> Option<Side> {
+        let outline = |inset: i32| Some(wall.grown(grows * inset)?.corners());
+        Some(Side {
+            corners: (0..=chamfer).map(outline).collect::<Option<_>>()?,
+            steps: [wall.shallow.clone(), wall.steep.clone()],
+            diagonal: wall.diagonal,
+            grows,
+            corner,
+        })
+    }
+
+    /// The box one edge crosses in the outline `inset` in from the wall,
+    /// as its low corner and its size, if the edge is in that outline.
+    fn edge(&self, part: usize, at: usize, inset: i32) -> Option<(Point, Point)> {
+        let diagonal = (self.diagonal + self.grows * inset) as usize;
+        let first = match part {
+            0 if at < self.steps[0].len() => at,
+            1 if at < diagonal => self.steps[0].len() + at,
+            2 if at < self.steps[1].len() => self.steps[0].len() + diagonal + at,
+            _ => return None,
         };
-        let hole = self.hole.iter().flat_map(|hole| boxes(hole, 3));
-        boxes(&self.outer, 0).into_iter().chain(hole).collect()
+        let corners = self.corners.get(inset as usize)?;
+        let (from, to) = (corners[first], corners[first + 1]);
+        Some(([from[0], to[1]], [to[0] - from[0], from[1] - to[1]]))
+    }
+
+    /// The one box that edges in a line cross together in an outline.
+    fn span(&self, run: &Run, inset: i32) -> Option<(Point, Point)> {
+        let (first, last) = (run.edges.start, run.edges.end - 1);
+        let (a, b) = (self.edge(run.part, first, inset)?, self.edge(run.part, last, inset)?);
+        let low = [a.0[0].min(b.0[0]), a.0[1].min(b.0[1])];
+        let high = [(a.0[0] + a.1[0]).max(b.0[0] + b.1[0]), (a.0[1] + a.1[1]).max(b.0[1] + b.1[1])];
+        Some((low, [high[0] - low[0], high[1] - low[1]]))
+    }
+
+    /// How the side's edges are built: as few runs as cover every edge
+    /// at every outline of the chamfer.
+    ///
+    /// Edges in one line can be built together, as many at once as
+    /// outlines at once: `n` edges over `n` outlines are one sloped face
+    /// through the corners of a box `n` times as large each way, where
+    /// each alone would be `n` times `n` small ones. So a line of `n`
+    /// edges over a chamfer `c` deep is cut into squares: runs the lesser
+    /// of the two each way, as many as fit, ending at the top; then what
+    /// is left over of the edges, and of the outlines nearest the wall,
+    /// the same way with smaller squares. A run ends at the top or stops
+    /// short of it by its own size at least, so that the box its edges
+    /// move to is clear of what lies within the top's outline.
+    ///
+    /// The 45 degree edges are one line. Those the outer side loses on
+    /// the way in, the last as many as the chamfer is deep, are one run
+    /// with nothing over it, and those the hole gains are one with
+    /// nothing under it.
+    fn runs(&self, chamfer: i32) -> Vec<Run> {
+        let mut runs = Vec::new();
+        for (part, steps) in [(0, &self.steps[0]), (2, &self.steps[1])] {
+            let mut from = 0;
+            for line in steps.chunk_by(|a, b| a == b) {
+                squares(part, from..from + line.len(), 0..chamfer, &mut runs);
+                from += line.len();
+            }
+        }
+        let (count, deep) = (self.diagonal as usize, chamfer as usize);
+        let whole =
+            |edges, under, over| Run { part: 1, edges, from: 0, size: chamfer, under, over };
+        if self.grows < 0 {
+            let lines = count / deep;
+            runs.push(whole(count - deep..count, true, false));
+            runs.extend(
+                (1..lines)
+                    .map(|line| whole(count - (line + 1) * deep..count - line * deep, true, true)),
+            );
+            squares(1, 0..count - lines * deep, 0..chamfer, &mut runs);
+        } else {
+            squares(1, 0..count, 0..chamfer, &mut runs);
+            runs.push(whole(count..count + deep, false, true));
+        }
+        runs
     }
 }
 
-/// A brick over a box of the plane, from one height to another, with
+/// Cuts a line of edges over a stretch of outlines into runs that are
+/// square: see [`Side::runs`].
+fn squares(
+    part: usize,
+    edges: std::ops::Range<usize>,
+    outlines: std::ops::Range<i32>,
+    runs: &mut Vec<Run>,
+) {
+    let size = (edges.len() as i32).min(outlines.len() as i32);
+    if size == 0 {
+        return;
+    }
+    // The outlines left over are those nearest the wall.
+    let first = outlines.start + outlines.len() as i32 % size;
+    let lines = edges.len() / size as usize;
+    for from in (first..outlines.end).step_by(size as usize) {
+        for line in 0..lines {
+            let begins = edges.start + line * size as usize;
+            let edges = begins..begins + size as usize;
+            runs.push(Run { part, edges, from, size, under: true, over: true });
+        }
+    }
+    squares(part, edges.start + lines * size as usize..edges.end, first..outlines.end, runs);
+    squares(part, edges, outlines.start..first, runs);
+}
+
+/// A brick over a box of the plane/// A brick over a box of the plane, from one height to another, with
 /// these corners of the box at its foot and these at its top.
 fn brick(low: Point, ext: Point, heights: [i32; 2], foot: u8, top: u8, colour: [u8; 4]) -> Brick {
     let mask = foot | top << 4;
@@ -223,10 +385,12 @@ fn brick(low: Point, ext: Point, heights: [i32; 2], foot: u8, top: u8, colour: [
 /// where the oval is at 45 degrees the same move is only `1 / sqrt(2)` of
 /// one across the edge. So the chamfer reaches less far in at the
 /// diagonals than at the axes, by 0.29 of its depth, and only one outline
-/// can be truly the oval's: the widest, and the top is then wider at the
-/// diagonals; or the top, and the tube is then narrower there seen from
-/// above. Half way shares the difference between the two.
-const ROUND_AT: f64 = 0.5;
+/// can be truly the oval's. It is the widest, at the wall: the tube's
+/// outer edge and its hole are then true to within half a microbrick at
+/// any size, so that a torus fits a circle of its size, and the flat top
+/// is wider at the diagonals than at the axes by 0.59 of the chamfer's
+/// depth.
+const ROUND_AT: f64 = 0.0;
 
 /// The solid of an oval band as a round tube: `outer` is how far its
 /// outer edge is from the centre along x and along y, and it is `thick`
@@ -278,51 +442,79 @@ pub(crate) fn ring(
     // The corners of a box that an edge crosses: both ends of the edge.
     const ALONG: u8 = 0b0110;
     const BOX: u8 = 0b1111;
-    let mut quarter = Vec::new();
-    for level in 0..=chamfer {
-        // The tube is whole within this outline between these heights.
-        let (foot, head) = (chamfer - level, deep - chamfer + level);
-        for (low, ext, corner) in wall.within(level)?.edges() {
-            let mut push = |heights: [i32; 2], foot: u8, top: u8| {
-                if heights[1] > heights[0] {
-                    quarter.push(brick(low, ext, heights, foot, top, colour));
-                }
-            };
-            // The half of the box that is within the outline, and the
-            // half that is outside it.
-            let (within, outside) = (ALONG | 1 << corner, ALONG | 1 << (3 - corner));
-            match level {
-                // The widest: nothing is outside it.
-                0 => push([foot, head], within, within),
-                // The top: what is within it is laid already.
-                level if level == chamfer => {
-                    push([foot + 1, head - 1], outside, outside);
-                    push([head - 1, head], outside, ALONG);
-                }
-                // Between: the whole box, and over it the box less the
-                // corner that the face of the outline outside this cuts
-                // off.
-                _ => {
-                    push([foot + 1, head - 1], BOX, BOX);
-                    push([head - 1, head], BOX, within);
-                }
+    // The bricks of one quarter: those with a sloped face, which are
+    // also turned over for the foot, and those that are whole from the
+    // foot's chamfer to the top's.
+    let (mut sloped, mut whole) = (Vec::new(), Vec::new());
+    let hole = wall.hole.as_ref().map(|hole| Side::of(hole, 1, 3, chamfer));
+    let sides = [Side::of(&wall.outer, -1, 0, chamfer)].into_iter().chain(hole);
+    for side in sides {
+        let side = side?;
+        // The half of a box that is within the outline, and the half
+        // that is outside it.
+        let (within, outside) = (ALONG | 1 << side.corner, ALONG | 1 << (3 - side.corner));
+        let runs = side.runs(chamfer);
+        for run in &runs {
+            let heights = [deep - chamfer + run.from, deep - chamfer + run.from + run.size];
+            // Under the sloped face: where the edges are, the half within
+            // them, coming to a point over its square corner; and where
+            // they move to, the box less the corner the face cuts off.
+            // At the top that is the half outside the edges alone, since
+            // what is within the top's outline is laid already.
+            if run.under {
+                let (low, ext) = side.span(run, run.from)?;
+                sloped.push(brick(low, ext, heights, within, 1 << side.corner, colour));
             }
-            // Under this outline's own face: the half within it, coming
-            // to a point over its square corner.
-            if level < chamfer {
-                push([head, head + 1], within, 1 << corner);
+            if run.over {
+                let to = run.from + run.size;
+                let (low, ext) = side.span(run, to)?;
+                let (foot, top) = if to == chamfer { (outside, ALONG) } else { (BOX, within) };
+                sloped.push(brick(low, ext, heights, foot, top, colour));
+            }
+        }
+        // What is whole in the box of each edge at each outline: from
+        // the wall's own height up through every run whose two boxes it
+        // is clear of, being further in than both.
+        let most = [side.steps[0].len(), (side.diagonal + chamfer) as usize, side.steps[1].len()];
+        for (part, at) in (0..3).flat_map(|part| (0..most[part]).map(move |at| (part, at))) {
+            let mut over: Vec<&Run> =
+                runs.iter().filter(|run| run.part == part && run.edges.contains(&at)).collect();
+            over.sort_by_key(|run| run.from);
+            for inset in 0..=chamfer {
+                let Some((low, ext)) = side.edge(part, at, inset) else { continue };
+                let inside = |(from, size): (Point, Point)| {
+                    (0..2).all(|k| from[k] <= low[k] && low[k] + ext[k] <= from[k] + size[k])
+                };
+                let mut clear = 0;
+                // The wall's own boxes are whole only as high as the wall.
+                for run in over.iter().filter(|_| inset > 0) {
+                    let boxes = [(run.under, run.from), (run.over, run.from + run.size)];
+                    let touched = boxes.into_iter().any(|(there, outline)| {
+                        there && side.span(run, outline).is_some_and(inside)
+                    });
+                    if inset < run.from || touched {
+                        break;
+                    }
+                    clear = run.from + run.size;
+                }
+                let heights = [chamfer - clear, deep - chamfer + clear];
+                let part = match inset {
+                    0 => within,
+                    inset if inset == chamfer => outside,
+                    _ => BOX,
+                };
+                if heights[1] > heights[0] {
+                    whole.push(brick(low, ext, heights, part, part, colour));
+                }
             }
         }
     }
     // The other three quarters, and the foot, which is the top turned
-    // over: a brick that is its own image turned over is there once.
-    for brick in quarter {
+    // over.
+    let turned = sloped.iter().map(|brick| brick.across(2, deep)).collect::<Vec<_>>();
+    for brick in sloped.into_iter().chain(turned).chain(whole) {
         let across = brick.across(0, 0);
-        for brick in [brick, across, brick.across(1, 0), across.across(1, 0)] {
-            let over = brick.across(2, deep);
-            bricks.push(brick);
-            bricks.extend((over != brick).then_some(over));
-        }
+        bricks.extend([brick, across, brick.across(1, 0), across.across(1, 0)]);
     }
     Some(Solid { bricks: merge(crate::solid::trimmed(bricks, holes)), ..Solid::default() })
 }
@@ -332,38 +524,67 @@ mod tests {
     use super::*;
 
     /// A quarter's outline goes from its top to its side with every edge
-    /// a microbrick along or a microbrick down, turning one way all
-    /// along, and never far from the oval. A circle's is the same across
-    /// its diagonal.
+    /// a microbrick along or a microbrick down, and never more than half
+    /// a microbrick from the oval at a corner, at any size, but along its
+    /// 45 degree stretch, whose chord is a little inside. A circle's is
+    /// the same across its diagonal.
     #[test]
-    fn a_quarter_is_the_ovals_own_outline_with_no_dent() {
-        for (radii, least) in
-            [([28, 28], 2), ([70, 70], 6), ([42, 28], 2), ([9, 30], 1), ([5, 5], 0)]
-        {
+    fn a_quarter_is_the_ovals_own_outline_at_any_size() {
+        let sizes = [
+            ([28, 28], 2),
+            ([70, 70], 6),
+            ([42, 28], 2),
+            ([9, 30], 1),
+            ([5, 5], 0),
+            ([400, 400], 6),
+        ];
+        for (radii, least) in sizes {
             let quarter = Quarter::of(radii, least).expect("it has room");
             let corners = quarter.corners();
             assert_eq!((corners[0], corners[corners.len() - 1]), ([0, radii[1]], [radii[0], 0]));
             assert!(quarter.diagonal >= least, "{radii:?}: {}", quarter.diagonal);
-            // Each edge's slope, as a turn from level: they only grow.
-            let slopes: Vec<f64> = corners
-                .windows(2)
-                .map(|pair| {
-                    ((pair[0][1] - pair[1][1]) as f64).atan2((pair[1][0] - pair[0][0]) as f64)
-                })
-                .collect();
-            assert!(
-                slopes.windows(2).all(|pair| pair[0] <= pair[1] + 1e-9),
-                "{radii:?}: {slopes:?}"
-            );
+            assert!(quarter.shallow.iter().chain(&quarter.steep).all(|step| *step >= 1));
             for [x, y] in &corners {
                 let far = (*x as f64 / radii[0] as f64).hypot(*y as f64 / radii[1] as f64);
                 let off = (far - 1.0).abs() * radii[0].min(radii[1]) as f64;
-                assert!(off < 1.3, "{radii:?}: ({x}, {y}) is {off:.2} off the oval");
+                assert!(off < 1.0, "{radii:?}: ({x}, {y}) is {off:.2} off the oval");
             }
             if radii[0] == radii[1] {
                 let turned: Vec<Point> = corners.iter().rev().map(|[x, y]| [*y, *x]).collect();
                 assert_eq!(corners, turned, "{radii:?}");
             }
+        }
+    }
+
+    /// The tube's outer edge and its hole's are true to their circles to
+    /// within half a microbrick, and a little more inside along the 45
+    /// degree stretch of the outer edge, at any size.
+    #[test]
+    fn the_wall_is_true_to_its_circles_at_any_size() {
+        for (radius, thick) in
+            [(12, 6), (24, 8), (37, 16), (60, 20), (100, 12), (200, 30), (400, 40)]
+        {
+            let outer = radius - thick / 2 + thick;
+            let chamfer = ((CHAMFER * thick as f64).round() as i32).min((thick - 1) / 2);
+            let rim = Quarter::of([outer; 2], chamfer).unwrap();
+            let hole = Quarter::of([outer - thick; 2], 0).unwrap();
+            let worst = |quarter: &Quarter, radius: f64| {
+                let corners = quarter.corners();
+                let mut far: (f64, f64) = (0.0, 0.0);
+                for pair in corners.windows(2) {
+                    for step in 0..=8 {
+                        let t = step as f64 / 8.0;
+                        let x = pair[0][0] as f64 + t * (pair[1][0] - pair[0][0]) as f64;
+                        let y = pair[0][1] as f64 + t * (pair[1][1] - pair[0][1]) as f64;
+                        let off = x.hypot(y) - radius;
+                        far = (far.0.min(off), far.1.max(off));
+                    }
+                }
+                far
+            };
+            let (out, inner) = (worst(&rim, outer as f64), worst(&hole, (outer - thick) as f64));
+            assert!(out.0 > -0.9 && out.1 < 0.6, "radius {radius}: outer {out:?}");
+            assert!(inner.0 > -0.6 && inner.1 < 0.6, "radius {radius}: hole {inner:?}");
         }
     }
 

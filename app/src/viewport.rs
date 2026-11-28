@@ -1516,19 +1516,19 @@ mod tests {
         let at = rig.at(rig.dot(&before, handle).0);
         let eye = rig.view().eye;
         rig.frame(vec![egui::Event::PointerMoved(at)], false);
-        rig.frame(vec![wheel(2.0)], false);
+        rig.frame(vec![wheel(-2.0)], false);
         for _ in 0..30 {
             rig.frame(Vec::new(), false);
         }
         assert_eq!(rig.cube().form, before.form);
         assert_ne!(rig.view().eye, eye, "the view moved");
         // A pull of the dot moves the point alone, and chooses it.
-        rig.pull(|h| h.setting == second, 40.0, false);
+        rig.pull(|h| h.setting == second, 12.0, false);
         let pulled = rig.cube();
-        assert_eq!(pulled.form.get(5), 4, "as many points as it had");
-        assert!(pulled.form.get(second) > before.form.get(second) + 30);
+        assert_eq!(pulled.form.get(5), 6, "as many points as it had");
+        assert!(pulled.form.get(second) > before.form.get(second) + 8);
         let others =
-            (0..4).filter(|point| *point != 1).flat_map(|point| [6 + 3 * point, 7 + 3 * point]);
+            (0..6).filter(|point| *point != 1).flat_map(|point| [6 + 3 * point, 7 + 3 * point]);
         assert!(others.into_iter().all(|at| pulled.form.get(at) == before.form.get(at)));
         // The wheel at the chosen point's dot raises its pull.
         let handle = pulled.handles().into_iter().find(|h| h.setting == second).unwrap();
@@ -1568,14 +1568,14 @@ mod tests {
         assert!(rig.cube().form == form && rig.view().eye != eye, "the view moved");
     }
 
-    /// Over a dot that moves two ways, a spline's control point, the
+    /// Over a dot that moves two ways, as a path's anchor does, the
     /// pointer is the four arrows of a move, and stays so while the dot
     /// is dragged. Over a dot with one setting it is the two arrows of a
     /// resize.
     #[test]
     fn over_a_dot_that_moves_two_ways_the_pointer_is_the_move_arrows() {
         let mut rig = Rig::new();
-        rig.editor = Editor::new(Document::of(Form::new("spline").unwrap()), Vec::new());
+        rig.editor = Editor::new(Document::of(Form::new("bezier").unwrap()), Vec::new());
         let placed = rig.cube();
         rig.editor.apply(Command::Choose { ids: vec![placed.id], toggle: false }).unwrap();
         let resizes = [
