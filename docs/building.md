@@ -122,4 +122,8 @@ cargo check --workspace --all-targets --target aarch64-apple-darwin
 
 A check of the editor runs the build scripts of SQLite and zstd, which need a C compiler for the system checked for; with none, they can be given one that makes empty files, since a check links nothing. To build and run the tests on Linux and macOS for real, [.github/workflows/check.yml](../.github/workflows/check.yml) does so on GitHub's machines, Windows, Linux and macOS, when [started by hand](https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-workflow-runs/manually-running-a-workflow) from the Actions tab or with `gh workflow run check.yml`. GitHub's own machines are free for a public repository; for a private one the time is charged against the plan's monthly allowance, a macOS minute at about ten times a Linux one ([GitHub Actions billing](https://docs.github.com/en/billing/managing-billing-for-github-actions/about-billing-for-github-actions)). Linux has also been built and tested on Ubuntu in WSL, drawing with lavapipe.
 
+### Releases
+
+[.github/workflows/release.yml](../.github/workflows/release.yml) builds what is given to users when a version tag, such as `v0.4.0`, is pushed, and makes a draft release of it to look over and publish by hand: a `.zip` for Windows, a `.dmg` with a `Brickwright.app` for both kinds of Mac, a `.deb` for Debian, Ubuntu and Mint and a `.tar.gz` for other Linux distributions, with their checksums in `SHA256SUMS` and a signed record of how each was built. The tag must be the version in `Cargo.toml`.
+
 On Linux and macOS, Copy cannot put the prefab on the clipboard; it writes the prefab file and says where it is. Brickadia's worlds folder is known only on Windows, so elsewhere set `BRICKWRIGHT_WORLDS`.

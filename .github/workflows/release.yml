@@ -10,7 +10,6 @@
 #   SHA256SUMS                                  the checksum of each
 # and a signed build provenance attestation for each file, which anyone can
 # check with `gh attestation verify <file> --repo <owner>/<repo>`.
-# https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations
 name: Release
 
 on:
@@ -91,7 +90,7 @@ jobs:
             "Package: brickwright" \
             "Version: $VERSION" \
             "Architecture: amd64" \
-            "Maintainer: Brickwright <noreply@github.com>" \
+            "Maintainer: MAINTAINER (set before the first release)" \
             "Installed-Size: $size" \
             "Depends: libc6 (>= 2.35), libvulkan1" \
             "Recommends: mesa-vulkan-drivers" \
