@@ -40,11 +40,18 @@ use crate::Brick;
 use std::cell::RefCell;
 
 /// How many blocks can be cut out of a form.
-pub const BLOCKS: usize = 4;
+pub const BLOCKS: usize = 8;
 
-/// A share of a form's size, in hundredths, at which a block cut out of
-/// it begins or ends. The panel draws the blocks itself, not row by row.
-pub(crate) const SHARE: Kind = Kind::Unseen { min: 0, max: 100 };
+/// How many parts a form's size is shared into, for where a block cut out
+/// of it begins and ends: a power of two, so that a half, a quarter and an
+/// eighth are whole numbers of parts, and so many that a plane put at a
+/// whole microbrick comes back to it for any form under 65536 across.
+pub const PARTS: i64 = 1 << 16;
+
+/// A share of a form's size, in [`PARTS`], at which a block cut out of it
+/// begins or ends. The editor's slice tool sets them; the panel does not
+/// show them.
+pub(crate) const SHARE: Kind = Kind::Unseen { min: 0, max: PARTS };
 
 /// The colour of a brick nobody has painted: a warm white.
 pub const UNPAINTED: [u8; 4] = [214, 208, 196, 255];
@@ -273,6 +280,30 @@ macro_rules! form {
                 cut_4_y_to: $crate::form::SHARE => 0; in "cut",
                 cut_4_z_from: $crate::form::SHARE => 0; in "cut",
                 cut_4_z_to: $crate::form::SHARE => 0; in "cut",
+                cut_5_x_from: $crate::form::SHARE => 0; in "cut",
+                cut_5_x_to: $crate::form::SHARE => 0; in "cut",
+                cut_5_y_from: $crate::form::SHARE => 0; in "cut",
+                cut_5_y_to: $crate::form::SHARE => 0; in "cut",
+                cut_5_z_from: $crate::form::SHARE => 0; in "cut",
+                cut_5_z_to: $crate::form::SHARE => 0; in "cut",
+                cut_6_x_from: $crate::form::SHARE => 0; in "cut",
+                cut_6_x_to: $crate::form::SHARE => 0; in "cut",
+                cut_6_y_from: $crate::form::SHARE => 0; in "cut",
+                cut_6_y_to: $crate::form::SHARE => 0; in "cut",
+                cut_6_z_from: $crate::form::SHARE => 0; in "cut",
+                cut_6_z_to: $crate::form::SHARE => 0; in "cut",
+                cut_7_x_from: $crate::form::SHARE => 0; in "cut",
+                cut_7_x_to: $crate::form::SHARE => 0; in "cut",
+                cut_7_y_from: $crate::form::SHARE => 0; in "cut",
+                cut_7_y_to: $crate::form::SHARE => 0; in "cut",
+                cut_7_z_from: $crate::form::SHARE => 0; in "cut",
+                cut_7_z_to: $crate::form::SHARE => 0; in "cut",
+                cut_8_x_from: $crate::form::SHARE => 0; in "cut",
+                cut_8_x_to: $crate::form::SHARE => 0; in "cut",
+                cut_8_y_from: $crate::form::SHARE => 0; in "cut",
+                cut_8_y_to: $crate::form::SHARE => 0; in "cut",
+                cut_8_z_from: $crate::form::SHARE => 0; in "cut",
+                cut_8_z_to: $crate::form::SHARE => 0; in "cut",
             }
         }
 
@@ -293,10 +324,18 @@ macro_rules! form {
                 })
             }
 
-            /// Holds each block to ending no sooner than it begins.
+            /// Holds each block to ending no sooner than it begins. A block
+            /// that is the whole form would leave nothing: it is taken
+            /// away, as one that cuts nothing.
             fn hold_cuts(&mut self) {
                 for at in (Self::CUTS..Self::SETTINGS.len()).step_by(2) {
                     self.set(at + 1, self.get(at + 1).max(self.get(at)));
+                }
+                for at in (Self::CUTS..Self::SETTINGS.len()).step_by(6) {
+                    let whole = (0..3).all(|a| {
+                        [self.get(at + 2 * a), self.get(at + 2 * a + 1)] == [0, $crate::form::PARTS]
+                    });
+                    (at..at + 6).filter(|_| whole).for_each(|row| self.set(row, 0));
                 }
             }
         }
@@ -481,6 +520,38 @@ impl Form {
         }
     }
 
+    /// The rows of the form's table that are the blocks cut out of it, six
+    /// to a block (see [`crate::solid::Block`]).
+    fn cut_rows(&self) -> std::ops::Range<usize> {
+        let settings = self.settings();
+        let cut = |setting: &Setting| setting.section == Some("cut");
+        settings.iter().position(cut).unwrap_or(settings.len())..settings.len()
+    }
+
+    /// How many blocks are cut out of the form.
+    pub fn cuts(&self) -> usize {
+        let rows = self.cut_rows();
+        rows.clone().step_by(6).filter(|at| (*at..at + 6).any(|row| self.get(row) != 0)).count()
+    }
+
+    /// The form with one more block cut out of it, if it has room for one.
+    pub fn with_cut(&self, block: crate::solid::Block) -> Option<Form> {
+        let rows = self.cut_rows();
+        let free = rows.step_by(6).find(|at| (*at..at + 6).all(|row| self.get(row) == 0))?;
+        let mut form = *self;
+        for (a, ends) in block.iter().enumerate() {
+            (0..2).for_each(|end| form.set(free + 2 * a + end, ends[end]));
+        }
+        Some(form)
+    }
+
+    /// The form with nothing cut out of it.
+    pub fn uncut(&self) -> Form {
+        let mut form = *self;
+        self.cut_rows().for_each(|row| form.set(row, 0));
+        form
+    }
+
     /// The place of a setting in the table, by key.
     pub fn index(&self, key: &str) -> Option<usize> {
         self.settings().iter().position(|setting| setting.key == key)
@@ -549,6 +620,37 @@ mod tests {
             }
         }
         assert!(Form::new("no such form").is_none());
+    }
+
+    /// A block is cut out of the box of the form as it is with nothing cut
+    /// out of it: the half past the middle of any axis leaves no brick
+    /// whose middle is past it, and some on the near side. A form has
+    /// room for [`BLOCKS`] of them, and they can all be taken away again.
+    #[test]
+    fn a_block_is_cut_at_its_share_of_the_forms_box() {
+        for key in Form::KEYS {
+            let form = Form::new(key).unwrap();
+            let (low, high) = form.bounds();
+            for axis in 0..3 {
+                let mut block = [[0, PARTS]; 3];
+                block[axis] = [PARTS / 2, PARTS];
+                let mut cut = form.with_cut(block).expect("room for a cut");
+                cut.settle();
+                assert_eq!(cut.cuts(), 1, "{key}");
+                let plane = low[axis] + (high[axis] - low[axis] + 1).div_euclid(2);
+                let bricks = cut.bricks(UNPAINTED);
+                let middle = |b: &Brick| b.min[axis] + b.max()[axis];
+                assert!(bricks.iter().all(|b| middle(b) <= 2 * plane + 1), "{key} along {axis}");
+                assert!(!bricks.is_empty(), "{key} along {axis}");
+                assert_eq!(cut.uncut().bricks(UNPAINTED), form.bricks(UNPAINTED), "{key}");
+            }
+            let mut full = form;
+            for _ in 0..BLOCKS {
+                full = full.with_cut([[0, 1], [0, 1], [0, 1]]).expect("room");
+            }
+            assert_eq!(full.cuts(), BLOCKS);
+            assert!(full.with_cut([[0, 1]; 3]).is_none(), "{key}: no room for more");
+        }
     }
 
     #[test]

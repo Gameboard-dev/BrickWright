@@ -43,10 +43,22 @@ pub fn form_help(form: &str) -> String {
 /// that several forms have alike, as each has its cuts, has its words
 /// once, under `settings`, unless a form has its own. A form by another
 /// name, as a torus is a circle, says whose words it has under `like`.
+///
+/// Settings numbered alike, as the cuts are, `cut_1_x_from` and on, have
+/// their words once, under the key with `n` for the number, and the
+/// number put for `{n}` in them.
 pub fn setting(form: &str, key: &str, what: &str) -> String {
     let like = found(&["forms", form, "like"]).unwrap_or_else(|| form.into());
-    let shared = ["settings", key, what];
-    found(&["forms", &like, "settings", key, what]).unwrap_or_else(|| at(&shared))
+    let own = found(&["forms", &like, "settings", key, what]);
+    own.or_else(|| found(&["settings", key, what])).unwrap_or_else(|| {
+        let number = key.split('_').find(|part| part.parse::<u32>().is_ok());
+        let numbered = number.map(|n| key.replacen(&format!("_{n}_"), "_n_", 1));
+        let words = numbered.and_then(|general| found(&["settings", &general, what]));
+        match (words, number) {
+            (Some(words), Some(n)) => words.replace("{n}", n),
+            _ => at(&["settings", key, what]),
+        }
+    })
 }
 
 /// The name of one of the words a setting chooses among, where it has

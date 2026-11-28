@@ -11,7 +11,7 @@ use crate::editor::{Command, Editor};
 use crate::ui::Tip;
 use crate::{text, ui};
 use brickwright_core::document::{Grid, Placed};
-use brickwright_core::form::{Form, Kind, Revolve};
+use brickwright_core::form::{Form, Kind, Revolve, BLOCKS};
 
 /// How high a grid's list of forms is before it scrolls, in points: about
 /// eight rows.
@@ -75,6 +75,9 @@ pub struct Panel {
     /// Whether the tool that selects several forms is on: the next drag in
     /// the view draws a rectangle, and a click adds a form or lets it go.
     pub selecting: bool,
+    /// Whether the slice tool is on (see [`crate::slice`]): the view turns
+    /// it off when it is done.
+    pub slicing: bool,
     /// Whether grids are looked into: the grid of the form pointed at is
     /// shown in the view.
     pub debug: bool,
@@ -113,6 +116,7 @@ impl Default for Panel {
             whole: false,
             debug: false,
             selecting: false,
+            slicing: false,
             previewing: false,
             console: Console::default(),
             // The ground's grid: a cell to a microbrick, shown from the start.
@@ -239,6 +243,13 @@ impl Panel {
             let multi =
                 ui::tool(ui, "Multi-select", self.selecting).tip(text::panel("multi_select"));
             self.selecting ^= multi.clicked();
+            // The slice tool cuts the selected form, which must have room
+            // for another cut. On, it can always be turned off.
+            let room = editor.selected().is_some_and(|placed| placed.form.cuts() < BLOCKS);
+            let slice = ui.add_enabled_ui(room || self.slicing, |ui| {
+                ui::tool(ui, "Perpendicular Slice", self.slicing)
+            });
+            self.slicing ^= slice.inner.tip(text::panel("slice")).clicked();
         });
         // What a file opened had that the editor could not take.
         if let Some((kinds, apart)) = &self.left_out {
@@ -576,14 +587,16 @@ impl Panel {
             let rows = next..next + settings[next..].iter().take_while(alike).count();
             next = rows.end;
             match setting.section {
-                // The blocks cut out of the form are a list of their own.
-                Some("cut") => {
-                    egui::CollapsingHeader::new("Cut")
-                        .id_salt((id, "cut"))
-                        .show(ui, |ui| self.cuts(ui, editor, id, form, rows))
-                        .header_response
-                        .tip(text::panel("cut"));
+                // The blocks cut out of the form are made by the slice tool
+                // and are not shown. Where there are any, a button takes
+                // them all away.
+                Some("cut") if form.cuts() > 0 => {
+                    let button = ui.button(text::panel("uncut_name")).tip(text::panel("uncut"));
+                    if button.clicked() {
+                        self.apply(editor, Command::Shape { id, form: form.uncut() }, true);
+                    }
                 }
+                Some("cut") => {}
                 Some(section) => {
                     let name = text::panel(&format!("section_{section}"));
                     egui::CollapsingHeader::new(name)
@@ -605,66 +618,6 @@ impl Panel {
                         .collect();
                     order.into_iter().for_each(|i| self.row(ui, editor, id, form, i))
                 }
-            }
-        }
-    }
-
-    /// The blocks cut out of a form (see `brickwright_core::solid::Block`),
-    /// whose shares are `rows` of its table, six to a block: each block
-    /// in use as a small table of where it begins and ends along x, y and
-    /// z, with a cross that takes it away, and a button that adds one.
-    fn cuts(
-        &mut self,
-        ui: &mut egui::Ui,
-        editor: &mut Editor,
-        id: u32,
-        form: Form,
-        rows: std::ops::Range<usize>,
-    ) {
-        let used = |at: &usize| (*at..*at + 6).any(|share| form.get(share) != 0);
-        // The form with a block's six shares as given.
-        let with = |at: usize, shares: [i64; 6]| {
-            let mut cut = form;
-            (0..6).for_each(|share| cut.set(at + share, shares[share]));
-            Command::Shape { id, form: cut }
-        };
-        let blocks = || rows.clone().step_by(6);
-        for (number, at) in blocks().enumerate().filter(|(_, at)| used(at)) {
-            ui.horizontal(|ui| {
-                ui.label(format!("Cut {}", number + 1));
-                if ui.small_button("x").tip(text::panel("cut_remove")).clicked() {
-                    self.apply(editor, with(at, [0; 6]), true);
-                }
-            });
-            egui::Grid::new((id, "cut", at)).show(ui, |ui| {
-                for head in ["", "From", "To"] {
-                    ui.label(head);
-                }
-                ui.end_row();
-                let axes = ["X", "Y", "Z"].into_iter().zip((at..).step_by(2)).enumerate();
-                // A flat form's depth is a setting of its own, not a cut.
-                for (_, (axis, pair)) in axes.filter(|(axis, _)| form.depth() != Some(*axis)) {
-                    ui.label(axis);
-                    for share in [pair, pair + 1] {
-                        let mut value = form.get(share);
-                        let drag = ui::number(&mut value).range(0..=100).suffix(" %");
-                        let response = ui.add(drag).tip(text::panel("cut_share"));
-                        if response.changed() {
-                            let key = form.settings()[share].key.to_string();
-                            let dragging = response.dragged() && !response.drag_started();
-                            // A drag still going is part of the step it began.
-                            self.apply(editor, Command::Set { id, key, value }, !dragging);
-                        }
-                    }
-                    ui.end_row();
-                }
-            });
-        }
-        // A new block is the whole form every way, which cuts nothing
-        // until one of its numbers is changed.
-        if let Some(free) = blocks().find(|at| !used(at)) {
-            if ui.button("Add cut").tip(text::panel("cut_add")).clicked() {
-                self.apply(editor, with(free, [0, 100, 0, 100, 0, 100]), true);
             }
         }
     }

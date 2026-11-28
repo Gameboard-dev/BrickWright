@@ -271,6 +271,28 @@ pub fn console_frame() -> egui::Frame {
 /// which corner of the words' own box is put at `corner`. They take no
 /// clicks.
 pub fn hint(ctx: &egui::Context, pivot: egui::Align2, corner: egui::Pos2, words: RichText) {
+    hinted(ctx, pivot, corner, |ui| {
+        ui.label(words);
+    });
+}
+
+/// Words over a corner of the view, as [`hint`] puts them, written in
+/// white as [`written`] reads them: for a tool's steps, with a heading and
+/// a list.
+pub fn note(ctx: &egui::Context, pivot: egui::Align2, corner: egui::Pos2, words: &str) {
+    hinted(ctx, pivot, corner, |ui| {
+        ui.visuals_mut().override_text_color = Some(Color32::WHITE);
+        written(ui, words);
+    });
+}
+
+/// What [`hint`] and [`note`] put over a corner of the view.
+fn hinted(
+    ctx: &egui::Context,
+    pivot: egui::Align2,
+    corner: egui::Pos2,
+    body: impl FnOnce(&mut egui::Ui),
+) {
     egui::Area::new(egui::Id::unique(("hint", pivot)))
         .order(egui::Order::Tooltip)
         .fade_in(false)
@@ -281,7 +303,7 @@ pub fn hint(ctx: &egui::Context, pivot: egui::Align2, corner: egui::Pos2, words:
             let frame = egui::Frame::new().fill(Color32::from_black_alpha(235)).corner_radius(6);
             frame.inner_margin(8).show(ui, |ui| {
                 ui.set_max_width(520.0);
-                ui.label(words)
+                body(ui)
             });
         });
 }

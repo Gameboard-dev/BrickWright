@@ -14,8 +14,9 @@ pub(crate) const SAMPLES: u32 = 4;
 /// The bytes of one mark (see [`crate::Mark`]).
 const MARK_BYTES: u64 = 48;
 
-/// The bytes of one tile's matrix, and its glow after it.
-pub(crate) const TILE_BYTES: u64 = 80;
+/// The bytes of one tile's matrix, then its glow, its low corner, and the
+/// slice its set is shown with (see `shaders/brick.wgsl`'s `Tile`).
+pub(crate) const TILE_BYTES: u64 = 144;
 
 pub(crate) struct Pipelines {
     /// The format of the pictures drawn.
@@ -76,7 +77,8 @@ impl Pipelines {
         };
         let both = wgpu::ShaderStages::VERTEX_FRAGMENT;
         let globals_layout = layout("globals", &[uniform(0, both, false)]);
-        let tile_layout = layout("tile", &[uniform(0, wgpu::ShaderStages::VERTEX, true)]);
+        // The faces read their tile's slice, so it is seen by both stages.
+        let tile_layout = layout("tile", &[uniform(0, both, true)]);
         let shadow_layout = layout(
             "shadow map",
             &[

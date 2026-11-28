@@ -62,6 +62,22 @@ struct Tile {
     high: Vec3,
 }
 
+/// A set as it is being cut: lines where planes cross it, and a box of it
+/// darkened. Both are in the set's own frame, the frame its bricks are
+/// given in.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Slice {
+    /// Where a plane across each of x, y and z stands, if one does: a
+    /// line is drawn round the set's surface there, red across x, green
+    /// across y and blue across z, as the axes are coloured.
+    pub planes: [Option<f32>; 3],
+    /// A box whose part of the set is darkened: what a cut would take.
+    pub shade: Option<(Vec3, Vec3)>,
+}
+
+/// Where a plane that is not there is said to stand: far past any set.
+const NO_PLANE: f32 = 1.0e9;
+
 struct Set {
     model: Mat4,
     /// How much the set glows white, from 0 to 1.
@@ -69,6 +85,7 @@ struct Set {
     /// Which of two surfaces in one plane is drawn in front: the set of
     /// the higher layer.
     layer: f32,
+    slice: Slice,
     tiles: Vec<Tile>,
 }
 
@@ -164,9 +181,10 @@ impl Renderer {
             })
             .collect();
         let faces = tiles.iter().map(|tile| tile.starts[GROUPS] as usize).sum();
-        // A set given bricks again glows as it did.
-        let (glow, layer) = self.sets.get(&id).map_or((0.0, 0.0), |set| (set.glow, set.layer));
-        self.sets.insert(id, Set { model, glow, layer, tiles });
+        // A set given bricks again glows, and is cut, as it was.
+        let kept = |set: &Set| (set.glow, set.layer, set.slice);
+        let (glow, layer, slice) = self.sets.get(&id).map_or(Default::default(), kept);
+        self.sets.insert(id, Set { model, glow, layer, slice, tiles });
         self.stale = true;
         faces
     }
@@ -186,6 +204,15 @@ impl Renderer {
     pub fn set_glow(&mut self, id: u32, glow: f32) {
         if let Some(set) = self.sets.get_mut(&id).filter(|set| set.glow != glow) {
             set.glow = glow;
+            self.stale = true;
+        }
+    }
+
+    /// Shows set `id` as it is being cut, or with `Slice::default()`, as
+    /// it is.
+    pub fn set_slice(&mut self, id: u32, slice: Slice) {
+        if let Some(set) = self.sets.get_mut(&id).filter(|set| set.slice != slice) {
+            set.slice = slice;
             self.stale = true;
         }
     }
@@ -258,7 +285,18 @@ impl Renderer {
             let model = set.model * Mat4::from_translation(tile.origin);
             let at = (slot * self.stride) as usize;
             bytes[at..at + 64].copy_from_slice(bytemuck::cast_slice(&model.to_cols_array()));
-            bytes[at + 64..at + 72].copy_from_slice(bytemuck::cast_slice(&[set.glow, set.layer]));
+            let slice = &set.slice;
+            let planes = slice.planes.map(|plane| plane.unwrap_or(NO_PLANE));
+            let (low, high, shaded) = match slice.shade {
+                Some((low, high)) => (low, high, 1.0),
+                None => (Vec3::ZERO, Vec3::ZERO, 0.0),
+            };
+            let o = tile.origin;
+            let rest: [f32; 20] = [
+                set.glow, set.layer, 0.0, 0.0, o.x, o.y, o.z, 0.0, planes[0], planes[1], planes[2],
+                0.0, low.x, low.y, low.z, 0.0, high.x, high.y, high.z, shaded,
+            ];
+            bytes[at + 64..at + 144].copy_from_slice(bytemuck::cast_slice(&rest));
         });
         gpu.queue.write_buffer(&self.slots.as_ref().expect("made above").buffer, 0, &bytes);
     }

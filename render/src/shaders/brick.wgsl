@@ -19,6 +19,14 @@ struct Tile {
     // x: how much the tile glows white, from 0 to 1
     // y: the tile's layer, which of two surfaces in one plane is in front
     glow: vec4<f32>,
+    // xyz: the tile's low corner in its set's frame, the frame a slice is in
+    origin: vec4<f32>,
+    // The slice the set is shown with (see `renderer.rs`'s `Slice`): xyz,
+    // where a plane across x, y and z stands, far off where there is none;
+    // and the box it darkens, whose high corner's w is 1 where there is one.
+    planes: vec4<f32>,
+    shade_low: vec4<f32>,
+    shade_high: vec4<f32>,
 }
 
 @group(1) @binding(0) var<uniform> tile: Tile;
@@ -53,12 +61,15 @@ struct Lit {
     // How much the face glows white: its tile's glow, carried here because
     // the tile is known to this stage alone.
     @location(4) @interpolate(flat) glow: f32,
+    // The point in its set's frame, for a slice.
+    @location(5) local: vec3<f32>,
 }
 
 @vertex
 fn lit_vertex(@builtin(vertex_index) vertex: u32, @location(0) face: vec4<u32>) -> Lit {
     var out: Lit;
     out.glow = tile.glow.x;
+    out.local = corner(face, vertex) + tile.origin.xyz;
     out.world = world(face, vertex);
     out.clip = globals.view_proj * vec4<f32>(out.world, 1.0);
     // Two surfaces in one plane come out at depths a last digit apart,
@@ -97,6 +108,33 @@ const LINE_WIDTH = 1.3;
 const LAYER = 0.00003;
 const GLOW = 0.18;
 const GLOW_RIM = 1.2;
+// A slice's line round the surface: how wide in pixels, and its colour
+// across each axis, as the axes are coloured. What a cut would take is
+// darkened to this share of its light.
+const SLICE_WIDTH = 1.6;
+const SLICE_X = vec3<f32>(0.85, 0.06, 0.04);
+const SLICE_Y = vec3<f32>(0.08, 0.62, 0.06);
+const SLICE_Z = vec3<f32>(0.05, 0.16, 0.95);
+const SLICE_SHADE = 0.35;
+
+// The light of a point with its slice drawn on it: darkened where it is
+// in the slice's box, and coloured where a plane crosses it. A face that
+// lies in a plane does not change along its axis, and is not a line: the
+// faces across it show where it is.
+fn sliced(lit: vec3<f32>, local: vec3<f32>) -> vec3<f32> {
+    var out = lit;
+    let inside = all(local >= tile.shade_low.xyz) && all(local <= tile.shade_high.xyz);
+    if tile.shade_high.w > 0.5 && inside {
+        out *= SLICE_SHADE;
+    }
+    let pixel = fwidth(local);
+    let off = abs(local - tile.planes.xyz);
+    let on = select(vec3<f32>(0.0), 1.0 - smoothstep(pixel * (SLICE_WIDTH - 0.5), pixel * (SLICE_WIDTH + 0.5), off), pixel > vec3<f32>(1.0e-5));
+    out = mix(out, SLICE_X, on.x);
+    out = mix(out, SLICE_Y, on.y);
+    out = mix(out, SLICE_Z, on.z);
+    return out;
+}
 
 @fragment
 fn lit_fragment(in: Lit) -> @location(0) vec4<f32> {
@@ -118,7 +156,7 @@ fn lit_fragment(in: Lit) -> @location(0) vec4<f32> {
     lit *= mix(1.0, LINE_SHADE, line * (1.0 - small));
     let edge_on = 1.0 - abs(dot(in.normal, normalize(globals.eye.xyz - in.world)));
     lit += in.glow * (GLOW + GLOW_RIM * edge_on * edge_on);
-    return vec4<f32>(tone_map(lit), in.colour.a);
+    return vec4<f32>(sliced(tone_map(lit), in.local), in.colour.a);
 }
 
 // The shadow map: the same faces seen from the sun, depth only.

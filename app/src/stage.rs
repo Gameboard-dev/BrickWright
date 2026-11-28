@@ -27,7 +27,7 @@ use brickwright_core::shape::{shape, Face, CUBE};
 use brickwright_core::solid::Frame;
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat3, Mat4, Quat, Vec3};
-use brickwright_render::{Gpu, Renderer};
+use brickwright_render::{Gpu, Renderer, Slice};
 use std::collections::BTreeMap;
 
 /// The renderer's set for the backdrop.
@@ -175,6 +175,9 @@ pub struct Stage {
     /// The forms that glow: those selected together, and those of the
     /// grid pointed at while grids are being looked into.
     pub glowing: Vec<u32>,
+    /// The form being cut by the slice tool, and how it is shown (see
+    /// [`crate::slice`]).
+    pub sliced: Option<(u32, Slice)>,
     /// A form shown as if it were in the document, where it would stand
     /// on a grid: the one being carried in from the panel's list. Its id
     /// is [`CARRIED`].
@@ -354,6 +357,10 @@ impl Stage {
         for (id, shown) in &self.shown {
             let glow = if self.glowing.contains(id) { 1.0 } else { 0.0 };
             (0..1 + shown.parts.len()).for_each(|body| renderer.set_glow(set(*id, body), glow));
+            // A slice is in the frame of the form's own bricks: its parts,
+            // on frames of their own, are not shown cut.
+            let sliced = self.sliced.filter(|(sliced, _)| sliced == id);
+            renderer.set_slice(set(*id, 0), sliced.map_or(Slice::default(), |(_, slice)| slice));
         }
         !changes.is_empty()
     }

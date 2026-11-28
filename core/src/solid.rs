@@ -143,11 +143,13 @@ pub const fn plane_axes(axis: usize) -> (usize, usize) {
 }
 
 /// A block cut out of a form: along each of x, y and z, from one share of
-/// the form's size to another, in hundredths. From 0 to 100 is the whole
-/// form that way, so a block that is 50 to 100 along z and the whole form
-/// along x and y is its upper half, and one that is 50 to 100 along x and
-/// y is a quarter of it. A block that is the whole form along all three
-/// cuts nothing: it is a cut that has been added and not yet set.
+/// the form's size to another, in [`crate::form::PARTS`]. From 0 to all
+/// the parts is the whole form that way, so a block that is from half
+/// the parts to all of them along z, and the whole form along x and y, is
+/// its upper half, and one that is so along x and y is a quarter of it.
+/// The box the shares are of is the form's with nothing cut out of it. A
+/// block that is nothing along an axis, as one of all noughts, cuts
+/// nothing: it is a place for a cut not yet made.
 pub type Block = [[i64; 2]; 3];
 
 /// A block as a box of the lattice: the planes it lies between along each
@@ -157,15 +159,17 @@ pub type Hole = [[i32; 2]; 3];
 /// The blocks that take something away, as boxes of the lattice within
 /// the box from `low` to `high`.
 pub fn holes(low: [i32; 3], high: [i32; 3], blocks: &[Block]) -> Vec<Hole> {
+    use crate::form::PARTS;
     let hole = |block: &Block| -> Hole {
         std::array::from_fn(|axis| {
             let size = (high[axis] - low[axis]) as i64;
-            block[axis].map(|share| low[axis] + ((2 * share * size + 100) / 200) as i32)
+            block[axis].map(|share| low[axis] + ((2 * share * size + PARTS) / (2 * PARTS)) as i32)
         })
     };
     let open = |hole: &Hole| hole.iter().all(|[from, to]| to > from);
-    // A block that is the whole form is one not yet set: it cuts nothing.
-    let set = |block: &&Block| **block != [[0, 100]; 3];
+    // A block that is the whole form would leave nothing: it cuts nothing,
+    // as a form settled would have it.
+    let set = |block: &&Block| **block != [[0, PARTS]; 3];
     blocks.iter().filter(set).map(hole).filter(open).collect()
 }
 

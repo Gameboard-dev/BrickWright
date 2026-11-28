@@ -16,9 +16,9 @@
 //! a save is this and nothing more: bricks are never saved, since they are a
 //! pure function of it.
 
-use crate::form::{Form, Handle, UNPAINTED};
+use crate::form::{Form, Handle, PARTS, UNPAINTED};
 use crate::shape::{ORIENTATIONS, UPRIGHT as UNTURNED};
-use crate::solid::{Frame, Part, Solid};
+use crate::solid::{Block, Frame, Part, Solid};
 use crate::Brick;
 
 /// The most forms a document may hold. A document can come from a file or
@@ -165,17 +165,33 @@ impl Placed {
     }
 
     /// The form's solid, mirrored and flipped as the form is.
+    ///
+    /// It is mirrored about the middle of its box, which does not move it.
+    /// It is flipped about the middle of its box with nothing cut out of
+    /// it, so that what is cut out is flipped with the rest: a cut made on
+    /// one side of a flipped form stays on that side, however much it
+    /// takes. Uncut, that box is its own, and a flip does not move it.
     fn solid(&self) -> Solid {
         let mut solid = self.form.solid(self.colour);
-        // Mirrored and flipped about the middle of the form's box, which
-        // neither moves: so the box, and the form's place, stay as they are.
         let (low, high) = solid.bounds();
-        for (bits, both) in [(self.mirror, true), (self.flip, false)] {
-            for axis in (0..3).filter(|axis| bits >> axis & 1 == 1) {
-                solid = crate::solid::across(solid, axis, low[axis] + high[axis], both);
-            }
+        for axis in (0..3).filter(|axis| self.mirror >> axis & 1 == 1) {
+            solid = crate::solid::across(solid, axis, low[axis] + high[axis], true);
+        }
+        let twice = self.flipped_about();
+        for axis in (0..3).filter(|axis| self.flip >> axis & 1 == 1) {
+            solid = crate::solid::across(solid, axis, twice[axis], false);
         }
         solid
+    }
+
+    /// Twice the middle of the form's box with nothing cut out of it,
+    /// along each axis: the plane it is flipped about (see `solid`).
+    fn flipped_about(&self) -> [i32; 3] {
+        let (low, high) = match self.flip {
+            0 => ([0; 3], [0; 3]),
+            _ => self.form.uncut().bounds(),
+        };
+        std::array::from_fn(|a| low[a] + high[a])
     }
 
     /// Whether the form can be made its own mirror image along one of its
@@ -188,10 +204,57 @@ impl Placed {
     /// The box round the form about its own origin, as it is turned: its
     /// low and high corners.
     pub fn bounds(&self) -> ([i32; 3], [i32; 3]) {
-        let (low, high) = self.form.bounds();
+        let (mut low, mut high) = self.form.bounds();
+        let twice = self.flipped_about();
+        for axis in (0..3).filter(|axis| self.flip >> axis & 1 == 1) {
+            (low[axis], high[axis]) = (twice[axis] - high[axis], twice[axis] - low[axis]);
+        }
         let turn = ORIENTATIONS[self.quarter as usize % 24];
         let ends: [(i32, i32); 3] = std::array::from_fn(|i| turn.stretch(i, low, high));
         (ends.map(|(low, _)| low), ends.map(|(_, high)| high))
+    }
+
+    /// The box a cut is measured in (see [`crate::solid::Block`]), in the
+    /// frame of the form's bricks as [`Placed::bricks`] gives them: the
+    /// form's box with nothing cut out of it, flipped and turned as the
+    /// form is. With it, along each axis of that frame, the form's own
+    /// axis there and whether it runs the other way: so a share of this
+    /// box along an axis is a share of the form's own box along its own.
+    pub fn cutting(&self) -> ([i32; 3], [i32; 3], [(usize, bool); 3]) {
+        // Flipped about its own middle, the box stays where it is.
+        let own = self.form.uncut().bounds();
+        let turn = ORIENTATIONS[self.quarter as usize % 24];
+        let ends: [(i32, i32); 3] = std::array::from_fn(|i| turn.stretch(i, own.0, own.1));
+        let axes = std::array::from_fn(|i| {
+            let own = turn.axis[i] as usize;
+            // Its low side is on the high side of the frame: it runs back.
+            (own, self.side(own, false).1)
+        });
+        (ends.map(|(low, _)| low), ends.map(|(_, high)| high), axes)
+    }
+
+    /// The block that takes away the part of the form past up to three
+    /// planes, given in the frame of its bricks as [`Placed::bricks`] gives
+    /// them: along each axis, where a plane stands, in microbricks, and
+    /// whether the part on its high side is taken or the part on its low.
+    /// Along an axis with no plane, the block is the whole form. The
+    /// planes are shares of the box of [`Placed::cutting`], so the block
+    /// grows with the form.
+    pub fn block(&self, planes: [Option<(f64, bool)>; 3]) -> Block {
+        let (low, high, axes) = self.cutting();
+        let mut block = [[0, PARTS]; 3];
+        for (a, plane) in planes.iter().enumerate() {
+            let Some((at, high_side)) = *plane else { continue };
+            let size = (high[a] - low[a]).max(1) as f64;
+            let share = ((at - low[a] as f64) / size * PARTS as f64).round() as i64;
+            let (own, back) = axes[a];
+            let (share, high_side) = match back {
+                true => (PARTS - share.clamp(0, PARTS), !high_side),
+                false => (share.clamp(0, PARTS), high_side),
+            };
+            block[own] = if high_side { [share, PARTS] } else { [0, share] };
+        }
+        block
     }
 
     /// Where a side of the form's own box is once the form is flipped and
@@ -411,6 +474,52 @@ mod tests {
 
     const QUARTER_Z: Turn =
         [0.0, 0.0, std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2];
+
+    /// A block made from a plane in the frame of a form's bricks takes
+    /// the side of the plane asked for, however the form is turned and
+    /// flipped: no brick is left whose middle is past the plane on that
+    /// side, and some are left on the other.
+    #[test]
+    fn a_block_takes_the_side_of_its_plane_however_the_form_stands() {
+        for key in ["pyramid", "spline"] {
+            for (quarter, flip) in [(UNTURNED, 0), (5, 0), (9, 0b001), (14, 0b100), (22, 0b011)] {
+                let mut placed = Document::of(Form::new(key).unwrap()).forms()[0];
+                (placed.quarter, placed.flip) = (quarter, flip);
+                let (low, high, _) = placed.cutting();
+                assert_eq!((low, high), placed.bounds(), "{key}: uncut, the box is the form's");
+                // A side one microbrick thick has no plane inside it.
+                for axis in (0..3).filter(|a| high[*a] - low[*a] > 1) {
+                    for high_side in [false, true] {
+                        let plane = (low[axis] + high[axis]) as f64 / 2.0;
+                        let mut planes = [None; 3];
+                        planes[axis] = Some((plane, high_side));
+                        let mut cut = placed;
+                        cut.form = placed.form.with_cut(placed.block(planes)).unwrap();
+                        cut.form.settle();
+                        let bricks = cut.bricks();
+                        let middle = |b: &Brick| (b.min[axis] + b.max()[axis]) as f64 / 2.0;
+                        let past = |b: &&Brick| match high_side {
+                            true => middle(b) > plane + 0.5,
+                            false => middle(b) < plane - 0.5,
+                        };
+                        let what = format!("{key} {quarter} {flip:03b} along {axis}, {high_side}");
+                        assert!(!bricks.is_empty() && bricks.iter().find(past).is_none(), "{what}");
+                        let ends = |b: &Brick| (b.min, b.max());
+                        let (mut low, mut high) = ends(&bricks[0]);
+                        for (min, max) in bricks.iter().map(ends) {
+                            low = std::array::from_fn(|a| low[a].min(min[a]));
+                            high = std::array::from_fn(|a| high[a].max(max[a]));
+                        }
+                        // Within the box, which a cut form's outlines may
+                        // reach past its bricks: flipped, it is flipped too.
+                        let (box_low, box_high) = cut.bounds();
+                        let within = (0..3).all(|a| box_low[a] <= low[a] && high[a] <= box_high[a]);
+                        assert!(within, "{what}: {:?} in {:?}", (low, high), cut.bounds());
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn forms_keep_their_ids_and_an_empty_grid_goes() {

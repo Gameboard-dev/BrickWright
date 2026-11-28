@@ -36,6 +36,9 @@ pub struct Shell {
     /// The keys a picture drawn with no window shows as held: those of
     /// the arrows and of the gyroscope.
     pub held: Vec<egui::Key>,
+    /// Whether a picture drawn with no window points at the middle of the
+    /// view, and whether it then clicks there once.
+    pub pointing: (bool, bool),
     /// A running mean of the time from one frame to the next, in
     /// milliseconds, shown in the panel.
     pub frame_ms: f64,
@@ -68,6 +71,7 @@ impl Shell {
             context: egui::Context::default(),
             painter: egui_wgpu::Renderer::new(&gpu.device, format, Default::default()),
             held: Vec::new(),
+            pointing: (false, false),
             frame_ms: 0.0,
         }
     }
@@ -161,16 +165,30 @@ impl Shell {
             modifiers: Default::default(),
         };
         let mut events: Vec<egui::Event> = self.held.iter().map(key).collect();
-        // Nobody points in a picture, so while grids are looked into the
-        // middle of the picture is pointed at.
-        if self.panel.debug {
-            events.push(egui::Event::PointerMoved(egui::pos2(
-                size.0 as f32 / 2.0,
-                size.1 as f32 / 2.0,
-            )));
+        // Nobody points in a picture, so while grids are looked into, or
+        // where it is asked for, the middle of the picture is pointed at.
+        // A click there, if one is asked for, is in the second frame, once
+        // the view knows the pointer is over it; the third shows what the
+        // click did.
+        let middle = egui::pos2(size.0 as f32 / 2.0, size.1 as f32 / 2.0);
+        if self.panel.debug || self.pointing.0 {
+            events.push(egui::Event::PointerMoved(middle));
         }
+        let button = |pressed| egui::Event::PointerButton {
+            pos: middle,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        let mut clicks = match self.pointing.1 {
+            true => vec![button(true), button(false)],
+            false => Vec::new(),
+        };
         // egui lays a panel out over two frames: the first measures it.
         for frame in 0..3 {
+            if frame == 1 {
+                events = std::mem::take(&mut clicks);
+            }
             let input = egui::RawInput {
                 // A second between frames, so that a key shown as held has
                 // been held long enough to be a hold and not a tap.
@@ -265,6 +283,7 @@ impl Shell {
         });
         // What the panel changed is shown in this same frame.
         self.stage.glowing = std::mem::take(&mut self.viewport.glowing);
+        self.stage.sliced = self.viewport.sliced.take();
         self.stage.carried = self.viewport.carried.take();
         self.stage.sync(&self.editor, gpu, renderer);
         let camera = fly.camera();

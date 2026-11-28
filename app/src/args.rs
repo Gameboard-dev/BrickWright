@@ -98,10 +98,19 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
             "--show" => {
                 let text = value("what to show, such as rulers,arrows")?;
                 for what in text.split(',') {
-                    if !["rulers", "arrows", "rings", "controls", "console", "grid", "grids"]
-                        .contains(&what)
-                    {
-                        return Err(format!("--show {what}: give any of rulers, arrows, rings, controls, console, grid and grids, with commas between."));
+                    let shown = [
+                        "rulers",
+                        "arrows",
+                        "rings",
+                        "controls",
+                        "console",
+                        "grid",
+                        "grids",
+                        "slice",
+                        "slice-choose",
+                    ];
+                    if !shown.contains(&what) {
+                        return Err(format!("--show {what}: give any of rulers, arrows, rings, controls, console, grid, grids, slice and slice-choose, with commas between."));
                     }
                     options.show.push(what.to_string());
                 }
@@ -322,7 +331,7 @@ mod tests {
             "--hidden",
             "--screenshot a.png",
             "--colour red",
-            "--scene cube:1x2x3x999",
+            "--scene cube:1x2x3x99999",
             "--scene cube:0x2x3",
             "--scene arch:gothic",
             "--replace",

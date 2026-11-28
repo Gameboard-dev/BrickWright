@@ -349,7 +349,7 @@ const UNPINNED: Pins = [[0.0; 2 * super::BLOCKS]; 3];
 
 #[cfg(test)]
 mod tests {
-    use super::super::Form;
+    use super::super::{Form, PARTS};
     use super::*;
     use crate::Brick;
 
@@ -477,9 +477,9 @@ mod tests {
             for [from, to] in [[0, 60], [30, 100], [50, 100], [20, 70], [0, 12], [54, 100]] {
                 let mut made = whole(100, 100, 100);
                 // The whole ball the other two ways, and this much this way.
-                (0..3).for_each(|a| made.set(Sphere::CUTS + 2 * a + 1, 100));
-                made.set(Sphere::CUTS + 2 * axis, from);
-                made.set(Sphere::CUTS + 2 * axis + 1, to);
+                (0..3).for_each(|a| made.set(Sphere::CUTS + 2 * a + 1, PARTS));
+                made.set(Sphere::CUTS + 2 * axis, from * PARTS / 100);
+                made.set(Sphere::CUTS + 2 * axis + 1, to * PARTS / 100);
                 made.settle();
                 // A hundred across, a hundredth is a microbrick.
                 let gone = truly(from as f64 - 50.0, to as f64 - 50.0);
@@ -490,25 +490,39 @@ mod tests {
         // With its upper half cut out it is a dome: half the sphere, where
         // it was.
         let ball = whole(32, 32, 32);
-        let dome =
-            Sphere { cut_1_x_to: 100, cut_1_y_to: 100, cut_1_z_from: 50, cut_1_z_to: 100, ..ball };
+        let dome = Sphere {
+            cut_1_x_to: PARTS,
+            cut_1_y_to: PARTS,
+            cut_1_z_from: PARTS / 2,
+            cut_1_z_to: PARTS,
+            ..ball
+        };
         assert_eq!(volume(&dome.solid([0; 4]).bricks) * 2.0, volume(&ball.solid([0; 4]).bricks));
         assert_eq!(Form::Sphere(dome).bounds(), ([-16, -16, 0], [16, 16, 16]));
         // A quarter cut out leaves three, and another quarter two.
-        let less = Sphere { cut_1_x_from: 50, cut_1_y_from: 50, cut_1_z_from: 0, ..dome };
+        let less =
+            Sphere { cut_1_x_from: PARTS / 2, cut_1_y_from: PARTS / 2, cut_1_z_from: 0, ..dome };
         let three = volume(&less.solid([0; 4]).bricks) / volume(&ball.solid([0; 4]).bricks);
         assert!((three - 0.75).abs() < 0.01, "{three}");
-        let two = Sphere { cut_2_x_to: 50, cut_2_y_to: 50, cut_2_z_to: 100, ..less };
+        let two =
+            Sphere { cut_2_x_to: PARTS / 2, cut_2_y_to: PARTS / 2, cut_2_z_to: PARTS, ..less };
         let half = volume(&two.solid([0; 4]).bricks) / volume(&ball.solid([0; 4]).bricks);
         assert!((half - 0.5).abs() < 0.01, "{half}");
-        // A block that is the whole ball is a cut not yet set: it is kept,
-        // and cuts nothing.
-        let mut all = Sphere { cut_1_x_to: 100, cut_1_y_to: 100, cut_1_z_to: 100, ..ball };
+        // A block that is the whole ball would leave nothing: it is taken
+        // away, and cuts nothing.
+        let mut all = Sphere { cut_1_x_to: PARTS, cut_1_y_to: PARTS, cut_1_z_to: PARTS, ..ball };
+        assert_eq!(all.solid([0; 4]).bricks, ball.solid([0; 4]).bricks);
         all.settle();
-        assert_eq!(all.cut_1_z_to, 100);
+        assert_eq!(all.cut_1_z_to, 0);
         assert_eq!(all.solid([0; 4]).bricks, ball.solid([0; 4]).bricks);
         // Hollow, it is open where it is cut.
-        let band = Sphere { hollow: 1, cut_2_x_to: 100, cut_2_y_to: 100, cut_2_z_to: 25, ..dome };
+        let band = Sphere {
+            hollow: 1,
+            cut_2_x_to: PARTS,
+            cut_2_y_to: PARTS,
+            cut_2_z_to: PARTS / 4,
+            ..dome
+        };
         let on_axis = |b: &Brick| (0..2).all(|a| b.min[a] <= 0 && 0 < b.max()[a]);
         let mut band = Sphere { width: 80, depth: 80, height: 80, ..band };
         band.settle();

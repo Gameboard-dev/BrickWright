@@ -37,6 +37,7 @@ use crate::controls::{Action, Controls};
 use crate::editor::{Command, Editor};
 use crate::fly::Fly;
 use crate::panel::Panel;
+use crate::slice::{Slicing, Step};
 use crate::stage::{Hit, Stage, CARRIED};
 use crate::turning::{about_upright, along, face_at, standing, up_of, FACES, HOLD};
 use crate::view::View;
@@ -448,6 +449,11 @@ pub struct Viewport {
     drag: Drag,
     /// What is selected with what the drag has hold of.
     others: Others,
+    /// The slice tool, while it is on (see [`crate::slice`]).
+    slicing: Option<Slicing>,
+    /// The form the slice tool is cutting and how it is shown, for the
+    /// stage to show in the frame being made.
+    pub sliced: Option<(u32, brickwright_render::Slice)>,
     /// The brick the rulers are along, in place of the whole form: the
     /// one double-clicked while they were on, with the form as it was
     /// then. It is measured until the form is clicked or changed.
@@ -795,8 +801,33 @@ impl Viewport {
             let ray = view.ray(at);
             (ray, stage.pick(view.eye, ray).map_or(FAR, |hit| hit.far))
         };
+        // The slice tool, started and stopped by its button, has the
+        // pointer's presses, the wheel while it puts a plane, and Escape.
+        match (panel.slicing, &self.slicing) {
+            (true, None) => self.slicing = editor.selected.map(Slicing::new),
+            (false, Some(_)) => self.slicing = None,
+            _ => {}
+        }
+        let scroll = ctx.input(|input| input.smooth_scroll_delta.y);
+        if let Some(slicing) = &mut self.slicing {
+            let pressed = pointer.primary_pressed() && over_view;
+            let notches = if over_view && slicing.placing() { scroll / NOTCH } else { 0.0 };
+            let escape = keys && ctx.input(|input| input.key_pressed(egui::Key::Escape));
+            let place = at.filter(|_| over_view);
+            match slicing.frame(editor, stage, &view, place, pressed, notches, escape, now) {
+                Step::Going(slice) => self.sliced = Some((slicing.id(), slice)),
+                Step::Done(cut) => {
+                    if let Some(cut) = cut {
+                        let _ = editor.apply(*cut);
+                    }
+                    self.slicing = None;
+                }
+            }
+        }
+        panel.slicing = self.slicing.is_some();
+        // Whether the tool is on, and whether it is putting a plane.
+        let slicing = self.slicing.as_ref().map(Slicing::placing);
         if let (true, Some(at)) = (over_view, at) {
-            let scroll = ctx.input(|input| input.smooth_scroll_delta.y);
             // While a control point is chosen the wheel changes its pull,
             // wherever the pointer is, and the view stays where it is.
             let pulled = chosen_dot(editor, self.chosen);
@@ -816,7 +847,7 @@ impl Viewport {
                         }
                     }
                 }
-                None if scroll != 0.0 => {
+                None if scroll != 0.0 && slicing != Some(true) => {
                     let (ray, depth) = under(at);
                     fly.zoom_by(scroll / NOTCH, ray, depth);
                 }
@@ -834,7 +865,8 @@ impl Viewport {
             }
         }
 
-        let pressed = pointer.primary_pressed() && over_view;
+        // While the slice tool is on, a press is its own.
+        let pressed = pointer.primary_pressed() && over_view && slicing.is_none();
         let previewing =
             choose_preview(ctx, rect, &mut self.marks, editor, panel, &view, at, pressed);
         if let (true, Some(at)) = (pressed && !previewing, at) {
@@ -983,12 +1015,21 @@ impl Viewport {
         let chosen = chosen_dot(editor, self.chosen).map(|(.., handle)| handle);
         let picked = self.chosen;
         let shown = Shown { whole, rulers, brick, arrows, rings, picked };
-        draw(&painter, &mut self.marks, scale, lit, &view, editor, stage, shown);
+        // The slice tool's form shows its lines and no dots.
+        if slicing.is_none() {
+            draw(&painter, &mut self.marks, scale, lit, &view, editor, stage, shown);
+        }
         if holding && !whole {
             faces(&painter, &view, editor, ray);
         }
-        // While a form is dragged, what Shift does to the drag.
-        if let Drag::Form { upright, moved, .. } = self.drag {
+        // While the slice tool is on, what to do next.
+        if let Some(slicing) = &self.slicing {
+            let corner = rect.right_bottom() - egui::vec2(14.0, 14.0);
+            crate::ui::note(ctx, egui::Align2::RIGHT_BOTTOM, corner, &slicing.words(editor));
+            if on_form {
+                ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+            }
+        } else if let Drag::Form { upright, moved, .. } = self.drag {
             if moved >= CLICK {
                 let key = if upright { "drag_level" } else { "drag_upright" };
                 let corner = rect.right_bottom() - egui::vec2(14.0, 14.0);
@@ -2700,6 +2741,58 @@ mod tests {
         assert!((0..3).all(|a| (now[a] - was[a]).abs() <= 1), "{was:?} to {now:?}");
         rig.editor.apply(Command::Undo).unwrap();
         assert_eq!(sizes(&rig, second), started, "one step");
+    }
+
+    /// The slice tool: the pointer over the form puts an X plane at its
+    /// middle, which a click keeps; the side under the pointer is then
+    /// darkened, and a click cuts it out and ends the tool. Escape passes
+    /// over a plane, and twice leaves with nothing cut.
+    #[test]
+    fn the_slice_tool_puts_a_plane_and_cuts_the_side_chosen() {
+        let mut rig = Rig::new();
+        let whole = rig.cube().bricks();
+        rig.panel.slicing = true;
+        let at = rig.at(rig.top());
+        rig.frame(vec![egui::Event::PointerMoved(at)], false);
+        rig.frame(Vec::new(), false);
+        let (low, high, _) = rig.cube().cutting();
+        let middle = (low[0] as f32 + 0.5 * (high[0] - low[0]) as f32).round();
+        let (id, shown) = rig.viewport.sliced.expect("the form is shown sliced");
+        assert_eq!((id, shown.planes, shown.shade), (0, [Some(middle), None, None], None));
+        let click = |rig: &mut Rig| {
+            let button = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            rig.frame(vec![button(true)], false);
+            rig.frame(vec![button(false)], false);
+        };
+        click(&mut rig);
+        rig.frame(Vec::new(), false);
+        let (_, shown) = rig.viewport.sliced.unwrap();
+        let (shade_low, _) = shown.shade.expect("the part under the pointer is darkened");
+        assert_eq!(shade_low.x, middle, "the high side of the plane, where the pointer is");
+        assert_eq!(rig.cube().form.cuts(), 0, "nothing is cut until the part is clicked");
+        click(&mut rig);
+        assert_eq!(rig.cube().form.cuts(), 1);
+        assert!(!rig.panel.slicing && rig.viewport.slicing.is_none(), "the tool is done");
+        let bricks = rig.cube().bricks();
+        assert!(bricks.iter().all(|b| b.max()[0] as f32 <= middle), "the high side is gone");
+        assert!(bricks.len() >= 1 && bricks != whole);
+        // Escape passes over the X plane: the Y plane is put next. Escape
+        // again at once leaves the tool.
+        rig.editor.apply(Command::Undo).unwrap();
+        rig.panel.slicing = true;
+        rig.frame(Vec::new(), false);
+        rig.key(egui::Key::Escape, true);
+        rig.key(egui::Key::Escape, false);
+        assert!(rig.panel.slicing, "still on");
+        assert!(rig.viewport.slicing.as_ref().unwrap().words(&rig.editor).contains("across Y"));
+        rig.key(egui::Key::Escape, true);
+        assert!(!rig.panel.slicing, "twice leaves it");
+        assert_eq!(rig.cube().form.cuts(), 0, "with nothing cut");
     }
 
     /// Where whole grids are worked on, the grids selected together are

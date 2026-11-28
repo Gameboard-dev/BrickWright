@@ -1,0 +1,245 @@
+//! The slice tool, which cuts a block out of the selected form by up to
+//! three planes, one across each of its axes (see
+//! `brickwright_core::solid::Block`).
+//!
+//! It goes axis by axis: x, then y, then z, each in the colour of its
+//! axis. For each, the pointer over the form puts a plane across that
+//! axis, shown as a line round the form's surface where the plane meets
+//! it, and a click keeps the plane there. The parts the planes kept so far
+//! split the form into are then chosen between: the part under the
+//! pointer is darkened, and a click cuts it out, which ends the tool.
+//! Escape passes over the step the tool is at, the plane or the cut, and
+//! goes on to the next axis, whose plane splits the form further. Escape
+//! twice in quick succession leaves the tool with nothing cut.
+//!
+//! A plane snaps to the middle of the form at first. Each notch of the
+//! wheel forward snaps it more finely: to quarters, eighths, and so on,
+//! down to whole microbricks; back, more coarsely again. Wherever it
+//! snaps, it is put on the nearest whole microbrick, where the cut's edge
+//! will be. A cut is kept as shares of the form's box, so it grows with
+//! the form: a sphere cut through its middle stays a dome.
+//!
+//! The axes are those of the form's bricks as it stands on its grid, so
+//! that its x is the grid's x however the form is turned.
+
+use crate::editor::{Command, Editor};
+use crate::stage::{stands, Stage};
+use crate::view::View;
+use brickwright_render::glam::{Vec2, Vec3};
+use brickwright_render::Slice;
+
+/// How soon a second Escape must follow the first to leave the tool, in
+/// seconds: about as quick as a double click.
+const TWICE: f64 = 0.4;
+
+/// The tool at work on one form.
+pub struct Slicing {
+    /// The form being cut.
+    id: u32,
+    /// The axis whose plane is being put, or whose cut is being chosen.
+    axis: usize,
+    /// Whether the plane of `axis` is kept, and the part to cut out is
+    /// being chosen.
+    choosing: bool,
+    /// The planes kept, in microbricks, in the frame of the form's bricks.
+    planes: [Option<f64>; 3],
+    /// How finely a plane snaps: to 2 to this power parts of the form,
+    /// or where those are no larger than a microbrick, to microbricks.
+    fine: u32,
+    /// How far the wheel has turned towards its next notch.
+    turned: f32,
+    /// When Escape was last pressed, in seconds.
+    escaped: f64,
+}
+
+/// What the tool comes to in a frame.
+pub enum Step {
+    /// It goes on, and the form is shown so.
+    Going(Slice),
+    /// It is done: with a cut to make, or with nothing cut. The cut is
+    /// boxed, as it is a whole form and far larger than the rest.
+    Done(Option<Box<Command>>),
+}
+
+/// The finest that planes across a side of `size` microbricks snap to: the
+/// power of two at which a part is no larger than a microbrick, where
+/// they snap to microbricks instead.
+fn finest(size: i32) -> u32 {
+    (1..30).find(|power| 1 << power >= size).unwrap_or(30)
+}
+
+/// Where a plane across a side from `low` to `high` stands, put by the
+/// pointer at `at` and snapped as finely as `fine` says: on a whole
+/// microbrick strictly inside the side, or nowhere if the side is one
+/// microbrick or none.
+fn snapped(at: f64, low: i32, high: i32, fine: u32) -> Option<f64> {
+    let size = high - low;
+    if size < 2 {
+        return None;
+    }
+    let (low, size) = (low as f64, size as f64);
+    let within = |plane: f64| plane.clamp(low + 1.0, low + size - 1.0);
+    if fine >= finest(size as i32) {
+        return Some(within(at.round()));
+    }
+    let parts = (1u32 << fine) as f64;
+    let part = ((at - low) / size * parts).round().clamp(1.0, parts - 1.0);
+    Some(within((low + part / parts * size).round()))
+}
+
+impl Slicing {
+    pub fn new(id: u32) -> Slicing {
+        Slicing {
+            id,
+            axis: 0,
+            choosing: false,
+            planes: [None; 3],
+            fine: 1,
+            turned: 0.0,
+            escaped: f64::NEG_INFINITY,
+        }
+    }
+
+    /// The form being cut.
+    pub fn id(&self) -> u32 {
+        self.id
+    }
+
+    /// Whether a plane is being put, which the wheel snaps: the view does
+    /// not zoom then.
+    pub fn placing(&self) -> bool {
+        !self.choosing
+    }
+
+    /// One frame of the tool: the pointer at `at` over the view, whether
+    /// it was pressed there, the wheel's notches forward, and whether
+    /// Escape was pressed, at `now` in seconds. The tool stops if its form
+    /// is no longer the one selected.
+    #[allow(clippy::too_many_arguments)]
+    pub fn frame(
+        &mut self,
+        editor: &Editor,
+        stage: &Stage,
+        view: &View,
+        at: Option<Vec2>,
+        pressed: bool,
+        notches: f32,
+        escape: bool,
+        now: f64,
+    ) -> Step {
+        let placed = editor.selected().copied().filter(|placed| placed.id == self.id);
+        let Some((placed, grid)) =
+            placed.and_then(|placed| Some((placed, *editor.document.grid(placed.grid)?)))
+        else {
+            return Step::Done(None);
+        };
+        if escape {
+            if now - self.escaped < TWICE {
+                return Step::Done(None);
+            }
+            self.escaped = now;
+            // The plane, or the cut, is passed over.
+            (self.axis, self.choosing) = (self.axis + 1, false);
+            if self.axis == 3 {
+                return Step::Done(None);
+            }
+        }
+        let (low, high, _) = placed.cutting();
+        // The point of the form under the pointer, in the frame of its
+        // bricks.
+        let back = stands(&grid, placed.at, None).inverse();
+        let point = at.and_then(|at| {
+            let ray = view.ray(at);
+            let hit = stage.pick(view.eye, ray).filter(|hit| hit.id == self.id)?;
+            Some(back.transform_point3(view.eye + ray * hit.far))
+        });
+        let mut shown =
+            Slice { planes: self.planes.map(|plane| plane.map(|p| p as f32)), shade: None };
+        if self.choosing {
+            let Some(point) = point else { return Step::Going(shown) };
+            // The part under the pointer: along each axis with a plane,
+            // the side of it the point is on.
+            let sides: [Option<(f64, bool)>; 3] = std::array::from_fn(|a| {
+                self.planes[a].map(|plane| (plane, point[a] as f64 > plane))
+            });
+            let ends = |a: usize| match sides[a] {
+                Some((plane, true)) => (plane as f32, high[a] as f32 + 1.0),
+                Some((plane, false)) => (low[a] as f32 - 1.0, plane as f32),
+                None => (low[a] as f32 - 1.0, high[a] as f32 + 1.0),
+            };
+            let [x, y, z] = [0, 1, 2].map(ends);
+            shown.shade = Some((Vec3::new(x.0, y.0, z.0), Vec3::new(x.1, y.1, z.1)));
+            if pressed {
+                let form = placed.form.with_cut(placed.block(sides));
+                return Step::Done(form.map(|form| Box::new(Command::Shape { id: self.id, form })));
+            }
+            return Step::Going(shown);
+        }
+        let axis = self.axis;
+        let most = finest(high[axis] - low[axis]);
+        self.turned += notches;
+        let steps = self.turned.trunc();
+        self.turned -= steps;
+        self.fine = (self.fine.min(most) as i32 + steps as i32).clamp(1, most as i32) as u32;
+        let plane =
+            point.and_then(|point| snapped(point[axis] as f64, low[axis], high[axis], self.fine));
+        if let Some(plane) = plane {
+            shown.planes[axis] = Some(plane as f32);
+            if pressed {
+                self.planes[axis] = Some(plane);
+                self.choosing = true;
+            }
+        }
+        Step::Going(shown)
+    }
+
+    /// What the corner of the view says to do now, as
+    /// [`crate::ui::written`] reads it.
+    pub fn words(&self, editor: &Editor) -> String {
+        let axis = ["X", "Y", "Z"][self.axis];
+        if self.choosing {
+            return crate::text::panel("slice_choose").replace("{axis}", axis);
+        }
+        let side = editor.selected().map(|placed| {
+            let (low, high, _) = placed.cutting();
+            high[self.axis] - low[self.axis]
+        });
+        let fine = self.fine.min(finest(side.unwrap_or(2)));
+        let snap = match (fine, side.is_some_and(|side| fine >= finest(side))) {
+            (_, true) => crate::text::panel("slice_microbricks"),
+            (1, false) => crate::text::panel("slice_middle"),
+            (power, false) => {
+                crate::text::panel("slice_parts").replace("{parts}", &(1u32 << power).to_string())
+            }
+        };
+        let colour = crate::text::panel(&format!("slice_colour_{}", self.axis));
+        crate::text::panel("slice_place")
+            .replace("{axis}", axis)
+            .replace("{colour}", &colour)
+            .replace("{snap}", &snap)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A plane snaps to the middle at first, then finer to quarters and
+    /// on to whole microbricks, and is always on a whole microbrick
+    /// strictly inside the side.
+    #[test]
+    fn a_plane_snaps_as_finely_as_asked() {
+        // A side of 16 from -8: the middle is 0, the quarters -4, 0, 4.
+        assert_eq!(snapped(-1.4, -8, 8, 1), Some(0.0));
+        assert_eq!(snapped(6.9, -8, 8, 1), Some(0.0));
+        assert_eq!(snapped(-5.0, -8, 8, 2), Some(-4.0));
+        assert_eq!(snapped(5.2, -8, 8, 3), Some(6.0));
+        // At 16 parts a part is a microbrick: as finely as there is.
+        assert_eq!(finest(16), 4);
+        assert_eq!(snapped(5.4, -8, 8, 4), Some(5.0));
+        assert_eq!(snapped(-7.9, -8, 8, 4), Some(-7.0), "never on the side itself");
+        // An odd side's middle is on a whole microbrick.
+        assert_eq!(snapped(0.0, 0, 5, 1), Some(3.0));
+        assert_eq!(snapped(0.4, 0, 1, 1), None, "no room inside one microbrick");
+    }
+}
