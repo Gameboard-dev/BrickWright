@@ -603,11 +603,6 @@ impl Panel {
                     let response = ui.add(drag).on_hover_text(words("help"));
                     (response.changed(), response.dragged() && !response.drag_started())
                 }
-                Kind::Percent => {
-                    let slider = egui::Slider::new(&mut value, 0..=100).suffix("%");
-                    let response = ui.add(slider).on_hover_text(words("help"));
-                    (response.changed(), response.dragged() && !response.drag_started())
-                }
                 Kind::Choice(choices) => {
                     let before = value;
                     let named = |choice: &str| text::choice(key, setting.key, choice);

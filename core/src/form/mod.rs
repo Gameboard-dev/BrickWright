@@ -55,9 +55,6 @@ pub enum Kind {
     /// A whole number that the panel does not show: it is set by dragging
     /// a dot on the form, and kept in saves like any other.
     Unseen { min: i64, max: i64 },
-    /// A share in hundredths, from 0 to 100, which the panel shows as a
-    /// slider.
-    Percent,
     /// One of a list of words.
     Choice(&'static [&'static str]),
     /// On or off.
@@ -69,7 +66,6 @@ impl Kind {
     pub fn clamp(self, value: i64) -> i64 {
         match self {
             Kind::Whole { min, max } | Kind::Unseen { min, max } => value.clamp(min, max),
-            Kind::Percent => value.clamp(0, 100),
             Kind::Choice(words) => value.clamp(0, words.len() as i64 - 1),
             Kind::Flag => (value != 0) as i64,
         }
@@ -141,6 +137,10 @@ pub struct Handle {
     /// nothing. A revolve's control points all move out from the axis and
     /// up from the ground together so, and it keeps its outline.
     pub scaled: bool,
+    /// A setting the wheel changes while the dot is the one chosen, and
+    /// by how much for each notch: a spline's control point draws the
+    /// curve towards itself by its pull.
+    pub wheel: Option<(usize, i64)>,
     /// Whether the dot sets a size of the whole form, where the form's
     /// other dots are control points: it is drawn in another colour, to
     /// be told from them.
@@ -162,6 +162,7 @@ impl Handle {
             inset: 0,
             also: None,
             stands: None,
+            wheel: None,
             scaled: false,
             sizing: false,
         }
@@ -176,25 +177,6 @@ impl Form {
         match self {
             Form::Spline(spline) => spline.builds(),
             _ => true,
-        }
-    }
-
-    /// The form as a drag of one of its dots leaves it at each step, from
-    /// what it was when the drag began: a spline's dragged point takes
-    /// its neighbours with it.
-    pub fn dragged(&self, was: &Form) -> Form {
-        match (self, was) {
-            (Form::Spline(now), Form::Spline(was)) => Form::Spline(now.pulled(was)),
-            _ => *self,
-        }
-    }
-
-    /// The form as it is left when a drag of one of its dots ends: a
-    /// spline's points are set evenly along it then.
-    pub fn rested(&self) -> Form {
-        match self {
-            Form::Spline(spline) => Form::Spline(spline.spaced()),
-            _ => *self,
         }
     }
 }

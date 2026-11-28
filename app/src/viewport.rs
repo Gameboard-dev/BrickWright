@@ -76,6 +76,10 @@ const DOT_LOOKS: [([u8; 3], f32); 2] = [([60, 130, 255], 0.8), ([150, 200, 255],
 /// The same for a dot that sets a size of the whole form, where the
 /// form's other dots are control points: orange, to be told from them.
 const SIZING_LOOKS: [([u8; 3], f32); 2] = [([255, 140, 40], 0.8), ([255, 195, 130], 1.0)];
+/// The double arrow over the chosen control point, which shows its pull:
+/// how far each of its heads is from the point with no pull, and how much
+/// further for each hundredth of pull, in microbricks.
+const PULL_ARROW: [f32; 2] = [2.0, 0.12];
 const WHITE: egui::Color32 = egui::Color32::from_rgb(245, 245, 245);
 const INK: egui::Color32 = egui::Color32::from_rgb(30, 30, 30);
 /// The cube of faces: the face chosen, the others, and the outline of the
@@ -292,6 +296,36 @@ pub struct Viewport {
     /// How far off the scene was under the pointer when the middle button
     /// went down: a slide keeps that point under the pointer.
     depth: f32,
+    /// The control point chosen, by taking hold of its dot: its form, and
+    /// the setting the dot moves. A double arrow over it shows its pull,
+    /// which the wheel changes.
+    chosen: Option<(u32, usize)>,
+    /// How far the wheel has turned towards the chosen point's next
+    /// step, in notches.
+    turned: f32,
+}
+
+/// The chosen control point's dot, if its form is the one selected.
+fn chosen_dot(editor: &Editor, chosen: Option<(u32, usize)>) -> Option<(Placed, Stand, Handle)> {
+    let (id, setting) = chosen?;
+    let (placed, _, stand) = selected(editor).filter(|(placed, ..)| placed.id == id)?;
+    let is = |handle: &Handle| handle.setting == setting && handle.wheel.is_some();
+    Some((placed, stand, placed.handles().into_iter().find(is)?))
+}
+
+/// The two heads of the double arrow over a control point's dot, in the
+/// world. It lies along the line between the control points either side
+/// of its own, which is the way the curve runs past the point, and is the
+/// longer the more the point's pull.
+fn arrow(view: &View, placed: &Placed, stand: &Stand, handle: Handle) -> Option<[Vec3; 2]> {
+    let points: Vec<Handle> =
+        placed.handles().into_iter().filter(|handle| handle.wheel.is_some()).collect();
+    let at = points.iter().position(|point| *point == handle)?;
+    let dot = |at: usize| stand.dot(view, placed, points[at]);
+    let along = dot((at + 1).min(points.len() - 1)) - dot(at.saturating_sub(1));
+    let pull = placed.form.get(handle.wheel?.0) as f32;
+    let reach = along.try_normalize().unwrap_or(Vec3::X) * (PULL_ARROW[0] + PULL_ARROW[1] * pull);
+    Some([dot(at) - reach, dot(at) + reach])
 }
 
 fn vec3(v: [i32; 3]) -> Vec3 {
@@ -456,9 +490,42 @@ impl Viewport {
         };
         if let (true, Some(at)) = (over_view, at) {
             let scroll = ctx.input(|input| input.smooth_scroll_delta.y);
-            if scroll != 0.0 {
-                let (ray, depth) = under(at);
-                fly.zoom_by(scroll / NOTCH, ray, depth);
+            // With the pointer at the chosen control point's double arrow,
+            // or with hold of its dot, the wheel changes the point's pull
+            // and the view stays where it is.
+            let pulled = chosen_dot(editor, self.chosen).filter(|(placed, stand, handle)| {
+                let held = matches!(self.drag, Drag::Side { handle: held, .. } if held == *handle);
+                let near = || {
+                    let [from, to] = arrow(&view, placed, stand, *handle)?;
+                    let (from, to) = (view.on_screen(from)?, view.on_screen(to)?);
+                    let along = ((at - from).dot(to - from)
+                        / (to - from).length_squared().max(1e-6))
+                    .clamp(0.0, 1.0);
+                    Some((from + (to - from) * along).distance(at) <= REACH)
+                };
+                held || near() == Some(true)
+            });
+            match pulled {
+                Some((placed, _, handle)) if scroll != 0.0 => {
+                    self.turned += scroll / NOTCH;
+                    let (steps, (setting, gain)) =
+                        (self.turned.trunc(), handle.wheel.expect("a chosen dot has a wheel"));
+                    self.turned -= steps;
+                    let mut form = placed.form;
+                    form.set(setting, form.get(setting) + gain * steps as i64);
+                    match &mut self.drag {
+                        // A drag goes on from the form as it is now pulled.
+                        Drag::Side { was, .. } => was.form.set(setting, form.get(setting)),
+                        _ => {
+                            let _ = editor.apply(Command::Shape { id: placed.id, form });
+                        }
+                    }
+                }
+                None if scroll != 0.0 => {
+                    let (ray, depth) = under(at);
+                    fly.zoom_by(scroll / NOTCH, ray, depth);
+                }
+                _ => {}
             }
             if pointer.button_pressed(egui::PointerButton::Middle) {
                 self.depth = under(at).1;
@@ -481,6 +548,12 @@ impl Viewport {
                 true => Drag::Box { from: at, moved: 0.0 },
                 false => press(editor, stage, &view, at, shift, whole, arrows, rings),
             };
+            // A dot with a pull, taken hold of, is the control point chosen.
+            if let Drag::Side { handle, was, .. } = self.drag {
+                if handle.wheel.is_some() {
+                    (self.chosen, self.turned) = (Some((was.id, handle.setting)), 0.0);
+                }
+            }
         }
         if let (true, Some(at)) = (pointer.primary_down(), at) {
             let delta = pointer.delta();
@@ -515,16 +588,6 @@ impl Viewport {
                         panel.selecting = false;
                     }
                     _ => {}
-                }
-            }
-            // A dot let go leaves its form as it rests: as part of the
-            // drag's own step.
-            if let Drag::Side { was, mut begun, .. } = self.drag {
-                if let Some(form) = editor.document.get(was.id).map(|placed| placed.form) {
-                    let rested = form.rested();
-                    if rested != form {
-                        change(editor, &mut begun, Command::Shape { id: was.id, form: rested });
-                    }
                 }
             }
             self.drag = Drag::Nothing;
@@ -592,7 +655,8 @@ impl Viewport {
         let now = editor.selected().copied();
         self.measured = self.measured.filter(|(placed, _)| rulers && now == Some(*placed));
         let brick = self.measured.map(|(_, hit)| hit);
-        let shown = Shown { whole, rulers, brick, arrows, rings };
+        let chosen = chosen_dot(editor, self.chosen).map(|(.., handle)| handle);
+        let shown = Shown { whole, rulers, brick, arrows, rings, chosen };
         draw(&painter, &mut self.marks, scale, lit, &view, editor, stage, shown);
         if holding && !whole {
             faces(&painter, &view, editor, ray);
@@ -606,6 +670,12 @@ impl Viewport {
                     egui::RichText::new(crate::text::panel(key)).color(egui::Color32::WHITE);
                 crate::ui::hint(ctx, egui::Align2::RIGHT_BOTTOM, corner, words);
             }
+        } else if chosen.is_some() && !whole {
+            // With a control point chosen, what the wheel does to it.
+            let corner = rect.right_bottom() - egui::vec2(14.0, 14.0);
+            let words =
+                egui::RichText::new(crate::text::panel("pull_hint")).color(egui::Color32::WHITE);
+            crate::ui::hint(ctx, egui::Align2::RIGHT_BOTTOM, corner, words);
         }
         flying
     }
@@ -807,9 +877,6 @@ impl Viewport {
                 if let Some((setting, ..)) = handle.also.filter(|_| !shift) {
                     form.set(setting, from.get(setting) + second);
                 }
-                // What the drag does besides: a spline's dragged point
-                // takes its neighbours with it.
-                let form = form.dragged(&from);
                 let id = was.id;
                 change(editor, begun, Command::Shape { id, form });
                 if handle.anchored {
@@ -851,6 +918,8 @@ struct Shown {
     brick: Option<Hit>,
     arrows: bool,
     rings: bool,
+    /// The control point chosen, whose pull a double arrow shows.
+    chosen: Option<Handle>,
 }
 
 /// Where the arrows stand and the three ways they point. For a whole grid
@@ -1065,7 +1134,7 @@ fn draw(
     stage: &Stage,
     shown: Shown,
 ) {
-    let Shown { whole, rulers, brick, arrows, rings } = shown;
+    let Shown { whole, rulers, brick, arrows, rings, chosen } = shown;
     let Some((placed, grid, stand)) = selected(editor) else { return };
     let point = |world: Vec3| view.on_screen(world).map(|p| egui::pos2(p.x, p.y));
     if rulers {
@@ -1089,6 +1158,27 @@ fn draw(
         let looks = if handle.sizing { SIZING_LOOKS } else { DOT_LOOKS };
         let (colour, opaque) = looks[(Some(handle) == lit) as usize];
         marks.push(ball(stand.dot(view, &placed, handle), 2.0 * DOT * scale, colour, opaque));
+    }
+    if !whole {
+        // A line from each control point to the next: the curve is drawn
+        // towards the points and not through them, and the lines show
+        // which curve the dots belong to.
+        let points: Vec<Handle> =
+            placed.handles().into_iter().filter(|handle| handle.wheel.is_some()).collect();
+        let dot = |handle: &Handle| point(stand.dot(view, &placed, *handle));
+        for pair in points.windows(2) {
+            if let (Some(from), Some(to)) = (dot(&pair[0]), dot(&pair[1])) {
+                painter.line_segment([from, to], egui::Stroke::new(1.0, WHITE.gamma_multiply(0.6)));
+            }
+        }
+        // The chosen point's double arrow.
+        let heads =
+            chosen.and_then(|handle| Some((dot(&handle)?, arrow(view, &placed, &stand, handle)?)));
+        if let Some((middle, [from, to])) = heads {
+            for head in [from, to].into_iter().filter_map(point) {
+                painter.arrow(middle, head - middle, egui::Stroke::new(2.5, WHITE));
+            }
+        }
     }
     if let Some((centre, ways)) = pointers(editor, whole, &placed, &grid, &stand).filter(|_| arrows)
     {
@@ -1377,73 +1467,67 @@ mod tests {
         assert_eq!(rig.cube().at, [0, 0, 0], "the whole drag is one step");
     }
 
-    /// A spline's dot moves its point both ways, and when it is let go a
-    /// stretch pulled out long has been given points: all one step.
+    /// A spline's dot moves its point both ways, and however far it is
+    /// pulled the spline has the points it had: none is added or moved
+    /// but the one. Taking hold of the dot chooses its point. The wheel
+    /// then changes that point's pull while the pointer is at its double
+    /// arrow, and the view stays where it is; anywhere else the wheel
+    /// moves the view as before.
     #[test]
-    fn a_splines_dot_pulled_far_leaves_more_points() {
+    fn a_splines_point_is_chosen_by_its_dot_and_pulled_by_the_wheel() {
         let mut rig = Rig::new();
         rig.editor = Editor::new(Document::of(Form::new("spline").unwrap()), Vec::new());
-        let id = rig.cube().id;
-        rig.editor.apply(Command::Choose { ids: vec![id], toggle: false }).unwrap();
-        let points = |rig: &Rig| rig.cube().form.get(6);
-        let (before, last) = (rig.cube().form, 7 + 2 * 3);
-        assert_eq!(points(&rig), 4);
-        rig.pull(|h| h.setting == last, 40.0, false);
-        let after = rig.cube().form;
-        // The point pulled is still the last, with new ones before it.
-        let end = after.get(7 + 2 * (points(&rig) as usize - 1));
-        assert!(end > before.get(last) + 30, "{end}");
-        assert!(points(&rig) > 4, "{} points", points(&rig));
-        rig.editor.apply(Command::Undo).unwrap();
-        assert_eq!(rig.cube().form, before);
-    }
-
-    /// A spline's dragged point takes its neighbours with it as far as
-    /// the spline's Extent reaches, and with none it moves alone. The
-    /// depth and the thickness have dots of their own.
-    #[test]
-    fn a_splines_dragged_point_takes_its_neighbours_by_its_extent() {
-        let pulled = |extent: i64| {
-            let mut rig = Rig::new();
-            let mut spline = Form::new("spline").unwrap();
-            spline.set(5, extent);
-            rig.editor = Editor::new(Document::of(spline), Vec::new());
-            let before = rig.cube();
-            rig.editor.apply(Command::Choose { ids: vec![before.id], toggle: false }).unwrap();
-            // The second point's dot is taken hold of and moved, and
-            // not yet let go: the dots are set anew when it is.
-            let handle = before.handles().into_iter().find(|h| h.setting == 7 + 2).unwrap();
-            let (dot, outward) = rig.dot(&before, handle);
-            let (from, to) = (rig.at(dot), rig.at(dot + outward * 6.0));
-            let button = egui::Event::PointerButton {
-                pos: from,
-                button: egui::PointerButton::Primary,
-                pressed: true,
-                modifiers: Default::default(),
-            };
-            rig.frame(vec![egui::Event::PointerMoved(from)], false);
-            rig.frame(vec![button], false);
-            for step in 1..=8 {
-                let at = from + (to - from) * (step as f32 / 8.0);
-                rig.frame(vec![egui::Event::PointerMoved(at)], false);
-            }
-            let held = rig.cube().form;
-            // The second point's x, and the third's.
-            [7 + 2, 7 + 4].map(|x| held.get(x) - before.form.get(x))
+        let before = rig.cube();
+        rig.editor.apply(Command::Choose { ids: vec![before.id], toggle: false }).unwrap();
+        // The second point's x, with its y after it and then its pull.
+        let second = 6 + 3;
+        let wheel = |notches: f32| egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: egui::vec2(0.0, notches * NOTCH),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Wheel,
+            modifiers: Default::default(),
         };
-        let (alone, together) = (pulled(0), pulled(100));
-        assert!(alone[0] > 3 && alone[1] == 0, "{alone:?}");
-        assert!(together[0] == alone[0] && together[1] > 0, "{together:?}");
-        assert!(together[1] < together[0], "{together:?}");
-        // The orange dots: the depth's and the thickness's.
-        let mut rig = Rig::new();
-        rig.editor = Editor::new(Document::of(Form::new("spline").unwrap()), Vec::new());
-        let id = rig.cube().id;
-        rig.editor.apply(Command::Choose { ids: vec![id], toggle: false }).unwrap();
+        // Until a point is chosen, the wheel moves the view.
+        let handle = before.handles().into_iter().find(|h| h.setting == second).unwrap();
+        let at = rig.at(rig.dot(&before, handle).0);
+        let eye = rig.view().eye;
+        rig.frame(vec![egui::Event::PointerMoved(at)], false);
+        rig.frame(vec![wheel(2.0)], false);
+        for _ in 0..30 {
+            rig.frame(Vec::new(), false);
+        }
+        assert_eq!(rig.cube().form, before.form);
+        assert_ne!(rig.view().eye, eye, "the view moved");
+        // A pull of the dot moves the point alone, and chooses it.
+        rig.pull(|h| h.setting == second, 40.0, false);
+        let pulled = rig.cube();
+        assert_eq!(pulled.form.get(5), 4, "as many points as it had");
+        assert!(pulled.form.get(second) > before.form.get(second) + 30);
+        let others =
+            (0..4).filter(|point| *point != 1).flat_map(|point| [6 + 3 * point, 7 + 3 * point]);
+        assert!(others.into_iter().all(|at| pulled.form.get(at) == before.form.get(at)));
+        // The wheel at the chosen point's dot raises its pull.
+        let handle = pulled.handles().into_iter().find(|h| h.setting == second).unwrap();
+        let at = rig.at(rig.dot(&pulled, handle).0);
+        let eye = rig.view().eye;
+        rig.frame(vec![egui::Event::PointerMoved(at)], false);
+        rig.frame(vec![wheel(3.0)], false);
+        for _ in 0..30 {
+            rig.frame(Vec::new(), false);
+        }
+        let raised = rig.cube().form;
+        assert!(raised.get(second + 2) > pulled.form.get(second + 2), "{}", raised.get(second + 2));
+        assert_eq!((raised.get(second), rig.view().eye), (pulled.form.get(second), eye));
+        // Turned back, it is lowered again.
+        rig.frame(vec![wheel(-6.0)], false);
+        for _ in 0..30 {
+            rig.frame(Vec::new(), false);
+        }
+        assert!(rig.cube().form.get(second + 2) < pulled.form.get(second + 2));
+        // The depth and the thickness have dots of their own.
         rig.pull(|h| h.sizing && h.setting == 1, 3.0, false);
         assert_eq!(rig.cube().form.get(1), 4, "the depth, from 1");
-        rig.pull(|h| h.sizing && h.setting == 0, 2.0, false);
-        assert_eq!(rig.cube().form.get(0), 12, "the thickness, from 8: half either side");
     }
 
     /// Over a dot that moves two ways, a spline's control point, the

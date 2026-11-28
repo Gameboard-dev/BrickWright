@@ -136,7 +136,7 @@
     },
     "spline": {
       "name": "Spline",
-      "help": "A flat band along a smooth curve through control points, lying on the ground: a winding wall or a path. Each point has a blue dot over it: drag it to move the point. The points near it along the curve come with it, as far as Extent reaches, so a low Extent pulls out a sharp bend and a high one a long gentle bend. When the dot is let go, the dots are set evenly along the whole curve, more of them the longer it is, so there is always one near to bend it by. Two orange dots set sizes of the whole band: the one above its middle its Depth, and the one at its side its Thickness. A place where the curve would come back too close beside itself to be built smoothly is passed over. As a closed loop the curve comes back to its first point; filled as well, it is the shape the loop goes round. Turn it to stand it upright.",
+      "help": "A flat band along a smooth curve drawn towards control points, lying on the ground: a winding wall or a path. Each control point has a blue dot, joined to the next by a thin line. The curve does not pass through the dots but for the two ends: it touches the middle of each line and bends inside each dot. Drag a dot to move its point; nothing else moves, and the spline keeps the number of points it has, which Points sets. Taking hold of a dot chooses its point, and a double arrow over it shows its pull: with the pointer at the arrow, turn the wheel away from you to draw the curve closer to the point, into a sharper bend, and towards you for a wider, gentler one. Two orange dots set sizes of the whole band: the one above its middle its Depth, and the one at its side its Thickness. A place where the curve would come back too close beside itself to be built smoothly is passed over. As a closed loop the curve comes back round; filled as well, it is the shape the loop goes round. Turn it to stand it upright.",
       "settings": {
         "thickness": {
           "label": "Thickness",
@@ -158,16 +158,11 @@
           "unit": "",
           "help": "Fills what a closed curve goes round: the floor of a pond, not only its bank."
         },
-        "extent": {
-          "label": "Extent",
-          "unit": "%",
-          "help": "How far along the curve a dragged point takes the other points with it, either side of itself, as a share of the curve's length. At 0 the point moves alone, and pulled far it makes a sharp bend. Higher, the points beside it come most of the way and those farther along less, so the bend is longer and gentler. Points past the Extent stay where they are. It changes what the next drag does, not the curve as it is."
-        },
         "points": {
           "label": "Points",
           "unit": "",
-          "help": "How many control points the curve has, from 2 to 64. In the editor there is no need to set it: when a dot is let go, the points are set evenly along the whole curve, as many as leave no stretch between two longer than 24 microbricks. Set here, one more point is put half way along the longest stretch, and with fewer the last are let go.",
-          "limit": "A closed curve goes through 3 points at least: with 2, a third is added."
+          "help": "How many control points the curve has, from 2 to 64. The spline has as many as this says: none is added or moved by dragging. With one more, the new point is put half way along the longest line between two control points, and with fewer the last are let go.",
+          "limit": "A closed curve has 3 points at least: with 2, a third is added."
         },
         "x_1": {
           "label": "Point 1 along X",
@@ -179,6 +174,11 @@
           "unit": "microbricks",
           "help": "Where control point 1 is along y, from the form's own middle."
         },
+        "pull_1": {
+          "label": "Pull of point 1",
+          "unit": "%",
+          "help": "How hard control point 1 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_2": {
           "label": "Point 2 along X",
           "unit": "microbricks",
@@ -188,6 +188,11 @@
           "label": "Point 2 along Y",
           "unit": "microbricks",
           "help": "Where control point 2 is along y, from the form's own middle."
+        },
+        "pull_2": {
+          "label": "Pull of point 2",
+          "unit": "%",
+          "help": "How hard control point 2 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_3": {
           "label": "Point 3 along X",
@@ -199,6 +204,11 @@
           "unit": "microbricks",
           "help": "Where control point 3 is along y, from the form's own middle."
         },
+        "pull_3": {
+          "label": "Pull of point 3",
+          "unit": "%",
+          "help": "How hard control point 3 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_4": {
           "label": "Point 4 along X",
           "unit": "microbricks",
@@ -208,6 +218,11 @@
           "label": "Point 4 along Y",
           "unit": "microbricks",
           "help": "Where control point 4 is along y, from the form's own middle."
+        },
+        "pull_4": {
+          "label": "Pull of point 4",
+          "unit": "%",
+          "help": "How hard control point 4 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_5": {
           "label": "Point 5 along X",
@@ -219,6 +234,11 @@
           "unit": "microbricks",
           "help": "Where control point 5 is along y, from the form's own middle."
         },
+        "pull_5": {
+          "label": "Pull of point 5",
+          "unit": "%",
+          "help": "How hard control point 5 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_6": {
           "label": "Point 6 along X",
           "unit": "microbricks",
@@ -228,6 +248,11 @@
           "label": "Point 6 along Y",
           "unit": "microbricks",
           "help": "Where control point 6 is along y, from the form's own middle."
+        },
+        "pull_6": {
+          "label": "Pull of point 6",
+          "unit": "%",
+          "help": "How hard control point 6 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_7": {
           "label": "Point 7 along X",
@@ -239,6 +264,11 @@
           "unit": "microbricks",
           "help": "Where control point 7 is along y, from the form's own middle."
         },
+        "pull_7": {
+          "label": "Pull of point 7",
+          "unit": "%",
+          "help": "How hard control point 7 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_8": {
           "label": "Point 8 along X",
           "unit": "microbricks",
@@ -248,6 +278,11 @@
           "label": "Point 8 along Y",
           "unit": "microbricks",
           "help": "Where control point 8 is along y, from the form's own middle."
+        },
+        "pull_8": {
+          "label": "Pull of point 8",
+          "unit": "%",
+          "help": "How hard control point 8 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_9": {
           "label": "Point 9 along X",
@@ -259,6 +294,11 @@
           "unit": "microbricks",
           "help": "Where control point 9 is along y, from the form's own middle."
         },
+        "pull_9": {
+          "label": "Pull of point 9",
+          "unit": "%",
+          "help": "How hard control point 9 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_10": {
           "label": "Point 10 along X",
           "unit": "microbricks",
@@ -268,6 +308,11 @@
           "label": "Point 10 along Y",
           "unit": "microbricks",
           "help": "Where control point 10 is along y, from the form's own middle."
+        },
+        "pull_10": {
+          "label": "Pull of point 10",
+          "unit": "%",
+          "help": "How hard control point 10 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_11": {
           "label": "Point 11 along X",
@@ -279,6 +324,11 @@
           "unit": "microbricks",
           "help": "Where control point 11 is along y, from the form's own middle."
         },
+        "pull_11": {
+          "label": "Pull of point 11",
+          "unit": "%",
+          "help": "How hard control point 11 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_12": {
           "label": "Point 12 along X",
           "unit": "microbricks",
@@ -288,6 +338,11 @@
           "label": "Point 12 along Y",
           "unit": "microbricks",
           "help": "Where control point 12 is along y, from the form's own middle."
+        },
+        "pull_12": {
+          "label": "Pull of point 12",
+          "unit": "%",
+          "help": "How hard control point 12 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_13": {
           "label": "Point 13 along X",
@@ -299,6 +354,11 @@
           "unit": "microbricks",
           "help": "Where control point 13 is along y, from the form's own middle."
         },
+        "pull_13": {
+          "label": "Pull of point 13",
+          "unit": "%",
+          "help": "How hard control point 13 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_14": {
           "label": "Point 14 along X",
           "unit": "microbricks",
@@ -308,6 +368,11 @@
           "label": "Point 14 along Y",
           "unit": "microbricks",
           "help": "Where control point 14 is along y, from the form's own middle."
+        },
+        "pull_14": {
+          "label": "Pull of point 14",
+          "unit": "%",
+          "help": "How hard control point 14 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_15": {
           "label": "Point 15 along X",
@@ -319,6 +384,11 @@
           "unit": "microbricks",
           "help": "Where control point 15 is along y, from the form's own middle."
         },
+        "pull_15": {
+          "label": "Pull of point 15",
+          "unit": "%",
+          "help": "How hard control point 15 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_16": {
           "label": "Point 16 along X",
           "unit": "microbricks",
@@ -328,6 +398,11 @@
           "label": "Point 16 along Y",
           "unit": "microbricks",
           "help": "Where control point 16 is along y, from the form's own middle."
+        },
+        "pull_16": {
+          "label": "Pull of point 16",
+          "unit": "%",
+          "help": "How hard control point 16 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_17": {
           "label": "Point 17 along X",
@@ -339,6 +414,11 @@
           "unit": "microbricks",
           "help": "Where control point 17 is along y, from the form's own middle."
         },
+        "pull_17": {
+          "label": "Pull of point 17",
+          "unit": "%",
+          "help": "How hard control point 17 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_18": {
           "label": "Point 18 along X",
           "unit": "microbricks",
@@ -348,6 +428,11 @@
           "label": "Point 18 along Y",
           "unit": "microbricks",
           "help": "Where control point 18 is along y, from the form's own middle."
+        },
+        "pull_18": {
+          "label": "Pull of point 18",
+          "unit": "%",
+          "help": "How hard control point 18 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_19": {
           "label": "Point 19 along X",
@@ -359,6 +444,11 @@
           "unit": "microbricks",
           "help": "Where control point 19 is along y, from the form's own middle."
         },
+        "pull_19": {
+          "label": "Pull of point 19",
+          "unit": "%",
+          "help": "How hard control point 19 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_20": {
           "label": "Point 20 along X",
           "unit": "microbricks",
@@ -368,6 +458,11 @@
           "label": "Point 20 along Y",
           "unit": "microbricks",
           "help": "Where control point 20 is along y, from the form's own middle."
+        },
+        "pull_20": {
+          "label": "Pull of point 20",
+          "unit": "%",
+          "help": "How hard control point 20 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_21": {
           "label": "Point 21 along X",
@@ -379,6 +474,11 @@
           "unit": "microbricks",
           "help": "Where control point 21 is along y, from the form's own middle."
         },
+        "pull_21": {
+          "label": "Pull of point 21",
+          "unit": "%",
+          "help": "How hard control point 21 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_22": {
           "label": "Point 22 along X",
           "unit": "microbricks",
@@ -388,6 +488,11 @@
           "label": "Point 22 along Y",
           "unit": "microbricks",
           "help": "Where control point 22 is along y, from the form's own middle."
+        },
+        "pull_22": {
+          "label": "Pull of point 22",
+          "unit": "%",
+          "help": "How hard control point 22 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_23": {
           "label": "Point 23 along X",
@@ -399,6 +504,11 @@
           "unit": "microbricks",
           "help": "Where control point 23 is along y, from the form's own middle."
         },
+        "pull_23": {
+          "label": "Pull of point 23",
+          "unit": "%",
+          "help": "How hard control point 23 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_24": {
           "label": "Point 24 along X",
           "unit": "microbricks",
@@ -408,6 +518,11 @@
           "label": "Point 24 along Y",
           "unit": "microbricks",
           "help": "Where control point 24 is along y, from the form's own middle."
+        },
+        "pull_24": {
+          "label": "Pull of point 24",
+          "unit": "%",
+          "help": "How hard control point 24 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_25": {
           "label": "Point 25 along X",
@@ -419,6 +534,11 @@
           "unit": "microbricks",
           "help": "Where control point 25 is along y, from the form's own middle."
         },
+        "pull_25": {
+          "label": "Pull of point 25",
+          "unit": "%",
+          "help": "How hard control point 25 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_26": {
           "label": "Point 26 along X",
           "unit": "microbricks",
@@ -428,6 +548,11 @@
           "label": "Point 26 along Y",
           "unit": "microbricks",
           "help": "Where control point 26 is along y, from the form's own middle."
+        },
+        "pull_26": {
+          "label": "Pull of point 26",
+          "unit": "%",
+          "help": "How hard control point 26 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_27": {
           "label": "Point 27 along X",
@@ -439,6 +564,11 @@
           "unit": "microbricks",
           "help": "Where control point 27 is along y, from the form's own middle."
         },
+        "pull_27": {
+          "label": "Pull of point 27",
+          "unit": "%",
+          "help": "How hard control point 27 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_28": {
           "label": "Point 28 along X",
           "unit": "microbricks",
@@ -448,6 +578,11 @@
           "label": "Point 28 along Y",
           "unit": "microbricks",
           "help": "Where control point 28 is along y, from the form's own middle."
+        },
+        "pull_28": {
+          "label": "Pull of point 28",
+          "unit": "%",
+          "help": "How hard control point 28 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_29": {
           "label": "Point 29 along X",
@@ -459,6 +594,11 @@
           "unit": "microbricks",
           "help": "Where control point 29 is along y, from the form's own middle."
         },
+        "pull_29": {
+          "label": "Pull of point 29",
+          "unit": "%",
+          "help": "How hard control point 29 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_30": {
           "label": "Point 30 along X",
           "unit": "microbricks",
@@ -468,6 +608,11 @@
           "label": "Point 30 along Y",
           "unit": "microbricks",
           "help": "Where control point 30 is along y, from the form's own middle."
+        },
+        "pull_30": {
+          "label": "Pull of point 30",
+          "unit": "%",
+          "help": "How hard control point 30 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_31": {
           "label": "Point 31 along X",
@@ -479,6 +624,11 @@
           "unit": "microbricks",
           "help": "Where control point 31 is along y, from the form's own middle."
         },
+        "pull_31": {
+          "label": "Pull of point 31",
+          "unit": "%",
+          "help": "How hard control point 31 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_32": {
           "label": "Point 32 along X",
           "unit": "microbricks",
@@ -488,6 +638,11 @@
           "label": "Point 32 along Y",
           "unit": "microbricks",
           "help": "Where control point 32 is along y, from the form's own middle."
+        },
+        "pull_32": {
+          "label": "Pull of point 32",
+          "unit": "%",
+          "help": "How hard control point 32 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_33": {
           "label": "Point 33 along X",
@@ -499,6 +654,11 @@
           "unit": "microbricks",
           "help": "Where control point 33 is along y, from the form's own middle."
         },
+        "pull_33": {
+          "label": "Pull of point 33",
+          "unit": "%",
+          "help": "How hard control point 33 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_34": {
           "label": "Point 34 along X",
           "unit": "microbricks",
@@ -508,6 +668,11 @@
           "label": "Point 34 along Y",
           "unit": "microbricks",
           "help": "Where control point 34 is along y, from the form's own middle."
+        },
+        "pull_34": {
+          "label": "Pull of point 34",
+          "unit": "%",
+          "help": "How hard control point 34 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_35": {
           "label": "Point 35 along X",
@@ -519,6 +684,11 @@
           "unit": "microbricks",
           "help": "Where control point 35 is along y, from the form's own middle."
         },
+        "pull_35": {
+          "label": "Pull of point 35",
+          "unit": "%",
+          "help": "How hard control point 35 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_36": {
           "label": "Point 36 along X",
           "unit": "microbricks",
@@ -528,6 +698,11 @@
           "label": "Point 36 along Y",
           "unit": "microbricks",
           "help": "Where control point 36 is along y, from the form's own middle."
+        },
+        "pull_36": {
+          "label": "Pull of point 36",
+          "unit": "%",
+          "help": "How hard control point 36 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_37": {
           "label": "Point 37 along X",
@@ -539,6 +714,11 @@
           "unit": "microbricks",
           "help": "Where control point 37 is along y, from the form's own middle."
         },
+        "pull_37": {
+          "label": "Pull of point 37",
+          "unit": "%",
+          "help": "How hard control point 37 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_38": {
           "label": "Point 38 along X",
           "unit": "microbricks",
@@ -548,6 +728,11 @@
           "label": "Point 38 along Y",
           "unit": "microbricks",
           "help": "Where control point 38 is along y, from the form's own middle."
+        },
+        "pull_38": {
+          "label": "Pull of point 38",
+          "unit": "%",
+          "help": "How hard control point 38 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_39": {
           "label": "Point 39 along X",
@@ -559,6 +744,11 @@
           "unit": "microbricks",
           "help": "Where control point 39 is along y, from the form's own middle."
         },
+        "pull_39": {
+          "label": "Pull of point 39",
+          "unit": "%",
+          "help": "How hard control point 39 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_40": {
           "label": "Point 40 along X",
           "unit": "microbricks",
@@ -568,6 +758,11 @@
           "label": "Point 40 along Y",
           "unit": "microbricks",
           "help": "Where control point 40 is along y, from the form's own middle."
+        },
+        "pull_40": {
+          "label": "Pull of point 40",
+          "unit": "%",
+          "help": "How hard control point 40 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_41": {
           "label": "Point 41 along X",
@@ -579,6 +774,11 @@
           "unit": "microbricks",
           "help": "Where control point 41 is along y, from the form's own middle."
         },
+        "pull_41": {
+          "label": "Pull of point 41",
+          "unit": "%",
+          "help": "How hard control point 41 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_42": {
           "label": "Point 42 along X",
           "unit": "microbricks",
@@ -588,6 +788,11 @@
           "label": "Point 42 along Y",
           "unit": "microbricks",
           "help": "Where control point 42 is along y, from the form's own middle."
+        },
+        "pull_42": {
+          "label": "Pull of point 42",
+          "unit": "%",
+          "help": "How hard control point 42 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_43": {
           "label": "Point 43 along X",
@@ -599,6 +804,11 @@
           "unit": "microbricks",
           "help": "Where control point 43 is along y, from the form's own middle."
         },
+        "pull_43": {
+          "label": "Pull of point 43",
+          "unit": "%",
+          "help": "How hard control point 43 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_44": {
           "label": "Point 44 along X",
           "unit": "microbricks",
@@ -608,6 +818,11 @@
           "label": "Point 44 along Y",
           "unit": "microbricks",
           "help": "Where control point 44 is along y, from the form's own middle."
+        },
+        "pull_44": {
+          "label": "Pull of point 44",
+          "unit": "%",
+          "help": "How hard control point 44 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_45": {
           "label": "Point 45 along X",
@@ -619,6 +834,11 @@
           "unit": "microbricks",
           "help": "Where control point 45 is along y, from the form's own middle."
         },
+        "pull_45": {
+          "label": "Pull of point 45",
+          "unit": "%",
+          "help": "How hard control point 45 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_46": {
           "label": "Point 46 along X",
           "unit": "microbricks",
@@ -628,6 +848,11 @@
           "label": "Point 46 along Y",
           "unit": "microbricks",
           "help": "Where control point 46 is along y, from the form's own middle."
+        },
+        "pull_46": {
+          "label": "Pull of point 46",
+          "unit": "%",
+          "help": "How hard control point 46 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_47": {
           "label": "Point 47 along X",
@@ -639,6 +864,11 @@
           "unit": "microbricks",
           "help": "Where control point 47 is along y, from the form's own middle."
         },
+        "pull_47": {
+          "label": "Pull of point 47",
+          "unit": "%",
+          "help": "How hard control point 47 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_48": {
           "label": "Point 48 along X",
           "unit": "microbricks",
@@ -648,6 +878,11 @@
           "label": "Point 48 along Y",
           "unit": "microbricks",
           "help": "Where control point 48 is along y, from the form's own middle."
+        },
+        "pull_48": {
+          "label": "Pull of point 48",
+          "unit": "%",
+          "help": "How hard control point 48 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_49": {
           "label": "Point 49 along X",
@@ -659,6 +894,11 @@
           "unit": "microbricks",
           "help": "Where control point 49 is along y, from the form's own middle."
         },
+        "pull_49": {
+          "label": "Pull of point 49",
+          "unit": "%",
+          "help": "How hard control point 49 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_50": {
           "label": "Point 50 along X",
           "unit": "microbricks",
@@ -668,6 +908,11 @@
           "label": "Point 50 along Y",
           "unit": "microbricks",
           "help": "Where control point 50 is along y, from the form's own middle."
+        },
+        "pull_50": {
+          "label": "Pull of point 50",
+          "unit": "%",
+          "help": "How hard control point 50 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_51": {
           "label": "Point 51 along X",
@@ -679,6 +924,11 @@
           "unit": "microbricks",
           "help": "Where control point 51 is along y, from the form's own middle."
         },
+        "pull_51": {
+          "label": "Pull of point 51",
+          "unit": "%",
+          "help": "How hard control point 51 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_52": {
           "label": "Point 52 along X",
           "unit": "microbricks",
@@ -688,6 +938,11 @@
           "label": "Point 52 along Y",
           "unit": "microbricks",
           "help": "Where control point 52 is along y, from the form's own middle."
+        },
+        "pull_52": {
+          "label": "Pull of point 52",
+          "unit": "%",
+          "help": "How hard control point 52 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_53": {
           "label": "Point 53 along X",
@@ -699,6 +954,11 @@
           "unit": "microbricks",
           "help": "Where control point 53 is along y, from the form's own middle."
         },
+        "pull_53": {
+          "label": "Pull of point 53",
+          "unit": "%",
+          "help": "How hard control point 53 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_54": {
           "label": "Point 54 along X",
           "unit": "microbricks",
@@ -708,6 +968,11 @@
           "label": "Point 54 along Y",
           "unit": "microbricks",
           "help": "Where control point 54 is along y, from the form's own middle."
+        },
+        "pull_54": {
+          "label": "Pull of point 54",
+          "unit": "%",
+          "help": "How hard control point 54 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_55": {
           "label": "Point 55 along X",
@@ -719,6 +984,11 @@
           "unit": "microbricks",
           "help": "Where control point 55 is along y, from the form's own middle."
         },
+        "pull_55": {
+          "label": "Pull of point 55",
+          "unit": "%",
+          "help": "How hard control point 55 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_56": {
           "label": "Point 56 along X",
           "unit": "microbricks",
@@ -728,6 +998,11 @@
           "label": "Point 56 along Y",
           "unit": "microbricks",
           "help": "Where control point 56 is along y, from the form's own middle."
+        },
+        "pull_56": {
+          "label": "Pull of point 56",
+          "unit": "%",
+          "help": "How hard control point 56 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_57": {
           "label": "Point 57 along X",
@@ -739,6 +1014,11 @@
           "unit": "microbricks",
           "help": "Where control point 57 is along y, from the form's own middle."
         },
+        "pull_57": {
+          "label": "Pull of point 57",
+          "unit": "%",
+          "help": "How hard control point 57 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_58": {
           "label": "Point 58 along X",
           "unit": "microbricks",
@@ -748,6 +1028,11 @@
           "label": "Point 58 along Y",
           "unit": "microbricks",
           "help": "Where control point 58 is along y, from the form's own middle."
+        },
+        "pull_58": {
+          "label": "Pull of point 58",
+          "unit": "%",
+          "help": "How hard control point 58 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_59": {
           "label": "Point 59 along X",
@@ -759,6 +1044,11 @@
           "unit": "microbricks",
           "help": "Where control point 59 is along y, from the form's own middle."
         },
+        "pull_59": {
+          "label": "Pull of point 59",
+          "unit": "%",
+          "help": "How hard control point 59 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_60": {
           "label": "Point 60 along X",
           "unit": "microbricks",
@@ -768,6 +1058,11 @@
           "label": "Point 60 along Y",
           "unit": "microbricks",
           "help": "Where control point 60 is along y, from the form's own middle."
+        },
+        "pull_60": {
+          "label": "Pull of point 60",
+          "unit": "%",
+          "help": "How hard control point 60 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_61": {
           "label": "Point 61 along X",
@@ -779,6 +1074,11 @@
           "unit": "microbricks",
           "help": "Where control point 61 is along y, from the form's own middle."
         },
+        "pull_61": {
+          "label": "Pull of point 61",
+          "unit": "%",
+          "help": "How hard control point 61 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_62": {
           "label": "Point 62 along X",
           "unit": "microbricks",
@@ -788,6 +1088,11 @@
           "label": "Point 62 along Y",
           "unit": "microbricks",
           "help": "Where control point 62 is along y, from the form's own middle."
+        },
+        "pull_62": {
+          "label": "Pull of point 62",
+          "unit": "%",
+          "help": "How hard control point 62 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         },
         "x_63": {
           "label": "Point 63 along X",
@@ -799,6 +1104,11 @@
           "unit": "microbricks",
           "help": "Where control point 63 is along y, from the form's own middle."
         },
+        "pull_63": {
+          "label": "Pull of point 63",
+          "unit": "%",
+          "help": "How hard control point 63 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
+        },
         "x_64": {
           "label": "Point 64 along X",
           "unit": "microbricks",
@@ -808,6 +1118,11 @@
           "label": "Point 64 along Y",
           "unit": "microbricks",
           "help": "Where control point 64 is along y, from the form's own middle."
+        },
+        "pull_64": {
+          "label": "Pull of point 64",
+          "unit": "%",
+          "help": "How hard control point 64 draws the curve towards itself, from 0 to 100. At 50 its weight is 1. Higher, the curve comes closer to the point, into a sharper bend; lower, it lies flatter and the bend is wider. In the editor it is set by the wheel, with the pointer at the chosen point's double arrow."
         }
       }
     },
@@ -1056,6 +1371,7 @@
     "unstretch": "Takes away the stretch, so that the circle is round again: as wide both ways as it is now along its longer side.",
     "drag_upright": "Hold Shift to move it up and down instead.",
     "drag_level": "Let go of Shift to move it along the ground.",
+    "pull_hint": "Point at the double arrow and turn the wheel: away from you draws the curve closer to this point, towards you lets it lie wider.",
     "work_on": "What the view's keys and the mouse act on. Within a grid: the selected form, which keeps to its grid's whole microbricks and quarter turns. Whole grids: the selected form's grid with everything on it, which can stand anywhere at any angle.",
     "work_within": "Clicking a form selects it. Dragging moves it on its grid by whole microbricks. Holding the arrows key shows arrows along the grid's axes that move it the same way. A tap of the turning key is a quarter turn, and holding it shows the box whose faces stand the form another way. The blue dots resize it.",
     "work_whole": "Clicking a form selects its whole grid. Dragging moves the grid, with everything on it, anywhere over the ground. Holding the arrows key shows arrows that move it along one axis of the world. Holding the turning key shows the rings, which turn it by any angle.",

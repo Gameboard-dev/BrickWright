@@ -50,8 +50,8 @@ A cube, a circle, an arch, a spline, a pyramid, a sphere or a revolve is a form 
 | `arch:curved:40x20x10x4x6:1` | A half circle on legs 10 long, filled (`1`) or open (`0`). |
 | `arch:curved:40x30x0x4x6x0x80` | A curved arch with full shoulders: the last number is its fullness, from 0 (a parabola) through 50 (the round arch) to 100 (upright sides under a flatter head). The 0 before it is for not filled. |
 | `arch:curved:40x30x0x10x12x0x50:bands` | The same arch with a thicker band in stepped bands: the last word is the radial profile, `none` or `bands`. |
-| `spline` | A band 8 thick and 1 deep, as a footpath is, along a curve through four points. |
-| `spline:4x4x1x1:none:25x3x-20x0x0x0x20x0x20` | Thickness, depth, closed (`1`) or open, filled or not, the radial profile (`none` or `bands`), the Extent (0 to 100), the number of points, then each point's x and y: here a filled loop by three points. |
+| `spline` | A band 8 thick and 1 deep, as a footpath is, along a curve drawn towards four control points. |
+| `spline:4x4x1x1:none:3x-20x0x50x0x20x90x20x0x50` | Thickness, depth, closed (`1`) or open, filled or not, the radial profile (`none` or `bands`), the number of points, then each point's x, y and pull (0 to 100, 50 for an even pull): here a filled loop by three points, the second pulling the curve close. |
 | `pyramid` | A pyramid 24 by 24 at its base and 16 high. |
 | `pyramid:25x17x12` | A pyramid of that base and height. |
 | `pyramid:24x24x16x1` | The same as `pyramid`, hollow: the last number is 1 for hollow and 0 for solid. |
