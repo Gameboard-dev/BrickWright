@@ -91,6 +91,11 @@ pub const PRESETS: [(&str, [[i64; 2]; POINTS], i64); 7] = [
     ("vortex", [[16, 0], [11, 10], [16, 29], [40, 48]], 4),
 ];
 
+/// How far the surface may step along the side of a finer square of cuts,
+/// in microbricks (see [`Turned::grid`]): half of one, which is as near
+/// as a height on the lattice is to the surface anywhere.
+const FLUSH: f64 = 0.5;
+
 /// How far clear of the surface a control point's dot stands, in
 /// microbricks.
 const CLEAR: f64 = 2.0;
@@ -422,18 +427,21 @@ impl Revolve {
     }
 
     /// The heights at which a ring this far from the axis goes into the
-    /// solid and comes out of it again, in turn from the lowest, on the
-    /// lattice: where the upright line at that distance crosses the closed
-    /// outline.
-    fn crossings(closed: &[Point], far: f64) -> Vec<i32> {
+    /// solid and comes out of it again, in turn from the lowest: where the
+    /// upright line at that distance crosses the closed outline.
+    fn heights(closed: &[Point], far: f64) -> Vec<f64> {
         let steps = (0..closed.len()).map(|at| (closed[at], closed[(at + 1) % closed.len()]));
         // A step crosses where its ends are either side.
         let crossed = steps.filter(|(a, b)| (a[0] <= far) != (b[0] <= far));
-        let mut heights: Vec<i32> = crossed
-            .map(|(a, b)| (a[1] + (far - a[0]) / (b[0] - a[0]) * (b[1] - a[1])).round() as i32)
-            .collect();
-        heights.sort_unstable();
+        let mut heights: Vec<f64> =
+            crossed.map(|(a, b)| a[1] + (far - a[0]) / (b[0] - a[0]) * (b[1] - a[1])).collect();
+        heights.sort_by(f64::total_cmp);
         heights
+    }
+
+    /// The same on the lattice.
+    fn crossings(closed: &[Point], far: f64) -> Vec<i32> {
+        Self::heights(closed, far).into_iter().map(|height| height.round() as i32).collect()
     }
 
     /// What is turned round the axis to make it.
@@ -539,18 +547,68 @@ impl Turned {
                 up > out / 2.0 || ends.iter().any(|end| end[0] > 0.0 && within(end))
             })
         };
+        // How far the surface steps along the side of a finer square: at
+        // each corner of its boxes that is part-way along an edge of a
+        // coarser box outside it, how far the surface there is from the
+        // straight line between the surface at the edge's two ends, which
+        // is the coarser box's face. The corner is on the ring half way
+        // between the rings of the edge's ends, and the finer boxes'
+        // faces come to that ring's height there, wherever on the edge
+        // the lattice has put the corner. So the two stand that far
+        // apart: a dent along the square's side, where a short brick is
+        // behind a long one.
+        let widest = self.closed.iter().map(|point| point[0]).fold(0.0, f64::max);
+        let surface =
+            |far: f64| Revolve::heights(&self.closed, far.clamp(1e-6, (widest - 1e-6).max(1e-6)));
+        let stepped = |last: &[f64], cuts: &[f64], to: usize| -> f64 {
+            let edge = |from: usize| {
+                let ends = [last[from], cuts[2 * from + 1], last[from + 1]];
+                let [near, far] = [ends[0], ends[2]].map(|y| last[to].hypot(y));
+                let ring = ((near * near + far * far) / 2.0).sqrt();
+                let [low, at, high] = [near, ring, far].map(surface);
+                // Where the surface is crossed more often at one end than
+                // the other, the box is no one face to step from.
+                if low.len() != at.len() || at.len() != high.len() {
+                    return f64::INFINITY;
+                }
+                let share = (ends[1] - ends[0]) / (ends[2] - ends[0]);
+                let off = |k: usize| (at[k] - low[k] - share * (high[k] - low[k])).abs();
+                (0..at.len()).map(off).fold(0.0, f64::max)
+            };
+            (0..to).map(edge).fold(0.0, f64::max)
+        };
         while let Some(last) = levels.last() {
             let share = 1.0 / ((levels[0].len() - 1) << levels.len()) as f64;
-            // The square out to cut `to` of the last, cut twice as fine.
+            // The square out to cut `to` of the last, cut twice as fine,
+            // with whether it is small enough to want that, and how far
+            // the surface steps along its side.
             let finer = |to: usize| {
-                let cuts = plan(last[to], 2 * to, share, &last[1..to])
-                    .filter(|_| 2 * to <= wanted(last[to]) && steep(last[to]))?;
-                (0..=to).all(|cut| cuts[2 * cut] == last[cut]).then_some(cuts)
+                let cuts = plan(last[to], 2 * to, share, &last[1..to])?;
+                let fits = steep(last[to]) && (0..=to).all(|cut| cuts[2 * cut] == last[cut]);
+                let small = 2 * to <= wanted(last[to]);
+                fits.then(|| (small, stepped(last, &cuts, to), cuts))
             };
-            match (1..last.len() - 1).rev().find_map(finer) {
-                Some(cuts) => levels.push(cuts),
-                None => break,
-            }
+            type Square = (bool, f64, Vec<f64>);
+            let squares: Vec<Square> = (1..last.len() - 1).filter_map(finer).collect();
+            // The largest small square, as long as its side is flush, or
+            // cannot be judged. Where the surface steps along its side,
+            // the square whose side is flush that is nearest it in size,
+            // and the larger of two as near: on a steep surface that is a
+            // square larger than it would want to be, with finer bricks
+            // out to where the surface is gentle, and no step. Where no
+            // side is flush, the one that steps least.
+            let Some(usual) = squares.iter().rposition(|square| square.0) else { break };
+            let flush = |at: &usize| squares[*at].1 <= FLUSH;
+            let known = (0..squares.len()).filter(|at| squares[*at].1.is_finite());
+            let least = |one: &usize, other: &usize| squares[*one].1.total_cmp(&squares[*other].1);
+            let chosen = match squares[usual].1.is_finite() && !flush(&usual) {
+                false => usual,
+                true => (known.clone().filter(flush))
+                    .min_by_key(|at| (at.abs_diff(usual), std::cmp::Reverse(*at)))
+                    .or_else(|| known.rev().min_by(least))
+                    .unwrap_or(usual),
+            };
+            levels.push(squares[chosen].2.clone());
         }
         levels
     }
@@ -875,6 +933,57 @@ mod tests {
     /// The control points of one of the outlines to start from.
     fn preset(key: &str) -> [[i64; 2]; POINTS] {
         PRESETS.iter().find(|preset| preset.0 == key).expect("a preset's key").1
+    }
+
+    /// The top of the bricks over a place given in sixteenths.
+    fn top(bricks: &[Brick], px: i64, py: i64) -> Option<i64> {
+        let over = |b: &&Brick| {
+            let (x, y) = (px - 16 * b.min[0] as i64, py - 16 * b.min[1] as i64);
+            0 <= x && x <= 16 * b.ext[0] as i64 && 0 <= y && y <= 16 * b.ext[1] as i64
+        };
+        let over: Vec<&Brick> = bricks.iter().filter(over).collect();
+        let high = over.iter().map(|b| 16 * b.max()[2] as i64).max()?;
+        let low = over.iter().map(|b| 16 * b.min[2] as i64).min()?;
+        let held = |z: &i64| {
+            over.iter().any(|b| {
+                let min = b.min.map(|low| 16 * low as i64);
+                let at = [px - min[0], py - min[1], z - min[2]];
+                let ext = b.ext.map(|side| 16 * side as i64);
+                (0..=ext[2]).contains(&at[2])
+                    && crate::shape::shape(b.shape).unwrap().holds(ext, at)
+            })
+        };
+        (low..=high).rev().find(held)
+    }
+
+    /// The surface has no step along the side of a finer square of cuts,
+    /// where a long brick outside meets two short ones inside: on a hat
+    /// and on a bell, seen from above, the top of the bricks just either
+    /// side of any lattice line is never a microbrick apart.
+    #[test]
+    fn the_surface_is_flush_where_finer_bricks_meet_coarser() {
+        for key in ["sombrero", "bell"] {
+            let (_, points, thickness) = *PRESETS.iter().find(|preset| preset.0 == key).unwrap();
+            let made = Revolve { hollow: 1, thickness, ..Revolve::default() }.preset(points);
+            let (bricks, reach) = (made.solid([0; 4]).bricks, made.reach());
+            // Either side of the line a whole number along x, and along y,
+            // at places a quarter of a microbrick apart along it.
+            for (line, along) in
+                (1..reach).flat_map(|k| (1..16 * reach).step_by(4).map(move |t| (k, t)))
+            {
+                let sides = [16 * line - 1, 16 * line + 1];
+                for [one, other] in [sides.map(|x| [x, along]), sides.map(|y| [along, y])] {
+                    // The rim is an edge, not a step.
+                    if (one[0] as f64).hypot(one[1] as f64) / 16.0 > reach as f64 - 2.0 {
+                        continue;
+                    }
+                    let tops = [one, other].map(|at| top(&bricks, at[0], at[1]));
+                    let [Some(a), Some(b)] = tops else { continue };
+                    let step = (a - b).abs() as f64 / 16.0;
+                    assert!(step <= 1.0, "{key}: a step of {step:.2} at {one:?}, in sixteenths");
+                }
+            }
+        }
     }
 
     fn volume(bricks: &[Brick]) -> f64 {
