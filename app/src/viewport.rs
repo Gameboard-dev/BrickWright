@@ -41,7 +41,7 @@ use crate::stage::{Hit, Stage, CARRIED};
 use crate::turning::{about_upright, along, face_at, standing, up_of, FACES, HOLD};
 use crate::view::View;
 use brickwright_core::document::{kept, Document, Grid, Placed, UPRIGHT};
-use brickwright_core::form::{Form, Handle};
+use brickwright_core::form::{Form, Handle, Kind};
 use brickwright_render::glam::{Quat, Vec2, Vec3};
 use brickwright_render::{ball, line, Mark};
 
@@ -271,6 +271,118 @@ fn hub(document: &Document, grid: &Grid) -> Option<(Vec3, Vec3)> {
     Some((middle, Vec3::from(grid.in_world(middle.to_array()))))
 }
 
+/// The grids of the forms selected, each once, by id.
+fn chosen_grids(editor: &Editor) -> Vec<Grid> {
+    let mut grids: Vec<u32> =
+        editor.chosen().iter().filter_map(|id| Some(editor.document.get(*id)?.grid)).collect();
+    grids.sort_unstable();
+    grids.dedup();
+    grids.into_iter().filter_map(|grid| editor.document.grid(grid).copied()).collect()
+}
+
+/// The other forms selected with the one a drag has hold of, or where
+/// whole grids are worked on the other grids selected with its grid, as
+/// they were when the drag began: the drag moves, turns or resizes them
+/// all alike. Each form has the turn from the world to its grid with it.
+/// A drag of a form or grid that is not selected has none with it.
+#[derive(Default)]
+struct Others {
+    forms: Vec<(Placed, Quat)>,
+    grids: Vec<Grid>,
+}
+
+impl Others {
+    /// Those with the form `id`, or with grid `grid` for whole grids.
+    fn of(editor: &Editor, whole: bool, id: Option<u32>, grid: Option<u32>) -> Others {
+        let chosen = editor.chosen();
+        if whole {
+            let grids = chosen_grids(editor);
+            if !grids.iter().any(|g| Some(g.id) == grid) {
+                return Others::default();
+            }
+            return Others {
+                grids: grids.into_iter().filter(|g| Some(g.id) != grid).collect(),
+                forms: Vec::new(),
+            };
+        }
+        if !id.is_some_and(|id| chosen.contains(&id)) {
+            return Others::default();
+        }
+        let back = |placed: &Placed| {
+            let grid = editor.document.grid(placed.grid)?;
+            Some((*placed, Quat::from_array(grid.turn).inverse()))
+        };
+        let forms = chosen.iter().filter(|other| Some(**other) != id);
+        Others {
+            forms: forms.filter_map(|id| back(editor.document.get(*id)?)).collect(),
+            grids: Vec::new(),
+        }
+    }
+
+    /// Each moved by `by` in the world from where it was: a form by whole
+    /// microbricks along its grid, a grid anywhere.
+    fn moved(&self, editor: &mut Editor, begun: &mut bool, by: Vec3) {
+        for (placed, back) in &self.forms {
+            let to = (vec3(placed.at) + *back * by).round();
+            let at = [0, 1, 2].map(|a| to[a] as i32);
+            change(editor, begun, Command::Move { id: placed.id, at });
+        }
+        for grid in &self.grids {
+            let to = kept(grid.turn, (Vec3::from(grid.at) + by).to_array());
+            change(editor, begun, Command::MoveGrid { grid: grid.id, at: to });
+        }
+    }
+
+    /// Each grid turned by `by` about `centre` in the world, from how it
+    /// stood.
+    fn turned(&self, editor: &mut Editor, begun: &mut bool, by: Quat, centre: Vec3) {
+        for grid in &self.grids {
+            let turn = (by * Quat::from_array(grid.turn)).normalize();
+            change(editor, begun, Command::TurnGrid { grid: grid.id, turn: turn.to_array() });
+            let to =
+                kept(turn.to_array(), (centre + by * (Vec3::from(grid.at) - centre)).to_array());
+            change(editor, begun, Command::MoveGrid { grid: grid.id, at: to });
+        }
+    }
+
+    /// Each form resized evenly, `times` what it was: the settings that
+    /// resize it with no stretch, which are those of its dot that changes
+    /// the most of them with Shift, and its stretches. Where that dot
+    /// keeps the opposite side, the form's middle stays where it was;
+    /// otherwise it grows about its origin, as it does dragged itself.
+    fn resized(&self, editor: &mut Editor, begun: &mut bool, times: f64) {
+        for (placed, _) in &self.forms {
+            let handles = placed.handles();
+            let Some(even) = handles.iter().max_by_key(|handle| handle.even.len()) else {
+                continue;
+            };
+            let stretches = placed.form.settings().iter().enumerate();
+            let stretches = stretches.filter(|(_, s)| matches!(s.kind, Kind::Plus { .. }));
+            let settings = even.even.iter().map(|(setting, _)| *setting);
+            let mut form = placed.form;
+            for setting in settings.chain(stretches.map(|(i, _)| i)) {
+                form.set(setting, (placed.form.get(setting) as f64 * times).round() as i64);
+            }
+            change(editor, begun, Command::Shape { id: placed.id, form });
+            if even.anchored {
+                let Some(grown) = editor.document.get(placed.id).copied() else { continue };
+                let at = middle_kept(placed, &grown);
+                change(editor, begun, Command::Move { id: placed.id, at });
+            }
+        }
+    }
+}
+
+/// Where a form resized evenly from `was` to `grown` stands so that its
+/// middle stays where it was: every side moves out as far as the one
+/// opposite it, the foot as far as the top.
+fn middle_kept(was: &Placed, grown: &Placed) -> [i32; 3] {
+    let (before, after) = (was.bounds(), grown.bounds());
+    std::array::from_fn(|a| {
+        was.at[a] + (before.0[a] + before.1[a] - after.0[a] - after.1[a]).div_euclid(2)
+    })
+}
+
 /// What a press in the view has taken hold of.
 #[derive(Clone, Copy, Default)]
 enum Drag {
@@ -334,6 +446,8 @@ pub struct Viewport {
     /// show in the frame being made.
     pub carried: Option<(Placed, Grid)>,
     drag: Drag,
+    /// What is selected with what the drag has hold of.
+    others: Others,
     /// The brick the rulers are along, in place of the whole form: the
     /// one double-clicked while they were on, with the form as it was
     /// then. It is measured until the form is clicked or changed.
@@ -621,28 +735,14 @@ impl Viewport {
         let pointed =
             ray.filter(|_| panel.debug && over_view).and_then(|ray| stage.pick(view.eye, ray));
         let pointed = pointed.and_then(|hit| editor.document.get(hit.id));
-        // Forms selected together glow, so that it is seen which they are.
+        // Forms selected show it by their dots alone, and do not glow.
         // Where whole grids are worked on, the grids selected are shown by
-        // their boxes instead: a grid is what is selected, not its forms.
-        self.glowing = match panel.whole {
-            true => Vec::new(),
-            false => Some(editor.chosen())
-                .filter(|chosen| chosen.len() > 1)
-                .into_iter()
-                .flatten()
-                .collect(),
-        };
+        // their boxes: a grid is what is selected, not its forms.
+        self.glowing = Vec::new();
         if panel.whole {
-            let mut grids: Vec<u32> = editor
-                .chosen()
-                .iter()
-                .filter_map(|id| Some(editor.document.get(*id)?.grid))
-                .collect();
-            grids.sort_unstable();
-            grids.dedup();
-            for grid in grids.iter().filter_map(|grid| editor.document.grid(*grid)) {
+            for grid in chosen_grids(editor) {
                 if let Some((low, high)) = editor.document.grid_bounds(grid.id) {
-                    self.marks.extend(frame(*grid, low, high));
+                    self.marks.extend(frame(grid, low, high));
                 }
             }
         }
@@ -746,6 +846,14 @@ impl Viewport {
                 true => Drag::Box { from: at, moved: 0.0 },
                 false => press(editor, stage, &view, self.chosen, at, shift, whole, arrows, rings),
             };
+            let (id, grid) = match self.drag {
+                Drag::Form { id, alone, .. } => (Some(id), alone.map(|grid| grid.id)),
+                Drag::Arrow { was, form, .. } => (form.map(|placed| placed.id), Some(was.id)),
+                Drag::Ring { was, .. } => (None, Some(was.id)),
+                Drag::Side { was, .. } => (Some(was.id), None),
+                _ => (None, None),
+            };
+            self.others = Others::of(editor, whole, id, grid);
             // A control point's dot, taken hold of, is the point chosen:
             // a dot that moves two ways, or one of the dots tied to it
             // and shown with it, as a path's handles are. A press on
@@ -843,7 +951,16 @@ impl Viewport {
             }
             _ => None,
         };
-        if let Some(icon) = held.and_then(|(grip, _)| pointer_for(&view, &grip, at)) {
+        // Over a form, or dragging one, the pointer is the move arrows:
+        // a form is moved by taking hold of it. A dot, an arrow or a ring
+        // under the pointer shows its own way instead.
+        let on_form = match (self.drag, ray) {
+            (Drag::Form { .. }, _) => true,
+            (Drag::Nothing, Some(ray)) if over_view => stage.pick(view.eye, ray).is_some(),
+            _ => false,
+        };
+        let icon = held.and_then(|(grip, _)| pointer_for(&view, &grip, at));
+        if let Some(icon) = icon.or(on_form.then_some(egui::CursorIcon::Move)) {
             ctx.set_cursor_icon(icon);
         }
         let lit = match held {
@@ -981,9 +1098,22 @@ impl Viewport {
                 if *moved < CLICK {
                     return;
                 }
-                // A form dragged is the form being edited.
-                let _ = editor.apply(Command::Select(Some(*id)));
+                // A form dragged is the form being edited. Dragged with
+                // others selected, it is shown, and they stay selected.
+                let others = &mut self.others;
+                let together = !others.forms.is_empty() || !others.grids.is_empty();
+                let _ = match together {
+                    true => editor.apply(Command::Choose { ids: vec![*id], toggle: false }),
+                    false => editor.apply(Command::Select(Some(*id))),
+                };
                 if *upright != shift {
+                    // Those with it go on from where they are now, too.
+                    for (placed, _) in &mut others.forms {
+                        *placed = editor.document.get(placed.id).copied().unwrap_or(*placed);
+                    }
+                    for grid in &mut others.grids {
+                        *grid = editor.document.grid(grid.id).copied().unwrap_or(*grid);
+                    }
                     // Shift changed: the drag goes on from where the form
                     // is now, the other way. The point held has moved with
                     // the form.
@@ -1019,23 +1149,26 @@ impl Viewport {
                         change(editor, begun, Command::Move { id: *id, at: to });
                     }
                 }
+                others.moved(editor, begun, by);
             }
             Drag::Arrow { was, form, centre, axis, along, from, begun } => {
                 let far = view.along(at, *centre, *along) - *from;
+                // Within its grid by whole microbricks; a grid to any
+                // place at all, where a level grid then keeps to whole
+                // microbricks. Those selected with it go as far.
+                let far = if form.is_some() { far.round() } else { far };
                 match form {
-                    // Within its grid, by whole microbricks.
                     Some(placed) => {
                         let mut to = placed.at;
-                        to[*axis] += far.round() as i32;
+                        to[*axis] += far as i32;
                         change(editor, begun, Command::Move { id: placed.id, at: to });
                     }
-                    // Any place at all; a level grid then keeps to whole
-                    // microbricks.
                     None => {
                         let to = kept(was.turn, (Vec3::from(was.at) + *along * far).to_array());
                         change(editor, begun, Command::MoveGrid { grid: was.id, at: to });
                     }
                 }
+                self.others.moved(editor, begun, *along * far);
             }
             Drag::Ring { was, middle, centre, axis, from, begun } => {
                 let Some(now) = angle(view, at, *centre, *axis) else { return };
@@ -1046,6 +1179,9 @@ impl Viewport {
                 // about its origin: it is moved so that the middle stays.
                 let to = kept(turn.to_array(), (*centre - turn * *middle).to_array());
                 change(editor, begun, Command::MoveGrid { grid: was.id, at: to });
+                // The grids selected with it turn as far about the same
+                // centre.
+                self.others.turned(editor, begun, by, *centre);
             }
             Drag::Side { handle, from, was, stand, begun } => {
                 let now = stand.pulled(view, was, *handle, at);
@@ -1089,29 +1225,32 @@ impl Viewport {
                 }
                 let id = was.id;
                 change(editor, begun, Command::Shape { id, form });
+                let Some(grown) = editor.document.get(id).copied() else { return };
+                let (before, after) = (was.bounds(), grown.bounds());
                 if handle.anchored {
-                    let Some(grown) = editor.document.get(id).copied() else { return };
-                    let (before, after) = (was.bounds(), grown.bounds());
-                    let mut to = was.at;
-                    if shift {
-                        // Evenly: the middle of the form stays where it
-                        // was, so every side moves out as far as the one
-                        // opposite it, the foot as far as the top.
-                        for a in 0..3 {
-                            to[a] +=
-                                (before.0[a] + before.1[a] - after.0[a] - after.1[a]).div_euclid(2);
-                        }
-                    } else {
+                    let to = match shift {
+                        // Evenly: the middle of the form stays where it was.
+                        true => middle_kept(was, &grown),
                         // The opposite side stays where it was: the form
                         // is moved by however far that side would have gone.
-                        let a = handle.axis;
-                        to[a] += if handle.high {
-                            before.0[a] - after.0[a]
-                        } else {
-                            before.1[a] - after.1[a]
-                        };
-                    }
+                        false => {
+                            let (mut to, a) = (was.at, handle.axis);
+                            to[a] += if handle.high {
+                                before.0[a] - after.0[a]
+                            } else {
+                                before.1[a] - after.1[a]
+                            };
+                            to
+                        }
+                    };
                     change(editor, begun, Command::Move { id, at: to });
+                }
+                // With Shift, the forms selected with it are resized as
+                // many times what they were as it is, along the dot's axis.
+                if shift {
+                    let a = handle.axis;
+                    let size = |b: ([i32; 3], [i32; 3])| (b.1[a] - b.0[a]).max(1) as f64;
+                    self.others.resized(editor, begun, size(after) / size(before));
                 }
             }
         }
@@ -2517,6 +2656,82 @@ mod tests {
         let at = middle(&rig, first);
         rig.drag(at, at, false);
         assert_eq!(rig.editor.chosen(), [first].into_iter().collect());
+    }
+
+    /// Forms selected together go together: a drag of one moves them all
+    /// and leaves them selected, and with Shift a dot of one resizes every
+    /// one in proportion. Each drag is one step of undo. Over a form the
+    /// pointer is the move arrows.
+    #[test]
+    fn forms_selected_together_move_and_resize_together() {
+        let mut rig = Rig::new();
+        let first = rig.cube().id;
+        let add = Command::Add { form: "cube".into(), grid: Some(0), at: Some([0, 30, 0]) };
+        let second = rig.editor.apply(add).unwrap().unwrap();
+        rig.editor.apply(Command::Set { id: second, key: "width".into(), value: 10 }).unwrap();
+        rig.editor.apply(Command::Choose { ids: vec![first, second], toggle: false }).unwrap();
+        let at = |rig: &Rig, id| rig.editor.document.get(id).unwrap().at;
+        let sizes = |rig: &Rig, id| {
+            let form = rig.editor.document.get(id).unwrap().form;
+            [0, 1, 2].map(|i| form.get(i))
+        };
+        let grab = rig.top();
+        rig.frame(vec![egui::Event::PointerMoved(rig.at(grab))], false);
+        rig.frame(Vec::new(), false);
+        assert_eq!(rig.icon, egui::CursorIcon::Move, "over a form");
+        rig.drag(rig.at(grab), rig.at(grab + Vec3::new(10.0, -6.0, 0.0)), false);
+        assert_eq!((at(&rig, first), at(&rig, second)), ([10, -6, 0], [10, 24, 0]));
+        assert_eq!(rig.editor.chosen(), [first, second].into_iter().collect(), "both still");
+        assert_eq!(rig.editor.selected, Some(first), "the one dragged is shown");
+        rig.editor.apply(Command::Undo).unwrap();
+        assert_eq!((at(&rig, first), at(&rig, second)), ([0, 0, 0], [0, 30, 0]), "one step");
+        // With Shift the first cube's dot, 4 out, makes it 25 from 17 every
+        // way, and the second as many times what it was, about its middle.
+        let middle = |rig: &Rig, id| {
+            let placed = *rig.editor.document.get(id).unwrap();
+            let (low, high) = placed.bounds();
+            [0, 1, 2].map(|a| low[a] + high[a] + 2 * placed.at[a])
+        };
+        let (was, started) = (middle(&rig, second), sizes(&rig, second));
+        rig.pull(|h| h.axis == 0 && h.high, 4.0, true);
+        let times = started.map(|size| (size as f64 * 25.0 / 17.0).round() as i64);
+        assert_eq!((sizes(&rig, first), sizes(&rig, second)), ([25; 3], times));
+        let now = middle(&rig, second);
+        assert!((0..3).all(|a| (now[a] - was[a]).abs() <= 1), "{was:?} to {now:?}");
+        rig.editor.apply(Command::Undo).unwrap();
+        assert_eq!(sizes(&rig, second), started, "one step");
+    }
+
+    /// Where whole grids are worked on, the grids selected together are
+    /// each framed by their box, and an arrow moves them all as far.
+    #[test]
+    fn grids_selected_together_move_together() {
+        let mut rig = Rig::new();
+        rig.panel.whole = true;
+        let first = rig.cube().id;
+        let add = Command::Add { form: "cube".into(), grid: None, at: Some([0, 40, 0]) };
+        let second = rig.editor.apply(add).unwrap().unwrap();
+        let grid_of = |rig: &Rig, id| {
+            *rig.editor.document.grid(rig.editor.document.get(id).unwrap().grid).unwrap()
+        };
+        assert_ne!(grid_of(&rig, first).id, grid_of(&rig, second).id, "a grid each");
+        let before = grid_of(&rig, second).at;
+        rig.editor.apply(Command::Choose { ids: vec![second, first], toggle: false }).unwrap();
+        rig.frame(Vec::new(), false);
+        let framed = rig.viewport.marks.len();
+        rig.editor.apply(Command::Select(Some(first))).unwrap();
+        rig.frame(Vec::new(), false);
+        assert!(framed > rig.viewport.marks.len(), "two boxes, then one");
+        rig.editor.apply(Command::Choose { ids: vec![second, first], toggle: false }).unwrap();
+        let size = (rig.centre() - rig.view().eye).length();
+        let on_arrow = rig.centre() + Vec3::Y * ARROW * size * 0.8;
+        let (from, to) = (rig.at(on_arrow), rig.at(on_arrow + Vec3::new(0.0, 9.0, 0.0)));
+        rig.key(egui::Key::M, true);
+        rig.drag(from, to, false);
+        let moved = grid_of(&rig, first).at;
+        assert!((7.0..=10.0).contains(&moved[1]), "moved along y: {moved:?}");
+        let other = grid_of(&rig, second).at;
+        assert_eq!([other[0] - before[0], other[1] - before[1], other[2] - before[2]], moved);
     }
 
     #[test]

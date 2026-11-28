@@ -542,7 +542,6 @@ impl Panel {
 
     /// One row for each setting of the form's table.
     fn settings(&mut self, ui: &mut egui::Ui, editor: &mut Editor, id: u32, form: Form) {
-        let key = form.key();
         ui.strong(text::form_name(form.called()));
         // A revolve's outlines to start from: choosing one sets its
         // control points and its wall's thickness, which are then changed
