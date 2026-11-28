@@ -52,6 +52,8 @@ pub struct Panel {
     pub fit: bool,
     /// Whether the controls menu is open.
     pub controls: bool,
+    /// Whether the graphics menu is open.
+    pub graphics: bool,
     /// The forms' pictures, in the order of [`Form::KEYS`]: none until a
     /// form's place in the list is first seen.
     pub thumbs: Vec<Option<egui::TextureId>>,
@@ -113,6 +115,7 @@ impl Default for Panel {
             fit: false,
             notices: Default::default(),
             controls: false,
+            graphics: false,
             thumbs: vec![None; Form::KEYS.len()],
             wanted: Vec::new(),
             search: String::new(),
@@ -135,7 +138,7 @@ impl Default for Panel {
 impl Panel {
     /// Whether a window of the panel's is open and has the keys.
     pub fn busy(&self) -> bool {
-        self.controls || self.console.is_open() || self.left_out.is_some()
+        self.controls || self.graphics || self.console.is_open() || self.left_out.is_some()
     }
 
     /// The grid a new form goes on, as the panel's choice says: the
@@ -334,9 +337,15 @@ impl Panel {
         counts: (usize, usize),
         frame_ms: f64,
     ) {
-        if ui::bold_button(ui, "Controls").tip(text::panel("controls")).clicked() {
-            self.controls = !self.controls;
-        }
+        // The two menus' buttons share the panel's width, half each.
+        ui.columns(2, |halves| {
+            if ui::bold_button(&mut halves[0], "Controls").tip(text::panel("controls")).clicked() {
+                (self.controls, self.graphics) = (!self.controls, false);
+            }
+            if ui::bold_button(&mut halves[1], "Graphics").tip(text::panel("graphics")).clicked() {
+                (self.graphics, self.controls) = (!self.graphics, false);
+            }
+        });
         ui.heading("Brickwright");
         ui.label(format!("{} bricks, {} faces, {frame_ms:.1} ms a frame", counts.0, counts.1))
             .tip(text::panel("counts"));

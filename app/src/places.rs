@@ -20,3 +20,27 @@ pub fn data() -> Option<PathBuf> {
     };
     base.map(|base| base.join("brickwright"))
 }
+
+/// A file of the program's own settings, as `controls.json` and
+/// `graphics.json` are, read as input from outside: `None` if there is no
+/// such file, and otherwise its text, or why it was not read, which a file
+/// larger than `most` bytes is not.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn read_kept(file: &std::path::Path, most: u64) -> Option<Result<String, String>> {
+    let found = std::fs::metadata(file).ok()?;
+    Some(match found.len() <= most {
+        true => std::fs::read_to_string(file).map_err(|e| e.to_string()),
+        false => Err(format!("it is more than {most} bytes")),
+    })
+}
+
+/// Writes a settings file whole or not at all: into a file beside it, which
+/// then takes its place, so that a program closed part way through leaves
+/// the old file as it was.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn write_kept(file: &std::path::Path, text: &str) -> std::io::Result<()> {
+    let part = file.with_extension("json.part");
+    file.parent().map_or(Ok(()), std::fs::create_dir_all)?;
+    std::fs::write(&part, text)?;
+    std::fs::rename(&part, file)
+}

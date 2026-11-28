@@ -15,7 +15,7 @@
 
 use crate::ui::Tip;
 use crate::{text, ui};
-use egui::{Key, RichText};
+use egui::Key;
 
 /// What a key can do in the view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -263,7 +263,9 @@ impl Controls {
                             } else {
                                 written(self.binds[at])
                             };
-                            let clicked = line(ui, row.key, |ui| {
+                            let (name, help) =
+                                (text::control(row.key, "name"), text::control(row.key, "help"));
+                            let clicked = ui::setting(ui, &name, &help, |ui| {
                                 ui.add(egui::Button::new(key).min_size(egui::vec2(96.0, 24.0)))
                                     .clicked()
                             });
@@ -272,9 +274,10 @@ impl Controls {
                             }
                         }
                         for key in MOUSE {
-                            line(ui, key, |ui| {
+                            let (name, help) =
+                                (text::control(key, "name"), text::control(key, "help"));
+                            ui::setting(ui, &name, &help, |ui| {
                                 ui.label(text::control(key, "how"));
-                                false
                             });
                         }
                         ui.add_space(6.0);
@@ -289,25 +292,6 @@ impl Controls {
         if !*open {
             self.waiting = None;
         }
-
-        /// One control: its name with its help in small text beneath, and
-        /// on the right what `right` draws. Returns what `right` returns.
-        fn line(ui: &mut egui::Ui, key: &str, right: impl FnOnce(&mut egui::Ui) -> bool) -> bool {
-            let mut said = false;
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    ui.set_width(ui.available_width() - 150.0);
-                    ui.label(RichText::new(text::control(key, "name")).size(15.0).strong());
-                    ui.label(ui::small(text::control(key, "help")));
-                });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add_space(14.0);
-                    said = right(ui);
-                });
-            });
-            ui.add_space(8.0);
-            said
-        }
     }
 
     /// Writes the bindings to their file, if they have one.
@@ -315,13 +299,7 @@ impl Controls {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(file) = &self.file {
             let text = serde_json::to_string_pretty(&self.to_json()).expect("bindings are JSON");
-            let part = file.with_extension("json.part");
-            let written = file
-                .parent()
-                .map_or(Ok(()), std::fs::create_dir_all)
-                .and_then(|()| std::fs::write(&part, text))
-                .and_then(|()| std::fs::rename(&part, file));
-            if let Err(e) = written {
+            if let Err(e) = crate::places::write_kept(file, &text) {
                 crate::log("warn", &format!("the controls file {} could not be written ({e}), so changed controls last only until the program closes. Check that the folder can be written to.", file.display()));
             }
         }
@@ -335,13 +313,7 @@ impl Controls {
         let Some(file) = crate::places::data().map(|data| data.join("controls.json")) else {
             return controls;
         };
-        let small = std::fs::metadata(&file).is_ok_and(|found| found.len() <= MOST_BYTES);
-        if file.exists() {
-            let text = if small {
-                std::fs::read_to_string(&file).map_err(|e| e.to_string())
-            } else {
-                Err(format!("it is more than {MOST_BYTES} bytes"))
-            };
+        if let Some(text) = crate::places::read_kept(&file, MOST_BYTES) {
             if let Err(why) = text.and_then(|text| controls.take(&text)) {
                 crate::log("warn", &format!("the controls file {} was not used: {why}. The usual controls are in use; change one in the Controls menu to write the file again.", file.display()));
             }

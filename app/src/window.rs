@@ -115,6 +115,8 @@ impl Live {
         #[cfg(not(target_arch = "wasm32"))]
         if !options.smoke() {
             shell.controls = crate::controls::Controls::load();
+            let allowed = brickwright_render::Allowed::of(&gpu, format);
+            shell.graphics = crate::graphics::GraphicsMenu::load(allowed);
         }
         let scale = window.scale_factor() as f32;
         let input = egui_winit::State::new(
@@ -222,6 +224,16 @@ impl Live {
             true,
         );
         self.input.handle_platform_output(&self.window, asked.platform);
+        // Waiting for the screen, as the Graphics menu says, unless the
+        // program was told not to.
+        let mode = match self.shell.graphics.vsync && self.options.vsync() {
+            true => wgpu::PresentMode::AutoVsync,
+            false => wgpu::PresentMode::AutoNoVsync,
+        };
+        if mode != self.config.present_mode {
+            self.config.present_mode = mode;
+            self.surface.configure(&self.gpu.device, &self.config);
+        }
         self.gpu.queue.submit([encoder.finish()]);
         self.window.pre_present_notify();
         self.gpu.queue.present(texture);

@@ -323,6 +323,31 @@ fn hinted(
         });
 }
 
+/// One row of a settings menu, as the Controls and Graphics menus have
+/// them: the setting's name, its help in small text beneath, and on the
+/// right what `right` draws. Returns what `right` returns.
+pub fn setting<T>(
+    ui: &mut egui::Ui,
+    name: &str,
+    help: &str,
+    right: impl FnOnce(&mut egui::Ui) -> T,
+) -> T {
+    let mut said = None;
+    ui.horizontal(|ui| {
+        ui.vertical(|ui| {
+            ui.set_width(ui.available_width() - 150.0);
+            ui.label(RichText::new(name).size(15.0).strong());
+            ui.label(small(help));
+        });
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.add_space(14.0);
+            said = Some(right(ui));
+        });
+    });
+    ui.add_space(8.0);
+    said.expect("the row's right side was drawn")
+}
+
 /// A window in the middle of the view, of a size: translucent black with
 /// rounded corners, its title at the top left and an X at the top right. `open` is set false
 /// when the X is pressed; whoever shows the window stops showing it then,

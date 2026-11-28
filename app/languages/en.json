@@ -2347,7 +2347,12 @@
     "slice_colour_2": "blue",
     "flip": "# Flip\n\nFlips the selected form along an axis of its grid: it becomes its mirror image about the middle of its box.\n\n## Choose the axis\nThe window has a button for X, Y and Z. Each press flips the form once more along that axis, so pressing it twice puts it back.\n\n## In the console\n**/flip x** does the same.",
     "flip_window": "Flips the form along an axis of its grid, about the middle of its box. Pressed again, it flips back.",
-    "flip_axis": "Flips the form along this axis of its grid."
+    "flip_axis": "Flips the form along this axis of its grid.",
+    "graphics": "Opens the graphics settings: how smooth the edges are, how sharp the view is drawn, shadows, and whether frames wait for the screen. Only what this computer can do is offered.",
+    "graphics_title": "Graphics",
+    "graphics_how": "Only what this computer can do is offered. A change is seen at once and kept for next time.",
+    "graphics_best": "Best for this computer",
+    "graphics_best_help": "Sets each setting to what suits this computer: on a graphics card, smooth edges, the view at full size and shadows; drawing on the processor, the view at half size with no smoothing, so that it keeps up."
   },
   "controls": {
     "forward": {
@@ -2515,5 +2520,26 @@
     "directx": "Vulkan is not on this computer, so DirectX 12 draws instead. Everything works, though the window may open more slowly.",
     "software": "No graphics card here can draw, so the processor draws instead: the view is drawn at half its size, with jagged edges, to keep up, and the panel stays sharp. Everything works, but large forms are slow; update the graphics driver if this computer has a card.",
     "unsmoothed": "This graphics card cannot smooth the edges of bricks, so they are drawn jagged. What is built is the same."
+  },
+  "graphics": {
+    "samples": {
+      "name": "Smoothing",
+      "help": "How many samples each pixel is drawn with. More smooths the edges of bricks: a graphics card hardly notices, a processor does.",
+      "off": "Off"
+    },
+    "shrink": {
+      "name": "View size",
+      "help": "How large the view is drawn before it is stretched to the window. Smaller is coarser and much quicker where the processor draws. The panel stays sharp.",
+      "full": "Full"
+    },
+    "shadows": {
+      "name": "Shadows",
+      "help": "Whether bricks cast shadows on each other and on the ground.",
+      "unavailable": "Shadows are not drawn right through DirectX 12 yet, so they are off on this computer."
+    },
+    "vsync": {
+      "name": "Wait for the screen",
+      "help": "Draws a frame only when the screen shows one, which saves power and avoids tearing. Off draws as fast as it can."
+    }
   }
 }

@@ -23,6 +23,8 @@ pub struct Shell {
     /// Which key does what. The usual keys, unless whoever made the shell
     /// puts the user's own here.
     pub controls: Controls,
+    /// How the picture is drawn, which the Graphics menu changes.
+    pub graphics: crate::graphics::GraphicsMenu,
     viewport: Viewport,
     /// What draws the pictures of the panel's list of forms, while any is
     /// still to be drawn.
@@ -64,6 +66,9 @@ impl Shell {
             stage: Stage::default(),
             panel: Panel::default(),
             controls: Controls::default(),
+            graphics: crate::graphics::GraphicsMenu::new(brickwright_render::Allowed::of(
+                gpu, format,
+            )),
             viewport: Viewport::default(),
             thumbs: None,
             fly: None,
@@ -104,6 +109,10 @@ impl Shell {
     /// everything there is if no form is selected. With nothing there, it
     /// looks at the origin from a room's distance.
     pub fn camera(&mut self, gpu: &Gpu, renderer: &mut Renderer) -> &mut Fly {
+        // A graphics setting changed in the menu is drawn with from here on.
+        if std::mem::take(&mut self.graphics.changed) {
+            renderer.set_graphics(gpu, self.graphics.chosen);
+        }
         self.stage.sync(&self.editor, gpu, renderer);
         let view = self.view;
         let all = Some((Vec3::splat(-40.0), Vec3::splat(40.0)));
@@ -256,6 +265,7 @@ impl Shell {
         let (editor, stage, shown, viewport) =
             (&mut self.editor, &self.stage, &mut self.panel, &mut self.viewport);
         let controls = &mut self.controls;
+        let graphics = &mut self.graphics;
         let (counts, frame_ms) = (stage.counts(), self.frame_ms);
         let mut flying = false;
         let mut output = self.context.run_ui(input, |ui| {
@@ -271,6 +281,9 @@ impl Shell {
             let seconds = seconds.min(0.1);
             flying =
                 viewport.show(ui.ctx(), rest, editor, stage, fly, shown, controls, keys, seconds);
+            if shown.graphics {
+                graphics.show(ui.ctx(), &mut shown.graphics);
+            }
             if shown.controls {
                 controls.show(ui.ctx(), &mut shown.controls);
             }

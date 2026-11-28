@@ -75,6 +75,12 @@ pub fn notice(key: &str) -> String {
     at(&["notices", key])
 }
 
+/// One of a graphics setting's words, by its key and what: `name`, `help`
+/// and its own (see [`crate::graphics`]).
+pub fn graphics(key: &str, what: &str) -> String {
+    at(&["graphics", key, what])
+}
+
 /// The panel's own help, by key.
 pub fn panel(key: &str) -> String {
     at(&["panel", key])
