@@ -56,7 +56,7 @@ form! {
     Revolve, "revolve", cut {
         /// How far the surface is from the axis at the first control
         /// point, in microbricks.
-        radius_1: RADIUS => 7,
+        radius_1: RADIUS => 8,
         /// How high the first control point is above the ground.
         height_1: HEIGHT => 2,
         /// The same for each control point after it.
@@ -83,10 +83,10 @@ form! {
 pub const PRESETS: [(&str, [[i64; 2]; POINTS], i64); 7] = [
     ("bell", [[30, 0], [21, 12], [14, 22], [0, 44]], 8),
     ("bowl", [[0, 0], [22, 6], [29, 18], [30, 24]], 8),
-    ("bulbous", [[16, 0], [22, 6], [28, 22], [0, 56]], 8),
+    ("bulb", [[16, 0], [22, 6], [28, 22], [0, 56]], 8),
     ("jet", [[0, 46], [19, 13], [21, 35], [19, 0]], 8),
     ("tube", [[20, 0], [20, 6], [20, 20], [20, 40]], 8),
-    ("vase", [[7, 2], [22, 32], [13, 48], [21, 60]], 8),
+    ("vase", [[8, 2], [22, 32], [13, 48], [21, 60]], 8),
     ("vortex", [[21, 2], [9, 14], [16, 29], [40, 48]], 4),
 ];
 

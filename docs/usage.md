@@ -67,7 +67,7 @@ A cube, a circle, a torus, an arch, a spline, a Bézier path, a pyramid, a cone,
 | `revolve` | A vase that is a wall 8 thick, with a belly, a neck and a lip. |
 | `revolve:30x0x21x12x14x22x0x44` | A revolve through four control points in turn, each a distance from the axis and then a height. Here a bell. |
 | `revolve:0x30x16x4x30x7x36x12` | A hat: a crown on the axis, a brim that dips to 4 high and turns up to 12 at its rim. |
-| `revolve:7x2x22x32x13x48x21x60x0` | A solid vase, with a belly, a neck and a lip: the 0 after the points is for not hollow. With `1` and a number after it, a wall of that thickness. |
+| `revolve:8x2x22x32x13x48x21x60x0` | A solid vase, with a belly, a neck and a lip: the 0 after the points is for not hollow. With `1` and a number after it, a wall of that thickness. |
 | `synthetic` | A generated landscape. |
 | `shapes` | Every brick shape in every pose, to compare with the game. |
 | `<path>` | A raw brick file (`.bwraw`). |
