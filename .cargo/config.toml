@@ -1,0 +1,18 @@
+# Build settings for every system, kept with the code so that every build
+# of it, by hand or by a workflow, is made the same way.
+
+# Windows: the C runtime is linked into the program, so it runs on a
+# computer without Microsoft's Visual C++ runtime installed, and the C
+# libraries it builds (SQLite, zstd) are linked the same way.
+# https://doc.rust-lang.org/reference/linkage.html#static-and-dynamic-c-runtimes
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.aarch64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[env]
+# macOS: the oldest version the program runs on, the oldest that runs on
+# Apple silicon, for the Intel build too. The C libraries are built for it
+# as well. https://doc.rust-lang.org/rustc/platform-support/apple-darwin.html
+MACOSX_DEPLOYMENT_TARGET = "11.0"

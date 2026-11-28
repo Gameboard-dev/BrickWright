@@ -88,8 +88,21 @@ fn skipping_what_cannot_be_seen_changes_no_pixel() {
         let camera = Camera::orbit(centre, turn, tilt, distance);
         let full = picture(&gpu, &bricks, &every_side, &camera, false);
         let lean = picture(&gpu, &bricks, &seen(&bricks), &camera, true);
-        let differing = full.chunks(4).zip(lean.chunks(4)).filter(|(a, b)| a != b).count();
-        assert_eq!(differing, 0, "pixels differ from turn {turn}, tilt {tilt}");
+        // Where a covered side meets the surface at one depth exactly on a
+        // sample, which of the two faces is drawn there is the card's to
+        // choose, and cards choose differently: Mesa's software renderer
+        // (lavapipe, https://docs.mesa3d.org/drivers/llvmpipe.html)
+        // differs from a desktop card at a pixel or two. One sample of a
+        // pixel's four moves it by at most a quarter of the way to the
+        // other face's colour, here under 64. A side wrongly skipped
+        // leaves a hole of many pixels.
+        let off = |(a, b): (&[u8], &[u8])| a.iter().zip(b).map(|(x, y)| x.abs_diff(*y)).max();
+        let differing: Vec<u8> =
+            full.chunks(4).zip(lean.chunks(4)).filter_map(off).filter(|d| *d > 0).collect();
+        assert!(
+            differing.len() <= 4 && differing.iter().all(|d| *d <= 64),
+            "pixels differ from turn {turn}, tilt {tilt}: {differing:?}"
+        );
         // And the picture is of something: not all one colour.
         assert!(full.chunks(4).any(|p| p != &full[..4]));
     }

@@ -20,6 +20,15 @@ opt-level = 3
 codegen-units = 16
 debug = false
 
+# What is shipped: as release, with the whole program optimised as one at
+# link time and its debug symbols taken out. Slower to build than release,
+# so release stays the everyday build: `cargo build --profile dist`.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+strip = true
+
 # The tests at release speed with overflow checks and debug assertions on,
 # so that a sum too large for its type fails a test and does not wrap
 # silently: `cargo test --profile checked --workspace`. The program the user

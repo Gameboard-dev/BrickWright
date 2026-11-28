@@ -7,6 +7,11 @@
 //! draws on the processor (WARP). What was given up on the way is kept in
 //! [`Gpu::fallbacks`], so that the program can say so.
 //! https://learn.microsoft.com/en-us/windows/win32/direct3darticles/directx-warp
+//!
+//! On Linux, Mesa's lavapipe is a Vulkan device that draws on the processor,
+//! built on its llvmpipe rasterizer: where it is the only device, it is the
+//! one opened, and `software` asks for it on purpose.
+//! https://docs.mesa3d.org/drivers/llvmpipe.html
 
 /// A way the card was opened that does less than the usual way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
