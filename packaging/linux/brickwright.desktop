@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Brickwright
+Comment=Turns shapes into Brickadia bricks
+Exec=brickwright
+Icon=brickwright
+Terminal=false
+Categories=Graphics;3DGraphics;
