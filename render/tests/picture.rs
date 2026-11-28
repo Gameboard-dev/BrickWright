@@ -5,7 +5,7 @@ use brickwright_core::faces::seen;
 use brickwright_core::shape::shape;
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat4, Vec3};
-use brickwright_render::{wgpu, Camera, Gpu, Offscreen, Renderer, Sun};
+use brickwright_render::{Camera, Gpu, Offscreen, Renderer, Sun};
 
 const SIZE: (u32, u32) = (320, 240);
 

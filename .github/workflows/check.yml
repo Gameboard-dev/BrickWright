@@ -1,0 +1,50 @@
+# Builds Brickwright and runs every test on Windows, Linux and macOS, on
+# GitHub's own machines: the one way to run it on macOS, with Metal, without
+# a Mac. It runs only when started by hand (Actions, then Check, then Run
+# workflow): the repository is private, and nothing runs by itself on a push.
+#
+# None of these machines has a graphics card. Linux draws with Mesa's
+# lavapipe, Vulkan in software; Windows has no Vulkan, so the program falls
+# back to Windows' own software renderer through DirectX 12, as on a
+# computer with no card (see render/src/gpu.rs); macOS draws with Metal on
+# the machine's virtual graphics.
+name: Check
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      # The toolchain the program is built with here.
+      - name: Rust
+        run: |
+          rustup toolchain install 1.99.1 --profile minimal
+          rustup default 1.99.1
+
+      - name: Vulkan in software (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
+
+      # The program as users get it: no code for development in it.
+      - name: Release build
+        run: cargo build --release -p brickwright-app
+
+      # Every test, the development parts' too, with overflow checks and
+      # debug assertions on, at release speed.
+      - name: Tests
+        run: cargo test --profile checked --workspace --features dev

@@ -42,9 +42,13 @@ pub fn run(options: Options, editor: Editor) -> Result<(), String> {
     }
 }
 
-/// What wakes the event loop from outside it.
+/// What wakes the event loop from outside it. On the desktop it is sent
+/// from the MCP server's thread, so it must be something any thread can
+/// send: the opened window is not, on macOS, and is taken at once there.
 pub enum Wake {
-    /// The window and the card are open, or could not be opened.
+    /// In a browser, where opening the card is asynchronous: the window and
+    /// the card are open, or could not be opened.
+    #[cfg(target_arch = "wasm32")]
     Opened(Box<Result<Live, String>>),
     /// An MCP call is waiting.
     #[cfg(not(target_arch = "wasm32"))]
@@ -241,6 +245,45 @@ struct App {
 }
 
 impl App {
+    /// The window and the card are open, or could not be opened: the MCP
+    /// server is started if it was asked for, and the first frame drawn.
+    fn opened(&mut self, event_loop: &ActiveEventLoop, opened: Result<Live, String>) {
+        match opened {
+            #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
+            Ok(mut live) => {
+                #[cfg(not(target_arch = "wasm32"))]
+                if live.options.claude {
+                    let ready = self.ready.clone();
+                    match crate::mcp::serve(live.options.port, move || {
+                        drop(ready.send_event(Wake::Call))
+                    }) {
+                        Ok((port, calls)) => {
+                            println!("mcp: http://127.0.0.1:{port}/mcp");
+                            live.calls = Some(calls);
+                        }
+                        Err(why) => crate::log("error", &why),
+                    }
+                }
+                live.window.request_redraw();
+                #[cfg(not(target_arch = "wasm32"))]
+                let (smoke, window) = (live.options.smoke(), live.window.clone());
+                self.live = Some(live);
+                // A window not yet shown is never asked to redraw, so
+                // its first frame is drawn here, and then it is shown
+                // with that frame in it. The self-test's never is.
+                #[cfg(not(target_arch = "wasm32"))]
+                if !smoke {
+                    self.draw(event_loop);
+                    window.set_visible(true);
+                }
+            }
+            Err(why) => {
+                crate::log("error", &why);
+                event_loop.exit();
+            }
+        }
+    }
+
     fn draw(&mut self, event_loop: &ActiveEventLoop) {
         let Some(live) = &mut self.live else { return };
         if live.options.smoke() && live.frames >= SMOKE_FRAMES {
@@ -306,51 +349,23 @@ impl ApplicationHandler<Wake> for App {
             }
         };
         let open = Live::open(window, self.options.clone(), editor);
-        let ready = self.ready.clone();
+        // On the desktop the card is opened here and now; a browser answers
+        // later, and the event loop is woken with the window then.
         #[cfg(not(target_arch = "wasm32"))]
-        let _ = ready.send_event(Wake::Opened(Box::new(pollster::block_on(open))));
+        self.opened(event_loop, pollster::block_on(open));
         #[cfg(target_arch = "wasm32")]
-        wasm_bindgen_futures::spawn_local(async move {
-            let _ = ready.send_event(Wake::Opened(Box::new(open.await)));
-        });
+        {
+            let ready = self.ready.clone();
+            wasm_bindgen_futures::spawn_local(async move {
+                let _ = ready.send_event(Wake::Opened(Box::new(open.await)));
+            });
+        }
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, wake: Wake) {
         match wake {
-            Wake::Opened(opened) => match *opened {
-                #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
-                Ok(mut live) => {
-                    #[cfg(not(target_arch = "wasm32"))]
-                    if live.options.claude {
-                        let ready = self.ready.clone();
-                        match crate::mcp::serve(live.options.port, move || {
-                            drop(ready.send_event(Wake::Call))
-                        }) {
-                            Ok((port, calls)) => {
-                                println!("mcp: http://127.0.0.1:{port}/mcp");
-                                live.calls = Some(calls);
-                            }
-                            Err(why) => crate::log("error", &why),
-                        }
-                    }
-                    live.window.request_redraw();
-                    #[cfg(not(target_arch = "wasm32"))]
-                    let (smoke, window) = (live.options.smoke(), live.window.clone());
-                    self.live = Some(live);
-                    // A window not yet shown is never asked to redraw, so
-                    // its first frame is drawn here, and then it is shown
-                    // with that frame in it. The self-test's never is.
-                    #[cfg(not(target_arch = "wasm32"))]
-                    if !smoke {
-                        self.draw(event_loop);
-                        window.set_visible(true);
-                    }
-                }
-                Err(why) => {
-                    crate::log("error", &why);
-                    event_loop.exit();
-                }
-            },
+            #[cfg(target_arch = "wasm32")]
+            Wake::Opened(opened) => self.opened(event_loop, *opened),
             #[cfg(not(target_arch = "wasm32"))]
             Wake::Call => {
                 let Some(live) = &mut self.live else { return };

@@ -6,7 +6,18 @@
 cargo build --release
 ```
 
-The program is `target/release/brickwright` (`brickwright.exe` on Windows). It needs a graphics card with a Vulkan driver. `cargo run --release` builds and starts it.
+The program is `target/release/brickwright` (`brickwright.exe` on Windows). It draws with Vulkan on Windows and Linux and with Metal on macOS; a Windows computer without Vulkan falls back to DirectX 12, or with no graphics card to Windows' own software renderer, and says so (see [renderer.md](renderer.md)). `cargo run --release` builds and starts it. Building needs a C compiler as well as Rust, for SQLite and zstd, which the world and prefab files are written with: Visual Studio's build tools on Windows, Xcode's command line tools on macOS, and `build-essential` on Debian and Ubuntu.
+
+### The development version
+
+What only matters while developing Brickwright is left out of the program above: measuring frame times, test scenes, pictures of what the window shows on request, and the `/set_preview` command. It is built with the `dev` feature:
+
+```sh
+cargo run --release --features dev -- [arguments]
+cargo build --release --features dev
+```
+
+The first builds it and runs it with the arguments after `--`; the second only builds it. [usage.md](usage.md) lists what it takes besides.
 
 The workspace has a second, small program, `brickwright-pack`. It is not part of the editor: it is the tool that makes the web page (see below), and it is only built or run when asked for by name, with `cargo run --release -p brickwright-pack`.
 
@@ -17,10 +28,16 @@ Run without arguments, it opens the editor on one cube. `brickwright --help` pri
 ## Tests
 
 ```sh
-cargo test --workspace --release
+cargo test --workspace --release --features dev
 ```
 
-The renderer's tests in [render/tests/picture.rs](../render/tests/picture.rs) draw pictures with no window and check their pixels, so they need a graphics card.
+With `--features dev` the tests of the development parts run too. The same tests with overflow checks and debug assertions on, at release speed, so that a number too large for its type fails a test and does not wrap silently:
+
+```sh
+cargo test --profile checked --workspace --features dev
+```
+
+The renderer's tests in [render/tests/picture.rs](../render/tests/picture.rs) draw pictures with no window and check their pixels, so they need a graphics card, or a software renderer: Mesa's lavapipe on Linux, Windows' own on Windows. One of them draws a picture with Windows' software renderer on purpose.
 
 ## Hidden mode
 
@@ -37,6 +54,8 @@ The time a frame takes, measured over 200 frames while the camera turns once rou
 ```sh
 brickwright --hidden --bench 200
 ```
+
+`--bench`, and `--smoke` below, are in the development version only.
 
 Each frame is waited for until the card has finished it, so the time printed is the processor's work to issue the frame plus the card's work to draw it. The screen's refresh rate plays no part.
 
@@ -73,4 +92,13 @@ The page has no saves and no export: a web page can write no files and put none 
 
 The program is written to build on Windows, Linux and macOS. Each draws with its own graphics layer, chosen in [render/Cargo.toml](../render/Cargo.toml): Vulkan on Windows and Linux, Metal on macOS. The program's own files go where each system keeps such files (see [app/src/places.rs](../app/src/places.rs)).
 
-Only the Windows build has been built and run so far. On Linux and macOS, Copy cannot put the prefab on the clipboard; it writes the prefab file and says where it is. Brickadia's worlds folder is known only on Windows, so elsewhere set `BRICKWRIGHT_WORLDS`.
+Only the Windows build has been built and run so far. Every crate, with its tests and with and without the `dev` feature, is checked to compile for Linux (x86_64) and for macOS (Apple silicon and Intel) from Windows:
+
+```sh
+rustup target add x86_64-unknown-linux-gnu aarch64-apple-darwin x86_64-apple-darwin
+cargo check --workspace --all-targets --target aarch64-apple-darwin
+```
+
+A check of the editor runs the build scripts of SQLite and zstd, which need a C compiler for the system checked for; with none, they can be given one that makes empty files, since a check links nothing. To build and run the tests on Linux and macOS for real, [.github/workflows/check.yml](../.github/workflows/check.yml) does so on GitHub's machines, Windows, Linux and macOS, when started by hand.
+
+On Linux and macOS, Copy cannot put the prefab on the clipboard; it writes the prefab file and says where it is. Brickadia's worlds folder is known only on Windows, so elsewhere set `BRICKWRIGHT_WORLDS`.

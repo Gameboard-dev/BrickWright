@@ -401,6 +401,7 @@ pub fn named(view: [i8; 3]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "dev")]
     use brickwright_core::document::Document;
 
     /// Every form has a preview built in, and a choice is kept as its word.
