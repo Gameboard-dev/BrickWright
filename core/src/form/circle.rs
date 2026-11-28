@@ -125,24 +125,43 @@ impl Circle {
         }
     }
 
-    /// The circle made round again, if it is stretched: as wide both ways
-    /// as it is now along its longer side.
+    /// The circle made round again, if it is not: as wide both ways as it
+    /// is now along its longer side. A round tube is made round across
+    /// its band as well: as deep as it is thick, which is the section of
+    /// a true torus.
     pub fn unstretched(&self) -> Option<Circle> {
         let radius = self.radius + self.wide.max(self.long);
-        (self.wide != self.long).then_some(Circle { radius, wide: 0, long: 0, ..*self })
+        let tube = self.profile == TUBE;
+        let depth = if tube { self.thickness } else { self.depth };
+        (self.wide != self.long || depth != self.depth).then_some(Circle {
+            radius,
+            wide: 0,
+            long: 0,
+            depth,
+            ..*self
+        })
     }
 
     /// A dot on each of its four sides, which stretches it along that
     /// axis, and one on its top for the depth. With Shift, a side's dot
     /// changes the radius instead, which grows the circle evenly along x
     /// and y and leaves its thickness and its depth alone.
+    ///
+    /// A round tube is a solid of three sizes that belong together, so
+    /// with Shift a side's dot resizes all of it in proportion: it is
+    /// first made round, along x and y and across its band, and then its
+    /// radius, its thickness and its depth grow together. The torus keeps
+    /// its shape, neither thinner nor fatter for its size.
     pub fn handles(&self) -> Vec<Handle> {
         const EVEN: &[(usize, i64)] = &[(0, 1)];
+        const WHOLE: &[(usize, i64)] = &[(0, 1), (1, 1), (2, 1)];
+        let tube = self.profile == TUBE;
         // The circle grows about its centre, so each side's dot moves the
         // opposite side as far the other way.
         let side = |setting, axis, high| Handle {
             anchored: false,
-            even: EVEN,
+            even: if tube { WHOLE } else { EVEN },
+            scaled: tube,
             ..Handle::new(setting, axis, high)
         };
         // The depth rises from the ground. With Shift it grows as far
@@ -296,6 +315,13 @@ mod tests {
         let mut thin = Circle { thickness: 1, depth: 1, profile: TUBE, ..Circle::default() };
         thin.settle();
         assert!(thin.thickness >= 3 && thin.depth == 2 && !bricks(thin).is_empty());
+        // With Shift a tube's side resizes all of it, and it is first
+        // made round across its band: as deep as it is thick.
+        let fat = Circle { depth: 20, ..oval };
+        let round = fat.unstretched().unwrap();
+        assert_eq!((round.wide, round.long, round.depth, round.thickness), (0, 0, 8, 8));
+        assert!(fat.handles()[0].scaled && fat.handles()[0].even.len() == 3);
+        assert!(!plain.handles()[0].scaled && plain.handles()[0].even.len() == 1);
         let torus = Torus::default();
         assert_eq!((torus.0.profile, torus.0.thickness, torus.0.depth), (TUBE, 8, 8));
     }

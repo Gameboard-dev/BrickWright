@@ -2,12 +2,12 @@
 //! points, lying on the ground. A winding wall, a path, and the outline of
 //! a pond are splines. It is stood upright by turning it, as any form is.
 
-use super::profile::{self, layers, STEPPED};
+use super::profile::{self, band, STEPPED};
 use super::{form, Form, Handle, Kind};
 use crate::curve::{self, Point};
 use crate::merge::LONGEST;
 use crate::region::Region;
-use crate::solid::{Slab, Solid};
+use crate::solid::Solid;
 
 /// The most control points a spline has.
 pub const MOST: usize = 64;
@@ -365,17 +365,19 @@ impl Spline {
     /// either side of the curve.
     pub fn handles(&self) -> Vec<Handle> {
         let (low, high) = Form::Spline(*self).bounds();
+        let closed = self.closed != 0;
         let point = |at: usize| {
             let [x, y, _] = self.all()[at];
             let first = FIRST + EACH * at;
+            // A line to the point before it, round a closed curve too.
+            let before = match at {
+                0 => closed.then_some(FIRST + EACH * (self.points as usize - 1)),
+                at => Some(FIRST + EACH * (at - 1)),
+            };
             Handle {
-                anchored: false,
-                inset: high[0] as i64 - x,
-                aside: Some((1, false, 2 * (y - low[1] as i64))),
-                also: Some((first + 1, 1, true)),
                 wheel: Some((first + 2, NOTCH)),
-                stands: Some((2, true)),
-                ..Handle::new(first, 0, true)
+                tied: before,
+                ..Handle::over(first, [x, y], low, high)
             }
         };
         let depth = Handle { sizing: true, ..Handle::new(1, 2, true) };
@@ -384,14 +386,11 @@ impl Spline {
         (0..self.points as usize).map(point).chain([depth, thickness]).collect()
     }
 
-    /// Its solid: a slab to each layer of its band (see [`layers`]), less
-    /// the blocks cut out of it.
+    /// Its solid: its band (see [`band`]), less the blocks cut out of it.
     pub fn solid(&self, colour: [u8; 4]) -> Solid {
-        let slab =
-            |(from, to, width)| Slab { region: self.region(width), axis: 2, from, to, colour };
         let stepped = self.profile != profile::NONE;
-        let slabs = layers(stepped, self.thickness, self.depth).into_iter().map(slab);
-        crate::solid::cut(Solid::of(slabs.collect()), &self.blocks())
+        let slabs = band(stepped, self.thickness, self.depth, colour, |width| self.region(width));
+        crate::solid::cut(Solid::of(slabs), &self.blocks())
     }
 }
 
@@ -479,6 +478,22 @@ mod tests {
         turned.sort_by_key(key);
         same.sort_by_key(key);
         assert_eq!(turned, same);
+    }
+
+    /// A closed curve is drawn towards every one of its points, the last
+    /// as much as the others: pulled far out, the last point takes the
+    /// curve a good part of the way with it. With its pull turned right
+    /// down, the curve passes it by: its neighbours' weights are so much
+    /// more than its own that the curve hardly leaves them.
+    #[test]
+    fn a_closed_curve_is_drawn_towards_its_last_point_too() {
+        let ring = [[0, 0], [40, 0], [40, 40], [0, 40], [-120, 20]];
+        let closed = Spline { closed: 1, ..made(&ring) };
+        let reach = |spline: Spline| spline.curve().iter().map(|at| at[0]).fold(f64::MAX, f64::min);
+        assert!(reach(closed) < -75.0, "towards the last point: {}", reach(closed));
+        let mut passed = closed;
+        passed.set(FIRST + EACH * 4 + 2, 0);
+        assert!(reach(passed) > -30.0, "with no pull: {}", reach(passed));
     }
 
     /// The curve begins and ends on the ends of an open spline and is

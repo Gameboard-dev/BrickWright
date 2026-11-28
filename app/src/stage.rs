@@ -195,6 +195,19 @@ impl Stage {
         self.builder = Some(Builder::start());
     }
 
+    /// Whether a form is being built in the background. Its bricks are
+    /// shown by the first frame drawn after they are done, and nothing
+    /// else asks for that frame: so while this is so, frames go on being
+    /// drawn. Without that, a change made by one click, as a box ticked,
+    /// showed only when the pointer next moved.
+    pub fn busy(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        let busy = self.builder.as_ref().is_some_and(|builder| builder.busy.is_some());
+        #[cfg(target_arch = "wasm32")]
+        let busy = false;
+        busy
+    }
+
     /// A build that has gone on long enough to be shown a bar for: how
     /// much of it is taken to be done, going by how long the last build
     /// took, and when it began.

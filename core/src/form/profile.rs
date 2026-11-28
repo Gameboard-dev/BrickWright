@@ -46,6 +46,20 @@ pub fn layers(stepped: bool, thickness: i64, depth: i64) -> Vec<(i32, i32, i64)>
     layers
 }
 
+/// The slabs of a band that lies flat: one to each of its [`layers`],
+/// with the region the band is where it is that wide.
+pub fn band(
+    stepped: bool,
+    thickness: i64,
+    depth: i64,
+    colour: [u8; 4],
+    region: impl Fn(i64) -> crate::region::Region,
+) -> Vec<crate::solid::Slab> {
+    let slab =
+        |(from, to, width)| crate::solid::Slab { region: region(width), axis: 2, from, to, colour };
+    layers(stepped, thickness, depth).into_iter().map(slab).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

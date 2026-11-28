@@ -81,6 +81,41 @@ pub fn drawn(towards: &[[f64; 3]], closed: bool) -> Vec<Point> {
     curve
 }
 
+/// The points of a Bezier path through `anchors` in turn, each an anchor
+/// and its two handles, the one the curve arrives by and the one it
+/// leaves by: [`FINE`] to each stretch from one anchor to the next, and
+/// its first. `closed`, it comes back from the last anchor to the first.
+///
+/// Each stretch is a cubic Bezier curve: it leaves its first anchor
+/// heading for that anchor's leaving handle and arrives at its second
+/// from that anchor's arriving handle, and the farther off a handle is,
+/// the longer the curve holds that heading. A handle on its anchor gives
+/// none, and the curve heads straight for the next thing.
+/// https://en.wikipedia.org/wiki/B%C3%A9zier_curve#Cubic_B%C3%A9zier_curves
+pub fn path(anchors: &[[Point; 3]], closed: bool) -> Vec<Point> {
+    let count = anchors.len();
+    if count < 2 {
+        return anchors.iter().map(|anchor| anchor[0]).collect();
+    }
+    let mut curve = vec![anchors[0][0]];
+    for stretch in 0..count - !closed as usize {
+        let (from, to) = (anchors[stretch], anchors[(stretch + 1) % count]);
+        let handles = [from[0], from[2], to[1], to[0]];
+        for step in 1..FINE {
+            let (t, s) = (step as f64 / FINE as f64, 1.0 - step as f64 / FINE as f64);
+            let shares = [s * s * s, 3.0 * s * s * t, 3.0 * s * t * t, t * t * t];
+            curve.push([0, 1].map(|k| (0..4).map(|h| shares[h] * handles[h][k]).sum()));
+        }
+        // The stretch ends on its anchor, to the last digit.
+        curve.push(to[0]);
+    }
+    // A stretch between two anchors in one place, with no handles, is
+    // one point and not many: every point of a path is asked about for
+    // every cell near it.
+    curve.dedup();
+    curve
+}
+
 /// How long a run of points is, straight from each to the next.
 pub fn length(curve: &[Point]) -> f64 {
     curve.windows(2).map(|pair| (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1])).sum()

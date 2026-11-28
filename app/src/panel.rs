@@ -599,7 +599,13 @@ impl Panel {
             let (changed, dragging) = match setting.kind {
                 Kind::Whole { min, max } => {
                     let unit = format!(" {}", words("unit"));
-                    let drag = egui::DragValue::new(&mut value).range(min..=max).suffix(unit);
+                    // A number being typed is taken when it is entered, not a
+                    // digit at a time: on the way to 10, a 1 could be less
+                    // than the form can build, and be put right too soon.
+                    let drag = egui::DragValue::new(&mut value)
+                        .range(min..=max)
+                        .suffix(unit)
+                        .update_while_editing(false);
                     let response = ui.add(drag).on_hover_text(words("help"));
                     (response.changed(), response.dragged() && !response.drag_started())
                 }

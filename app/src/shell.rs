@@ -298,7 +298,9 @@ impl Shell {
         // A camera to be fitted again is fitted in the next frame. A camera
         // flying must be drawn again at once: a key held down sends no
         // events, and frames drawn only on events would stop and start.
-        let now = self.fly.is_none() || flying;
+        // A form being built in the background is shown by the frame
+        // after it is done, so frames are drawn until then.
+        let now = self.fly.is_none() || flying || self.stage.busy();
         let due = output.viewport_output.values().map(|viewport| viewport.repaint_delay).min();
         // egui says "never" as the longest time there is.
         let due = due.filter(|delay| *delay < Duration::from_secs(3600));

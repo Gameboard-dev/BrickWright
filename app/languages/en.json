@@ -136,7 +136,7 @@
     },
     "spline": {
       "name": "Spline",
-      "help": "A flat band along a smooth curve drawn towards control points, lying on the ground: a winding wall or a path. Each control point has a blue dot, joined to the next by a thin line. The curve does not pass through the dots but for the two ends: it touches the middle of each line and bends inside each dot. Drag a dot to move its point; nothing else moves, and the spline keeps the number of points it has, which Points sets. Taking hold of a dot chooses its point, and a double arrow over it shows its pull: with the pointer at the arrow, turn the wheel away from you to draw the curve closer to the point, into a sharper bend, and towards you for a wider, gentler one. Two orange dots set sizes of the whole band: the one above its middle its Depth, and the one at its side its Thickness. A place where the curve would come back too close beside itself to be built smoothly is passed over. As a closed loop the curve comes back round; filled as well, it is the shape the loop goes round. Turn it to stand it upright.",
+      "help": "A flat band along a smooth curve drawn towards control points, lying on the ground: a winding wall or a path. Each control point has a blue dot, joined to the next by a thin line. The curve does not pass through the dots but for the two ends: it touches the middle of each line and bends inside each dot. Drag a dot to move its point; nothing else moves, and the spline keeps the number of points it has, which Points sets. Taking hold of a dot chooses its point, and a double arrow over it shows its pull: turn the wheel away from you to draw the curve closer to the point, into a sharper bend, and towards you for a wider, gentler one. While a point is chosen the wheel does not zoom the view; click anywhere else to let the point go. A point whose pull is turned right down is passed by. Two orange dots set sizes of the whole band: the one above its middle its Depth, and the one at its side its Thickness. A place where the curve would come back too close beside itself to be built smoothly is passed over. As a closed loop the curve comes back round; filled as well, it is the shape the loop goes round. Turn it to stand it upright.",
       "settings": {
         "thickness": {
           "label": "Thickness",
@@ -1126,6 +1126,997 @@
         }
       }
     },
+    "bezier": {
+      "name": "Bézier Path",
+      "help": "A flat band along a curve through anchors, each with two handles, as a drawing program's path has. Each anchor has a blue dot on the curve: drag it to move the anchor, and its handles come with it. Each handle has a dot of its own, joined to its anchor by a thin line: drag it to set how the curve arrives at the anchor or leaves it. The curve heads for the handle, and the farther the handle is from its anchor the wider the bend. Two handles in one line through their anchor make a smooth bend, and any other way a corner. Anchors sets how many anchors there are. Two orange dots set sizes of the whole band: the one above its middle its Depth, and the one at its side its Thickness. As a closed loop the curve comes back to its first anchor; filled as well, it is the shape the loop goes round. Turn it to stand it upright.",
+      "settings": {
+        "thickness": {
+          "label": "Thickness",
+          "unit": "microbricks",
+          "help": "How wide the band is in the curve's plane: half of it lies either side of the curve. The orange dot at the band's side sets it too."
+        },
+        "depth": {
+          "label": "Depth",
+          "unit": "microbricks",
+          "help": "How deep the band is: its height as it lies flat. The orange dot above the band's middle sets it too."
+        },
+        "closed": {
+          "label": "Closed loop",
+          "unit": "",
+          "help": "Joins the last anchor back to the first, so the band is a loop."
+        },
+        "filled": {
+          "label": "Fill the area the curve encloses",
+          "unit": "",
+          "help": "Fills what a closed curve goes round: the floor of a pond, not only its bank."
+        },
+        "points": {
+          "label": "Anchors",
+          "unit": "",
+          "help": "How many anchors the path has, from 2 to 32. With one more, the new anchor is put on the curve, half way along its longest stretch, and the curve stays where it was. With fewer, the last are let go."
+        },
+        "x_1": {
+          "label": "Anchor 1 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 1 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_1": {
+          "label": "Anchor 1 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 1 is along y, from the form's own middle."
+        },
+        "in_x_1": {
+          "label": "Anchor 1, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 1 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_1": {
+          "label": "Anchor 1, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 1 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_1": {
+          "label": "Anchor 1, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 1 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_1": {
+          "label": "Anchor 1, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 1 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_2": {
+          "label": "Anchor 2 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 2 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_2": {
+          "label": "Anchor 2 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 2 is along y, from the form's own middle."
+        },
+        "in_x_2": {
+          "label": "Anchor 2, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 2 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_2": {
+          "label": "Anchor 2, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 2 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_2": {
+          "label": "Anchor 2, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 2 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_2": {
+          "label": "Anchor 2, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 2 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_3": {
+          "label": "Anchor 3 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 3 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_3": {
+          "label": "Anchor 3 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 3 is along y, from the form's own middle."
+        },
+        "in_x_3": {
+          "label": "Anchor 3, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 3 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_3": {
+          "label": "Anchor 3, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 3 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_3": {
+          "label": "Anchor 3, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 3 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_3": {
+          "label": "Anchor 3, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 3 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_4": {
+          "label": "Anchor 4 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 4 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_4": {
+          "label": "Anchor 4 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 4 is along y, from the form's own middle."
+        },
+        "in_x_4": {
+          "label": "Anchor 4, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 4 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_4": {
+          "label": "Anchor 4, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 4 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_4": {
+          "label": "Anchor 4, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 4 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_4": {
+          "label": "Anchor 4, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 4 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_5": {
+          "label": "Anchor 5 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 5 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_5": {
+          "label": "Anchor 5 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 5 is along y, from the form's own middle."
+        },
+        "in_x_5": {
+          "label": "Anchor 5, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 5 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_5": {
+          "label": "Anchor 5, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 5 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_5": {
+          "label": "Anchor 5, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 5 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_5": {
+          "label": "Anchor 5, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 5 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_6": {
+          "label": "Anchor 6 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 6 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_6": {
+          "label": "Anchor 6 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 6 is along y, from the form's own middle."
+        },
+        "in_x_6": {
+          "label": "Anchor 6, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 6 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_6": {
+          "label": "Anchor 6, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 6 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_6": {
+          "label": "Anchor 6, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 6 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_6": {
+          "label": "Anchor 6, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 6 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_7": {
+          "label": "Anchor 7 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 7 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_7": {
+          "label": "Anchor 7 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 7 is along y, from the form's own middle."
+        },
+        "in_x_7": {
+          "label": "Anchor 7, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 7 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_7": {
+          "label": "Anchor 7, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 7 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_7": {
+          "label": "Anchor 7, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 7 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_7": {
+          "label": "Anchor 7, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 7 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_8": {
+          "label": "Anchor 8 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 8 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_8": {
+          "label": "Anchor 8 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 8 is along y, from the form's own middle."
+        },
+        "in_x_8": {
+          "label": "Anchor 8, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 8 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_8": {
+          "label": "Anchor 8, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 8 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_8": {
+          "label": "Anchor 8, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 8 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_8": {
+          "label": "Anchor 8, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 8 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_9": {
+          "label": "Anchor 9 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 9 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_9": {
+          "label": "Anchor 9 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 9 is along y, from the form's own middle."
+        },
+        "in_x_9": {
+          "label": "Anchor 9, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 9 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_9": {
+          "label": "Anchor 9, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 9 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_9": {
+          "label": "Anchor 9, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 9 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_9": {
+          "label": "Anchor 9, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 9 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_10": {
+          "label": "Anchor 10 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 10 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_10": {
+          "label": "Anchor 10 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 10 is along y, from the form's own middle."
+        },
+        "in_x_10": {
+          "label": "Anchor 10, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 10 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_10": {
+          "label": "Anchor 10, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 10 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_10": {
+          "label": "Anchor 10, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 10 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_10": {
+          "label": "Anchor 10, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 10 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_11": {
+          "label": "Anchor 11 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 11 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_11": {
+          "label": "Anchor 11 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 11 is along y, from the form's own middle."
+        },
+        "in_x_11": {
+          "label": "Anchor 11, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 11 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_11": {
+          "label": "Anchor 11, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 11 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_11": {
+          "label": "Anchor 11, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 11 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_11": {
+          "label": "Anchor 11, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 11 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_12": {
+          "label": "Anchor 12 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 12 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_12": {
+          "label": "Anchor 12 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 12 is along y, from the form's own middle."
+        },
+        "in_x_12": {
+          "label": "Anchor 12, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 12 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_12": {
+          "label": "Anchor 12, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 12 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_12": {
+          "label": "Anchor 12, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 12 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_12": {
+          "label": "Anchor 12, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 12 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_13": {
+          "label": "Anchor 13 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 13 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_13": {
+          "label": "Anchor 13 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 13 is along y, from the form's own middle."
+        },
+        "in_x_13": {
+          "label": "Anchor 13, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 13 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_13": {
+          "label": "Anchor 13, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 13 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_13": {
+          "label": "Anchor 13, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 13 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_13": {
+          "label": "Anchor 13, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 13 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_14": {
+          "label": "Anchor 14 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 14 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_14": {
+          "label": "Anchor 14 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 14 is along y, from the form's own middle."
+        },
+        "in_x_14": {
+          "label": "Anchor 14, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 14 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_14": {
+          "label": "Anchor 14, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 14 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_14": {
+          "label": "Anchor 14, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 14 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_14": {
+          "label": "Anchor 14, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 14 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_15": {
+          "label": "Anchor 15 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 15 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_15": {
+          "label": "Anchor 15 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 15 is along y, from the form's own middle."
+        },
+        "in_x_15": {
+          "label": "Anchor 15, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 15 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_15": {
+          "label": "Anchor 15, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 15 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_15": {
+          "label": "Anchor 15, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 15 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_15": {
+          "label": "Anchor 15, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 15 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_16": {
+          "label": "Anchor 16 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 16 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_16": {
+          "label": "Anchor 16 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 16 is along y, from the form's own middle."
+        },
+        "in_x_16": {
+          "label": "Anchor 16, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 16 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_16": {
+          "label": "Anchor 16, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 16 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_16": {
+          "label": "Anchor 16, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 16 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_16": {
+          "label": "Anchor 16, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 16 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_17": {
+          "label": "Anchor 17 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 17 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_17": {
+          "label": "Anchor 17 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 17 is along y, from the form's own middle."
+        },
+        "in_x_17": {
+          "label": "Anchor 17, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 17 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_17": {
+          "label": "Anchor 17, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 17 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_17": {
+          "label": "Anchor 17, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 17 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_17": {
+          "label": "Anchor 17, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 17 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_18": {
+          "label": "Anchor 18 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 18 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_18": {
+          "label": "Anchor 18 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 18 is along y, from the form's own middle."
+        },
+        "in_x_18": {
+          "label": "Anchor 18, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 18 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_18": {
+          "label": "Anchor 18, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 18 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_18": {
+          "label": "Anchor 18, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 18 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_18": {
+          "label": "Anchor 18, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 18 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_19": {
+          "label": "Anchor 19 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 19 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_19": {
+          "label": "Anchor 19 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 19 is along y, from the form's own middle."
+        },
+        "in_x_19": {
+          "label": "Anchor 19, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 19 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_19": {
+          "label": "Anchor 19, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 19 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_19": {
+          "label": "Anchor 19, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 19 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_19": {
+          "label": "Anchor 19, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 19 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_20": {
+          "label": "Anchor 20 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 20 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_20": {
+          "label": "Anchor 20 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 20 is along y, from the form's own middle."
+        },
+        "in_x_20": {
+          "label": "Anchor 20, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 20 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_20": {
+          "label": "Anchor 20, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 20 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_20": {
+          "label": "Anchor 20, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 20 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_20": {
+          "label": "Anchor 20, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 20 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_21": {
+          "label": "Anchor 21 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 21 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_21": {
+          "label": "Anchor 21 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 21 is along y, from the form's own middle."
+        },
+        "in_x_21": {
+          "label": "Anchor 21, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 21 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_21": {
+          "label": "Anchor 21, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 21 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_21": {
+          "label": "Anchor 21, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 21 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_21": {
+          "label": "Anchor 21, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 21 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_22": {
+          "label": "Anchor 22 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 22 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_22": {
+          "label": "Anchor 22 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 22 is along y, from the form's own middle."
+        },
+        "in_x_22": {
+          "label": "Anchor 22, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 22 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_22": {
+          "label": "Anchor 22, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 22 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_22": {
+          "label": "Anchor 22, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 22 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_22": {
+          "label": "Anchor 22, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 22 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_23": {
+          "label": "Anchor 23 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 23 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_23": {
+          "label": "Anchor 23 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 23 is along y, from the form's own middle."
+        },
+        "in_x_23": {
+          "label": "Anchor 23, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 23 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_23": {
+          "label": "Anchor 23, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 23 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_23": {
+          "label": "Anchor 23, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 23 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_23": {
+          "label": "Anchor 23, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 23 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_24": {
+          "label": "Anchor 24 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 24 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_24": {
+          "label": "Anchor 24 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 24 is along y, from the form's own middle."
+        },
+        "in_x_24": {
+          "label": "Anchor 24, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 24 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_24": {
+          "label": "Anchor 24, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 24 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_24": {
+          "label": "Anchor 24, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 24 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_24": {
+          "label": "Anchor 24, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 24 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_25": {
+          "label": "Anchor 25 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 25 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_25": {
+          "label": "Anchor 25 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 25 is along y, from the form's own middle."
+        },
+        "in_x_25": {
+          "label": "Anchor 25, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 25 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_25": {
+          "label": "Anchor 25, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 25 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_25": {
+          "label": "Anchor 25, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 25 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_25": {
+          "label": "Anchor 25, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 25 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_26": {
+          "label": "Anchor 26 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 26 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_26": {
+          "label": "Anchor 26 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 26 is along y, from the form's own middle."
+        },
+        "in_x_26": {
+          "label": "Anchor 26, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 26 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_26": {
+          "label": "Anchor 26, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 26 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_26": {
+          "label": "Anchor 26, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 26 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_26": {
+          "label": "Anchor 26, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 26 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_27": {
+          "label": "Anchor 27 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 27 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_27": {
+          "label": "Anchor 27 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 27 is along y, from the form's own middle."
+        },
+        "in_x_27": {
+          "label": "Anchor 27, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 27 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_27": {
+          "label": "Anchor 27, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 27 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_27": {
+          "label": "Anchor 27, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 27 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_27": {
+          "label": "Anchor 27, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 27 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_28": {
+          "label": "Anchor 28 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 28 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_28": {
+          "label": "Anchor 28 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 28 is along y, from the form's own middle."
+        },
+        "in_x_28": {
+          "label": "Anchor 28, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 28 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_28": {
+          "label": "Anchor 28, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 28 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_28": {
+          "label": "Anchor 28, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 28 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_28": {
+          "label": "Anchor 28, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 28 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_29": {
+          "label": "Anchor 29 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 29 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_29": {
+          "label": "Anchor 29 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 29 is along y, from the form's own middle."
+        },
+        "in_x_29": {
+          "label": "Anchor 29, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 29 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_29": {
+          "label": "Anchor 29, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 29 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_29": {
+          "label": "Anchor 29, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 29 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_29": {
+          "label": "Anchor 29, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 29 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_30": {
+          "label": "Anchor 30 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 30 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_30": {
+          "label": "Anchor 30 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 30 is along y, from the form's own middle."
+        },
+        "in_x_30": {
+          "label": "Anchor 30, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 30 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_30": {
+          "label": "Anchor 30, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 30 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_30": {
+          "label": "Anchor 30, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 30 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_30": {
+          "label": "Anchor 30, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 30 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_31": {
+          "label": "Anchor 31 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 31 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_31": {
+          "label": "Anchor 31 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 31 is along y, from the form's own middle."
+        },
+        "in_x_31": {
+          "label": "Anchor 31, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 31 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_31": {
+          "label": "Anchor 31, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 31 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_31": {
+          "label": "Anchor 31, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 31 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_31": {
+          "label": "Anchor 31, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 31 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "x_32": {
+          "label": "Anchor 32 along X",
+          "unit": "microbricks",
+          "help": "Where anchor 32 is along x, from the form's own middle. In the editor it is set by dragging the anchor's dot, and its handles move with it. An anchor past the last in use is kept where the last one is."
+        },
+        "y_32": {
+          "label": "Anchor 32 along Y",
+          "unit": "microbricks",
+          "help": "Where anchor 32 is along y, from the form's own middle."
+        },
+        "in_x_32": {
+          "label": "Anchor 32, handle in, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 32 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "in_y_32": {
+          "label": "Anchor 32, handle in, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve arrives at anchor 32 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_x_32": {
+          "label": "Anchor 32, handle out, along X",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 32 by is along x, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        },
+        "out_y_32": {
+          "label": "Anchor 32, handle out, along Y",
+          "unit": "microbricks",
+          "help": "Where the handle the curve leaves anchor 32 by is along y, from the anchor. The curve heads for the handle, and the farther off it is the longer the curve holds that heading. At 0 along both, the handle does nothing. In the editor it is set by dragging the handle's dot."
+        }
+      }
+    },
     "revolve": {
       "name": "Revolve",
       "help": "An outline turned round an upright axis: a bowl, a bell, a dome, a vase, a cone, or a hat whose brim dips and turns up. Four control points each say how far the surface is from the axis and how high, and a smooth curve goes through them in turn. Each has a dot on the form: drag it out and in, and up and down. With Shift the whole revolve is resized: every point moves out from the axis and up from the ground in proportion, so the outline keeps its shape. Hollow, it is a wall along the curve; not hollow, it is all that lies between the curve and the axis. It is built of flat facets with no steps.",
@@ -1371,7 +2362,7 @@
     "unstretch": "Takes away the stretch, so that the circle is round again: as wide both ways as it is now along its longer side.",
     "drag_upright": "Hold Shift to move it up and down instead.",
     "drag_level": "Let go of Shift to move it along the ground.",
-    "pull_hint": "Point at the double arrow and turn the wheel: away from you draws the curve closer to this point, towards you lets it lie wider.",
+    "pull_hint": "Turn the wheel to change this point's pull: away from you draws the curve closer to the point, towards you lets it pass wider. The view does not zoom while a point is chosen. Click anywhere else to let the point go.",
     "work_on": "What the view's keys and the mouse act on. Within a grid: the selected form, which keeps to its grid's whole microbricks and quarter turns. Whole grids: the selected form's grid with everything on it, which can stand anywhere at any angle.",
     "work_within": "Clicking a form selects it. Dragging moves it on its grid by whole microbricks. Holding the arrows key shows arrows along the grid's axes that move it the same way. A tap of the turning key is a quarter turn, and holding it shows the box whose faces stand the form another way. The blue dots resize it.",
     "work_whole": "Clicking a form selects its whole grid. Dragging moves the grid, with everything on it, anywhere over the ground. Holding the arrows key shows arrows that move it along one axis of the world. Holding the turning key shows the rings, which turn it by any angle.",

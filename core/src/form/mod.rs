@@ -15,6 +15,7 @@
 //! function, and add its name to the `forms!` list below.
 
 pub mod arch;
+pub mod bezier;
 pub mod circle;
 pub mod cube;
 pub mod profile;
@@ -25,6 +26,7 @@ pub mod spline;
 mod tube;
 
 pub use arch::Arch;
+pub use bezier::Bezier;
 pub use circle::{Circle, Torus};
 pub use cube::Cube;
 pub use pyramid::Pyramid;
@@ -131,10 +133,14 @@ pub struct Handle {
     /// control point moves along x and y, and its dot stands on the
     /// band's top.
     pub stands: Option<(usize, bool)>,
+    /// The setting of another dot of the form that a thin line joins this
+    /// one to: a spline's control point to the one before it, and a
+    /// path's handle to its anchor.
+    pub tied: Option<usize>,
     /// Whether Shift changes the `even` settings in proportion, and not
     /// each by its gain: each is made as many times what it was as the
-    /// dot's own setting is, or its second setting where its own is
-    /// nothing. A revolve's control points all move out from the axis and
+    /// dot's own setting is, or where that is nothing, its second
+    /// setting, or with no second the first of the `even` settings. A revolve's control points all move out from the axis and
     /// up from the ground together so, and it keeps its outline.
     pub scaled: bool,
     /// A setting the wheel changes while the dot is the one chosen, and
@@ -163,8 +169,26 @@ impl Handle {
             also: None,
             stands: None,
             wheel: None,
+            tied: None,
             scaled: false,
             sizing: false,
+        }
+    }
+}
+
+impl Handle {
+    /// A dot at a place of a flat form's plane, at the height of the
+    /// form's top, that moves both ways: along x by `setting`, and along
+    /// y by the setting after it. `low` and `high` are the corners of the
+    /// form's box, which a dot's place is told from.
+    pub fn over(setting: usize, at: [i64; 2], low: [i32; 3], high: [i32; 3]) -> Handle {
+        Handle {
+            anchored: false,
+            inset: high[0] as i64 - at[0],
+            aside: Some((1, false, 2 * (at[1] - low[1] as i64))),
+            also: Some((setting + 1, 1, true)),
+            stands: Some((2, true)),
+            ..Handle::new(setting, 0, true)
         }
     }
 }
@@ -176,6 +200,7 @@ impl Form {
     pub fn builds(&self) -> bool {
         match self {
             Form::Spline(spline) => spline.builds(),
+            Form::Bezier(path) => path.builds(),
             _ => true,
         }
     }
@@ -396,7 +421,7 @@ macro_rules! forms {
     };
 }
 
-forms!(Cube, Circle, Torus, Arch, Spline, Pyramid, Sphere, Revolve);
+forms!(Cube, Circle, Torus, Arch, Spline, Bezier, Pyramid, Sphere, Revolve);
 
 /// How many forms' boxes are kept (see [`Form::bounds`]).
 const KEEP: usize = 8;
