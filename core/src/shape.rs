@@ -343,7 +343,9 @@ fn exactly(mask: Mask) -> Vec<Mask> {
             along(1).flat_map(|x| along(2).flat_map(move |y| along(4).map(move |z| [x, y, z])));
         points.into_iter().all(|p| !(a.holds([32; 3], p) && b.holds([32; 3], p)))
     };
-    let pairs = (1..=255u8).flat_map(|a| (a + 1..=255).map(move |b| (a, b)));
+    // The first of a pair is less than the second, so it stops short of
+    // 255: past it there is no second, and 255 + 1 is not a byte.
+    let pairs = (1..255u8).flat_map(|a| (a + 1..=255).map(move |b| (a, b)));
     let fit = |&(a, b): &(Mask, Mask)| {
         a | b == mask && hull(a) && hull(b) && (a & b).count_ones() >= 2 && apart(a, b)
     };

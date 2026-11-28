@@ -333,7 +333,7 @@ impl Panel {
             .document
             .forms()
             .iter()
-            .map(|placed| (placed.grid, text::form_name(placed.form.key()), placed.id))
+            .map(|placed| (placed.grid, text::form_name(placed.form.called()), placed.id))
             .collect();
         forms.sort();
         let grids: Vec<(u32, bool)> =
@@ -530,7 +530,7 @@ impl Panel {
         ui.horizontal_wrapped(|ui| {
             for id in chosen {
                 let Some(placed) = editor.document.get(id) else { continue };
-                let name = format!("{} {id}", text::form_name(placed.form.key()));
+                let name = format!("{} {id}", text::form_name(placed.form.called()));
                 let tab = ui.selectable_label(id == shown, name).tip(text::panel("tab"));
                 if tab.clicked() && id != shown {
                     self.apply(editor, Command::Choose { ids: vec![id], toggle: false }, true);
@@ -543,7 +543,7 @@ impl Panel {
     /// One row for each setting of the form's table.
     fn settings(&mut self, ui: &mut egui::Ui, editor: &mut Editor, id: u32, form: Form) {
         let key = form.key();
-        ui.strong(text::form_name(key));
+        ui.strong(text::form_name(form.called()));
         // A revolve's outlines to start from: choosing one sets its
         // control points and its wall's thickness, which are then changed
         // as before.

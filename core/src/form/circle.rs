@@ -1,6 +1,7 @@
-//! The circle: a flat band round a circle, lying on the ground, and the
-//! torus, which is a circle whose band is a round tube. Each is stood
-//! upright by turning it, as any form is.
+//! The circle: a flat band round a circle, lying on the ground; the
+//! ellipse, which is a circle stretched into an oval; and the torus, which
+//! is a circle whose band is a round tube. Each is stood upright by
+//! turning it, as any form is.
 
 use super::profile::tube;
 use super::profile::{self, layers, PROFILES, TUBE};
@@ -39,47 +40,73 @@ form! {
     }
 }
 
-/// A torus: a circle by another name, which starts as a round tube (see
-/// the editor's previews). It has the circle's settings and is built as
-/// the circle is.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Torus(pub Circle);
+/// Declares a circle by another name: a form that has the circle's
+/// settings and is built as the circle is, but starts as something else
+/// (see the editor's previews), and is listed under its own name.
+macro_rules! named {
+    ($(#[$doc:meta])* $name:ident, $key:literal) => {
+        $(#[$doc])*
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+        pub struct $name(pub Circle);
 
-impl Torus {
-    pub const KEY: &'static str = "torus";
-    pub const DEPTH: Option<usize> = Circle::DEPTH;
-    pub const SETTINGS: &'static [Setting] = Circle::SETTINGS;
+        impl $name {
+            pub const KEY: &'static str = $key;
+            pub const DEPTH: Option<usize> = Circle::DEPTH;
+            pub const SETTINGS: &'static [Setting] = Circle::SETTINGS;
 
-    pub fn get(&self, i: usize) -> i64 {
-        self.0.get(i)
-    }
+            pub fn get(&self, i: usize) -> i64 {
+                self.0.get(i)
+            }
 
-    pub fn uses(&self, i: usize) -> bool {
-        self.0.uses(i)
-    }
+            pub fn uses(&self, i: usize) -> bool {
+                self.0.uses(i)
+            }
 
-    pub fn set(&mut self, i: usize, value: i64) {
-        self.0.set(i, value)
-    }
+            pub fn set(&mut self, i: usize, value: i64) {
+                self.0.set(i, value)
+            }
 
-    pub fn settle(&mut self) {
-        self.0.settle()
-    }
+            pub fn settle(&mut self) {
+                self.0.settle()
+            }
 
-    pub fn unstretched(&self) -> Option<Torus> {
-        self.0.unstretched().map(Torus)
-    }
+            pub fn unstretched(&self) -> Option<$name> {
+                self.0.unstretched().map($name)
+            }
 
-    pub fn handles(&self) -> Vec<Handle> {
-        self.0.handles()
-    }
+            pub fn handles(&self) -> Vec<Handle> {
+                self.0.handles()
+            }
 
-    pub fn solid(&self, colour: [u8; 4]) -> Solid {
-        self.0.solid(colour)
-    }
+            pub fn solid(&self, colour: [u8; 4]) -> Solid {
+                self.0.solid(colour)
+            }
+        }
+    };
+}
+
+named! {
+    /// A torus: a circle that starts as a round tube.
+    Torus, "torus"
+}
+
+named! {
+    /// An ellipse: a circle that starts stretched into an oval.
+    Ellipse, "ellipse"
 }
 
 impl Circle {
+    /// What the circle is now, by the key of the form that starts as it:
+    /// a torus while its band is a round tube, an ellipse while it is
+    /// stretched, and otherwise a circle. The editor lists it by this.
+    pub fn called(&self) -> &'static str {
+        match (self.profile == TUBE, self.wide != self.long) {
+            (true, _) => Torus::KEY,
+            (false, true) => Ellipse::KEY,
+            (false, false) => Self::KEY,
+        }
+    }
+
     /// How far the band reaches from the centre along x and along y.
     fn outer(&self) -> [i64; 2] {
         [self.wide, self.long].map(|more| self.radius + more + self.thickness - self.thickness / 2)
@@ -437,6 +464,11 @@ mod tests {
         assert!(form.uses(0) && !form.uses(3) && !form.uses(4), "one radius shown");
         let form = crate::form::Form::Circle(oval);
         assert!(!form.uses(0) && form.uses(3) && form.uses(4), "x and y shown");
+        // It is named by what it is now, whatever it started as.
+        assert_eq!(crate::form::Form::Circle(even).called(), "circle");
+        assert_eq!(crate::form::Form::Torus(super::Torus(oval)).called(), "ellipse");
+        let tube = Circle { profile: TUBE, ..oval };
+        assert_eq!(crate::form::Form::Ellipse(super::Ellipse(tube)).called(), "torus");
         // Squeezed further than it has radius, it still reaches a cell.
         let mut thin = Circle { wide: -500, ..Circle::default() };
         thin.settle();

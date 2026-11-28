@@ -23,7 +23,7 @@
     },
     "circle": {
       "name": "Circle",
-      "help": "A flat band round a circle, lying on the ground: a ring. A band thick enough to reach the centre is a disc. Drag the dots on its sides to stretch it into an oval, and turn it to stand it upright. With Radial Profile set to Round Tube it is a torus.",
+      "help": "A flat band round a circle, lying on the ground: a ring. A band thick enough to reach the centre is a disc. Drag the dots on its sides to stretch it into an oval, an ellipse, and turn it to stand it upright. With Depthwise Cross-Section set to Round Tube it is a torus. The grid list names it by what it is now.",
       "settings": {
         "radius": {
           "label": "Radius",
@@ -33,12 +33,12 @@
         "thickness": {
           "label": "Thickness",
           "unit": "microbricks",
-          "help": "How wide the band is in the circle's plane. Half of it lies inside the circle, rounded down, and the rest outside. Where it reaches the centre the hole closes and the circle is a disc. It does not change when the circle is stretched or resized."
+          "help": "How wide the band is in the circle's plane. Half of it lies inside the circle, rounded down, and the rest outside. Where it reaches the centre the hole closes and the circle is a disc. It does not change when the circle is stretched or resized. A round tube is 3 microbricks thick at the least."
         },
         "depth": {
           "label": "Depth",
           "unit": "microbricks",
-          "help": "How deep the band is: its height as it lies flat."
+          "help": "How deep the band is: its height as it lies flat. A round tube is 2 microbricks deep at the least."
         },
         "wide": {
           "label": "X",
@@ -54,38 +54,15 @@
         }
       }
     },
+    "ellipse": {
+      "name": "Ellipse",
+      "like": "circle",
+      "help": "A flat band round an oval: a circle that starts stretched. It has the circle's settings and its dots. X and Y say how far it reaches along each axis; made the same, it is round, and it is a circle again. Turn it to stand it upright."
+    },
     "torus": {
       "name": "Torus",
-      "help": "A ring whose band is a round tube: a circle that starts with Radial Profile set to Round Tube. It has the circle's settings and its dots. Across the tube its section is an octagon, and from above it is as round as a circle. Drag the dots on its sides to stretch it into an oval; the tube stays as thick where it crosses each axis. Turn it to stand it upright.",
-      "settings": {
-        "radius": {
-          "label": "Radius",
-          "unit": "microbricks",
-          "help": "The radius of the circle the band follows, while the torus is round. Stretched by its side dots into an oval, it shows X and Y in its place: how far it reaches along each."
-        },
-        "thickness": {
-          "label": "Thickness",
-          "unit": "microbricks",
-          "help": "How wide the tube is, across the ring. Half of it lies inside the circle, rounded down, and the rest outside. Where it reaches the centre the hole closes. A round tube is 3 microbricks thick at the least."
-        },
-        "depth": {
-          "label": "Depth",
-          "unit": "microbricks",
-          "help": "How deep the tube is: its height as it lies flat. A round tube is 2 microbricks deep at the least."
-        },
-        "wide": {
-          "label": "X",
-          "unit": "microbricks",
-          "help": "How far the torus reaches from its middle along x, to the middle of its band, while it is stretched into an oval. Made the same as along y, the torus is round again, and Radius is shown in place of X and Y. In the editor it is set by dragging the dots on the torus's x sides.",
-          "limit": "A torus reaches at least one microbrick each way along x."
-        },
-        "long": {
-          "label": "Y",
-          "unit": "microbricks",
-          "help": "How far the torus reaches from its middle along y, to the middle of its band, while it is stretched into an oval. Made the same as along x, the torus is round again, and Radius is shown in place of X and Y. In the editor it is set by dragging the dots on the torus's y sides.",
-          "limit": "A torus reaches at least one microbrick each way along y."
-        }
-      }
+      "like": "circle",
+      "help": "A ring whose band is a round tube: a circle that starts with Depthwise Cross-Section set to Round Tube. It has the circle's settings and its dots. Across the tube its section is an octagon, and from above it is as round as a circle. Drag the dots on its sides to stretch it into an oval; the tube stays as thick where it crosses each axis. Turn it to stand it upright."
     },
     "arch": {
       "name": "Arch",
@@ -2345,7 +2322,7 @@
       "help": "Where the block of cut 4 ends along z, in hundredths of the form's size along z. It is never less than where the block begins."
     },
     "profile": {
-      "label": "Radial Profile",
+      "label": "Depthwise Cross-Section",
       "unit": "",
       "help": "The section across the band. A band is as wide as its Thickness and as deep as its Depth.\n- **None:** the section is that rectangle.\n- **Round Tube:** rounded with sloped bricks. The section is an octagon: an upright wall each side, a level top and foot, and a chamfer between. A circle is then a torus. The chamfer goes round every corner of an arch, a spline or a path, so their square corners are cut off by as much as the chamfer is deep, and a pointed arch's tip is a little blunter and lower.\n- **Stepped Bands:** the oval that fits in the rectangle, built of level bands a microbrick deep that step in towards the top and the foot. A microbrick is the least a brick can be deep, so a band 4 deep has one step each side, and a deeper band has more.\n\nChoosing Round Tube or Stepped Bands makes the band as deep as it is thick, so that its section is round; choosing None again puts its depth back to what the form starts as.",
       "choices": {

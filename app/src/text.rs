@@ -41,10 +41,12 @@ pub fn form_help(form: &str) -> String {
 
 /// One of a setting's words: its `label`, `unit` or `help`. A setting
 /// that several forms have alike, as each has its cuts, has its words
-/// once, under `settings`, unless a form has its own.
+/// once, under `settings`, unless a form has its own. A form by another
+/// name, as a torus is a circle, says whose words it has under `like`.
 pub fn setting(form: &str, key: &str, what: &str) -> String {
+    let like = found(&["forms", form, "like"]).unwrap_or_else(|| form.into());
     let shared = ["settings", key, what];
-    found(&["forms", form, "settings", key, what]).unwrap_or_else(|| at(&shared))
+    found(&["forms", &like, "settings", key, what]).unwrap_or_else(|| at(&shared))
 }
 
 /// The name of one of the words a setting chooses among, where it has
