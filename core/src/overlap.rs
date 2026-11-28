@@ -48,14 +48,14 @@ const WAYS: [([i32; 3], usize, bool); 5] = [
     ([0, 0, 1], 2, true),
 ];
 
-/// The boxes of a form's bricks about its own origin, as it is turned,
-/// flipped and mirrored.
+/// The boxes of a form's bricks about its own origin, as it is turned and
+/// flipped.
 fn taken(placed: &Placed) -> Rc<Vec<Span>> {
-    type Key = (Form, u8, u8, u8);
+    type Key = (Form, u8, u8);
     thread_local! {
         static KEPT: RefCell<Vec<(Key, Rc<Vec<Span>>)>> = const { RefCell::new(Vec::new()) };
     }
-    let key = (placed.form, placed.quarter, placed.flip, placed.mirror);
+    let key = (placed.form, placed.quarter, placed.flip);
     let known = KEPT.with_borrow(|kept| {
         kept.iter().find(|(kept, _)| *kept == key).map(|(_, spans)| spans.clone())
     });

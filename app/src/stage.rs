@@ -290,14 +290,7 @@ impl Stage {
             // What a form's bricks are made from. Its places are not part
             // of it: they are in the matrix.
             let made = |placed: &Placed| {
-                (
-                    placed.form,
-                    placed.colour,
-                    placed.material,
-                    placed.quarter,
-                    placed.flip,
-                    placed.mirror,
-                )
+                (placed.form, placed.colour, placed.material, placed.quarter, placed.flip)
             };
             match self.shown.get_mut(&placed.id) {
                 Some(shown) if shown.placed == *placed && shown.grid == grid => {}
@@ -567,7 +560,7 @@ mod tests {
         assert_eq!(kinds(stage.refresh(&editor)), ["placed"], "nor moving it");
         editor.apply(Command::Turn { id: 0, by: 15 }).unwrap();
         assert_eq!(kinds(stage.refresh(&editor)), ["built"], "a quarter turn turns the bricks");
-        editor.apply(Command::Fold { id: 0, flip: 0b100, mirror: 0 }).unwrap();
+        editor.apply(Command::Fold { id: 0, flip: 0b100 }).unwrap();
         assert_eq!(kinds(stage.refresh(&editor)), ["built"], "and so does a flip");
         editor.apply(Command::Set { id: 0, key: "width".into(), value: 9 }).unwrap();
         assert_eq!(kinds(stage.refresh(&editor)), ["built"]);

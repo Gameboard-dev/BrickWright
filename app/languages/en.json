@@ -2345,9 +2345,9 @@
     "slice_colour_0": "red",
     "slice_colour_1": "green",
     "slice_colour_2": "blue",
-    "mirror": "# Mirror\n\nMakes the selected form its own mirror image along an axis of its grid.\n\n## Choose the axis\nThe window has a button for X, Y and Z. A lit one is an axis the form is mirrored along now.\n\n## What is kept\nThe low side is kept and the high side becomes its image. Pressed again, the mirror is taken back.\n\n## In the console\n**/mirror x** does the same.",
-    "mirror_window": "The low side of the form is kept and the high side becomes its image. A lit axis is one it is mirrored along now; press it again to take the mirror back.",
-    "mirror_axis": "Mirrors the form along this axis of its grid, or takes the mirror back if it is lit."
+    "flip": "# Flip\n\nFlips the selected form along an axis of its grid: it becomes its mirror image about the middle of its box.\n\n## Choose the axis\nThe window has a button for X, Y and Z. Each press flips the form once more along that axis, so pressing it twice puts it back.\n\n## In the console\n**/flip x** does the same.",
+    "flip_window": "Flips the form along an axis of its grid, about the middle of its box. Pressed again, it flips back.",
+    "flip_axis": "Flips the form along this axis of its grid."
   },
   "controls": {
     "forward": {
@@ -2453,7 +2453,7 @@
     },
     "console": {
       "name": "Open or close the console",
-      "help": "Opens a console at the top left of the view to type commands in, such as /mirror x or /grid 2, and closes it again. /help lists the commands. The usual key is the one under Escape."
+      "help": "Opens a console at the top left of the view to type commands in, such as /flip x or /grid 2, and closes it again. /help lists the commands. The usual key is the one under Escape."
     },
     "drag_dot_shift": {
       "name": "Resize a form evenly",
@@ -2468,11 +2468,9 @@
     "axis": "/{word} needs one axis after it: x, y or z. For example, /{word} x.",
     "alone": "/{word} takes nothing after it. Type /{word} alone.",
     "no_form": "/{word} acts on the selected form, and none is selected. Select a form by clicking it, then type /{word} again.",
-    "mirror": "Makes the selected form its own mirror image along that axis of its grid. The low side is kept and the high side becomes its image. Typed again, it is taken back.",
     "help": "Lists the commands.",
     "grid": "Shows a grid on the ground, or hides it. With a size, such as /grid 2, the grid's cells are that many microbricks across; every tenth line is heavier.",
     "size": "/{word} takes nothing after it, or one whole number from 1 to 1000: the size of the grid's cells in microbricks. For example, /{word} 2.",
-    "no_mirror": "A {form} cannot be mirrored along that axis: it is made of bricks that the mirror would have to cut in two. Hold the turning key to stand it another way instead, or mirror it along another axis.",
     "brickcount": "Says how many bricks the build is.",
     "gridcount": "Says how many grids the build is, as it goes to the game: the world's own grid and each turned grid. Grids that are turned alike and whose microbricks line up are counted as the one grid they are made into.",
     "bricks": "{count} bricks.",
@@ -2485,7 +2483,8 @@
     "preview_hint": "Choose where the picture is taken from: point at a face, an edge or a corner of the box, and the arrow shows the camera. Click to take it. Escape, or a click on nothing, to stop.",
     "preview_web": "A web page cannot write the previews file.",
     "preview_unwritable": "The preview is used until the editor closes, but could not be written to {file}: {why}.",
-    "word": "/{word} needs one word after it. Type /help to see which."
+    "word": "/{word} needs one word after it. Type /help to see which.",
+    "flip": "Flips the selected form along that axis of its grid: it becomes its mirror image about the middle of its box, so an arch flipped along z stands on its crown. Typed again, it flips back."
   },
   "turning": {
     "already": "Top faces {face} already",

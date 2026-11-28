@@ -129,10 +129,6 @@ pub struct Placed {
     /// 2 for z. Flipped, it is its mirror image about the middle of its
     /// box: an arch stands on its crown.
     pub flip: u8,
-    /// The axes the form is made its own mirror image along, as bits like
-    /// `flip`'s: its low side is kept and its high side is the low side's
-    /// image.
-    pub mirror: u8,
     pub colour: [u8; 4],
     /// The game's material for its bricks (see [`Brick::material`]).
     pub material: u8,
@@ -164,22 +160,17 @@ impl Placed {
         self.solid().parts.into_iter().map(built).collect()
     }
 
-    /// The form's solid, mirrored and flipped as the form is.
+    /// The form's solid, flipped as the form is.
     ///
-    /// It is mirrored about the middle of its box, which does not move it.
     /// It is flipped about the middle of its box with nothing cut out of
     /// it, so that what is cut out is flipped with the rest: a cut made on
     /// one side of a flipped form stays on that side, however much it
     /// takes. Uncut, that box is its own, and a flip does not move it.
     fn solid(&self) -> Solid {
         let mut solid = self.form.solid(self.colour);
-        let (low, high) = solid.bounds();
-        for axis in (0..3).filter(|axis| self.mirror >> axis & 1 == 1) {
-            solid = crate::solid::across(solid, axis, low[axis] + high[axis], true);
-        }
         let twice = self.flipped_about();
         for axis in (0..3).filter(|axis| self.flip >> axis & 1 == 1) {
-            solid = crate::solid::across(solid, axis, twice[axis], false);
+            solid = crate::solid::across(solid, axis, twice[axis]);
         }
         solid
     }
@@ -192,13 +183,6 @@ impl Placed {
             _ => self.form.uncut().bounds(),
         };
         std::array::from_fn(|a| low[a] + high[a])
-    }
-
-    /// Whether the form can be made its own mirror image along one of its
-    /// own axes (see [`crate::solid::Solid::mirrors`]).
-    pub fn mirrors(&self, axis: usize) -> bool {
-        let (low, high) = self.form.bounds();
-        self.form.solid(self.colour).mirrors(axis, low[axis] + high[axis])
     }
 
     /// The box round the form about its own origin, as it is turned: its
@@ -346,7 +330,6 @@ impl Document {
             at,
             quarter: UNTURNED,
             flip: 0,
-            mirror: 0,
             colour,
             material: 0,
         });
@@ -377,7 +360,7 @@ impl Document {
         placed.id = id;
         placed.at = placed.at.map(|v| v.clamp(-REACH, REACH));
         placed.quarter %= 24;
-        (placed.flip, placed.mirror) = (placed.flip & 7, placed.mirror & 7);
+        placed.flip &= 7;
         // A form cannot be put on a grid that is not there.
         if !grids.iter().any(|g| g.id == placed.grid) {
             placed.grid = grid;
@@ -672,7 +655,7 @@ mod tests {
     }
 
     #[test]
-    fn a_form_flipped_is_its_mirror_image_and_mirrored_is_its_own() {
+    fn a_form_flipped_is_its_mirror_image() {
         use crate::form::Arch;
         // A low arch, facing y: its span along x, its rise along z.
         let arch = Form::Arch(Arch { rise: 14, ..Arch::default() });
@@ -702,25 +685,10 @@ mod tests {
             crate::merge::digest(&image(plain.bricks(), 2, low[2] + high[2]))
         );
         assert_ne!(cells(&flipped), cells(&plain));
-        // Along x it is its own mirror image already, so nothing changes,
-        // flipped or mirrored.
-        for fold in
-            [|placed: &mut Placed| placed.flip = 0b001, |placed: &mut Placed| placed.mirror = 0b001]
-        {
-            let mut same = Document::of(arch);
-            same.change(0, fold);
-            assert_eq!(cells(&same.forms()[0]), cells(&plain));
-        }
-        // Mirrored along z, its lower half is kept and its upper half is
-        // that half's image: it is then its own mirror image along z.
-        document.change(0, |placed| (placed.flip, placed.mirror) = (0, 0b100));
-        let mirrored = document.forms()[0];
-        let twice = low[2] + high[2];
-        assert_eq!(cells(&mirrored), crate::merge::digest(&image(mirrored.bricks(), 2, twice)));
-        let lower = |bricks: Vec<Brick>| -> Vec<Brick> {
-            bricks.into_iter().filter(|b| 2 * (b.min[2] + b.ext[2] as i32) <= twice).collect()
-        };
-        assert!(!lower(mirrored.bricks()).is_empty());
+        // Along x it is its own mirror image already, so nothing changes.
+        let mut same = Document::of(arch);
+        same.change(0, |placed| placed.flip = 0b001);
+        assert_eq!(cells(&same.forms()[0]), cells(&plain));
         // Bits past the three axes are dropped.
         document.change(0, |placed| placed.flip = 0xff);
         assert_eq!(document.forms()[0].flip, 0b111);

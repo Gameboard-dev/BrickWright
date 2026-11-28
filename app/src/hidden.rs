@@ -33,7 +33,7 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
         shell.panel.slicing = true;
         shell.pointing = (true, choose);
     }
-    shell.panel.mirroring = options.show.iter().any(|what| what == "mirror");
+    shell.panel.flipping = options.show.iter().any(|what| what == "flip");
     if options.show.iter().any(|what| what == "console") {
         shell.panel.console.open();
     }

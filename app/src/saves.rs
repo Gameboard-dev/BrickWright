@@ -112,7 +112,6 @@ pub fn to_json(document: &Document) -> Value {
                 "at": placed.at,
                 "quarter": placed.quarter,
                 "flip": axes_out(placed.flip),
-                "mirror": axes_out(placed.mirror),
                 "colour": colour_out(placed.colour),
                 "material": placed.material,
                 "settings": settings,
@@ -182,10 +181,7 @@ pub fn from_text(text: &str) -> Result<Document, String> {
         let entry = keys(
             entry,
             &what,
-            &[
-                "id", "grid", "form", "at", "quarter", "flip", "mirror", "colour", "material",
-                "settings",
-            ],
+            &["id", "grid", "form", "at", "quarter", "flip", "colour", "material", "settings"],
         )?;
         let key = entry.get("form").and_then(Value::as_str).unwrap_or("");
         let mut form = Form::new(key).ok_or_else(|| {
@@ -233,15 +229,12 @@ pub fn from_text(text: &str) -> Result<Document, String> {
         let id = document
             .add(form, grid, at, colour)
             .ok_or("it has more forms than a document may hold")?;
-        let mut folds = [0u8; 2];
-        for (fold, name) in folds.iter_mut().zip(["flip", "mirror"]) {
-            if let Some(value) = entry.get(name) {
-                *fold = axes_in(value).ok_or_else(|| {
-                    format!("{what}'s {name} should be three of true and false: x, y, z")
-                })?;
-            }
-        }
-        let [flip, mirror] = folds;
+        let flip = match entry.get("flip") {
+            None => 0,
+            Some(value) => axes_in(value).ok_or_else(|| {
+                format!("{what}'s flip should be three of true and false: x, y, z")
+            })?,
+        };
         let material = match entry.get("material") {
             None => 0,
             Some(value) => value
@@ -250,8 +243,7 @@ pub fn from_text(text: &str) -> Result<Document, String> {
                 .ok_or_else(|| format!("{what}'s material should be a whole number from 0"))?,
         };
         document.change(id, |placed| {
-            (placed.quarter, placed.flip, placed.mirror, placed.material) =
-                (quarter, flip, mirror, material)
+            (placed.quarter, placed.flip, placed.material) = (quarter, flip, material)
         });
     }
     if let Some((id, _)) = grids.iter().find(|(_, made)| !used.contains(made)) {
@@ -338,9 +330,7 @@ mod tests {
         let turned = document.add(circle, leaning, [0, 0, 0], [9, 9, 9, 255]).unwrap();
         document.add(cube, leaning, [80, 0, 0], [9, 9, 9, 255]);
         document.add(arch, level, [0, 90, 0], [9, 9, 9, 255]);
-        document.change(turned, |placed| {
-            (placed.quarter, placed.flip, placed.mirror) = (2, 0b101, 0b010)
-        });
+        document.change(turned, |placed| (placed.quarter, placed.flip) = (2, 0b101));
         document
     }
 

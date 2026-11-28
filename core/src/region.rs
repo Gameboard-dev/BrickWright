@@ -25,11 +25,9 @@ pub enum Region {
     Polygon(Vec<[i32; 2]>),
     /// A region seen across a line: the line along which coordinate `axis`
     /// is half of `twice`. Flipped, every point is where its image was.
-    /// With `both`, the region's low side is kept and its high side is the
-    /// low side's image, which makes the region its own mirror image.
     /// `twice` is a whole number, so the lattice is its own image too and
     /// nothing moves off it.
-    Across { region: Box<Region>, axis: usize, twice: i32, both: bool },
+    Across { region: Box<Region>, axis: usize, twice: i32 },
     /// All that is within `half` of a path of points, straight from each
     /// to the next: a band along it. A path whose last point is its first
     /// is a loop, and `filled`, what the loop goes round is in the region
@@ -156,10 +154,9 @@ impl Region {
             // Its edge is edges of the two.
             Region::Less(whole, hole) => whole.far(p).min(hole.far(p)),
             // A point and its image are as far from an edge and its image.
-            Region::Across { region, axis, twice, both } => {
-                let image = *twice as f64 - p[*axis];
+            Region::Across { region, axis, twice } => {
                 let mut from = p;
-                from[*axis] = if *both { image.min(p[*axis]) } else { image };
+                from[*axis] = *twice as f64 - p[*axis];
                 region.far(from)
             }
             // Its edge is this far from the path, or on the line across
@@ -188,10 +185,9 @@ impl Region {
     pub fn holds(&self, p: [f64; 2]) -> bool {
         match self {
             Region::Less(whole, hole) => whole.holds(p) && !hole.holds(p),
-            Region::Across { region, axis, twice, both } => {
-                let image = *twice as f64 - p[*axis];
+            Region::Across { region, axis, twice } => {
                 let mut from = p;
-                from[*axis] = if *both { image.min(p[*axis]) } else { image };
+                from[*axis] = *twice as f64 - p[*axis];
                 region.holds(from)
             }
             _ => self.side(p) <= 0.0,
@@ -292,13 +288,10 @@ impl Region {
                 }
                 return (low, high);
             }
-            Region::Across { region, axis, twice, both } => {
+            Region::Across { region, axis, twice } => {
                 let (mut low, mut high) = region.bounds();
-                // Kept and mirrored, it runs from its low edge to that
-                // edge's image. Flipped, its two edges change places.
-                let image = twice - if *both { low[*axis] } else { high[*axis] };
-                (low[*axis], high[*axis]) =
-                    if *both { (low[*axis], image) } else { (image, twice - low[*axis]) };
+                // Flipped, its two edges change places.
+                (low[*axis], high[*axis]) = (twice - high[*axis], twice - low[*axis]);
                 return (low, high);
             }
         };
@@ -337,13 +330,9 @@ mod tests {
         assert!(!roof.holds([1.0, 2.1]) && !roof.holds([0.0, -0.1]) && !roof.holds([2.1, 0.0]));
         assert_eq!(roof.bounds(), ([-2, 0], [2, 4]));
 
-        // The roof's left half kept and mirrored is the roof; flipped about
-        // a line further right, it stands as far the other side of that line.
-        let across =
-            |twice, both| Region::Across { region: Box::new(roof.clone()), axis: 0, twice, both };
-        let (mirrored, flipped) = (across(0, true), across(6, false));
-        assert!(mirrored.holds([1.0, 2.0]) && !mirrored.holds([1.0, 2.1]));
-        assert_eq!(mirrored.bounds(), roof.bounds());
+        // The roof flipped about a line to its right stands as far the
+        // other side of that line.
+        let flipped = Region::Across { region: Box::new(roof.clone()), axis: 0, twice: 6 };
         assert!(
             flipped.holds([6.0, 4.0]) && flipped.holds([8.0, 0.0]) && !flipped.holds([0.0, 1.0])
         );

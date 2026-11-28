@@ -2,9 +2,9 @@
 //! answered above it, at the top left of the view.
 //!
 //! It is for things done now and then, which would otherwise each need a
-//! button: `/mirror x` makes the selected form its own mirror image along
-//! x, `/grid 2` draws a grid on the ground. What has a key or a button of
-//! its own is not a command too. The words are the rows of [`COMMANDS`];
+//! button: `/flip x` flips the selected form along x, `/grid 2` draws a
+//! grid on the ground. What has a key or a button of its own is not a
+//! command too, except `/flip`, which the Flip tool's buttons also do. The words are the rows of [`COMMANDS`];
 //! what each does is in `languages/en.json` under `console`, which `/help`
 //! lists.
 
@@ -28,7 +28,7 @@ enum Takes {
 
 /// The commands: each word, and what follows it.
 const COMMANDS: [(&str, Takes); 8] = [
-    ("mirror", Takes::Axis),
+    ("flip", Takes::Axis),
     ("grid", Takes::Size),
     ("brickcount", Takes::Nothing),
     ("gridcount", Takes::Nothing),
@@ -122,31 +122,18 @@ pub fn parse(line: &str, selected: Option<&Placed>) -> Result<Asked, String> {
         _ => {}
     }
     let placed = selected.ok_or_else(|| text::console("no_form").replace("{word}", name))?;
-    mirrored(placed, axis).map(Asked::Change)
+    Ok(Asked::Change(flipped(placed, axis)))
 }
 
-/// The form's own axis that `axis` of its grid runs along, as it is
-/// turned. A form keeps which of its own axes it is mirrored along, so
-/// that turning it afterwards turns the whole of it.
-pub fn own_axis(placed: &Placed, axis: usize) -> usize {
-    ORIENTATIONS[placed.quarter as usize % 24].axis[axis] as usize
-}
-
-/// Whether a form is its own mirror image along `axis` of its grid.
-pub fn is_mirrored(placed: &Placed, axis: usize) -> bool {
-    placed.mirror >> own_axis(placed, axis) & 1 == 1
-}
-
-/// What makes a form its own mirror image along `axis` of its grid, or
-/// takes that back if it is: for `/mirror` and the panel's Mirror tool.
-/// Refused in words for a form whose bricks the mirror would cut in two.
-pub fn mirrored(placed: &Placed, axis: usize) -> Result<Command, String> {
-    let along = own_axis(placed, axis);
-    if !placed.mirrors(along) {
-        return Err(text::console("no_mirror").replace("{form}", placed.form.key()));
-    }
-    let mirror = placed.mirror ^ 1 << along;
-    Ok(Command::Fold { id: placed.id, flip: placed.flip, mirror })
+/// What flips a form along `axis` of its grid: it becomes its mirror image
+/// about the middle of its box, and flipped again it is as it was. For
+/// `/flip` and the panel's Flip tool. A form keeps which of its own axes it
+/// is flipped along, so that turning it afterwards turns the whole of it:
+/// the grid's axis is the form's own axis that runs along it as the form
+/// is turned.
+pub fn flipped(placed: &Placed, axis: usize) -> Command {
+    let own = ORIENTATIONS[placed.quarter as usize % 24].axis[axis] as usize;
+    Command::Fold { id: placed.id, flip: placed.flip ^ 1 << own }
 }
 
 /// What a command carried out leaves for whoever shows the console.
@@ -412,41 +399,41 @@ mod tests {
             };
             assert!(parse(&line, editor.selected()).is_ok(), "{line}");
         }
-        assert!(help().lines().count() == COMMANDS.len() && help().contains("/mirror x|y|z"));
+        assert!(help().lines().count() == COMMANDS.len() && help().contains("/flip x|y|z"));
     }
 
     #[test]
-    fn mirror_is_toggled_along_the_grids_axes() {
+    fn flip_is_along_the_grids_axes_and_typed_again_flips_back() {
         let mut editor = arch();
         let run = |editor: &mut Editor, line: &str| match parse(line, editor.selected()) {
             Ok(Asked::Change(command)) => editor.apply(command).map(|_| ()),
             other => panic!("{line}: {other:?}"),
         };
         // A command begins with its slash; without it, it is no command.
-        assert_eq!(parse("mirror x", editor.selected()), Err(text::console("slash")));
-        run(&mut editor, " /mirror X ").unwrap();
-        assert_eq!(editor.selected().unwrap().mirror, 0b001);
-        run(&mut editor, "/mirror x").unwrap();
-        assert_eq!(editor.selected().unwrap().mirror, 0, "typed again, it is taken back");
+        assert_eq!(parse("flip x", editor.selected()), Err(text::console("slash")));
+        run(&mut editor, " /flip X ").unwrap();
+        assert_eq!(editor.selected().unwrap().flip, 0b001);
+        run(&mut editor, "/flip x").unwrap();
+        assert_eq!(editor.selected().unwrap().flip, 0, "typed again, it flips back");
         // Turned a quarter about z, the grid's x is the form's own y.
         let id = editor.selected().unwrap().id;
         editor.apply(Command::Turn { id, by: brickwright_core::shape::quarter(2) }).unwrap();
-        run(&mut editor, "/mirror x").unwrap();
-        assert_eq!(editor.selected().unwrap().mirror, 0b010);
+        run(&mut editor, "/flip x").unwrap();
+        assert_eq!(editor.selected().unwrap().flip, 0b010);
         editor.apply(Command::Undo).unwrap();
-        assert_eq!(editor.selected().unwrap().mirror, 0, "one line is one step of undo");
+        assert_eq!(editor.selected().unwrap().flip, 0, "one line is one step of undo");
     }
 
     #[test]
     fn a_line_that_cannot_be_carried_out_says_what_to_type() {
         let editor = arch();
         let wrong =
-            ["/mirror", "/mirror w", "/mirror x y", "/help x", "/flip z", "", "/", "/calc.exe; rm"];
+            ["/flip", "/flip w", "/flip x y", "/help x", "/mirror z", "", "/", "/calc.exe; rm"];
         for line in wrong {
             let said = parse(line, editor.selected()).expect_err(line);
             assert!(said.len() > 20 && !said.contains('{'), "{line}: {said}");
         }
-        let said = parse("/mirror x", None).unwrap_err();
+        let said = parse("/flip x", None).unwrap_err();
         assert!(said.contains("Select"), "{said}");
         // The grid: shown or hidden, or shown with cells of a size.
         assert_eq!(parse("/brickcount", None), Ok(Asked::Count(false)));

@@ -30,7 +30,7 @@ Give that address to the model's MCP client as an HTTP server. Automated runs us
 |---|---|
 | `get_workspace` | The grids and forms as a save holds them, which form is selected, and how many bricks they make. |
 | `add_form` | Adds a form with settings, a place, quarter turns and a colour, and returns its id. With `grid` it joins that grid; without, it gets a level grid of its own. |
-| `update_form` | Changes a form's settings, its place on its grid, its quarter turns or its colour. `own_grid` moves it onto a grid of its own. `flip` and `mirror` take true or false for each of the form's own x, y and z. |
+| `update_form` | Changes a form's settings, its place on its grid, its quarter turns or its colour. `own_grid` moves it onto a grid of its own. `flip` takes true or false for each of the form's own x, y and z. |
 | `update_grid` | Moves a grid to any place or turns it to any angle, with every form on it. |
 | `remove_form` | Removes a form. |
 | `undo`, `redo` | Step back and forward through the changes. |

@@ -75,10 +75,9 @@ pub struct Panel {
     /// Whether the tool that selects several forms is on: the next drag in
     /// the view draws a rectangle, and a click adds a form or lets it go.
     pub selecting: bool,
-    /// Whether the Mirror tool's window is open: a button for each axis of
-    /// the selected form's grid makes the form its own mirror image along
-    /// it, or takes that back.
-    pub mirroring: bool,
+    /// Whether the Flip tool's window is open: a button for each axis of
+    /// the selected form's grid flips the form along it.
+    pub flipping: bool,
     /// Whether the slice tool is on (see [`crate::slice`]): the view turns
     /// it off when it is done.
     pub slicing: bool,
@@ -121,7 +120,7 @@ impl Default for Panel {
             debug: false,
             selecting: false,
             slicing: false,
-            mirroring: false,
+            flipping: false,
             previewing: false,
             console: Console::default(),
             // The ground's grid: a cell to a microbrick, shown from the start.
@@ -255,33 +254,30 @@ impl Panel {
                 ui.add_enabled_ui(room || self.slicing, |ui| ui::tool(ui, "Slice", self.slicing));
             self.slicing ^= slice.inner.tip(text::panel("slice")).clicked();
             let form = editor.selected().is_some();
-            let mirror = ui.add_enabled_ui(form, |ui| ui::tool(ui, "Mirror", self.mirroring));
-            self.mirroring ^= mirror.inner.tip(text::panel("mirror")).clicked();
+            let flip = ui.add_enabled_ui(form, |ui| ui::tool(ui, "Flip", self.flipping));
+            self.flipping ^= flip.inner.tip(text::panel("flip")).clicked();
         });
-        // The Mirror tool's window: one button for each axis, lit while
-        // the form is mirrored along it. It closes with no form selected.
-        self.mirroring &= editor.selected().is_some();
-        if let Some(placed) = editor.selected().copied().filter(|_| self.mirroring) {
+        // The Flip tool's window: one button for each axis of the grid. It
+        // closes with no form selected.
+        self.flipping &= editor.selected().is_some();
+        if let Some(placed) = editor.selected().copied().filter(|_| self.flipping) {
             let mut open = true;
             let mut asked = None;
-            // Beside the Mirror button, the fifth of the tools.
-            ui::tool_window(ctx, "Mirror", [260.0, 150.0], 4.0 * 34.0, &mut open, |ui| {
-                ui::written(ui, &text::panel("mirror_window"));
+            // Beside the Flip button, the fifth of the tools.
+            ui::tool_window(ctx, "Flip", [260.0, 120.0], 4.0 * 34.0, &mut open, |ui| {
+                ui::written(ui, &text::panel("flip_window"));
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
                     for (axis, name) in ["X", "Y", "Z"].into_iter().enumerate() {
-                        let on = crate::console::is_mirrored(&placed, axis);
-                        if ui::choice(ui, name, on).tip(text::panel("mirror_axis")).clicked() {
+                        if ui::choice(ui, name, false).tip(text::panel("flip_axis")).clicked() {
                             asked = Some(axis);
                         }
                     }
                 });
             });
-            self.mirroring = open;
-            match asked.map(|axis| crate::console::mirrored(&placed, axis)) {
-                Some(Ok(command)) => self.apply(editor, command, true),
-                Some(Err(why)) => self.status = why,
-                None => {}
+            self.flipping = open;
+            if let Some(axis) = asked {
+                self.apply(editor, crate::console::flipped(&placed, axis), true);
             }
         }
         // What a file opened had that the editor could not take.

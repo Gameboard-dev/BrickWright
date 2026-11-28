@@ -54,7 +54,7 @@ A **Circle**, an **Ellipse** and a **Torus** are one form under three names, wit
 
 **Slice** is a white button at the top right of the view, under Multi-select. It cuts a part out of the selected form by up to three planes, one across each of its axes: X first, then Y, then Z. While it is on, the corner of the view says what to do next, under short headings.
 
-**Mirror** is a white button under Slice. It opens a small window with a button for X, Y and Z, the axes of the selected form's grid. A button makes the form its own mirror image along that axis: the low side is kept and the high side becomes its image. A lit button is an axis the form is mirrored along now, and pressing it again takes the mirror back. It does what `/mirror` does in the console, and is refused in the same words for a form whose bricks the mirror would cut in two.
+**Flip** is a white button under Slice. It opens a small window beside it with a button for X, Y and Z, the axes of the selected form's grid. Each press flips the form along that axis: it becomes its mirror image about the middle of its box, so an arch flipped along Z stands on its crown. Pressed again, it flips back. It does what `/flip` does in the console.
 
 1. Move the pointer over the form. A line round its surface shows where a plane across X would go: red for X, green for Y and blue for Z, as the axes are coloured. Rows of black lines, edged in pale, show every other place the plane can go as it snaps now; a brick's own edges are grey with no pale edge. Click to keep the plane there.
 2. The planes kept so far split the form into parts: two after one plane, four after two, eight after three. The part under the pointer is darkened. Click it to cut it out, which ends the tool.
@@ -120,13 +120,13 @@ There are two levels to build at, and the panel's **Work on** dropdown chooses w
 - **Within a grid** is for the forms on a grid. A form keeps to its grid's lattice: whole microbricks and quarter turns. Clicking a form selects it. Dragging it moves it by whole microbricks. Holding the arrows key shows arrows along the grid's own axes, which move it the same way. A tap of the turning key is a quarter turn, and holding it shows the box whose faces stand the form another way. The blue dots resize it.
 - **Whole grids** is for a grid with everything on it. A grid can stand anywhere in the world at any angle. Clicking a form selects its whole grid, and the panel shows the grid's settings only. Dragging moves the grid over the ground. Holding the arrows key shows arrows along the world's axes, which move it along one. Holding the turning key shows the rings, which turn it by any angle.
 
-## The console: mirror and the ground's grid
+## The console: flip and the ground's grid
 
-Some things are done now and then and would otherwise each need a button. They are typed instead. Mirroring has a button as well, the Mirror tool above. Press the key under Escape (`` ` ``) in the view and the console opens at the top left of the view: a line to type on, with what was typed and answered above it. Every command begins with `/`; a line without one is no command, and the console says so. Enter carries the line out, and the console stays open for the next. The up arrow brings back the command entered before, and again the one before that; the down arrow goes forward again, and past the latest it leaves the bare slash. The same key closes it, and so does Escape. A command that cannot be carried out is answered with what to type instead.
+Some things are done now and then and would otherwise each need a button. They are typed instead. Flipping has a button as well, the Flip tool above. Press the key under Escape (`` ` ``) in the view and the console opens at the top left of the view: a line to type on, with what was typed and answered above it. Every command begins with `/`; a line without one is no command, and the console says so. Enter carries the line out, and the console stays open for the next. The up arrow brings back the command entered before, and again the one before that; the down arrow goes forward again, and past the latest it leaves the bare slash. The same key closes it, and so does Escape. A command that cannot be carried out is answered with what to type instead.
 
 | Command | What it does |
 |---|---|
-| `/mirror x` | Makes the selected form its own mirror image along that axis of its grid (`x`, `y` or `z`). The low side is kept and the high side becomes its image. Typed again, it is taken back. |
+| `/flip x` | Flips the selected form along that axis of its grid (`x`, `y` or `z`): it becomes its mirror image about the middle of its box. Typed again, it flips back. |
 | `/grid`, `/grid 2` | Hides the grid on the ground, or shows it. The editor starts with it shown, one microbrick to a cell. With a number, its cells are that many microbricks across. Every tenth line is heavier. |
 | `/brickcount` | Says how many bricks the build is. |
 | `/gridcount` | Says how many grids the build is, as it goes to the game: the world's own grid, if anything is on it, and each turned grid. Grids that are turned alike and whose microbricks line up are counted as the one grid they are made into. |
@@ -135,9 +135,9 @@ Some things are done now and then and would otherwise each need a button. They a
 | `/set_preview` | For working on the editor itself, and there only in an editor run where it was built: shows the selected form's box, and the face, edge or corner clicked is where its kind's picture is taken from; the form as it is now is what its kind starts as. See below. |
 | `/help` | Lists the commands. |
 
-A small example: select an upright arch and type `/mirror z`. Its lower half is kept and copied upward, which gives the two sides of an hourglass. Turning, undo, redo, removing and fitting the view have keys and buttons of their own, so they are not commands.
+A small example: select an upright arch and type `/flip z`. It stands on its crown, in the same box. Turning, undo, redo, removing and fitting the view have keys and buttons of their own, so they are not commands.
 
-Mirroring and flipping are done to the form's exact outline, before it is laid on the grid, so a mirrored form is laid out with the same care as any other, and its bricks are its own mirror image. A form remembers its flips and mirrors along its own axes, so turning it afterwards turns the whole of it.
+Flipping is done to the form's exact outline, before it is laid on the grid, so a flipped form is laid out with the same care as any other, and its bricks are the mirror image of the unflipped form's. A form remembers its flips along its own axes, so turning it afterwards turns the whole of it.
 
 The console closes with the key that opened it, with Escape, or with a click anywhere outside it.
 

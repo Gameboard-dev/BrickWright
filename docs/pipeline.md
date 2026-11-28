@@ -131,7 +131,7 @@ It is built on cuts like the sphere's. Seen from above, every level of it is cir
 
 Each corner is then in the solid or out of it, by its ring and its height, and each box is filled with the bricks that have its corners in the solid for their own. Most boxes take one brick. A box at the bottom of a dip in the surface has all four of its lower corners in the solid and two of its upper ones, across from each other, which no brick has: it takes two bricks, each a corner of a box, that meet along an edge. A box at the top of a ridge takes two likewise. Neighbouring boxes share their corners, so the surface has no steps whichever way the outline turns. The part nearest the axis is the coarsest, since the rings are furthest apart there. Near the axis the rings are far apart, and a wall that climbs steeply between two of them would touch each at a different height and no box between. So a ring is also taken to be in the wall at every height the curve is at while it is between that ring's two neighbours: the wall is then whole, and thicker than asked where it is steep and the rings are few. A box that a thin wall crosses so that no bricks have its corners is filled as the nearest pattern that some bricks have, which is a little more than the wall and leaves no hole.
 
-Such a form gives its bricks as they are, beside or in place of slabs (`Solid` in [core/src/solid.rs](../core/src/solid.rs)). It can be flipped like any other form. It can be mirrored only along an axis where no brick would have to be cut in two, and the console says so otherwise.
+Such a form gives its bricks as they are, beside or in place of slabs (`Solid` in [core/src/solid.rs](../core/src/solid.rs)). It can be flipped like any other form.
 
 ## Depth makes bricks, and bricks are joined
 

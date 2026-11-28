@@ -123,17 +123,6 @@ impl Solid {
         }
         (low, high)
     }
-
-    /// Whether the solid can be made its own mirror image across the plane
-    /// where coordinate `axis` is half of `twice`. Slabs always can: their
-    /// outlines are mirrored before they are laid. A brick that lies
-    /// across the plane cannot be cut in two, so it must be its own image.
-    /// A part at an angle cannot be cut along the plane at all.
-    pub fn mirrors(&self, axis: usize, twice: i32) -> bool {
-        let crosses = |b: &&Brick| 2 * b.min[axis] < twice && 2 * b.max()[axis] > twice;
-        self.parts.is_empty()
-            && self.bricks.iter().filter(crosses).all(|b| b.across(axis, twice) == *b)
-    }
 }
 
 /// The two axes of the plane across `axis`, in order: y and z across x, x
@@ -326,62 +315,27 @@ pub fn fits(region: &Region) -> bool {
     laid(region).1
 }
 
-/// A solid seen across a plane: the plane across which coordinate `axis`
-/// is half of `twice`. Flipped, everything is where its image was. With
-/// `both`, what is on the low side of the plane is kept and the high side is
-/// its image, which makes the solid its own mirror image (see
-/// [`Solid::mirrors`] for the bricks that allows).
-pub fn across(solid: Solid, axis: usize, twice: i32, both: bool) -> Solid {
-    // A part is flipped with its frame, and stays as it is where the solid
-    // is to be its own image, which a solid with parts is never asked.
+/// A solid flipped across a plane: the plane across which coordinate
+/// `axis` is half of `twice`. Everything is where its image was.
+pub fn across(solid: Solid, axis: usize, twice: i32) -> Solid {
+    // A part is flipped with its frame.
     let flipped = |part: Part| Part {
         frame: part.frame.across(axis, twice),
-        solid: across(part.solid, 0, 0, false),
+        solid: across(part.solid, 0, 0),
     };
-    let parts = match both {
-        true => solid.parts,
-        false => solid.parts.into_iter().map(flipped).collect(),
-    };
+    let parts = solid.parts.into_iter().map(flipped).collect();
     let slabs = solid.slabs;
-    let bricks = solid.bricks.iter().flat_map(|brick| {
-        let image = brick.across(axis, twice);
-        // Kept and mirrored: a brick below the plane, and its image. A
-        // brick across the plane is its own image, and is kept once.
-        let below = 2 * brick.max()[axis] <= twice;
-        let across = 2 * brick.min[axis] < twice && !below;
-        match (both, below, across) {
-            (false, ..) => vec![image],
-            (true, true, _) => vec![*brick, image],
-            (true, false, true) => vec![*brick],
-            (true, false, false) => Vec::new(),
-        }
-    });
-    let bricks = bricks.collect();
+    let bricks = solid.bricks.iter().map(|brick| brick.across(axis, twice)).collect();
     let mut out = Vec::with_capacity(slabs.len());
     for slab in slabs {
         if slab.axis != axis {
             // The plane cuts the slab's own plane along a line.
             let (u, _) = plane_axes(slab.axis);
             let within = if axis == u { 0 } else { 1 };
-            let region =
-                Region::Across { region: Box::new(slab.region), axis: within, twice, both };
+            let region = Region::Across { region: Box::new(slab.region), axis: within, twice };
             out.push(Slab { region, ..slab });
-        } else if !both {
-            out.push(Slab { from: twice - slab.to, to: twice - slab.from, ..slab });
         } else {
-            // Through the slab's depth. The part of it below the plane is
-            // kept, with its image above: one slab if that part reaches
-            // the plane, two if it stops short.
-            let reach = slab.to.min((twice + 1) / 2);
-            if reach <= slab.from {
-                continue;
-            }
-            if 2 * reach >= twice {
-                out.push(Slab { to: twice - slab.from, ..slab });
-            } else {
-                out.push(Slab { from: twice - reach, to: twice - slab.from, ..slab.clone() });
-                out.push(Slab { to: reach, ..slab });
-            }
+            out.push(Slab { from: twice - slab.to, to: twice - slab.from, ..slab });
         }
     }
     Solid { slabs: out, bricks, parts, reach: solid.reach }

@@ -73,12 +73,11 @@ pub enum Command {
         id: u32,
         quarter: u8,
     },
-    /// Which of its own axes a form is flipped along and is made its own
-    /// mirror image along, as bits: 1 for x, 2 for y, 4 for z.
+    /// Which of its own axes a form is flipped along, as bits: 1 for x, 2
+    /// for y, 4 for z.
     Fold {
         id: u32,
         flip: u8,
-        mirror: u8,
     },
     Paint {
         id: u32,
@@ -442,8 +441,8 @@ impl Editor {
                             return Err(FULL.into());
                         };
                         self.document.change(id, |new| {
-                            (new.quarter, new.flip, new.mirror, new.material) =
-                                (placed.quarter, placed.flip, placed.mirror, placed.material)
+                            (new.quarter, new.flip, new.material) =
+                                (placed.quarter, placed.flip, placed.material)
                         });
                         pasted.insert(id);
                     }
@@ -590,8 +589,8 @@ impl Editor {
                     .ok_or_else(|| missing(id))?;
                 overlap::push_away(&mut self.document, id);
             }
-            Command::Fold { id, flip, mirror } => {
-                let fold = |placed: &mut Placed| (placed.flip, placed.mirror) = (flip, mirror);
+            Command::Fold { id, flip } => {
+                let fold = |placed: &mut Placed| placed.flip = flip;
                 self.document.change(id, fold).ok_or_else(|| missing(id))?;
                 overlap::push_away(&mut self.document, id);
             }
@@ -980,7 +979,7 @@ mod tests {
             Command::Move { id: 99, at: [0; 3] },
             Command::Paint { id: 99, colour: [0; 4] },
             Command::Turn { id: 99, by: 2 },
-            Command::Fold { id: 99, flip: 1, mirror: 0 },
+            Command::Fold { id: 99, flip: 1 },
             Command::MoveGrid { grid: 99, at: [0.0; 3] },
             Command::TurnGrid { grid: 99, turn: UPRIGHT },
             Command::OwnGrid { id: 99 },

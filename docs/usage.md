@@ -24,7 +24,7 @@ All sizes and places are in microbricks.
 | `--hidden` | Opens no window. Needs `--screenshot`, `--bench`, `--copy`, `--save-world` or `--claude`. |
 | `--screenshot <file>` | With `--hidden`: draws one frame and writes it as a PNG. |
 | `--panel` | With `--screenshot`: shows the panel over the scene, as the window does. Without it the picture is the scene alone. |
-| `--show <what>` | With `--screenshot`: draws what the window shows only on request over the selected form. Any of `rulers`, `arrows` (as with the arrows key held), `rings` (as with the gyroscope key held) `controls` (the Controls menu), `console` (the line commands are typed on), `grid` (the grid on the ground), `grids` (as after `/debug grids`, with the middle of the picture pointed at), `slice` (the Slice tool, with the middle of the picture pointed at: its X plane is shown there) `slice-choose` (the same, clicked there once to keep the plane, so that the part under the pointer is shown darkened) and `mirror` (the Mirror tool's window), with commas between. The Controls menu and the console need `--panel`. |
+| `--show <what>` | With `--screenshot`: draws what the window shows only on request over the selected form. Any of `rulers`, `arrows` (as with the arrows key held), `rings` (as with the gyroscope key held) `controls` (the Controls menu), `console` (the line commands are typed on), `grid` (the grid on the ground), `grids` (as after `/debug grids`, with the middle of the picture pointed at), `slice` (the Slice tool, with the middle of the picture pointed at: its X plane is shown there) `slice-choose` (the same, clicked there once to keep the plane, so that the part under the pointer is shown darkened) and `flip` (the Flip tool's window), with commas between. The Controls menu and the console need `--panel`. |
 | `--bench <frames>` | With `--hidden`: draws that many frames while turning the camera once round the scene, and prints how long a frame takes. |
 | `--no-vsync` | Draws as fast as the card can, not at the screen's rate. For measuring frame times in the window. |
 | `--spin` | Turns the camera steadily, so that frames are drawn without input. For measuring frame times. |
@@ -100,11 +100,11 @@ Changed keys are kept in `controls.json` in the program's own folder (`%LOCALAPP
 | W A S D, Q E | Fly: forward, left, back, right, down, up. Forward is the way the camera looks. |
 | Shift, with a fly key | Flies four times as fast. |
 | F | Fit view: puts the camera back where it takes in the selected form, or its whole grid where whole grids are worked on. With no form selected, it takes in everything. |
-| ` (the key under Escape) | Opens the console at the top left of the view, and closes it. Commands are typed in it: `/mirror x`, `/grid 2`, `/help` for the list. |
+| ` (the key under Escape) | Opens the console at the top left of the view, and closes it. Commands are typed in it: `/flip x`, `/grid 2`, `/help` for the list. |
 | Ctrl+Z, Ctrl+Y | Undo and redo. |
 | Delete | Removes every selected form. |
 | The Multi-select button, then drag or click | A drag draws a rectangle and selects every form whose middle is in it, with those already selected; the tool then goes off. While it is on, a click on a form adds it or lets it go. For whole grids, every form on each grid. Forms or grids selected together are dragged, moved by the arrows, turned by the rings and resized with Shift together. |
 | The Slice button, then move, click and the wheel | Cuts a part out of the selected form: a click keeps a plane across X, then the part under the pointer is darkened and a click cuts it out. The wheel snaps the plane more finely or more coarsely. A right click passes over a plane or a cut and goes on to Y, then Z. Escape, or a click on another form or the ground, leaves the tool. |
-| The Mirror button, then X, Y or Z | Makes the selected form its own mirror image along that axis of its grid, or takes the mirror back. As `/mirror x` in the console. |
+| The Flip button, then X, Y or Z | Flips the selected form along that axis of its grid, about the middle of its box; pressed again, it flips back. As `/flip x` in the console. |
 | Ctrl+C | Copies the selected forms, to paste in the editor, and puts them on the clipboard as a prefab to paste in Brickadia. |
 | Ctrl+V | Adds what was copied beside where it was copied from, and selects it. |

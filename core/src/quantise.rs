@@ -522,8 +522,7 @@ mod tests {
             Box::new(Region::Rect { low: [-30.0, -9.0], high: [31.0, 20.0] }),
             Box::new(oval.clone()),
         );
-        let folded =
-            Region::Across { region: Box::new(ring.clone()), axis: 0, twice: 7, both: true };
+        let folded = Region::Across { region: Box::new(ring.clone()), axis: 0, twice: 7 };
         for region in [disc(3.0), disc(90.5), oval, ring, frame, folded] {
             let (low, high) = region.bounds();
             let (low, high) = ([low[0] - 2, low[1] - 2], [high[0] + 2, high[1] + 2]);
