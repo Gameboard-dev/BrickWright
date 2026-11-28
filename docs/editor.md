@@ -111,6 +111,7 @@ Some things are done now and then and would otherwise each need a button. They a
 | `/gridcount` | Says how many grids the build is, as it goes to the game: the world's own grid, if anything is on it, and each turned grid. Grids that are turned alike and whose microbricks line up are counted as the one grid they are made into. |
 | `/debug grids` | Looks into grids, or stops. While it is on, a line at the bottom left of the view says so. Point at a form, and that form and every other form on its grid glow white, with their own colours still showing, and a white frame is drawn round the grid's box. |
 | `/clear` | Wipes away what was typed and answered in the console. |
+| `/set_preview` | For working on the editor itself: makes the selected form, as it is now, what its kind starts as when added, and takes its picture in the panel again. See below. |
 | `/help` | Lists the commands. |
 
 A small example: select an upright arch and type `/mirror z`. Its lower half is kept and copied upward, which gives the two sides of an hourglass. Turning, undo, redo, removing and fitting the view have keys and buttons of their own, so they are not commands.
@@ -118,6 +119,12 @@ A small example: select an upright arch and type `/mirror z`. Its lower half is 
 Mirroring and flipping are done to the form's exact outline, before it is laid on the grid, so a mirrored form is laid out with the same care as any other, and its bricks are its own mirror image. A form remembers its flips and mirrors along its own axes, so turning it afterwards turns the whole of it.
 
 The commands are the rows of one table in [app/src/console.rs](../app/src/console.rs), and what each does is in [app/languages/en.json](../app/languages/en.json) under `console`.
+
+### What a form starts as, and its picture
+
+Each form starts with the usual values of its table, but where its preview says otherwise, and its picture in the panel is taken as the preview says ([app/src/previews.rs](../app/src/previews.rs)). The previews are kept in [app/assets/previews.json](../app/assets/previews.json), which is built into the editor: for each form that has one, the settings that differ from its table, and where the camera stands for its picture. The camera stands at the middle of one of the six faces of the form's box or at one of its eight corners, written as which way it is from the box's middle along x, y and z: `[1, -1, 1]` is the corner at high x, low y and the top, and `[0, 0, 1]` is over the middle of the top. A form with no preview is pictured from in front, to the right and a little above. A corner sees a box as it is: a flat form such as a circle, whose box is many times wider than it is deep, is seen from its corner nearly edge on, and from over its top face as a ring.
+
+`/set_preview` makes a preview from the selected form as it is now. Of the fourteen faces and corners, the camera is put at the one nearest where the view's camera is, as the form's own frame has it, so a form that is turned or flipped is pictured as it is before that. The previews file in the folder the editor was built from is written, with the other forms' previews as they were, and the form's picture in the panel is taken again. Forms added from then on start as the preview. The file is part of the source, so the change is kept by committing it. An editor built elsewhere, or the web page, has no such folder: the preview is then used until the editor closes, and the console says why it was not written.
 
 ## The ground
 

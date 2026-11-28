@@ -11,6 +11,7 @@
 use crate::editor::Editor;
 use crate::fly::Fly;
 use crate::panel::Panel;
+use crate::previews::Previews;
 use crate::stage::Stage;
 use brickwright_core::document::Document;
 use brickwright_core::form::Form;
@@ -19,10 +20,6 @@ use brickwright_render::{wgpu, Gpu, Renderer};
 /// How many pixels a picture is along each side: twice the points it is
 /// shown at, so that it is sharp on a dense screen too.
 const SIDE: u32 = 2 * crate::ui::THUMB as u32;
-
-/// Where the camera stands, as `--view` gives it: round to the right of the
-/// front, a little above, and as far off as takes the whole form in.
-const VIEW: [f32; 3] = [-60.0, 25.0, 1.0];
 
 /// The format a picture is drawn in: sRGB bytes, which egui shows as they
 /// are.
@@ -49,11 +46,14 @@ impl Thumbs {
         gpu: &Gpu,
         painter: &mut egui_wgpu::Renderer,
         panel: &mut Panel,
+        previews: &Previews,
     ) {
         for index in std::mem::take(&mut panel.wanted) {
             let key = Form::KEYS[index];
-            let form = Form::new(key).expect("a form's key");
-            let picture = thumbs.get_or_insert_with(|| Thumbs::new(gpu)).draw(gpu, painter, form);
+            let form = previews.form(key).expect("a form's key");
+            let thumbs = thumbs.get_or_insert_with(|| Thumbs::new(gpu));
+            let picture =
+                thumbs.draw(gpu, painter, form, |low, high| previews.view(key, low, high));
             panel.thumbs[index] = Some(picture);
         }
         if panel.thumbs.iter().all(Option::is_some) {
@@ -74,6 +74,7 @@ impl Thumbs {
         gpu: &Gpu,
         painter: &mut egui_wgpu::Renderer,
         form: Form,
+        view: impl Fn([f32; 3], [f32; 3]) -> [f32; 3],
     ) -> egui::TextureId {
         // egui takes a picture as bytes already made ready for the screen,
         // and the renderer makes them so only when it draws into an sRGB
@@ -97,7 +98,7 @@ impl Thumbs {
         self.editor.document = Document::of(form);
         self.stage.sync(&self.editor, gpu, &mut self.renderer);
         let (low, high) = self.renderer.bounds().expect("a form has bricks");
-        let camera = Fly::framing(low, high, VIEW).camera();
+        let camera = Fly::framing(low, high, view(low.to_array(), high.to_array())).camera();
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         self.renderer.draw(gpu, &mut encoder, &drawn, (SIDE, SIDE), &camera);
         // Sent at once: the camera is written to the card when the frame

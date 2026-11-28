@@ -2544,6 +2544,10 @@
     "debug": "Looks into grids, or stops. While it is on, point at a form: that form and every other form on its grid glow white, and a white frame is drawn round the grid's box.",
     "debug_hint": "Looking into grids. Point at a form to light it up, with every other form on the same grid, and to see the grid's box as a white frame. Type /debug grids again to stop.",
     "clear": "Wipes away what was typed and answered in the console.",
+    "set_preview": "For working on the editor itself. Makes the selected form, as it is now, what its kind starts as when added, and takes its picture in the panel again from the face or corner of its box nearest the camera. It is written into assets/previews.json in the folder the editor was built from, so that it can be committed.",
+    "preview_set": "{form} now starts as the selected one, pictured from {view}. Written to {file}: commit it to keep it.",
+    "preview_unwritable": "The preview is used until the editor closes, but could not be written to {file}: {why}. Only an editor built from its source folder can write it.",
+    "preview_web": "The preview is used until the page closes. A web page cannot write the source folder's previews: run the editor built from its source folder to keep it.",
     "word": "/{word} needs one word after it. Type /help to see which."
   },
   "turning": {

@@ -247,6 +247,9 @@ pub struct Editor {
     pub backdrop: Vec<Brick>,
     undo: Vec<Document>,
     redo: Vec<Document>,
+    /// What each form starts as when it is added, and how its picture is
+    /// taken (see [`crate::previews`]).
+    pub previews: crate::previews::Previews,
 }
 
 impl Editor {
@@ -459,7 +462,7 @@ impl Editor {
                 self.selected = None;
             }
             Command::Add { form, grid, at } => {
-                let made = Form::new(&form).ok_or_else(|| {
+                let made = self.previews.form(&form).ok_or_else(|| {
                     format!("{form} is not a form. The forms are: {}.", Form::KEYS.join(", "))
                 })?;
                 // A form with dots under its feet is set down above the

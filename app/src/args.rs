@@ -173,10 +173,10 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
 
 /// A form from `--scene`: its key, then its settings in the order of its
 /// table, as `cube:17x4x9:2` or `circle:24x4x4:x`. Numbers are joined by
-/// `x`; a choice is written as its word. Settings left out keep their usual
-/// values.
+/// `x`; a choice is written as its word. Settings left out are as the
+/// form starts (see [`crate::previews`]).
 fn form(parts: &[&str]) -> Option<Result<Form, String>> {
-    let mut form = Form::new(parts.first()?)?;
+    let mut form = crate::previews::Previews::default().form(parts.first()?)?;
     let key = form.key();
     // A part with a digit in it is numbers joined by `x`; one without is a
     // word, which may itself be `x`.

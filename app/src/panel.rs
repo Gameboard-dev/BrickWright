@@ -209,6 +209,7 @@ impl Panel {
         view: egui::Rect,
         editor: &mut Editor,
         controls: &Controls,
+        eye: [f32; 3],
     ) {
         // While grids are looked into, how to, at the foot of the view.
         if self.debug {
@@ -256,8 +257,13 @@ impl Panel {
                 self.left_out = None;
             }
         }
-        match self.console.show(ctx, view, editor, controls) {
+        match self.console.show(ctx, view, editor, controls, eye) {
             Some(Done::Said(line)) => self.status = format!("Done: {line}"),
+            // A form's preview is new: its picture is taken again.
+            Some(Done::Preview(index, said)) => {
+                self.thumbs[index] = None;
+                self.status = said;
+            }
             // With a size, shown at that size. With none, shown if it was
             // hidden and hidden if it was shown, at the size it had.
             Some(Done::Grid(Some(size))) => self.grid = (size, true),

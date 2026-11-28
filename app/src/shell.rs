@@ -227,7 +227,13 @@ impl Shell {
             return Asked { drawn, platform: Default::default(), next: None };
         }
 
-        Thumbs::supply(&mut self.thumbs, gpu, &mut self.painter, &mut self.panel);
+        Thumbs::supply(
+            &mut self.thumbs,
+            gpu,
+            &mut self.painter,
+            &mut self.panel,
+            &self.editor.previews,
+        );
         let (editor, stage, shown, viewport) =
             (&mut self.editor, &self.stage, &mut self.panel, &mut self.viewport);
         let controls = &mut self.controls;
@@ -249,7 +255,7 @@ impl Shell {
             if shown.controls {
                 controls.show(ui.ctx(), &mut shown.controls);
             }
-            shown.commands(ui.ctx(), rest, editor, controls);
+            shown.commands(ui.ctx(), rest, editor, controls, fly.camera().eye.to_array());
             // A form that is taking long to build has its bar.
             #[cfg(not(target_arch = "wasm32"))]
             if let Some((share, began)) = stage.building() {

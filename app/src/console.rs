@@ -27,13 +27,14 @@ enum Takes {
 }
 
 /// The commands: each word, and what follows it.
-const COMMANDS: [(&str, Takes); 7] = [
+const COMMANDS: [(&str, Takes); 8] = [
     ("mirror", Takes::Axis),
     ("grid", Takes::Size),
     ("brickcount", Takes::Nothing),
     ("gridcount", Takes::Nothing),
     ("debug", Takes::Word("grids")),
     ("clear", Takes::Nothing),
+    ("set_preview", Takes::Nothing),
     ("help", Takes::Nothing),
 ];
 
@@ -57,6 +58,9 @@ pub enum Asked {
     Clear,
     /// The list of commands.
     Help,
+    /// The selected form, as it is, is what its kind starts as, pictured
+    /// from the face or corner of its box nearest the camera.
+    SetPreview,
 }
 
 /// What a line of the console asks for, or why it asks for nothing, in
@@ -98,6 +102,10 @@ pub fn parse(line: &str, selected: Option<&Placed>) -> Result<Asked, String> {
         "help" => return Ok(Asked::Help),
         "debug" => return Ok(Asked::Debug),
         "clear" => return Ok(Asked::Clear),
+        "set_preview" => {
+            selected.ok_or_else(|| text::console("no_form").replace("{word}", name))?;
+            return Ok(Asked::SetPreview);
+        }
         "brickcount" | "gridcount" => return Ok(Asked::Count(name == "gridcount")),
         _ => {}
     }
@@ -121,6 +129,9 @@ pub enum Done {
     Grid(Option<u32>),
     /// Grids are to be looked into, or no longer (see [`Asked::Debug`]).
     Debug,
+    /// The form at this place in the list of forms has a new preview,
+    /// whose picture is to be taken again, and what to say of it.
+    Preview(usize, String),
 }
 
 /// How many lines of what was typed and answered the console keeps.
@@ -156,13 +167,15 @@ impl Console {
 
     /// The console, at the top left of `view`. Enter carries the line out
     /// and the answer is written above it; the console stays open for the
-    /// next. The key that opened it closes it, and so does Escape.
+    /// next. The key that opened it closes it, and so does Escape. `eye`
+    /// is where the camera is, for `/set_preview`.
     pub fn show(
         &mut self,
         ctx: &egui::Context,
         view: egui::Rect,
         editor: &mut Editor,
         controls: &Controls,
+        eye: [f32; 3],
     ) -> Option<Done> {
         if !self.open {
             return None;
@@ -244,6 +257,7 @@ impl Console {
                 Ok(Done::Said(self.line.clone()))
             }
             Ok(Asked::Help) => Err(help()),
+            Ok(Asked::SetPreview) => set_preview(editor, eye),
             // The build as it goes to the game: the world's own grid, if
             // anything is on it, and each turned grid.
             Ok(Asked::Count(grids)) => {
@@ -279,6 +293,32 @@ impl Console {
         (self.line, self.unfocused) = ("/".into(), true);
         done.ok()
     }
+}
+
+/// Makes the selected form what its kind starts as, pictured from the face
+/// or corner of its box nearest the camera at `eye`, and writes that into
+/// the source folder's previews (see [`crate::previews`]). Says so in the
+/// console as well as the status line, with the file to commit; or why
+/// it could not be written, in which case the preview is this session's
+/// alone.
+fn set_preview(editor: &mut Editor, eye: [f32; 3]) -> Result<Done, String> {
+    let placed = *editor
+        .selected()
+        .ok_or_else(|| text::console("no_form").replace("{word}", "set_preview"))?;
+    let view = crate::previews::seen_from(&editor.document, &placed, eye)
+        .ok_or_else(|| text::console("no_form").replace("{word}", "set_preview"))?;
+    editor.previews.set(&placed.form, view);
+    let key = placed.form.key();
+    let index = brickwright_core::form::Form::KEYS
+        .iter()
+        .position(|known| *known == key)
+        .expect("a form's own key");
+    let file = editor.previews.write(key)?;
+    let said = text::console("preview_set")
+        .replace("{form}", &text::form_name(key))
+        .replace("{view}", &crate::previews::named(view))
+        .replace("{file}", &file);
+    Ok(Done::Preview(index, said))
 }
 
 /// How wide the console is, and how high its lines of answers, in points.
