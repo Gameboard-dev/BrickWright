@@ -321,12 +321,24 @@ impl Others {
     }
 
     /// Each moved by `by` in the world from where it was: a form by whole
-    /// microbricks along its grid, a grid anywhere.
-    fn moved(&self, editor: &mut Editor, begun: &mut bool, by: Vec3) {
-        for (placed, back) in &self.forms {
+    /// microbricks along its grid, a grid anywhere. The forms go in one
+    /// command with `main`, the form the drag has hold of, so that none is
+    /// stopped by another moving with it; where one would overlap a form
+    /// that is not moving, none of them moves.
+    fn moved(
+        &self,
+        editor: &mut Editor,
+        begun: &mut bool,
+        by: Vec3,
+        main: Option<(u32, [i32; 3])>,
+    ) {
+        let others = self.forms.iter().map(|(placed, back)| {
             let to = (vec3(placed.at) + *back * by).round();
-            let at = [0, 1, 2].map(|a| to[a] as i32);
-            change(editor, begun, Command::Move { id: placed.id, at });
+            (placed.id, [0, 1, 2].map(|a| to[a] as i32))
+        });
+        let moves: Vec<(u32, [i32; 3])> = main.into_iter().chain(others).collect();
+        if !moves.is_empty() {
+            change(editor, begun, Command::MoveMany(moves));
         }
         for grid in &self.grids {
             let to = kept(grid.turn, (Vec3::from(grid.at) + by).to_array());
@@ -1187,20 +1199,18 @@ impl Viewport {
                 } else {
                     view.on_level(at, grab.z).map_or(Vec3::ZERO, |now| now - *grab)
                 };
-                match alone {
+                let main = match alone {
                     // A whole grid goes where the pointer does in the
                     // world, with everything on it.
                     Some(grid) => {
                         let to = kept(grid.turn, (Vec3::from(grid.at) + by).to_array());
                         change(editor, begun, Command::MoveGrid { grid: grid.id, at: to });
+                        None
                     }
                     // The pointer's move in the world, as a move on the grid.
-                    None => {
-                        let to = whole(vec3(*was) + *back * by);
-                        change(editor, begun, Command::Move { id: *id, at: to });
-                    }
-                }
-                others.moved(editor, begun, by);
+                    None => Some((*id, whole(vec3(*was) + *back * by))),
+                };
+                others.moved(editor, begun, by, main);
             }
             Drag::Arrow { was, form, centre, axis, along, from, begun } => {
                 let far = view.along(at, *centre, *along) - *from;
@@ -1208,18 +1218,16 @@ impl Viewport {
                 // place at all, where a level grid then keeps to whole
                 // microbricks. Those selected with it go as far.
                 let far = if form.is_some() { far.round() } else { far };
-                match form {
-                    Some(placed) => {
-                        let mut to = placed.at;
-                        to[*axis] += far as i32;
-                        change(editor, begun, Command::Move { id: placed.id, at: to });
-                    }
-                    None => {
-                        let to = kept(was.turn, (Vec3::from(was.at) + *along * far).to_array());
-                        change(editor, begun, Command::MoveGrid { grid: was.id, at: to });
-                    }
+                let main = form.map(|placed| {
+                    let mut to = placed.at;
+                    to[*axis] += far as i32;
+                    (placed.id, to)
+                });
+                if main.is_none() {
+                    let to = kept(was.turn, (Vec3::from(was.at) + *along * far).to_array());
+                    change(editor, begun, Command::MoveGrid { grid: was.id, at: to });
                 }
-                self.others.moved(editor, begun, *along * far);
+                self.others.moved(editor, begun, *along * far, main);
             }
             Drag::Ring { was, middle, centre, axis, from, begun } => {
                 let Some(now) = angle(view, at, *centre, *axis) else { return };
@@ -2817,6 +2825,39 @@ mod tests {
         rig.drag(ground, ground, false);
         assert!(!rig.panel.slicing && rig.editor.selected.is_none());
         assert_eq!(rig.cube().form.cuts(), 0);
+    }
+
+    /// Forms on one grid do not overlap. A form dragged across another is
+    /// passed over it: it stays where it last was clear while the pointer
+    /// is over the other, and the other stays where it is. A form resized
+    /// into another pushes it clear, in the same step of undo.
+    #[test]
+    fn a_dragged_form_passes_over_others_and_a_grown_one_pushes_them() {
+        let mut rig = Rig::new();
+        let first = rig.cube().id;
+        let add = Command::Add { form: "cube".into(), grid: Some(0), at: Some([20, 0, 0]) };
+        let second = rig.editor.apply(add).unwrap().unwrap();
+        let at = |rig: &Rig, id| rig.editor.document.get(id).unwrap().at;
+        let grab = rig.top();
+        // Part way, over the second cube: the first stops short of it.
+        rig.drag(rig.at(grab), rig.at(grab + Vec3::new(16.0, 0.0, 0.0)), false);
+        assert!(at(&rig, first)[0] < 16, "not moved onto it: {:?}", at(&rig, first));
+        assert_eq!(at(&rig, second), [20, 0, 0], "the other stays");
+        // Past it, clear again: there.
+        rig.editor.apply(Command::Move { id: first, at: [0, 0, 0] }).unwrap();
+        rig.drag(rig.at(grab), rig.at(grab + Vec3::new(40.0, 0.0, 0.0)), false);
+        assert_eq!((at(&rig, first), at(&rig, second)), ([40, 0, 0], [20, 0, 0]));
+        // Resized into it, the first pushes the second clear.
+        rig.editor.apply(Command::Move { id: first, at: [0, 0, 0] }).unwrap();
+        rig.editor.apply(Command::Move { id: second, at: [14, 0, 0] }).unwrap();
+        let get = |rig: &Rig, id| *rig.editor.document.get(id).unwrap();
+        assert!(!brickwright_core::overlap::overlap(&get(&rig, first), &get(&rig, second)));
+        rig.pull(|h| h.axis == 0 && h.high, 4.0, true);
+        let (a, b) = (get(&rig, first), get(&rig, second));
+        assert!(!brickwright_core::overlap::overlap(&a, &b), "pushed clear");
+        assert!(b.at[0] > 14 && b.at[1] == 0 && b.at[2] == 0, "along x: {:?}", b.at);
+        rig.editor.apply(Command::Undo).unwrap();
+        assert_eq!(at(&rig, second), [14, 0, 0], "one step takes back the push too");
     }
 
     /// Where whole grids are worked on, the grids selected together are

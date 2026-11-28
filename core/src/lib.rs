@@ -9,6 +9,7 @@ pub mod faces;
 pub mod form;
 pub mod merge;
 pub mod numbered;
+pub mod overlap;
 pub mod quantise;
 pub mod raw;
 pub mod region;

@@ -8,6 +8,7 @@
 use crate::stage::stands;
 use brickwright_core::document::{Document, Grid, Placed, Turn, UPRIGHT};
 use brickwright_core::form::{Form, UNPAINTED};
+use brickwright_core::overlap;
 use brickwright_core::shape::compose;
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat4, Quat, Vec3};
@@ -51,11 +52,16 @@ pub enum Command {
         id: u32,
         form: Form,
     },
-    /// A form's place on its grid.
+    /// A form's place on its grid. Refused where it would overlap another
+    /// form on its grid (see `brickwright_core::overlap`).
     Move {
         id: u32,
         at: [i32; 3],
     },
+    /// Several forms' places on their grids at once, as forms selected
+    /// together are dragged: refused where one would overlap a form that
+    /// is not moved with it, and never for meeting one that is.
+    MoveMany(Vec<(u32, [i32; 3])>),
     /// A form turned on its grid by `by`, one of the game's 24
     /// orientations, about the middle of its box.
     Turn {
@@ -442,6 +448,8 @@ impl Editor {
                         pasted.insert(id);
                     }
                 }
+                // Set down where others are, it stands on top of them.
+                pasted.iter().for_each(|id| overlap::raise_clear(&mut self.document, *id));
                 // What was pasted is selected, to be moved where it is wanted.
                 self.selected = pasted.iter().next_back().copied();
                 self.also = pasted;
@@ -486,6 +494,8 @@ impl Editor {
                     }
                 };
                 let id = self.document.add(made, grid, at, UNPAINTED).ok_or(FULL)?;
+                // Set down where others are, it stands on top of them.
+                overlap::raise_clear(&mut self.document, id);
                 (self.selected, self.also) = (Some(id), BTreeSet::new());
                 added = Some(id);
             }
@@ -505,6 +515,7 @@ impl Editor {
                 self.document.change(id, |placed| placed.form = form);
                 let now = foot(&self.document).unwrap_or(was);
                 self.document.change(id, |placed| placed.at[2] += was - now);
+                overlap::push_away(&mut self.document, id);
             }
             Command::Set { id, key, value } => {
                 let form = self.document.get(id).ok_or_else(|| missing(id))?.form;
@@ -536,9 +547,26 @@ impl Editor {
                     changed.set(depth, if square { start } else { changed.get(thick) });
                 }
                 self.document.change(id, |placed| placed.form = changed);
+                overlap::push_away(&mut self.document, id);
             }
-            Command::Move { id, at } => {
-                self.document.change(id, |placed| placed.at = at).ok_or_else(|| missing(id))?;
+            command @ (Command::Move { .. } | Command::MoveMany(_)) => {
+                let moves = match command {
+                    Command::Move { id, at } => vec![(id, at)],
+                    Command::MoveMany(moves) => moves,
+                    _ => unreachable!("matched above"),
+                };
+                for &(id, at) in &moves {
+                    if self.document.change(id, |placed| placed.at = at).is_none() {
+                        self.document = before;
+                        return Err(missing(id));
+                    }
+                }
+                let ids: Vec<u32> = moves.iter().map(|(id, _)| *id).collect();
+                let met = |id: &u32| Some((*id, overlap::clash(&self.document, *id, &ids)?));
+                if let Some((id, met)) = ids.iter().find_map(met) {
+                    self.document = before;
+                    return Err(format!("form {id} would overlap form {met}: forms on one grid do not overlap. Move it somewhere clear, or put it on a grid of its own."));
+                }
             }
             Command::Turn { id, by } => {
                 // A form turns about the middle of its box, not about its
@@ -554,15 +582,18 @@ impl Editor {
                     }
                 };
                 self.document.change(id, turn).ok_or_else(|| missing(id))?;
+                overlap::push_away(&mut self.document, id);
             }
             Command::Orient { id, quarter } => {
                 self.document
                     .change(id, |placed| placed.quarter = quarter)
                     .ok_or_else(|| missing(id))?;
+                overlap::push_away(&mut self.document, id);
             }
             Command::Fold { id, flip, mirror } => {
                 let fold = |placed: &mut Placed| (placed.flip, placed.mirror) = (flip, mirror);
                 self.document.change(id, fold).ok_or_else(|| missing(id))?;
+                overlap::push_away(&mut self.document, id);
             }
             Command::Paint { id, colour } => {
                 self.document
