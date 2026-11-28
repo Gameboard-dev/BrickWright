@@ -82,7 +82,7 @@ pub const PRESETS: [(&str, [[i64; 2]; POINTS]); 8] = [
     ("sombrero", [[0, 30], [16, 4], [30, 7], [36, 12]]),
     ("onion", [[16, 0], [22, 6], [28, 22], [0, 56]]),
     ("bell", [[30, 0], [21, 12], [14, 22], [0, 44]]),
-    ("vase", [[10, 0], [18, 16], [8, 35], [13, 44]]),
+    ("vase", [[7, 2], [22, 32], [13, 48], [21, 60]]),
     ("bowl", [[0, 0], [22, 6], [29, 18], [30, 24]]),
     ("cone", [[30, 0], [20, 20], [15, 30], [0, 60]]),
     ("tube", [[20, 0], [20, 6], [20, 20], [20, 40]]),
@@ -340,6 +340,12 @@ impl Revolve {
     /// each step of the outline it is at least twice what the rings are
     /// `apart`, by how steep the step is, and a microbrick for rounding.
     /// A level wall needs nothing more, and an upright one twice the gap.
+    ///
+    /// The wall is never made so thick for its bricks' sake that it
+    /// reaches the axis: by each step it is thinner than the step is far
+    /// from the axis, by a microbrick. The rings are furthest apart next
+    /// to the axis, and a pillar's wall made thick enough for those would
+    /// fill the pillar, which is then not hollow at all.
     fn walled(outline: &[Point], solid: &[i32], far: f64, asked: f64, apart: f64) -> Vec<i32> {
         let (Some(&low), Some(&high)) = (solid.first(), solid.last()) else { return Vec::new() };
         // Whether each height from the lowest in the solid to the highest
@@ -354,7 +360,8 @@ impl Revolve {
             // By this step the wall is as thick as asked, or as thick as
             // its bricks need: see above.
             let steep = step[1].abs() / long.sqrt().max(1e-12);
-            let thick = asked.max(2.0 * apart * steep + 1.0);
+            let needed = (2.0 * apart * steep + 1.0).min(a[0].min(b[0]) - 1.0);
+            let thick = asked.max(needed);
             if a[0].min(b[0]) - thick > far || far > a[0].max(b[0]) + thick {
                 continue;
             }
@@ -1020,6 +1027,31 @@ mod tests {
                 let far = outline.iter().map(|p| (p[0] - at[0]).hypot(p[1] - at[1]));
                 let far = far.fold(f64::MAX, f64::min);
                 assert!(far <= wall.thickness as f64 + 6.0, "{name}: {brick:?} is {far:.1} off");
+            }
+        }
+    }
+
+    /// A hollow pillar is open down its axis: a vortex whose pillar is 10
+    /// from the axis, with a wall 4 thick, has no brick at its axis at any
+    /// height, and has its wall at every height.
+    #[test]
+    fn a_hollow_pillar_is_open_down_its_axis() {
+        for points in [[[10, 0], [11, 9], [16, 29], [40, 48]], PRESETS[7].1] {
+            let vortex = Revolve { hollow: 1, thickness: 4, ..Revolve::default() }.preset(points);
+            let bricks = vortex.solid([0; 4]).bricks;
+            // A place in sixteenths of a microbrick, on no brick's face.
+            let held = |x: i64, z: i64| {
+                let p = [16 * x + 5, 3, 16 * z + 7];
+                bricks.iter().any(|b| {
+                    let at: [i64; 3] = std::array::from_fn(|a| p[a] - 16 * b.min[a] as i64);
+                    let ext: [i64; 3] = std::array::from_fn(|a| 16 * b.ext[a] as i64);
+                    (0..3).all(|a| (0..=ext[a]).contains(&at[a]))
+                        && crate::shape::shape(b.shape).unwrap().holds(ext, at)
+                })
+            };
+            for z in 0..48 {
+                assert!(!held(0, z), "{points:?}: the axis is filled at height {z}");
+                assert!((0..40).any(|x| held(x, z)), "{points:?}: no wall at height {z}");
             }
         }
     }
