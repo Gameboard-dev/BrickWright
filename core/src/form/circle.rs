@@ -35,28 +35,16 @@ form! {
     }
 }
 
-/// A torus: a circle that starts as a round tube, 5 microbricks across,
-/// round a circle of radius 10.
-/// It has the circle's settings and is built as the circle is.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// A torus: a circle by another name, which starts as a round tube (see
+/// the editor's previews). It has the circle's settings and is built as
+/// the circle is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Torus(pub Circle);
 
 impl Torus {
     pub const KEY: &'static str = "torus";
     pub const DEPTH: Option<usize> = Circle::DEPTH;
-    pub const SETTINGS: &'static [Setting] = &Self::ROWS;
-
-    /// The circle's table, but for what a torus starts as.
-    const ROWS: [Setting; Circle::SETTINGS.len()] = {
-        let mut rows = [Circle::SETTINGS[0]; Circle::SETTINGS.len()];
-        let mut row = 0;
-        while row < rows.len() {
-            rows[row] = Circle::SETTINGS[row];
-            row += 1;
-        }
-        (rows[0].usual, rows[1].usual, rows[2].usual, rows[5].usual) = (10, 5, 5, TUBE);
-        rows
-    };
+    pub const SETTINGS: &'static [Setting] = Circle::SETTINGS;
 
     pub fn get(&self, i: usize) -> i64 {
         self.0.get(i)
@@ -84,14 +72,6 @@ impl Torus {
 
     pub fn solid(&self, colour: [u8; 4]) -> Solid {
         self.0.solid(colour)
-    }
-}
-
-impl Default for Torus {
-    fn default() -> Torus {
-        let mut circle = Circle::default();
-        (0..Self::ROWS.len()).for_each(|row| circle.set(row, Self::ROWS[row].usual));
-        Torus(circle)
     }
 }
 
@@ -302,7 +282,7 @@ mod tests {
     /// A round tube is stretched as a circle is: it reaches as far along
     /// each axis as the circle does, and is as thick as asked where it
     /// crosses each. A tube too thin to build is made the thinnest that
-    /// can be. A torus starts as a round tube.
+    /// can be.
     #[test]
     fn a_tube_is_stretched_as_a_circle_is() {
         let mut oval =
@@ -324,9 +304,6 @@ mod tests {
         assert_eq!((round.wide, round.long, round.depth, round.thickness), (0, 0, 8, 8));
         assert!(fat.handles()[0].scaled && fat.handles()[0].even.len() == 3);
         assert!(!plain.handles()[0].scaled && plain.handles()[0].even.len() == 1);
-        let torus = Torus::default();
-        assert_eq!((torus.0.profile, torus.0.thickness, torus.0.depth), (TUBE, 5, 5));
-        assert!(bricks(torus.0).iter().any(|brick| brick.shape != 0xff), "it builds as a tube");
     }
 
     #[test]

@@ -13,6 +13,7 @@
 //! only the rows' keys are accepted, each with a binding that parses, and
 //! its size is bounded. A web page keeps the usual bindings: it has no file.
 
+use crate::ui::Tip;
 use crate::{text, ui};
 use egui::{Key, RichText};
 
@@ -278,7 +279,7 @@ impl Controls {
                         }
                         ui.add_space(6.0);
                         let usual = ui.button(text::panel("controls_usual"));
-                        if usual.on_hover_text(text::panel("controls_usual_help")).clicked() {
+                        if usual.tip(text::panel("controls_usual_help")).clicked() {
                             (self.binds, self.waiting) = (ROWS.map(|row| row.usual), None);
                             self.keep();
                         }

@@ -266,9 +266,17 @@ impl App {
 impl ApplicationHandler<Wake> for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         let Some(editor) = self.editor.take() else { return };
-        let attributes = Window::default_attributes()
-            .with_title("Brickwright")
-            .with_visible(!self.options.smoke);
+        // On the desktop the window is shown once its first frame is
+        // drawn (see `user_event`). Opening the card takes most of a
+        // second, nearly all of it in the driver, and a window shown
+        // before then is blank: white where the system paints it and
+        // black where the card has yet to. Nothing can be drawn into it
+        // sooner, a loading screen included, since drawing is the card's.
+        #[cfg(not(target_arch = "wasm32"))]
+        let shown = false;
+        #[cfg(target_arch = "wasm32")]
+        let shown = true;
+        let attributes = Window::default_attributes().with_title("Brickwright").with_visible(shown);
         // The icon, at the size a title bar shows and at the larger size a
         // taskbar does. A page's icon is the page's own (`app/web/icon.svg`).
         #[cfg(not(target_arch = "wasm32"))]
@@ -325,7 +333,17 @@ impl ApplicationHandler<Wake> for App {
                         }
                     }
                     live.window.request_redraw();
+                    #[cfg(not(target_arch = "wasm32"))]
+                    let (smoke, window) = (live.options.smoke, live.window.clone());
                     self.live = Some(live);
+                    // A window not yet shown is never asked to redraw, so
+                    // its first frame is drawn here, and then it is shown
+                    // with that frame in it. The self-test's never is.
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if !smoke {
+                        self.draw(event_loop);
+                        window.set_visible(true);
+                    }
                 }
                 Err(why) => {
                     crate::log("error", &why);

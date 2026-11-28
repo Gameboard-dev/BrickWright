@@ -38,6 +38,13 @@ const COMMANDS: [(&str, Takes); 8] = [
     ("help", Takes::Nothing),
 ];
 
+/// The commands there are here: all of [`COMMANDS`], but `/set_preview`
+/// only where it can write what it makes (see [`crate::previews`]).
+fn commands() -> impl Iterator<Item = &'static (&'static str, Takes)> {
+    let writable = crate::previews::writable();
+    COMMANDS.iter().filter(move |(name, _)| *name != "set_preview" || writable)
+}
+
 /// The largest cell the ground's grid may have, in microbricks.
 const LARGEST_CELL: u32 = 1000;
 
@@ -68,7 +75,7 @@ pub enum Asked {
 pub fn parse(line: &str, selected: Option<&Placed>) -> Result<Asked, String> {
     let mut words = line.trim().trim_start_matches('/').split_whitespace();
     let word = words.next().unwrap_or("").to_ascii_lowercase();
-    let known = COMMANDS.iter().find(|(name, _)| *name == word);
+    let known = commands().find(|(name, _)| *name == word);
     let Some(&(name, takes)) = known else {
         return Err(text::console("unknown").replace("{word}", &word));
     };
@@ -188,7 +195,7 @@ impl Console {
             return None;
         }
         let mut entered = false;
-        egui::Area::new(egui::Id::unique("console"))
+        let shown = egui::Area::new(egui::Id::unique("console"))
             .order(egui::Order::Foreground)
             // There at once: it is typed into the moment it opens.
             .fade_in(false)
@@ -196,6 +203,11 @@ impl Console {
             .show(ctx, |ui| {
                 ui::console_frame().show(ui, |ui| {
                     ui.set_width(SIZE[0].min(view.width() - 44.0));
+                    // A caret as bright as the words, which blinks: the
+                    // usual one is dark, and is lost on the dark frame.
+                    ui.visuals_mut().text_cursor.stroke =
+                        egui::Stroke::new(2.0, egui::Color32::WHITE);
+                    ui.visuals_mut().text_cursor.blink = true;
                     egui::ScrollArea::vertical()
                         .max_height(SIZE[1])
                         .min_scrolled_height(SIZE[1])
@@ -243,6 +255,14 @@ impl Console {
                     entered = line.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 });
             });
+        // A press anywhere outside it closes it, as Escape does.
+        let outside = |input: &egui::InputState| {
+            let at = input.pointer.press_origin().filter(|_| input.pointer.any_pressed());
+            at.is_some_and(|at| !shown.response.rect.contains(at))
+        };
+        if !entered && ctx.input(outside) {
+            self.open = false;
+        }
         if !entered {
             return None;
         }
@@ -313,7 +333,7 @@ fn set_preview(editor: &mut Editor, eye: [f32; 3]) -> Result<Done, String> {
         .iter()
         .position(|known| *known == key)
         .expect("a form's own key");
-    let file = editor.previews.write(key)?;
+    let file = crate::previews::write(&editor.previews, key)?;
     let said = text::console("preview_set")
         .replace("{form}", &text::form_name(key))
         .replace("{view}", &crate::previews::named(view))
@@ -335,7 +355,7 @@ fn help() -> String {
         };
         format!("/{name}{after}: {}", text::console(name))
     };
-    COMMANDS.iter().map(line).collect::<Vec<_>>().join("\n")
+    commands().map(line).collect::<Vec<_>>().join("\n")
 }
 
 #[cfg(test)]

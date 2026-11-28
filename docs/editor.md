@@ -111,20 +111,31 @@ Some things are done now and then and would otherwise each need a button. They a
 | `/gridcount` | Says how many grids the build is, as it goes to the game: the world's own grid, if anything is on it, and each turned grid. Grids that are turned alike and whose microbricks line up are counted as the one grid they are made into. |
 | `/debug grids` | Looks into grids, or stops. While it is on, a line at the bottom left of the view says so. Point at a form, and that form and every other form on its grid glow white, with their own colours still showing, and a white frame is drawn round the grid's box. |
 | `/clear` | Wipes away what was typed and answered in the console. |
-| `/set_preview` | For working on the editor itself: makes the selected form, as it is now, what its kind starts as when added, and takes its picture in the panel again. See below. |
+| `/set_preview` | For working on the editor itself, and there only in an editor run where it was built: makes the selected form, as it is now, what its kind starts as when added, and takes its picture in the panel again. See below. |
 | `/help` | Lists the commands. |
 
 A small example: select an upright arch and type `/mirror z`. Its lower half is kept and copied upward, which gives the two sides of an hourglass. Turning, undo, redo, removing and fitting the view have keys and buttons of their own, so they are not commands.
 
 Mirroring and flipping are done to the form's exact outline, before it is laid on the grid, so a mirrored form is laid out with the same care as any other, and its bricks are its own mirror image. A form remembers its flips and mirrors along its own axes, so turning it afterwards turns the whole of it.
 
+The console closes with the key that opened it, with Escape, or with a click anywhere outside it.
+
 The commands are the rows of one table in [app/src/console.rs](../app/src/console.rs), and what each does is in [app/languages/en.json](../app/languages/en.json) under `console`.
 
 ### What a form starts as, and its picture
 
-Each form starts with the usual values of its table, but where its preview says otherwise, and its picture in the panel is taken as the preview says ([app/src/previews.rs](../app/src/previews.rs)). The previews are kept in [app/assets/previews.json](../app/assets/previews.json), which is built into the editor: for each form that has one, the settings that differ from its table, and where the camera stands for its picture. The camera stands at the middle of one of the six faces of the form's box or at one of its eight corners, written as which way it is from the box's middle along x, y and z: `[1, -1, 1]` is the corner at high x, low y and the top, and `[0, 0, 1]` is over the middle of the top. A form with no preview is pictured from in front, to the right and a little above. A corner sees a box as it is: a flat form such as a circle, whose box is many times wider than it is deep, is seen from its corner nearly edge on, and from over its top face as a ring.
+Each form starts with the usual values of its table, but where its preview says otherwise, and its picture in the panel is taken as the preview says ([app/src/previews.rs](../app/src/previews.rs)). The previews are kept in [app/assets/previews.json](../app/assets/previews.json), which is built into the editor, and every form has one. A preview holds the settings that differ from the form's table, and where the camera stands for the picture. A torus, for example, is a circle by another name whose preview makes it a round tube 5 across, round a circle of radius 10:
 
-`/set_preview` makes a preview from the selected form as it is now. Of the fourteen faces and corners, the camera is put at the one nearest where the view's camera is, as the form's own frame has it, so a form that is turned or flipped is pictured as it is before that. The previews file in the folder the editor was built from is written, with the other forms' previews as they were, and the form's picture in the panel is taken again. Forms added from then on start as the preview. The file is part of the source, so the change is kept by committing it. An editor built elsewhere, or the web page, has no such folder: the preview is then used until the editor closes, and the console says why it was not written.
+```json
+"torus": {
+  "view": [0, 0, 1],
+  "settings": { "radius": 10, "thickness": 5, "depth": 5, "profile": "tube" }
+}
+```
+
+The camera stands at the middle of one of the six faces of the form's box, the middle of one of its twelve edges, or one of its eight corners, as far off as takes the whole form in, and looks at the middle of the box. It is written as which way it is from the middle along x, y and z: `[0, 0, 1]` is over the middle of the top, `[1, 0, 1]` the middle of the top edge at high x, and `[1, -1, 1]` the corner at high x, low y and the top. A corner sees a box as it is, so a flat form such as a circle, whose box is many times wider than it is deep, is seen from its corner nearly edge on; from over its top it is seen as a ring. A choice is written as its word, any other setting as its number, and a form that starts as its table says has no settings at all.
+
+`/set_preview` makes a preview from the selected form as it is now. Of the twenty-six faces, edges and corners, the camera is put at the one nearest where the view's camera is, as the form's own frame has it, so a form that is turned or flipped is pictured as it is before that. Only the settings it takes to make the form again are kept: those the editor would set to as much anyway, such as a path's anchors past its last, which follow the last, are left out. The previews file in the folder the editor was built from is written, with the other forms' previews as they were, and the form's picture in the panel is taken again. Forms added from then on start as the preview. The file is part of the source, so the change is kept by committing it. The command is there only where the editor can write that file: an editor built elsewhere, or the web page, has no `/set_preview`, and `/help` does not list it.
 
 ## The ground
 
@@ -190,5 +201,9 @@ Everything that changes the document is a command, defined in [app/src/editor.rs
 The window and hidden mode draw the same frame, in [app/src/shell.rs](../app/src/shell.rs). A screenshot taken with no window shows exactly what the window would.
 
 After a change, only what changed is rebuilt ([app/src/stage.rs](../app/src/stage.rs)). A form whose settings, colour or quarter turns changed is built again. A form that only moved, or whose grid moved or turned, has its place changed on the card and builds nothing.
+
+A tooltip is written with the little of Markdown it needs ([app/src/ui.rs](../app/src/ui.rs), `written`): a blank line begins a new paragraph, a paragraph that begins `# ` is a heading, a line that begins `- ` is a point of a list, and within a line `**words**` are strong and `*words*` slanted. Nothing else is read as Markdown, so the words can ask for nothing but how they look. A test sees that every text's marks are in pairs.
+
+The window is shown once its first frame is drawn ([app/src/window.rs](../app/src/window.rs)). Opening the graphics card takes most of a second, and nearly all of it is the driver: measured on an RTX 4060 Ti, about 270 ms to start Vulkan, 250 ms to make the window's chain of frames, and 25 ms for all of the editor's own setting up and its first frame. Nothing can be drawn sooner, a loading screen included, since drawing is the card's, and a window shown before then would be blank.
 
 The window sleeps until something happens, or until egui says a frame is due: a tooltip appears a moment after the pointer comes to rest, when nothing else is happening, so that frame has to be drawn by the clock. A key held down sends no events of its own. So while a key that flies the camera is down, the view says so, and the next frame is drawn at once without waiting for an event. Without that, the camera would move only when some other event arrived, in jumps.

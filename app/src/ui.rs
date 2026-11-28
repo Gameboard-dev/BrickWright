@@ -14,6 +14,142 @@ pub fn small(words: impl Into<String>) -> RichText {
     RichText::new(words).size(SMALL).color(Color32::from_gray(190))
 }
 
+/// How wide a tooltip is at the most, in points.
+const TIP_WIDTH: f32 = 380.0;
+
+/// Room between one paragraph of a tooltip and the next, in points.
+const TIP_GAP: f32 = 7.0;
+
+/// A tooltip: words that show while the pointer is over a widget, whether
+/// it can be used or not, written as [`written`] reads them.
+pub trait Tip {
+    fn tip(self, words: impl AsRef<str>) -> Self;
+}
+
+impl Tip for egui::Response {
+    fn tip(self, words: impl AsRef<str>) -> egui::Response {
+        let words = words.as_ref();
+        self.on_hover_ui(|ui| written(ui, words)).on_disabled_hover_ui(|ui| written(ui, words))
+    }
+}
+
+/// Words written with the little of Markdown a tooltip needs. A blank line
+/// begins a new paragraph; a paragraph that begins `# ` is a heading; a
+/// line that begins `- ` is a point of a list; and within a line,
+/// `**words**` are strong and `*words*` slanted. Nothing else is read as
+/// Markdown: there are no links, pictures or markup, so the words can ask
+/// for nothing but how they look.
+///
+/// The words are the program's own, from `languages/en.json`. Each is read
+/// once from front to back, with no nesting to grow, and egui keeps the
+/// laid-out lines from one frame to the next.
+/// https://spec.commonmark.org/
+pub fn written(ui: &mut egui::Ui, words: &str) {
+    ui.set_max_width(TIP_WIDTH);
+    ui.spacing_mut().item_spacing.y = 2.0;
+    for (at, block) in words.split("\n\n").map(str::trim).enumerate() {
+        if at > 0 {
+            ui.add_space(TIP_GAP);
+        }
+        if let Some(heading) = block.strip_prefix("# ") {
+            ui.label(RichText::new(heading).strong().size(15.0));
+            continue;
+        }
+        for line in block.lines().map(str::trim) {
+            match line.strip_prefix("- ") {
+                Some(point) => {
+                    ui.horizontal_top(|ui| {
+                        ui.label("•");
+                        ui.add(egui::Label::new(styled(ui, point)).wrap());
+                    });
+                }
+                None => {
+                    ui.add(egui::Label::new(styled(ui, line)).wrap());
+                }
+            }
+        }
+    }
+}
+
+/// A line's words, strong between `**` and slanted between `*`.
+fn styled(ui: &egui::Ui, line: &str) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    for (words, strong, slanted) in spans(line) {
+        let mut part = RichText::new(words);
+        if strong {
+            part = part.strong();
+        }
+        if slanted {
+            part = part.italics();
+        }
+        part.append_to(&mut job, ui.style(), egui::FontSelection::Default, egui::Align::LEFT);
+    }
+    job
+}
+
+/// A line cut where `**` and `*` are: each piece of words, and whether it
+/// is strong and whether slanted.
+fn spans(line: &str) -> Vec<(&str, bool, bool)> {
+    let (mut spans, mut strong, mut slanted, mut rest) = (Vec::new(), false, false, line);
+    while !rest.is_empty() {
+        let plain = rest.find('*').unwrap_or(rest.len());
+        if plain > 0 {
+            spans.push((&rest[..plain], strong, slanted));
+        }
+        rest = &rest[plain..];
+        if let Some(after) = rest.strip_prefix("**") {
+            (strong, rest) = (!strong, after);
+        } else if let Some(after) = rest.strip_prefix('*') {
+            (slanted, rest) = (!slanted, after);
+        }
+    }
+    spans
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Strong and slanted words are found, and nothing else is read.
+    #[test]
+    fn a_line_is_cut_where_its_marks_are() {
+        let line = "**Pull.** Turn it *away* from you, [not a link](x) <b>nor this</b>";
+        assert_eq!(
+            spans(line),
+            [
+                ("Pull.", true, false),
+                (" Turn it ", false, false),
+                ("away", false, true),
+                (" from you, [not a link](x) <b>nor this</b>", false, false),
+            ]
+        );
+    }
+
+    /// Every text the program shows has its marks in pairs: no line is
+    /// left strong or slanted to its end.
+    #[test]
+    fn every_text_has_its_marks_in_pairs() {
+        fn walk(value: &serde_json::Value, path: &str) {
+            match value {
+                serde_json::Value::Object(map) => {
+                    map.iter().for_each(|(key, value)| walk(value, &format!("{path}.{key}")))
+                }
+                serde_json::Value::String(words) => {
+                    for line in words.lines() {
+                        let strong = line.matches("**").count();
+                        let slanted = line.replace("**", "").matches('*').count();
+                        assert!(strong % 2 == 0 && slanted % 2 == 0, "{path}: {line}");
+                    }
+                }
+                _ => {}
+            }
+        }
+        let words: serde_json::Value =
+            serde_json::from_str(include_str!("../languages/en.json")).unwrap();
+        walk(&words, "en");
+    }
+}
+
 /// A button as wide as the room it is in, with its word in bold. The fonts
 /// egui ships have no bold face, so the word is drawn twice, half a point
 /// apart, which thickens every stroke of it.
@@ -163,7 +299,7 @@ pub fn window(
             ui.add_space(24.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let close = ui.button(RichText::new("X").strong());
-                if close.on_hover_text(crate::text::panel("close")).clicked() {
+                if close.tip(crate::text::panel("close")).clicked() {
                     *open = false;
                 }
             });

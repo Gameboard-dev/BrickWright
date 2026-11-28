@@ -3,25 +3,24 @@
 //! A form starts with the usual values of its table, but where its preview
 //! says otherwise. The previews are kept in `assets/previews.json`, which
 //! is built into the editor: each form's settings that differ from its
-//! table, and where the camera stands for its picture. A form that has no
-//! preview starts as its table says, and is pictured from in front, to the
-//! right and a little above, as every form was before it had a preview.
+//! table, and where the camera stands for its picture. Every form has one.
 //!
 //! The camera for a picture stands at the middle of one of the six faces
-//! of the form's box or at one of its eight corners, as far off as takes
-//! the whole form in, and looks at the box's middle. It is written as
-//! which way it is from the middle along x, y and z: `[1, -1, 1]` is the
-//! corner at the high end of x, the low end of y and the top, and
-//! `[0, 0, 1]` is over the middle of the top.
+//! of the form's box, the middle of one of its twelve edges or at one of
+//! its eight corners, as far off as takes the whole form in, and looks at
+//! the box's middle. It is written as which way it is from the middle
+//! along x, y and z: `[1, -1, 1]` is the corner at the high end of x, the
+//! low end of y and the top, `[1, 0, 1]` the middle of the top edge at
+//! high x, and `[0, 0, 1]` the middle of the top.
 //!
 //! `/set_preview` (see [`crate::console`]) makes the selected form, as it
-//! is now, its kind's preview, seen from the face or corner nearest the
-//! camera. It rewrites the file in the source folder the editor was built
-//! from, so that the change can be committed. A build from anywhere else
-//! has no such folder, and says so.
+//! is now, its kind's preview, seen from the face, edge or corner nearest
+//! the camera. It rewrites the file in the source folder the editor was
+//! built from, so that the change can be committed. An editor built
+//! anywhere else has no such folder, and has no such command.
 
 use brickwright_core::document::{turned, Document, Placed};
-use brickwright_core::form::Form;
+use brickwright_core::form::{Form, Kind};
 use brickwright_core::shape::ORIENTATIONS;
 use std::collections::BTreeMap;
 
@@ -36,18 +35,12 @@ const SOURCE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/previews.json"
 /// The largest previews file read, in bytes.
 const MOST_BYTES: usize = 1 << 20;
 
-/// Where the camera stands for a form with no preview of its own, as
-/// `--view` gives it: round to the right of the front, a little above, and
-/// as far off as takes the whole form in. A corner of the box would see a
-/// flat form, such as a circle, all but edge on.
-pub const UNSET: [f32; 3] = [-60.0, 25.0, 1.0];
-
 /// One form's preview: its settings that differ from its table, by their
 /// place in it, and where the camera stands for its picture.
 #[derive(Clone, Debug, PartialEq)]
 struct Preview {
     settings: Vec<(usize, i64)>,
-    view: Option<[i8; 3]>,
+    view: [i8; 3],
 }
 
 /// Every form's preview, by the form's key.
@@ -56,8 +49,7 @@ pub struct Previews(BTreeMap<&'static str, Preview>);
 
 impl Default for Previews {
     /// The previews built into the editor. A file that cannot be read is
-    /// a fault of the build, which a test catches; the forms then start
-    /// as their tables say.
+    /// a fault of the build, which a test catches.
     fn default() -> Previews {
         Previews::read(BUILT_IN).unwrap_or_else(|why| {
             crate::log("warn", &format!("the built-in previews were not used: {why}."));
@@ -66,16 +58,24 @@ impl Default for Previews {
     }
 }
 
-/// Whether a camera's place is a face's middle or a corner: one of x, y
-/// and z set and the others none, or all three set.
+/// Whether a camera's place is one of a box's: each of x, y and z is the
+/// low end, the middle or the high end, and not all three the middle.
 fn is_view(view: [i8; 3]) -> bool {
-    let set = view.iter().filter(|way| **way != 0).count();
-    view.iter().all(|way| (-1..=1).contains(way)) && (set == 1 || set == 3)
+    view.iter().all(|way| (-1..=1).contains(way)) && view != [0; 3]
+}
+
+/// A form with these settings over its table's, settled as the editor
+/// settles it.
+fn with(key: &str, settings: &[(usize, i64)]) -> Option<Form> {
+    let mut form = Form::new(key)?;
+    settings.iter().for_each(|&(at, value)| form.set(at, value));
+    form.settle();
+    Some(form)
 }
 
 impl Previews {
     /// The previews in a file's text. Every form, setting and value must
-    /// be one there is, and every camera a face's middle or a corner.
+    /// be one there is, and every camera's place one of a box's.
     pub fn read(text: &str) -> Result<Previews, String> {
         if text.len() > MOST_BYTES {
             return Err(format!("it is larger than {MOST_BYTES} bytes"));
@@ -87,36 +87,35 @@ impl Previews {
         for (key, entry) in forms {
             let form = Form::new(key).ok_or_else(|| format!("{key} is not a form"))?;
             let entry = entry.as_object().ok_or_else(|| format!("{key} is not an object"))?;
-            if let Some(other) =
-                entry.keys().find(|field| !["settings", "view"].contains(&field.as_str()))
-            {
+            let fields = ["settings", "view"];
+            if let Some(other) = entry.keys().find(|field| !fields.contains(&field.as_str())) {
                 return Err(format!("{key} has {other}, which is neither settings nor view"));
             }
             let way =
                 |value: &serde_json::Value| value.as_i64().and_then(|way| i8::try_from(way).ok());
-            let view = match entry.get("view") {
-                None => None,
-                Some(view) => {
-                    let ways: Option<Vec<i8>> =
-                        view.as_array().map(|ways| ways.iter().map(way).collect()).flatten();
-                    let view = ways.and_then(|ways| <[i8; 3]>::try_from(ways).ok());
-                    let view = view.filter(|view| is_view(*view)).ok_or_else(|| {
-                        format!(
-                            "{key}'s view is not a face's middle or a corner, such as [1, -1, 1]"
-                        )
-                    })?;
-                    Some(view)
-                }
-            };
-            let mut settings = Vec::new();
+            let ways = entry.get("view").and_then(|view| view.as_array());
+            let view = ways.and_then(|ways| ways.iter().map(way).collect::<Option<Vec<i8>>>());
+            let view =
+                view.and_then(|view| <[i8; 3]>::try_from(view).ok()).filter(|view| is_view(*view));
+            let view = view.ok_or_else(|| {
+                format!("{key}'s view is not one of its box's faces, edges or corners, such as [1, -1, 1]")
+            })?;
             let given = entry.get("settings").map(|given| {
                 given.as_object().ok_or_else(|| format!("{key}'s settings are not an object"))
             });
+            let mut settings = Vec::new();
             for (name, value) in given.transpose()?.into_iter().flatten() {
                 let at =
                     form.index(name).ok_or_else(|| format!("a {key} has no setting {name}"))?;
                 let setting = form.settings()[at];
-                let value = value.as_i64().filter(|value| setting.kind.clamp(*value) == *value);
+                // A choice is written as its word, any other as its number.
+                let value = match (setting.kind, value.as_str()) {
+                    (Kind::Choice(words), Some(word)) => {
+                        words.iter().position(|known| *known == word).map(|at| at as i64)
+                    }
+                    (Kind::Choice(_), None) => None,
+                    _ => value.as_i64().filter(|value| setting.kind.clamp(*value) == *value),
+                };
                 let value =
                     value.ok_or_else(|| format!("{key}'s {name} is not a value it can have"))?;
                 settings.push((at, value));
@@ -129,29 +128,41 @@ impl Previews {
 
     /// A form as it starts, by its key.
     pub fn form(&self, key: &str) -> Option<Form> {
-        let mut form = Form::new(key)?;
-        if let Some(preview) = self.0.get(form.key()) {
-            preview.settings.iter().for_each(|&(at, value)| form.set(at, value));
-            form.settle();
-        }
-        Some(form)
+        with(key, self.0.get(key).map_or(&[][..], |preview| &preview.settings))
     }
 
     /// Where the camera stands for a form's picture: `--view`'s turn,
-    /// tilt and distance for a box from `low` to `high`.
+    /// tilt and distance for a box from `low` to `high`. A form with no
+    /// preview, which a test sees none is, is seen from the corner in
+    /// front, to the right and above.
     pub fn view(&self, key: &str, low: [f32; 3], high: [f32; 3]) -> [f32; 3] {
-        let view = self.0.get(key).and_then(|preview| preview.view);
-        view.map_or(UNSET, |view| angles(view, low, high))
+        let view = self.0.get(key).map_or([1, -1, 1], |preview| preview.view);
+        let toward: [f32; 3] =
+            std::array::from_fn(|a| view[a] as f32 * (high[a] - low[a]).max(1.0) / 2.0);
+        let turn = toward[1].atan2(toward[0]).to_degrees();
+        let tilt = toward[2].atan2(toward[0].hypot(toward[1])).to_degrees();
+        [turn, tilt, 1.0]
     }
 
     /// Makes `form`, as it is, its kind's preview, pictured from `view`.
+    /// Only the settings it takes to make it again are kept: those the
+    /// editor would set to as much anyway, as a path's anchors past its
+    /// last are set to where the last is, are left out.
     pub fn set(&mut self, form: &Form, view: [i8; 3]) {
-        let usual = Form::new(form.key()).expect("a form's own key");
-        let settings = (0..form.settings().len())
+        let key = form.key();
+        let usual = Form::new(key).expect("a form's own key");
+        let mut settings: Vec<(usize, i64)> = (0..form.settings().len())
             .filter(|at| form.get(*at) != usual.get(*at))
             .map(|at| (at, form.get(at)))
             .collect();
-        self.0.insert(form.key(), Preview { settings, view: Some(view) });
+        for setting in settings.clone().into_iter().rev() {
+            let without: Vec<(usize, i64)> =
+                settings.iter().copied().filter(|kept| *kept != setting).collect();
+            if with(key, &without).as_ref() == Some(form) {
+                settings = without;
+            }
+        }
+        self.0.insert(key, Preview { settings, view });
     }
 
     /// The file's text: a form a block, its settings a line each in the
@@ -162,20 +173,23 @@ impl Previews {
             let lines: Vec<String> = preview
                 .settings
                 .iter()
-                .map(|&(at, value)| format!("      \"{}\": {value}", table[at].key))
+                .map(|&(at, value)| {
+                    let written = match table[at].kind {
+                        Kind::Choice(words) => format!("\"{}\"", words[value as usize]),
+                        _ => value.to_string(),
+                    };
+                    format!("      \"{}\": {written}", table[at].key)
+                })
                 .collect();
-            let view = match preview.view {
-                Some(view) => {
-                    let ways = view.map(|way| way.to_string()).join(", ");
-                    format!("\n    \"view\": [{ways}],")
-                }
-                None => String::new(),
-            };
-            let settings = match lines.is_empty() {
-                true => "{}".to_string(),
-                false => format!("{{\n{}\n    }}", lines.join(",\n")),
-            };
-            format!("  \"{key}\": {{{view}\n    \"settings\": {settings}\n  }}")
+            let view = preview.view.map(|way| way.to_string()).join(", ");
+            // A form that starts as its table says has no settings.
+            match lines.is_empty() {
+                true => format!("  \"{key}\": {{ \"view\": [{view}] }}"),
+                false => format!(
+                    "  \"{key}\": {{\n    \"view\": [{view}],\n    \"settings\": {{\n{}\n    }}\n  }}",
+                    lines.join(",\n")
+                ),
+            }
         };
         let entries: Vec<String> = self.0.iter().map(entry).collect();
         match entries.is_empty() {
@@ -183,55 +197,51 @@ impl Previews {
             false => format!("{{\n{}\n}}\n", entries.join(",\n")),
         }
     }
+}
 
-    /// Writes one form's preview into the file in the source folder, and
-    /// leaves the file's other previews as the file has them. Says where.
+/// Whether `/set_preview` can write the previews: whether the editor runs
+/// where the source folder it was built from is.
+pub fn writable() -> bool {
     #[cfg(not(target_arch = "wasm32"))]
-    pub fn write(&self, key: &str) -> Result<String, String> {
-        self.write_into(std::path::Path::new(SOURCE), key)
-    }
-
-    /// The same, into the previews file at `path`. A file that cannot be
-    /// read as previews is left as it is.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn write_into(&self, path: &std::path::Path, key: &str) -> Result<String, String> {
-        let file = path.display().to_string();
-        let unwritable = |why: String| {
-            crate::text::console("preview_unwritable")
-                .replace("{file}", &file)
-                .replace("{why}", &why)
-        };
-        let text = std::fs::read_to_string(path).map_err(|why| unwritable(why.to_string()))?;
-        let mut kept = Previews::read(&text).map_err(unwritable)?;
-        let preview = self.0.get(key).ok_or_else(|| unwritable(format!("{key} has no preview")))?;
-        kept.0.insert(Form::new(key).expect("a form's own key").key(), preview.clone());
-        std::fs::write(path, kept.text()).map_err(|why| unwritable(why.to_string()))?;
-        Ok(file)
-    }
-
-    /// A web page has no source folder to write.
+    return std::path::Path::new(SOURCE).is_file();
     #[cfg(target_arch = "wasm32")]
-    pub fn write(&self, _key: &str) -> Result<String, String> {
-        Err(crate::text::console("preview_web"))
-    }
+    false
 }
 
-/// The camera's turn round a box and its tilt above the ground, in
-/// degrees, as `--view` gives them, for it to stand at `view` of the box
-/// from `low` to `high`, as far off as takes it in.
-pub fn angles(view: [i8; 3], low: [f32; 3], high: [f32; 3]) -> [f32; 3] {
-    let toward: [f32; 3] =
-        std::array::from_fn(|a| view[a] as f32 * (high[a] - low[a]).max(1.0) / 2.0);
-    let turn = toward[1].atan2(toward[0]).to_degrees();
-    let tilt = toward[2].atan2(toward[0].hypot(toward[1])).to_degrees();
-    [turn, tilt, 1.0]
+/// Writes one form's preview into the file in the source folder, and
+/// leaves the file's other previews as the file has them. Says where.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn write(previews: &Previews, key: &str) -> Result<String, String> {
+    write_into(previews, std::path::Path::new(SOURCE), key)
 }
 
-/// Of the six faces' middles and the eight corners of a form's box, the one
-/// nearest the way from the box's middle to the camera at `eye`: by the
-/// angle between the two ways, as the form's own frame has them. The form
-/// may be turned, flipped and on a turned grid; its picture is taken of it
-/// as it is in its own frame.
+/// A web page writes no files, and has no `/set_preview` to ask it to.
+#[cfg(target_arch = "wasm32")]
+pub fn write(_: &Previews, _: &str) -> Result<String, String> {
+    Err(crate::text::console("preview_web"))
+}
+
+/// The same, into the previews file at `path`. A file that cannot be read
+/// as previews is left as it is.
+#[cfg(not(target_arch = "wasm32"))]
+fn write_into(previews: &Previews, path: &std::path::Path, key: &str) -> Result<String, String> {
+    let file = path.display().to_string();
+    let unwritable = |why: String| {
+        crate::text::console("preview_unwritable").replace("{file}", &file).replace("{why}", &why)
+    };
+    let text = std::fs::read_to_string(path).map_err(|why| unwritable(why.to_string()))?;
+    let mut kept = Previews::read(&text).map_err(unwritable)?;
+    let preview = previews.0.get(key).ok_or_else(|| unwritable(format!("{key} has no preview")))?;
+    kept.0.insert(Form::new(key).expect("a form's own key").key(), preview.clone());
+    std::fs::write(path, kept.text()).map_err(|why| unwritable(why.to_string()))?;
+    Ok(file)
+}
+
+/// Of the places round a form's box (see [`is_view`]), the one nearest the
+/// way from the box's middle to the camera at `eye`: by the angle between
+/// the two ways, as the form's own frame has them. The form may be
+/// turned, flipped and on a turned grid; its picture is taken of it as it
+/// is in its own frame.
 pub fn seen_from(document: &Document, placed: &Placed, eye: [f32; 3]) -> Option<[i8; 3]> {
     let grid = document.grid(placed.grid)?;
     let (low, high) = placed.bounds();
@@ -274,36 +284,52 @@ pub fn named(view: [i8; 3]) -> String {
         (_, _) => format!("low {}", ["x", "y"][a]),
     };
     let sides: Vec<String> = (0..3).filter(|a| view[*a] != 0).map(|a| side(a, view[a])).collect();
-    match sides.len() {
-        1 => format!("the middle of the face at {}", sides[0]),
-        _ => format!("the corner at {}", sides.join(", ")),
-    }
+    let place = ["the middle of the face", "the middle of the edge", "the corner"][sides.len() - 1];
+    format!("{place} at {}", sides.join(", "))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    /// The previews built in are sound, and a file's text reads back as
+    /// Every form has a preview built in, and a file's text reads back as
     /// the previews it was written from.
     #[test]
-    fn the_previews_read_back_as_they_were_written() {
+    fn every_form_has_a_preview_that_reads_back_as_written() {
         let built = Previews::read(BUILT_IN).expect("the built-in previews");
+        for key in Form::KEYS {
+            assert!(built.0.contains_key(key), "{key} has no preview");
+        }
         let mut previews = built.clone();
         let mut torus = Form::new("torus").unwrap();
         torus.set(0, 14);
-        previews.set(&torus, [0, 0, 1]);
+        previews.set(&torus, [1, 0, 1]);
         let read = Previews::read(&previews.text()).unwrap();
         assert_eq!(read, previews);
         assert_eq!(read.form("torus").unwrap().get(0), 14);
-        assert_eq!(read.view("torus", [0.0; 3], [2.0; 3])[1], 90.0, "from over the top");
-        assert_eq!(read.view("cone", [0.0; 3], [2.0; 3]), UNSET, "as before, with none");
+        // A choice is its word.
+        assert!(BUILT_IN.contains("\"profile\": \"tube\""), "{BUILT_IN}");
+        let [turn, tilt, _] = read.view("torus", [0.0; 3], [2.0; 3]);
+        assert_eq!((turn, tilt), (0.0, 45.0), "from the middle of an edge");
         // A form's settings as its table has them are not written.
-        let usual = Form::new("cube").unwrap();
-        previews.set(&usual, [1, -1, 1]);
-        assert!(previews
-            .text()
-            .contains("\"cube\": {\n    \"view\": [1, -1, 1],\n    \"settings\": {}"));
+        previews.set(&Form::new("cube").unwrap(), [1, -1, 1]);
+        assert!(previews.text().contains("\"cube\": { \"view\": [1, -1, 1] }"));
+    }
+
+    /// Only the settings it takes to make a form again are kept: a path
+    /// with four anchors keeps none of those past its fourth, which the
+    /// editor sets to where the fourth is.
+    #[test]
+    fn a_preview_keeps_only_what_it_takes() {
+        let mut path = Form::new("bezier").unwrap();
+        path.set(path.index("x_4").unwrap(), 30);
+        path.settle();
+        let mut previews = Previews::read("{}").unwrap();
+        previews.set(&path, [0, 0, 1]);
+        let kept: Vec<&str> =
+            previews.0["bezier"].settings.iter().map(|(at, _)| path.settings()[*at].key).collect();
+        assert_eq!(kept, ["x_4"]);
+        assert_eq!(previews.form("bezier"), Some(path));
     }
 
     /// Writing one form's preview keeps the file's others, and a file
@@ -319,13 +345,12 @@ mod tests {
         let mut torus = Form::new("torus").unwrap();
         torus.set(0, 14);
         now.set(&torus, [1, 0, 0]);
-        now.write_into(&path, "torus").unwrap();
+        write_into(&now, &path, "torus").unwrap();
         let written = Previews::read(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        let view = |key| written.view(key, [0.0; 3], [2.0; 3]);
-        assert_eq!((view("cone")[1], view("torus")), (90.0, [0.0, 0.0, 1.0]));
+        assert_eq!((written.0["cone"].view, written.0["torus"].view), ([0, 0, 1], [1, 0, 0]));
         assert_eq!(written.form("torus").unwrap().get(0), 14);
         std::fs::write(&path, "not previews").unwrap();
-        assert!(now.write_into(&path, "torus").is_err());
+        assert!(write_into(&now, &path, "torus").is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "not previews");
         std::fs::remove_file(&path).unwrap();
     }
@@ -336,30 +361,33 @@ mod tests {
     fn a_file_with_what_there_is_not_is_refused() {
         for (text, said) in [
             ("[]", "not an object"),
-            ("{\"dodecahedron\": {}}", "dodecahedron is not a form"),
-            ("{\"cube\": {\"settings\": {\"girth\": 2}}}", "no setting girth"),
-            ("{\"cube\": {\"settings\": {\"width\": -4}}}", "not a value"),
-            ("{\"cube\": {\"view\": [1, 1, 0]}}", "not a face's middle or a corner"),
-            ("{\"cube\": {\"view\": [2, 0, 0]}}", "not a face's middle or a corner"),
-            ("{\"cube\": {\"colour\": 3}}", "neither settings nor view"),
+            ("{\"dodecahedron\": {\"view\": [0, 0, 1]}}", "dodecahedron is not a form"),
+            ("{\"cube\": {\"view\": [0, 0, 1], \"settings\": {\"girth\": 2}}}", "no setting girth"),
+            ("{\"cube\": {\"view\": [0, 0, 1], \"settings\": {\"width\": -4}}}", "not a value"),
+            ("{\"cube\": {}}", "not one of its box's"),
+            ("{\"cube\": {\"view\": [0, 0, 0]}}", "not one of its box's"),
+            ("{\"cube\": {\"view\": [2, 0, 0]}}", "not one of its box's"),
+            ("{\"cube\": {\"view\": [0, 0, 1], \"colour\": 3}}", "neither settings nor view"),
+            ("{\"torus\": {\"view\": [0, 0, 1], \"settings\": {\"profile\": 1}}}", "not a value"),
+            (
+                "{\"torus\": {\"view\": [0, 0, 1], \"settings\": {\"profile\": \"oval\"}}}",
+                "not a value",
+            ),
         ] {
             let why = Previews::read(text).unwrap_err();
             assert!(why.contains(said), "{text}: {why}");
         }
     }
 
-    /// The camera is snapped to the face or corner nearest it, in the
-    /// form's own frame: a form turned a quarter about z is seen from the
-    /// face that is turned to the camera.
+    /// The camera is snapped to the face, edge or corner nearest it, in
+    /// the form's own frame: a form turned a quarter about z is seen from
+    /// the face that is turned to the camera.
     #[test]
-    fn the_camera_is_snapped_to_the_nearest_face_or_corner() {
+    fn the_camera_is_snapped_to_the_nearest_face_edge_or_corner() {
         let mut document = Document::of(Form::new("cube").unwrap());
         let placed = document.forms()[0];
-        let middle = |placed: &Placed| {
-            let (low, high) = placed.bounds();
-            std::array::from_fn::<f32, 3, _>(|a| (low[a] + high[a]) as f32 / 2.0)
-        };
-        let at = middle(&placed);
+        let (low, high) = placed.bounds();
+        let at: [f32; 3] = std::array::from_fn(|a| (low[a] + high[a]) as f32 / 2.0);
         let from = |document: &Document, way: [f32; 3]| {
             let placed = document.forms()[0];
             seen_from(document, &placed, std::array::from_fn(|a| at[a] + way[a]))
@@ -367,6 +395,7 @@ mod tests {
         assert_eq!(from(&document, [100.0, -90.0, 80.0]), Some([1, -1, 1]));
         assert_eq!(from(&document, [0.0, 0.0, 100.0]), Some([0, 0, 1]));
         assert_eq!(from(&document, [100.0, 10.0, 5.0]), Some([1, 0, 0]));
+        assert_eq!(from(&document, [100.0, 5.0, 95.0]), Some([1, 0, 1]));
         // Turned so that its own x is along the grid's y: seen from the
         // grid's high y, it is seen from its own high x, or low x if that
         // axis is flipped too.
@@ -378,8 +407,5 @@ mod tests {
         // Flipped along its own x as well, the other way.
         document.change(placed.id, |placed| placed.flip = 1);
         assert_eq!(from(&document, [0.0, 100.0, 0.0]), Some([-way, 0, 0]));
-        // From a corner, the camera looks down from the corner it names.
-        let [turn, tilt, _] = angles([1, -1, 1], [0.0; 3], [10.0; 3]);
-        assert!((turn + 45.0).abs() < 1e-4 && (tilt - 35.264).abs() < 1e-2, "{turn} {tilt}");
     }
 }

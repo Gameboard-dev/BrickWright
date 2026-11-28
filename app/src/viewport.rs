@@ -367,9 +367,10 @@ fn frame(grid: Grid, low: [i32; 3], high: [i32; 3]) -> impl Iterator<Item = Mark
 /// it would be placed, with its id [`CARRIED`], and the grid it would
 /// stand on. It stands with its middle under the pointer and its foot on
 /// the plane of the grid it goes `onto`, or on the ground where it gets a
-/// grid of its own. Nothing, if the pointer is not over that plane.
-fn landing(onto: Option<&Grid>, view: &View, form: &str, at: Vec2) -> Option<(Placed, Grid)> {
-    let placed = *Document::of(Form::new(form)?).forms().first()?;
+/// grid of its own. It is the form as it starts (see [`crate::previews`]).
+/// Nothing, if the pointer is not over that plane.
+fn landing(onto: Option<&Grid>, view: &View, form: Form, at: Vec2) -> Option<(Placed, Grid)> {
+    let placed = *Document::of(form).forms().first()?;
     let (low, high) = placed.bounds();
     // A new grid is level, and where it stands is where the form does.
     let ground = Grid { id: 0, at: [0.0; 3], turn: UPRIGHT };
@@ -613,7 +614,8 @@ impl Viewport {
         if let Some((form, dropped)) = panel.carried {
             let over = at.filter(|at| rect.contains(egui::pos2(at.x, at.y)));
             let onto = panel.onto(editor).and_then(|id| editor.document.grid(id));
-            match over.and_then(|at| landing(onto, &view, form, at)) {
+            let started = editor.previews.form(form);
+            match over.zip(started).and_then(|(at, started)| landing(onto, &view, started, at)) {
                 Some((placed, _)) if dropped => panel.add(editor, form, Some(placed.at)),
                 Some(landed) => self.carried = Some(landed),
                 None => {
@@ -1662,9 +1664,10 @@ mod tests {
     fn with_shift_a_toruss_side_resizes_all_of_it() {
         let mut rig = Rig::new();
         let mut torus = Form::new("torus").unwrap();
-        torus.set(0, 24);
-        torus.set(1, 8);
-        torus.set(2, 14);
+        // Radius 24, a tube 8 across and 14 deep.
+        [(0, 24), (1, 8), (2, 14), (5, brickwright_core::form::profile::TUBE)]
+            .into_iter()
+            .for_each(|(at, value)| torus.set(at, value));
         rig.editor = Editor::new(Document::of(torus), Vec::new());
         let id = rig.cube().id;
         rig.editor.apply(Command::Choose { ids: vec![id], toggle: false }).unwrap();

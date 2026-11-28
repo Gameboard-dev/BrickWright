@@ -647,9 +647,9 @@ mod tests {
     #[test]
     fn grids_that_are_alike_are_made_one() {
         let mut editor = Editor::default();
-        // On a triangle, 24 wide and 16 high.
+        // On a triangle, 24 wide and 16 high, with its floor.
         let size = |editor: &mut Editor, id: u32| {
-            for (key, value) in [("kind", 1), ("width", 24), ("height", 16)] {
+            for (key, value) in [("kind", 1), ("width", 24), ("height", 16), ("hollow", 0)] {
                 editor.apply(set(id, key, value)).unwrap();
             }
         };

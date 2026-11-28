@@ -1,1 +1,41 @@
-{}
+{
+  "arch": { "view": [0, 1, 0] },
+  "bezier": { "view": [0, 0, 1] },
+  "circle": {
+    "view": [0, 0, 1],
+    "settings": {
+      "radius": 17,
+      "thickness": 5
+    }
+  },
+  "cone": {
+    "view": [1, 0, 0],
+    "settings": {
+      "width": 26,
+      "depth": 26,
+      "height": 26
+    }
+  },
+  "cube": { "view": [1, 1, 1] },
+  "pyramid": {
+    "view": [1, 0, 0],
+    "settings": {
+      "width": 24,
+      "depth": 24,
+      "height": 20,
+      "hollow": 1
+    }
+  },
+  "revolve": { "view": [1, 0, 0] },
+  "sphere": { "view": [0, 1, 0] },
+  "spline": { "view": [0, 0, 1] },
+  "torus": {
+    "view": [0, 0, 1],
+    "settings": {
+      "radius": 10,
+      "thickness": 5,
+      "depth": 5,
+      "profile": "tube"
+    }
+  }
+}

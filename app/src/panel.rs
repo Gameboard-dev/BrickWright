@@ -8,6 +8,7 @@
 use crate::console::{Console, Done};
 use crate::controls::Controls;
 use crate::editor::{Command, Editor};
+use crate::ui::Tip;
 use crate::{text, ui};
 use brickwright_core::document::Placed;
 use brickwright_core::form::{Form, Kind, Revolve};
@@ -153,9 +154,9 @@ impl Panel {
     /// into the view.
     fn forms(&mut self, ui: &mut egui::Ui, editor: &mut Editor) {
         ui.horizontal(|ui| {
-            ui.label("Add").on_hover_text(text::panel("add"));
+            ui.label("Add").tip(text::panel("add"));
             let search = egui::TextEdit::singleline(&mut self.search).hint_text("Search");
-            ui.add(search.desired_width(f32::INFINITY)).on_hover_text(text::panel("search"));
+            ui.add(search.desired_width(f32::INFINITY)).tip(text::panel("search"));
         });
         let wanted = self.search.trim().to_lowercase();
         let listed: Vec<(usize, &'static str, String)> = Form::KEYS
@@ -180,7 +181,7 @@ impl Panel {
                         for (index, key, name) in listed {
                             let picture = self.thumbs[index];
                             let help = format!("{} {}", text::form_help(key), text::panel("add"));
-                            let thumb = ui::thumb(ui, picture, &name).on_hover_text(help);
+                            let thumb = ui::thumb(ui, picture, &name).tip(help);
                             if picture.is_none() && ui.is_rect_visible(thumb.rect) {
                                 self.wanted.push(index);
                                 ui.ctx().request_repaint();
@@ -231,9 +232,9 @@ impl Panel {
         }
         // The view's own tools, at its top right.
         ui::tools(ctx, view, |ui| {
-            let ruler = ui::tool(ui, "Ruler", self.rulers).on_hover_text(text::panel("rulers"));
+            let ruler = ui::tool(ui, "Ruler", self.rulers).tip(text::panel("rulers"));
             self.rulers ^= ruler.clicked();
-            let fit = ui::tool(ui, "Reset Camera", false).on_hover_text(text::panel("fit"));
+            let fit = ui::tool(ui, "Reset Camera", false).tip(text::panel("fit"));
             self.fit |= fit.clicked();
         });
         // What a file opened had that the editor could not take.
@@ -289,45 +290,44 @@ impl Panel {
         counts: (usize, usize),
         frame_ms: f64,
     ) {
-        if ui::bold_button(ui, "Controls").on_hover_text(text::panel("controls")).clicked() {
+        if ui::bold_button(ui, "Controls").tip(text::panel("controls")).clicked() {
             self.controls = !self.controls;
         }
         ui.heading("Brickwright");
         ui.label(format!("{} bricks, {} faces, {frame_ms:.1} ms a frame", counts.0, counts.1))
-            .on_hover_text(text::panel("counts"));
+            .tip(text::panel("counts"));
         ui.separator();
 
         self.forms(ui, editor);
         ui.horizontal(|ui| {
-            ui.label("New forms go on").on_hover_text(text::panel("add_where"));
+            ui.label("New forms go on").tip(text::panel("add_where"));
             let words = |new_grid: bool| if new_grid { "A new grid" } else { "The same grid" };
             egui::ComboBox::from_id_salt("new forms go on")
                 .selected_text(words(self.new_grid))
                 .show_ui(ui, |ui| {
                     for (new_grid, tip) in [(false, "this_grid"), (true, "new_grid")] {
                         ui.selectable_value(&mut self.new_grid, new_grid, words(new_grid))
-                            .on_hover_text(text::panel(tip));
+                            .tip(text::panel(tip));
                     }
                 })
                 .response
-                .on_hover_text(text::panel("add_where"));
+                .tip(text::panel("add_where"));
         });
         ui.horizontal(|ui| {
-            ui.label("Work on").on_hover_text(text::panel("work_on"));
+            ui.label("Work on").tip(text::panel("work_on"));
             let words = |whole: bool| if whole { "Whole grids" } else { "Within a grid" };
             egui::ComboBox::from_id_salt("work on")
                 .selected_text(words(self.whole))
                 .show_ui(ui, |ui| {
                     for (whole, tip) in [(false, "work_within"), (true, "work_whole")] {
                         ui.selectable_value(&mut self.whole, whole, words(whole))
-                            .on_hover_text(text::panel(tip));
+                            .tip(text::panel(tip));
                     }
                 })
                 .response
-                .on_hover_text(text::panel("work_on"));
+                .tip(text::panel("work_on"));
         });
-        ui.toggle_value(&mut self.selecting, "Multi-select")
-            .on_hover_text(text::panel("multi_select"));
+        ui.toggle_value(&mut self.selecting, "Multi-select").tip(text::panel("multi_select"));
         ui.separator();
 
         // Each grid's forms, by name and then by number.
@@ -344,9 +344,8 @@ impl Panel {
         // the one frame it is pressed, every list is told which.
         let all = ui
             .horizontal(|ui| {
-                let pressed =
-                    ui::fold(ui, !self.folded).on_hover_text(text::panel("fold")).clicked();
-                ui.label("Grids").on_hover_text(text::panel("grid"));
+                let pressed = ui::fold(ui, !self.folded).tip(text::panel("fold")).clicked();
+                ui.label("Grids").tip(text::panel("grid"));
                 self.folded ^= pressed;
                 pressed.then_some(!self.folded)
             })
@@ -364,7 +363,7 @@ impl Panel {
                     });
                 })
                 .header_response
-                .on_hover_text(text::panel("grid"));
+                .tip(text::panel("grid"));
         }
         ui.separator();
 
@@ -375,7 +374,7 @@ impl Panel {
                 self.settings(ui, editor, placed.id, placed.form);
                 self.place_and_colour(ui, editor, placed.id, placed.at, placed.colour);
                 if let Some(form) = placed.form.unstretched() {
-                    if ui.button("Make round").on_hover_text(text::panel("unstretch")).clicked() {
+                    if ui.button("Make round").tip(text::panel("unstretch")).clicked() {
                         self.apply(editor, Command::Shape { id: placed.id, form }, true);
                     }
                 }
@@ -405,10 +404,10 @@ impl Panel {
             ui.horizontal(|ui| {
                 let name = format!("{name} {id}");
                 let row = ui.selectable_label(editor.chosen().contains(&id), name);
-                if row.on_hover_text(text::panel("select")).clicked() {
+                if row.tip(text::panel("select")).clicked() {
                     self.apply(editor, Command::Select(Some(id)), true);
                 }
-                if ui.small_button("Remove").on_hover_text(text::panel("remove")).clicked() {
+                if ui.small_button("Remove").tip(text::panel("remove")).clicked() {
                     self.apply(editor, Command::Remove { id }, true);
                 }
             });
@@ -421,10 +420,10 @@ impl Panel {
         let Some(grid) = editor.document.grid(placed.grid).copied() else { return };
         let shared = editor.document.on_grid(grid.id).count() > 1;
         let level = grid.is_level();
-        ui.strong(format!("Grid {}", grid.id)).on_hover_text(text::panel("grid"));
+        ui.strong(format!("Grid {}", grid.id)).tip(text::panel("grid"));
         ui.small(text::panel(if level { "grid_level" } else { "grid_turned" }));
         ui.horizontal(|ui| {
-            ui.label("Place").on_hover_text(text::panel("grid_place"));
+            ui.label("Place").tip(text::panel("grid_place"));
             // A level grid's place is its origin's. A turned grid's origin
             // is wherever the turning left it, which says little, so its
             // place is given as the middle of what is on it, and for z as
@@ -444,7 +443,7 @@ impl Panel {
                 let drag = egui::DragValue::new(value).prefix(axis);
                 let drag =
                     if level { drag.fixed_decimals(0) } else { drag.max_decimals(2).speed(0.25) };
-                let response = ui.add(drag).on_hover_text(text::panel("grid_place"));
+                let response = ui.add(drag).tip(text::panel("grid_place"));
                 changed |= response.changed();
                 dragging |= response.dragged() && !response.drag_started();
             }
@@ -456,12 +455,12 @@ impl Panel {
         ui.horizontal(|ui| {
             let own = ui.add_enabled(shared, egui::Button::new("Own grid"));
             let tip = text::panel("own_grid");
-            if own.on_hover_text(&tip).on_disabled_hover_text(&tip).clicked() {
+            if own.tip(&tip).clicked() {
                 self.apply(editor, Command::OwnGrid { id: placed.id }, true);
             }
             let levelled = ui.add_enabled(!level, egui::Button::new("Level the grid"));
             let tip = text::panel("level");
-            if levelled.on_hover_text(&tip).on_disabled_hover_text(&tip).clicked() {
+            if levelled.tip(&tip).clicked() {
                 self.apply(editor, Command::LevelGrid { grid: grid.id }, true);
             }
         });
@@ -476,7 +475,7 @@ impl Panel {
         // as before.
         if let Form::Revolve(revolve) = form {
             ui.horizontal(|ui| {
-                ui.label("Preset").on_hover_text(text::panel("preset"));
+                ui.label("Preset").tip(text::panel("preset"));
                 egui::ComboBox::from_id_salt((id, "preset")).selected_text("Choose").show_ui(
                     ui,
                     |ui| {
@@ -510,7 +509,7 @@ impl Panel {
                         .id_salt((id, "cut"))
                         .show(ui, |ui| self.cuts(ui, editor, id, form, rows))
                         .header_response
-                        .on_hover_text(text::panel("cut"));
+                        .tip(text::panel("cut"));
                 }
                 Some(section) => {
                     let name = text::panel(&format!("section_{section}"));
@@ -546,7 +545,7 @@ impl Panel {
         for (number, at) in blocks().enumerate().filter(|(_, at)| used(at)) {
             ui.horizontal(|ui| {
                 ui.label(format!("Cut {}", number + 1));
-                if ui.small_button("x").on_hover_text(text::panel("cut_remove")).clicked() {
+                if ui.small_button("x").tip(text::panel("cut_remove")).clicked() {
                     self.apply(editor, with(at, [0; 6]), true);
                 }
             });
@@ -562,7 +561,7 @@ impl Panel {
                     for share in [pair, pair + 1] {
                         let mut value = form.get(share);
                         let drag = egui::DragValue::new(&mut value).range(0..=100).suffix(" %");
-                        let response = ui.add(drag).on_hover_text(text::panel("cut_share"));
+                        let response = ui.add(drag).tip(text::panel("cut_share"));
                         if response.changed() {
                             let key = form.settings()[share].key.to_string();
                             let dragging = response.dragged() && !response.drag_started();
@@ -577,7 +576,7 @@ impl Panel {
         // A new block is the whole form every way, which cuts nothing
         // until one of its numbers is changed.
         if let Some(free) = blocks().find(|at| !used(at)) {
-            if ui.button("Add cut").on_hover_text(text::panel("cut_add")).clicked() {
+            if ui.button("Add cut").tip(text::panel("cut_add")).clicked() {
                 self.apply(editor, with(free, [0, 100, 0, 100, 0, 100]), true);
             }
         }
@@ -594,7 +593,7 @@ impl Panel {
         }
         ui.horizontal(|ui| {
             let words = |what: &str| text::setting(form.key(), setting.key, what);
-            ui.label(words("label")).on_hover_text(words("help"));
+            ui.label(words("label")).tip(words("help"));
             self.control(ui, editor, id, form, i);
         });
     }
@@ -615,7 +614,7 @@ impl Panel {
                         .range(min..=max)
                         .suffix(unit)
                         .update_while_editing(false);
-                    let response = ui.add(drag).on_hover_text(words("help"));
+                    let response = ui.add(drag).tip(words("help"));
                     (response.changed(), response.dragged() && !response.drag_started())
                 }
                 Kind::Choice(choices) => {
@@ -633,7 +632,7 @@ impl Panel {
                 Kind::Unseen { .. } => return,
                 Kind::Flag => {
                     let mut on = value != 0;
-                    let changed = ui.checkbox(&mut on, "").on_hover_text(words("help")).changed();
+                    let changed = ui.checkbox(&mut on, "").tip(words("help")).changed();
                     value = on as i64;
                     (changed, false)
                 }
@@ -655,12 +654,12 @@ impl Panel {
         colour: [u8; 4],
     ) {
         ui.horizontal(|ui| {
-            ui.label("Place").on_hover_text(text::panel("place"));
+            ui.label("Place").tip(text::panel("place"));
             let mut moved = at;
             let (mut changed, mut dragging) = (false, false);
             for (axis, value) in ["x ", "y ", "z "].into_iter().zip(&mut moved) {
                 let drag = egui::DragValue::new(value).prefix(axis);
-                let response = ui.add(drag).on_hover_text(text::panel("place"));
+                let response = ui.add(drag).tip(text::panel("place"));
                 changed |= response.changed();
                 dragging |= response.dragged() && !response.drag_started();
             }
@@ -669,20 +668,19 @@ impl Panel {
             }
         });
         ui.horizontal(|ui| {
-            ui.label("Colour").on_hover_text(text::panel("colour"));
+            ui.label("Colour").tip(text::panel("colour"));
             // Red, green and blue alone: how far a form is seen through is
             // its material's, as in the game.
             let [r, g, b, alpha] = colour;
             let mut picked = [r, g, b];
-            let response =
-                ui.color_edit_button_srgb(&mut picked).on_hover_text(text::panel("colour"));
+            let response = ui.color_edit_button_srgb(&mut picked).tip(text::panel("colour"));
             if picked != [r, g, b] {
                 // The colour window stays open while it is used: its changes
                 // are one step from when it opened.
                 let colour = [picked[0], picked[1], picked[2], alpha];
                 self.apply(editor, Command::Paint { id, colour }, response.clicked());
             }
-            ui.toggle_value(&mut self.picking, "Pick").on_hover_text(text::panel("pick"));
+            ui.toggle_value(&mut self.picking, "Pick").tip(text::panel("pick"));
         });
         #[cfg(not(target_arch = "wasm32"))]
         self.material(ui, editor, id, colour);
@@ -700,7 +698,7 @@ impl Panel {
             MATERIALS.get(material as usize).map_or(String::new(), |m| material_name(m.0))
         };
         ui.horizontal(|ui| {
-            ui.label("Material").on_hover_text(text::panel("material"));
+            ui.label("Material").tip(text::panel("material"));
             let mut material = was;
             egui::ComboBox::from_id_salt((id, "material"))
                 .selected_text(name(was))
@@ -710,7 +708,7 @@ impl Panel {
                     }
                 })
                 .response
-                .on_hover_text(text::panel("material"));
+                .tip(text::panel("material"));
             if material != was {
                 self.apply(editor, Command::Material { id, material }, true);
                 // A form first given a material with an intensity has the
@@ -725,10 +723,10 @@ impl Panel {
         if let Some(key) = slider(was) {
             ui.horizontal(|ui| {
                 let help = text::material(key, "help");
-                ui.label(text::material(key, "label")).on_hover_text(&help);
+                ui.label(text::material(key, "label")).tip(&help);
                 let mut level = intensity(colour[3]);
                 let slider = egui::Slider::new(&mut level, 0..=MOST_INTENSE);
-                let response = ui.add(slider).on_hover_text(&help);
+                let response = ui.add(slider).tip(&help);
                 if response.changed() {
                     let colour = [colour[0], colour[1], colour[2], alpha(level)];
                     let dragging = response.dragged() && !response.drag_started();
@@ -796,17 +794,17 @@ impl Panel {
         use crate::export;
         let said =
             |done: Result<String, String>| done.unwrap_or_else(|why| format!("Not done: {why}"));
-        ui.strong("To Brickadia").on_hover_text(text::panel("to_brickadia"));
+        ui.strong("To Brickadia").tip(text::panel("to_brickadia"));
         ui.horizontal(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut self.world_name)
                     .hint_text("world name")
                     .desired_width(120.0),
             )
-            .on_hover_text(text::panel("world_name"));
-            ui.checkbox(&mut self.replace, "Replace").on_hover_text(text::panel("replace"));
+            .tip(text::panel("world_name"));
+            ui.checkbox(&mut self.replace, "Replace").tip(text::panel("replace"));
         });
-        if ui.button("Save as World").on_hover_text(text::panel("world")).clicked() {
+        if ui.button("Save as World").tip(text::panel("world")).clicked() {
             let (build, name, replace) = (editor.build(), self.world_name.clone(), self.replace);
             self.start(format!("Saving the world {name}"), move |progress| {
                 let folder = export::save::folder();
