@@ -22,6 +22,7 @@ pub mod pyramid;
 pub mod revolve;
 pub mod sphere;
 pub mod spline;
+mod tube;
 
 pub use arch::Arch;
 pub use circle::{Circle, Torus};

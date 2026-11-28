@@ -56,7 +56,7 @@
     },
     "torus": {
       "name": "Torus",
-      "help": "A ring whose band is a round tube: a circle that starts with Radial Profile set to Round Tube. It has the circle's settings and its dots. Drag the dots on its sides to stretch it into an oval; the tube is then as thick as asked where the oval is narrowest, and thicker in proportion where it is longer. Turn it to stand it upright.",
+      "help": "A ring whose band is a round tube: a circle that starts with Radial Profile set to Round Tube. It has the circle's settings and its dots. Across the tube its section is an octagon, and from above it is as round as a circle. Drag the dots on its sides to stretch it into an oval; the tube stays as thick where it crosses each axis. Turn it to stand it upright.",
       "settings": {
         "radius": {
           "label": "Radius",
@@ -66,13 +66,12 @@
         "thickness": {
           "label": "Thickness",
           "unit": "microbricks",
-          "help": "How wide the tube is, across the ring. Half of it lies inside the circle, rounded down, and the rest outside. Where it reaches the centre the hole closes. A round tube is 3 microbricks thick at the least.",
-          "limit": "A round tube too thin for the grid to hold is built as the thinnest that can be, and Thickness shows that."
+          "help": "How wide the tube is, across the ring. Half of it lies inside the circle, rounded down, and the rest outside. Where it reaches the centre the hole closes. A round tube is 3 microbricks thick at the least."
         },
         "depth": {
           "label": "Depth",
           "unit": "microbricks",
-          "help": "How deep the tube is: its height as it lies flat. As deep as it is thick, its section is a circle; otherwise an oval."
+          "help": "How deep the tube is: its height as it lies flat. A round tube is 2 microbricks deep at the least."
         },
         "wide": {
           "label": "Stretch along X",
@@ -1014,7 +1013,7 @@
     "profile": {
       "label": "Radial Profile",
       "unit": "",
-      "help": "The section across the band. A band is as wide as its Thickness and as deep as its Depth, and with None its section is that rectangle. The other two round it to the oval that just fits in the rectangle. Round Tube builds the oval smooth, with sloped bricks: a circle is then a torus. Stepped Bands builds it of level bands, a microbrick deep each, that step in towards its top and its foot; a microbrick is the least a brick can be deep, so a band 4 deep has one step each side and a deeper band has more. An arch and a spline have no round tube yet.",
+      "help": "The section across the band. A band is as wide as its Thickness and as deep as its Depth, and with None its section is that rectangle. Round Tube rounds it with sloped bricks: its section is an octagon, with an upright wall each side, a level top and foot and a chamfer between, and a circle is then a torus. Stepped Bands builds the oval that fits in the rectangle of level bands, a microbrick deep each, that step in towards its top and its foot; a microbrick is the least a brick can be deep, so a band 4 deep has one step each side and a deeper band has more. An arch and a spline have no round tube yet.",
       "choices": {
         "none": "None",
         "tube": "Round Tube",

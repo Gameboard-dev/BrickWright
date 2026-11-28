@@ -3,10 +3,8 @@
 //! upright by turning it, as any form is.
 
 use super::profile::{self, layers, PROFILES, TUBE};
-use super::revolve::ringed;
-use super::{form, Handle, Kind, Setting};
+use super::{form, tube, Handle, Kind, Setting};
 use crate::merge::LONGEST;
-use crate::numbered::{self, Round, SLACKS};
 use crate::region::Region;
 use crate::solid::{Slab, Solid};
 
@@ -95,167 +93,35 @@ impl Default for Torus {
     }
 }
 
-/// The fewest rings a round tube is across, from the hole's rim to the
-/// outer rim: with three its section has a level top and a slope either
-/// side, and with fewer it would be a diamond.
-const RINGS: usize = 3;
-
-/// How a round tube is cut: the cuts along x and along y, as distances
-/// from the centre, numbered from 0, and the number of the ring that is
-/// the hole's rim. The tube's outer rim is the last ring.
-struct Tube {
-    cuts: [Vec<f64>; 2],
-    hole: usize,
-}
-
 impl Circle {
     /// How far the band reaches from the centre along x and along y.
     fn outer(&self) -> [i64; 2] {
         [self.wide, self.long].map(|more| self.radius + more + self.thickness - self.thickness / 2)
     }
 
-    /// The cuts a round tube is built on, with a cut at each of `held`
-    /// along x and along y if there is room for that, or `None` if the
-    /// lattice has no room for a tube this thin.
-    ///
-    /// They are a sphere's cuts (see [`crate::numbered`]): cut `i` of
-    /// `count` along an axis is `sqrt(i / count)` of the way out to the
-    /// band's outer side there. The corners of the cuts' boxes whose two
-    /// numbers add up to `n` are then on one ring, which is the outer
-    /// rim made `sqrt(n / count)` as large: a circle, or the oval of a
-    /// circle that is stretched. So the outer rim is the last ring, and
-    /// the tube's surface passes through corners at every ring between.
-    ///
-    /// The hole's rim has to be a ring too, or the tube would end at a
-    /// ledge there. It belongs at the number `count` times the square of
-    /// its share of the outer rim, which is seldom whole. So `count` is
-    /// chosen for it: of the counts up to twice the one wanted, the
-    /// nearest to that one which puts a ring within a quarter of a
-    /// microbrick of the rim, or failing that the one that puts a ring
-    /// nearest. A cut is then held at the rim itself along each axis.
-    ///
-    /// The count wanted is enough for as many rings across the tube as
-    /// its roundness asks: four times the square root of half its
-    /// thickness, and no more than a ring to a microbrick. Cuts cannot be
-    /// nearer than a microbrick, so a thin tube round a wide circle has
-    /// no room for so many: the counts are tried first with every cut
-    /// within a microbrick of where it belongs, and with cuts further
-    /// off only if no count can be laid so.
-    ///
-    /// A stretched circle's tube is as thick as asked where the oval is
-    /// narrowest, and thicker in proportion where it is longer.
-    fn tube(&self, held: [&[f64]; 2]) -> Option<Tube> {
-        let outer = self.outer().map(|side| side as f64);
-        let least = outer[0].min(outer[1]);
-        let thick = (self.thickness as f64).min(least);
-        let share = 1.0 - thick / least;
-        let across =
-            (4.0 * (thick / 2.0).sqrt()).round().clamp(RINGS as f64, thick.max(RINGS as f64));
-        let wanted = (across / (1.0 - share * share)).ceil() as usize;
-        let wanted = wanted.max(Round { least, wall: None }.wanted());
-        let hole = |count: usize| (count as f64 * share * share).round() as usize;
-        // How far a count puts the hole's rim from where it belongs.
-        let out = |count: &usize| {
-            (least * ((hole(*count) as f64 / *count as f64).sqrt() - share)).abs().max(0.25)
-        };
-        let mut counts: Vec<usize> =
-            (RINGS..=2 * wanted).filter(|count| count - hole(*count) >= RINGS).collect();
-        counts.sort_by(|a, b| {
-            out(a).total_cmp(&out(b)).then(a.abs_diff(wanted).cmp(&b.abs_diff(wanted)))
-        });
-        // The cuts of a count, none of them further than `slack` from
-        // where it belongs.
-        let laid = |slack: f64, count: usize| {
-            let along = |axis: usize, held: &[f64]| {
-                let (side, rim) = (outer[axis], (outer[axis] * share).round());
-                let fixed: Vec<f64> =
-                    held.iter().copied().chain((hole(count) > 0).then_some(rim)).collect();
-                let step = 1.0 / count as f64;
-                numbered::cuts(side, side, 0.0, count, 0.0, step, slack, &fixed)
-                    .filter(|cuts| hole(count) == 0 || cuts[hole(count)] == rim)
-            };
-            let both = |held: [&[f64]; 2]| Some([along(0, held[0])?, along(1, held[1])?]);
-            let cuts = both(held).or_else(|| both([&[], &[]]))?;
-            Some(Tube { cuts, hole: hole(count) })
-        };
-        // Cuts near where they belong come before the count wanted: with
-        // cuts far off, the rings are no longer round.
-        SLACKS.into_iter().find_map(|slack| counts.iter().find_map(|count| laid(slack, *count)))
-    }
-
-    /// Its solid: its slabs.
-    ///
-    /// As a round tube it is built on rings (see [`Circle::tube`]), with
-    /// the bricks a revolve is built of (see [`ringed`]). Across the tube
-    /// from the hole's rim to the outer rim, each ring goes into the
-    /// solid and comes out as far below and above the tube's middle
-    /// height as an oval does: nothing at the two rims, and half the
-    /// depth at the ring nearest half way across, whose height the others
-    /// are measured against so that the tube is as deep as asked.
-    /// https://en.wikipedia.org/wiki/Torus#Geometry
+    /// Its solid: its slabs, or as a round tube, outlines stacked and
+    /// joined by sloped bricks (see [`tube`]). A tube the lattice has no
+    /// room for is built in stepped bands.
     pub fn solid(&self, colour: [u8; 4]) -> Solid {
         let outer = self.outer().map(|side| side as i32);
-        let depth = self.depth as i32;
+        let (thick, deep) = (self.thickness as i32, self.depth as i32);
         let low = [-outer[0], -outer[1], 0];
-        let holes = crate::solid::holes(low, [outer[0], outer[1], depth], &self.blocks());
-        // The sides of the blocks cut out of it: a cut is held at each.
-        let sides = |axis: usize| {
-            let mut sides: Vec<f64> =
-                holes.iter().flat_map(|hole| hole[axis]).map(|side| side.abs() as f64).collect();
-            sides.sort_by(f64::total_cmp);
-            sides.dedup();
-            sides
-        };
-        let tube = (self.profile == TUBE).then(|| self.tube([&sides(0), &sides(1)])).flatten();
-        let Some(tube) = tube else {
-            return crate::solid::cut(Solid::of(self.slabs(colour)), &self.blocks());
-        };
-        let count = (tube.cuts[0].len() - 1) as f64;
-        let least = outer[0].min(outer[1]) as f64;
-        // Across the tube, as shares of the outer rim: half its width,
-        // and from there in to its middle. A band that reaches the centre
-        // has its middle where it would be if there were room for all of
-        // it.
-        let half = match self.thickness as f64 >= least {
-            true => self.thickness as f64 / 2.0 / least,
-            false => (1.0 - (tube.hole as f64 / count).sqrt()) / 2.0,
-        };
-        // How high above the tube's middle a ring is, as a share of half
-        // its depth, if it is in the tube.
-        let rise = |ring: f64| {
-            let across = ((ring / count).sqrt() - (1.0 - half)) / half;
-            (across.abs() <= 1.0 + 1e-9).then(|| (1.0 - across * across).max(0.0).sqrt())
-        };
-        let rings = (0..tube.cuts[0].len()).filter_map(|ring| rise(ring as f64));
-        let top = rings.fold(1e-9, f64::max);
-        let odd = (depth % 2) as f64 / 2.0;
-        let trace = |ring: f64, _: [f64; 2]| -> Vec<i32> {
-            let Some(rise) = rise(ring).filter(|_| ring <= count) else { return Vec::new() };
-            // An odd depth has its middle in the middle of a layer.
-            let above = (depth as f64 / 2.0 * (rise / top).min(1.0) - odd).round().max(0.0) as i32;
-            vec![depth / 2 - above, depth - depth / 2 + above]
-        };
-        let also: Vec<i32> = holes.iter().flat_map(|hole| hole[2]).collect();
-        let levels = tube.cuts.each_ref().map(std::slice::from_ref);
-        ringed(levels, &trace, &also, &holes, colour)
+        let holes = crate::solid::holes(low, [outer[0], outer[1], deep], &self.blocks());
+        let tube = (self.profile == TUBE)
+            .then(|| tube::ring(outer, thick, deep, &holes, colour))
+            .flatten();
+        tube.unwrap_or_else(|| crate::solid::cut(Solid::of(self.slabs(colour)), &self.blocks()))
     }
 
     /// A circle reaches at least one microbrick each way, however far its
     /// sides are dragged in. A round tube is three microbricks thick at
-    /// the least, a ring to a microbrick, and two deep, and it is thicker
-    /// if the lattice has no room for one so thin.
+    /// the least and two deep: room for a chamfer and a top.
     pub fn settle(&mut self) {
         self.hold_cuts();
         let least = 1 - self.radius;
         (self.wide, self.long) = (self.wide.max(least), self.long.max(least));
         if self.profile == TUBE {
-            (self.thickness, self.depth) = (self.thickness.max(RINGS as i64), self.depth.max(2));
-            for _ in 0..6 {
-                if self.tube([&[], &[]]).is_some() {
-                    break;
-                }
-                self.thickness += 1;
-            }
+            (self.thickness, self.depth) = (self.thickness.max(3), self.depth.max(2));
         }
     }
 
@@ -334,23 +200,21 @@ mod tests {
         build(&circle.solid([1, 2, 3, 255]))
     }
 
-    /// How far from the centre the hole's rim is where it crosses an axis,
-    /// on the high side: the nearest that a brick lying against the axis
-    /// reaches along it. A brick reaches the low end of its box there
-    /// only if it has a corner of the box at that end, on the axis.
-    fn hole(bricks: &[Brick], axis: usize) -> i32 {
-        let other = 1 - axis;
-        let against = bricks.iter().filter(|b| b.min[other] == 0 && b.min[axis] >= 0);
-        let reach = |b: &Brick| {
-            let low = (0..8u8)
-                .any(|c| b.shape >> c & 1 == 1 && c >> axis & 1 == 0 && c >> other & 1 == 0);
-            if low {
-                b.min[axis]
-            } else {
-                b.max()[axis]
-            }
+    /// How far from the centre the hole's rim is where it crosses an
+    /// axis, on the high side, at half the band's depth: the first whole
+    /// microbrick along the axis that a brick holds the middle of.
+    fn hole(bricks: &[Brick], axis: usize, deep: i64) -> i32 {
+        let held = |far: i32| {
+            let mut p = [1, 1, deep];
+            p[axis] = 2 * far as i64 + 1;
+            bricks.iter().any(|b| {
+                let at: [i64; 3] = std::array::from_fn(|a| p[a] - 2 * b.min[a] as i64);
+                let ext: [i64; 3] = std::array::from_fn(|a| 2 * b.ext[a] as i64);
+                (0..3).all(|a| (0..=ext[a]).contains(&at[a]))
+                    && crate::shape::shape(b.shape).unwrap().holds(ext, at)
+            })
         };
-        against.map(reach).min().expect("a brick against the axis")
+        (0..4000).find(|far| held(*far)).expect("a brick on the axis")
     }
 
     /// The solid's volume: a ramp is half its box.
@@ -377,11 +241,9 @@ mod tests {
                 let share = exact(&made) / torus;
                 // Stepped bands are narrowed two microbricks at a time, and
                 // a thin band is few bricks across.
-                let near = match (thickness > 4, profile == TUBE) {
-                    (true, true) => 0.08,
-                    (true, false) => 0.12,
-                    (false, _) => 0.25,
-                };
+                // A tube's section is an octagon, which is a twentieth
+                // more than the circle in it.
+                let near = if thickness > 4 { 0.12 } else { 0.3 };
                 assert!((share - 1.0).abs() < near, "{radius} {thickness} {profile}: {share:.3}");
                 let far = (radius - thickness / 2 + thickness) as i32;
                 let form = crate::form::Form::Circle(circle);
@@ -402,7 +264,8 @@ mod tests {
             let tube = Circle { radius, thickness, depth, profile: TUBE, ..Circle::default() };
             let made = bricks(tube);
             let inner = (radius - thickness / 2) as i32;
-            assert_eq!((hole(&made, 0), hole(&made, 1)), (inner, inner), "{radius} {thickness}");
+            let holes = (hole(&made, 0, depth), hole(&made, 1, depth));
+            assert_eq!(holes, (inner, inner), "{radius} {thickness}");
             let set: std::collections::HashSet<Brick> = made.iter().copied().collect();
             for brick in &made {
                 let over = Brick {
@@ -416,9 +279,9 @@ mod tests {
     }
 
     /// A round tube is stretched as a circle is: it reaches as far along
-    /// each axis as the circle does, and is as thick as asked where it is
-    /// narrowest. A tube too thin to build is made the thinnest that can
-    /// be. A torus starts as a round tube.
+    /// each axis as the circle does, and is as thick as asked where it
+    /// crosses each. A tube too thin to build is made the thinnest that
+    /// can be. A torus starts as a round tube.
     #[test]
     fn a_tube_is_stretched_as_a_circle_is() {
         let mut oval =
@@ -429,9 +292,7 @@ mod tests {
         let (tube, band) = (crate::form::Form::Circle(oval), crate::form::Form::Circle(plain));
         assert_eq!(tube.bounds(), band.bounds());
         let made = bricks(oval);
-        assert_eq!(hole(&made, 1), 20, "8 thick along y, where it is narrowest");
-        let along = hole(&made, 0);
-        assert!(along < 34 && along > 28, "and thicker along x: {along}");
+        assert_eq!((hole(&made, 0, 8), hole(&made, 1, 8)), (34, 20), "8 thick along both");
         let mut thin = Circle { thickness: 1, depth: 1, profile: TUBE, ..Circle::default() };
         thin.settle();
         assert!(thin.thickness >= 3 && thin.depth == 2 && !bricks(thin).is_empty());
