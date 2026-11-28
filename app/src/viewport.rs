@@ -1663,6 +1663,7 @@ mod tests {
         let mut rig = Rig::new();
         let mut torus = Form::new("torus").unwrap();
         torus.set(0, 24);
+        torus.set(1, 8);
         torus.set(2, 14);
         rig.editor = Editor::new(Document::of(torus), Vec::new());
         let id = rig.cube().id;

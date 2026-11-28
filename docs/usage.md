@@ -43,7 +43,7 @@ A cube, a circle, a torus, an arch, a spline, a Bézier path, a pyramid, a cone,
 | `circle:24x4x4` | A ring of that radius, thickness and depth. |
 | `circle:24x4x4x14x0` | The same stretched 14 further along x, and 0 along y: an oval. |
 | `circle:24x12x12x0x0:tube` | A torus: the last word is the radial profile of the band, `none`, `tube` (a round tube) or `bands` (stepped bands). |
-| `torus` | A torus of radius 12 whose tube is 8 across. |
+| `torus` | A torus of radius 7 whose tube is 7 across. |
 | `torus:24x8x8x14x0` | A torus of that radius, thickness and depth, stretched 14 further along x. |
 | `arch` | A round arch 40 wide and 30 high: a half circle on legs 10 long. |
 | `arch:pointed:40x40x0x4x6` | An arch of that kind, span, rise, length of legs, thickness and depth. The kinds are `curved` and `pointed`. |

@@ -86,7 +86,7 @@ pub const PRESETS: [(&str, [[i64; 2]; POINTS]); 8] = [
     ("bowl", [[0, 0], [22, 6], [29, 18], [30, 24]]),
     ("cone", [[30, 0], [20, 20], [15, 30], [0, 60]]),
     ("tube", [[20, 0], [20, 6], [20, 20], [20, 40]]),
-    ("vortex", [[10, 0], [9, 9], [14, 30], [40, 48]]),
+    ("vortex", [[16, 0], [11, 10], [16, 29], [40, 48]]),
 ];
 
 /// How far clear of the surface a control point's dot stands, in
@@ -516,15 +516,25 @@ impl Turned {
         // there, at its top and at its foot. The outline is as good as
         // steep where it ends off the axis, since the solid ends there:
         // that is the rim of a hole, which wants to be round.
-        let outline = &self.outline;
+        //
+        // A wall has two faces, and its inner one is the outline moved in
+        // by the wall's thickness: the hole down a hollow pillar is round
+        // only if the cuts are fine where that face is.
+        let inner = self.wall.map(|thick| -> Vec<Point> {
+            self.outline.iter().map(|point| [(point[0] - thick).max(0.0), point[1]]).collect()
+        });
+        let faces: Vec<&[Point]> =
+            std::iter::once(&self.outline[..]).chain(inner.as_deref()).collect();
         let steep = |side: f64| {
             let within = |point: &Point| side / 2.0 <= point[0] && point[0] <= side;
-            let steps = outline.windows(2).filter(|pair| within(&pair[0]) && within(&pair[1]));
-            let (out, up) = steps.fold((0.0, 0.0), |(out, up), pair| {
-                (out + (pair[1][0] - pair[0][0]).abs(), up + (pair[1][1] - pair[0][1]).abs())
-            });
-            let ends = [outline[0], outline[outline.len() - 1]];
-            up > out / 2.0 || ends.iter().any(|end| end[0] > 0.0 && within(end))
+            faces.iter().any(|face| {
+                let steps = face.windows(2).filter(|pair| within(&pair[0]) && within(&pair[1]));
+                let (out, up) = steps.fold((0.0, 0.0), |(out, up), pair| {
+                    (out + (pair[1][0] - pair[0][0]).abs(), up + (pair[1][1] - pair[0][1]).abs())
+                });
+                let ends = [face[0], face[face.len() - 1]];
+                up > out / 2.0 || ends.iter().any(|end| end[0] > 0.0 && within(end))
+            })
         };
         while let Some(last) = levels.last() {
             let share = 1.0 / ((levels[0].len() - 1) << levels.len()) as f64;
