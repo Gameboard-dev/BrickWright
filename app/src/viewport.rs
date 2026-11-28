@@ -180,8 +180,20 @@ impl Stand {
 
     /// Where a handle's dot is: off the middle of its side, clear of the
     /// form, so that it is not half sunk in it nor mistaken for part of it.
+    ///
+    /// A control point's dot, one that moves two ways, is on its point,
+    /// which is on the form's surface: it is drawn as far towards the eye
+    /// from there. Along the line from the point to the eye it is over the
+    /// point on the screen wherever the camera is, and in front of the
+    /// surface, so it is seen and taken hold of. Pushed square to the
+    /// surface it would stand off the point, too far where the surface
+    /// curves and into the ground under a foot that leans out.
     fn dot(&self, view: &View, placed: &Placed, handle: Handle) -> Vec3 {
         let (on_side, _, clear) = self.side(placed, handle);
+        let clear = match handle.also {
+            Some(_) => (view.eye - on_side).normalize_or_zero(),
+            None => clear,
+        };
         on_side + clear * DOT_OFF * view.span(on_side)
     }
 
@@ -212,8 +224,14 @@ impl Stand {
         let (ray, far) = ((at - view.eye).normalize(), (at - view.eye).length());
         // A dot sits on the form's own face, so a brick must be clearly
         // nearer than it to hide it.
-        stage.pick(view.eye, ray).is_some_and(|hit| hit.far < far - 0.5)
+        stage.pick(view.eye, ray).is_some_and(|hit| hit.far < far - 0.5) || under(view, at)
     }
+}
+
+/// Whether the ground hides a point from the eye: the point is under it
+/// and the eye above. From under the ground, the ground is not drawn.
+fn under(view: &View, at: Vec3) -> bool {
+    view.eye.z > 0.0 && at.z < -0.05
 }
 
 /// The selected form, its grid, and how it stands.
@@ -384,6 +402,141 @@ fn landing(onto: Option<&Grid>, view: &View, form: Form, at: Vec2) -> Option<(Pl
     Some((Placed { id: CARRIED, at: place, ..placed }, grid))
 }
 
+/// How near the pointer is to a corner of a form's box, in points, for the
+/// corner to be the place chosen for its picture; and, failing a corner,
+/// to an edge for the edge to be. Failing both, the face it is over.
+const CORNER_REACH: f32 = 16.0;
+const EDGE_REACH: f32 = 10.0;
+
+/// The colour of the place on a form's box the pointer is over while its
+/// picture's place is chosen, and of the arrow that shows the camera.
+const GLOW: [u8; 3] = [255, 196, 64];
+
+/// How long the arrow that shows the camera is, in microbricks, and how
+/// far from the box it ends.
+const CAMERA_ARROW: [f32; 2] = [10.0, 2.0];
+
+/// While the place the selected form's picture is taken from is chosen
+/// (see [`crate::previews`]): its box is drawn, the face, edge or corner
+/// the pointer is over glows with an arrow where the camera would be and
+/// the way it would look, and a click on it is the place. A click on
+/// nothing, or Escape, stops. Returns whether the pointer is the
+/// chooser's: the view does nothing else with it then.
+#[allow(clippy::too_many_arguments)]
+fn choose_preview(
+    ctx: &egui::Context,
+    rect: egui::Rect,
+    marks: &mut Vec<Mark>,
+    editor: &mut Editor,
+    panel: &mut Panel,
+    view: &View,
+    at: Option<Vec2>,
+    pressed: bool,
+) -> bool {
+    let Some((placed, _, stand)) = selected(editor).filter(|_| panel.previewing) else {
+        panel.previewing = false;
+        return false;
+    };
+    if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
+        panel.previewing = false;
+        return true;
+    }
+    let (low, high) = placed.bounds();
+    let (middle, half) = ((vec3(low) + vec3(high)) / 2.0, (vec3(high) - vec3(low)) / 2.0);
+    // A place's point, a box's corner or the middle of one of its edges
+    // or faces, in the world and on the screen.
+    let world = |place: [i8; 3]| stand.point(middle + half * Vec3::from(place.map(f32::from)));
+    let screen = |place: [i8; 3]| view.on_screen(world(place));
+    // The corners each place is between: an edge's two ends, and a face's
+    // four corners in turn round it.
+    let corners = |place: [i8; 3]| -> Vec<[i8; 3]> {
+        let free: Vec<usize> = (0..3).filter(|a| place[*a] == 0).collect();
+        let turn: &[(i8, i8)] = match free.len() {
+            1 => &[(-1, 0), (1, 0)],
+            _ => &[(-1, -1), (1, -1), (1, 1), (-1, 1)],
+        };
+        let corner = |&(u, w): &(i8, i8)| {
+            let mut corner = place;
+            corner[free[0]] = u;
+            if let Some(&second) = free.get(1) {
+                corner[second] = w;
+            }
+            corner
+        };
+        turn.iter().map(corner).collect()
+    };
+    let set = |place: &[i8; 3]| place.iter().filter(|way| **way != 0).count();
+    let all: Vec<[i8; 3]> = crate::previews::places().collect();
+    let of = |count: usize| all.iter().copied().filter(move |place| set(place) == count);
+    let nearest = |reach: f32, far: &dyn Fn([i8; 3], Vec2) -> Option<f32>, count: usize| {
+        let at = at?;
+        let near = of(count).filter_map(|place| Some((place, far(place, at)?)));
+        near.filter(|(_, far)| *far < reach)
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(place, _)| place)
+    };
+    let to_corner = |place: [i8; 3], at: Vec2| Some(screen(place)?.distance(at));
+    let to_edge = |place: [i8; 3], at: Vec2| {
+        let ends = corners(place);
+        Some(from_segment(at, screen(ends[0])?, screen(ends[1])?))
+    };
+    // A face the pointer is within, the nearest to the eye of those.
+    let within = |place: [i8; 3], at: Vec2| {
+        let round: Option<Vec<Vec2>> = corners(place).into_iter().map(screen).collect();
+        let round = round?;
+        let sides = (0..4).map(|k| (round[(k + 1) % 4] - round[k]).perp_dot(at - round[k]));
+        let sides: Vec<f32> = sides.collect();
+        let inside = sides.iter().all(|side| *side >= 0.0) || sides.iter().all(|side| *side <= 0.0);
+        inside.then(|| world(place).distance(view.eye))
+    };
+    let lit = nearest(CORNER_REACH, &to_corner, 3)
+        .or_else(|| nearest(EDGE_REACH, &to_edge, 2))
+        .or_else(|| nearest(f32::INFINITY, &within, 1));
+    // The box, and the place glowing.
+    for edge in of(2) {
+        let ends = corners(edge);
+        marks.push(line(world(ends[0]), world(ends[1]), FRAME, [255; 3]));
+    }
+    if let Some(place) = lit {
+        let glow = |from, to| line(world(from), world(to), 3.0 * FRAME, GLOW);
+        match set(&place) {
+            3 => marks.push(ball(world(place), 4.0 * DOT, GLOW, 1.0)),
+            2 => marks.push(glow(corners(place)[0], corners(place)[1])),
+            _ => {
+                let round = corners(place);
+                marks.extend((0..4).map(|k| glow(round[k], round[(k + 1) % 4])));
+                marks.extend([glow(round[0], round[2]), glow(round[1], round[3])]);
+            }
+        }
+        // The camera: the way it is from the middle for the picture (see
+        // [`crate::previews::toward`]), looking back at the middle.
+        // Along the line the camera looks along, through where it aims.
+        let aim = stand.turn * Vec3::from(crate::previews::aim(place, half.to_array()));
+        let point = world(place) + aim;
+        let toward = Vec3::from(crate::previews::toward(place, half.to_array()));
+        let way = (stand.turn * toward).try_normalize().unwrap_or(Vec3::Z);
+        let [long, clear] = CAMERA_ARROW;
+        let (tail, tip) = (point + way * (clear + long), point + way * clear);
+        let across = way.cross(view.eye - tip).try_normalize().unwrap_or(Vec3::X);
+        let head =
+            |side: f32| line(tip, tip + (way * 0.9 + across * side * 0.5) * 2.5, 2.0 * FRAME, GLOW);
+        marks.extend([line(tail, tip, 2.0 * FRAME, GLOW), head(1.0), head(-1.0)]);
+    }
+    let corner = rect.left_bottom() + egui::vec2(14.0, -14.0);
+    let words =
+        egui::RichText::new(crate::text::console("preview_hint")).color(egui::Color32::WHITE);
+    crate::ui::hint(ctx, egui::Align2::LEFT_BOTTOM, corner, words);
+    if pressed {
+        panel.previewing = false;
+        if let Some(place) = lit {
+            let (index, said) = crate::previews::make(editor, place);
+            panel.thumbs[index] = None;
+            panel.status = said;
+        }
+    }
+    true
+}
+
 /// The points of a ring about `axis` round `centre`, for drawing and for
 /// finding whether the pointer is on it.
 fn ring(centre: Vec3, axis: usize, radius: f32) -> impl Iterator<Item = Vec3> {
@@ -545,7 +698,10 @@ impl Viewport {
             }
         }
 
-        if let (true, Some(at)) = (pointer.primary_pressed() && over_view, at) {
+        let pressed = pointer.primary_pressed() && over_view;
+        let previewing =
+            choose_preview(ctx, rect, &mut self.marks, editor, panel, &view, at, pressed);
+        if let (true, Some(at)) = (pressed && !previewing, at) {
             // A click puts the rulers back along the whole form.
             self.measured = None;
             // With the panel's tool on, a rectangle to select with, before
@@ -877,13 +1033,18 @@ impl Viewport {
                     // In proportion: as many times what it was as the
                     // dot's own setting is, or its second where its own
                     // is nothing, as a revolve's point on the axis has
-                    // only a height.
+                    // only a height. The own setting grows as fast as
+                    // Shift grows it: a pyramid's base by two a
+                    // microbrick, one side out and the other as far.
                     let (own, by) = match (from.get(handle.setting), handle.also) {
                         (0, Some((also, ..))) => (from.get(also), second),
                         // A torus's side stretches it by nothing as it
                         // starts: it is its radius that is resized.
                         (0, None) => (changed.first().map_or(0, |even| from.get(even.0)), cells),
-                        (own, _) => (own, cells),
+                        (own, _) => {
+                            let rate = changed.iter().find(|even| even.0 == handle.setting);
+                            (own, cells * rate.map_or(1, |even| even.1))
+                        }
                     };
                     let times = (own + by).max(1) as f64 / own.max(1) as f64;
                     for &(setting, _) in changed {
@@ -1532,7 +1693,11 @@ mod tests {
         let others =
             (0..6).filter(|point| *point != 1).flat_map(|point| [6 + 3 * point, 7 + 3 * point]);
         assert!(others.into_iter().all(|at| pulled.form.get(at) == before.form.get(at)));
-        // The wheel at the chosen point's dot raises its pull.
+        // The wheel at the chosen point's dot raises its pull. The camera
+        // is put back round the form first: the pull took the point out
+        // past the foot of the screen.
+        let (low, high) = pulled.bounds();
+        rig.fly = Fly::framing(vec3(low), vec3(high), [35.0, 30.0, 1.0]);
         let handle = pulled.handles().into_iter().find(|h| h.setting == second).unwrap();
         let at = rig.at(rig.dot(&pulled, handle).0);
         let eye = rig.view().eye;
@@ -2008,24 +2173,108 @@ mod tests {
         assert_eq!(rig.cube().at[2], -2);
     }
 
+    /// Choosing where a form's picture is taken from: the corner the
+    /// pointer is near, else the edge, else the face it is over, is the
+    /// place, as the form's own frame has it; the chooser then stops. A
+    /// click on nothing stops it with nothing chosen.
     #[test]
-    fn with_shift_a_pyramid_is_made_square_or_grown_every_way() {
+    fn a_pictures_place_is_chosen_on_the_forms_box() {
+        let mut rig = Rig::new();
+        let placed = rig.cube();
+        let id = placed.id;
+        rig.editor.apply(Command::Choose { ids: vec![id], toggle: false }).unwrap();
+        let (low, high) = placed.bounds();
+        let (middle, half) = ((vec3(low) + vec3(high)) / 2.0, (vec3(high) - vec3(low)) / 2.0);
+        let place = |way: Vec3, rig: &Rig| rig.at(rig.stand().point(middle + half * way));
+        let seen = |rig: &Rig| rig.editor.previews.view("cube", [0.0; 3], [2.0; 3]).0;
+        for (way, view) in [
+            // A corner, the middle of an edge, and a point well inside a face.
+            (Vec3::new(1.0, -1.0, 1.0), [1, -1, 1]),
+            (Vec3::new(1.0, -1.0, 0.0), [1, -1, 0]),
+            (Vec3::new(1.0, 0.3, -0.2), [1, 0, 0]),
+        ] {
+            rig.panel.previewing = true;
+            let at = place(way, &rig);
+            rig.frame(vec![egui::Event::PointerMoved(at)], false);
+            rig.drag(at, at, false);
+            assert!(!rig.panel.previewing, "it stops once a place is chosen");
+            let mut previews = rig.editor.previews.clone();
+            previews.set(&placed.form, view);
+            assert_eq!(seen(&rig), previews.view("cube", [0.0; 3], [2.0; 3]).0, "{way}");
+            assert_eq!(rig.editor.selected, Some(id), "the click selects nothing else");
+        }
+        // A click on nothing stops it and changes nothing.
+        rig.panel.previewing = true;
+        let before = seen(&rig);
+        rig.drag(egui::pos2(1150.0, 60.0), egui::pos2(1150.0, 60.0), false);
+        assert!(!rig.panel.previewing);
+        assert_eq!(seen(&rig), before);
+    }
+
+    /// The ground hides what is under it from an eye above it: a ruler's
+    /// numbers sunk into the ground are not shown. From under the ground
+    /// they are, since the ground is not drawn from there.
+    #[test]
+    fn the_ground_hides_what_is_under_it() {
+        let above = View::new(
+            &Fly::framing(Vec3::splat(-10.0), Vec3::splat(10.0), [35.0, 30.0, 1.0]).camera(),
+            Vec2::new(800.0, 600.0),
+        );
+        let below = View::new(
+            &Fly::framing(Vec3::splat(-10.0), Vec3::splat(10.0), [35.0, -30.0, 1.0]).camera(),
+            Vec2::new(800.0, 600.0),
+        );
+        assert!(under(&above, Vec3::new(0.0, 0.0, -2.0)));
+        assert!(!under(&above, Vec3::new(0.0, 0.0, 2.0)));
+        assert!(!under(&below, Vec3::new(0.0, 0.0, -2.0)));
+    }
+
+    /// A control point's dot is over its point on the screen, wherever
+    /// the camera is, and in front of the surface the point is on: nearer
+    /// the eye than its point. So a vase's lowest point, where its wall
+    /// leans out over its foot, has its dot there to be seen and taken.
+    #[test]
+    fn a_control_points_dot_is_over_its_point_and_nearer_the_eye() {
+        let mut rig = Rig::new();
+        rig.editor = Editor::new(Document::of(Form::new("revolve").unwrap()), Vec::new());
+        let placed = rig.cube();
+        let (view, stand) = (rig.view(), rig.stand());
+        for view in [
+            view,
+            View::new(
+                &Fly::framing(Vec3::splat(-30.0), Vec3::splat(60.0), [-120.0, 5.0, 1.0]).camera(),
+                Vec2::new(1600.0, 900.0),
+            ),
+        ] {
+            for handle in placed.handles() {
+                let (point, dot) =
+                    (stand.side(&placed, handle).0, stand.dot(&view, &placed, handle));
+                let apart = view.on_screen(point).unwrap() - view.on_screen(dot).unwrap();
+                assert!(apart.length() < 0.01, "{handle:?}: {apart} off its point on the screen");
+                assert!(dot.distance(view.eye) < point.distance(view.eye) - 0.5, "{handle:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn with_shift_a_pyramid_is_resized_in_proportion() {
         let mut rig = Rig::new();
         let mut form = Form::new("pyramid").unwrap();
         [(1, 40), (2, 24), (3, 16)].into_iter().for_each(|(at, size)| form.set(at, size));
         rig.editor = Editor::new(Document::of(form), Vec::new());
         assert_eq!(rig.settings::<4>(), [0, 40, 24, 16]);
-        // A dot of the shorter side: as long both ways as that side is,
-        // and both grown by as much, about the middle.
+        // A side's dot: its side out by 3 and the other as far, 24 to 30,
+        // which is a quarter more; all three sizes a quarter more, about
+        // the middle, so the foot goes down as far as the apex goes up.
         rig.pull(|h| h.axis == 1 && h.high, 3.0, true);
-        assert_eq!(rig.settings::<4>(), [0, 30, 30, 16], "square, the height as it was");
-        assert_eq!(rig.cube().at, [0, 0, 0]);
-        // The apex's dot: all three sizes by as much.
+        assert_eq!(rig.settings::<4>(), [0, 50, 30, 20], "the shape kept");
+        assert_eq!(rig.cube().at, [0, 0, -2]);
+        // The apex's dot: 20 to 24 high, a fifth more every way.
         rig.pull(|h| h.axis == 2, 2.0, true);
-        assert_eq!(rig.settings::<4>(), [0, 34, 34, 20]);
+        assert_eq!(rig.settings::<4>(), [0, 60, 36, 24]);
         // Without Shift a side's dot is its own size alone.
         rig.pull(|h| h.axis == 0 && h.high, 4.0, false);
-        assert_eq!(rig.settings::<4>(), [0, 38, 34, 20]);
+        assert_eq!(rig.settings::<4>(), [0, 64, 36, 24]);
     }
 
     #[test]

@@ -65,8 +65,8 @@ pub enum Asked {
     Clear,
     /// The list of commands.
     Help,
-    /// The selected form, as it is, is what its kind starts as, pictured
-    /// from the face or corner of its box nearest the camera.
+    /// The selected form's box is shown, for the place its kind's picture
+    /// is taken from to be chosen (see [`crate::previews`]).
     SetPreview,
 }
 
@@ -136,9 +136,9 @@ pub enum Done {
     Grid(Option<u32>),
     /// Grids are to be looked into, or no longer (see [`Asked::Debug`]).
     Debug,
-    /// The form at this place in the list of forms has a new preview,
-    /// whose picture is to be taken again, and what to say of it.
-    Preview(usize, String),
+    /// The place a picture is taken from is to be chosen on the selected
+    /// form's box (see [`Asked::SetPreview`]).
+    Preview,
 }
 
 /// How many lines of what was typed and answered the console keeps.
@@ -174,15 +174,13 @@ impl Console {
 
     /// The console, at the top left of `view`. Enter carries the line out
     /// and the answer is written above it; the console stays open for the
-    /// next. The key that opened it closes it, and so does Escape. `eye`
-    /// is where the camera is, for `/set_preview`.
+    /// next. The key that opened it closes it, and so does Escape.
     pub fn show(
         &mut self,
         ctx: &egui::Context,
         view: egui::Rect,
         editor: &mut Editor,
         controls: &Controls,
-        eye: [f32; 3],
     ) -> Option<Done> {
         if !self.open {
             return None;
@@ -203,11 +201,10 @@ impl Console {
             .show(ctx, |ui| {
                 ui::console_frame().show(ui, |ui| {
                     ui.set_width(SIZE[0].min(view.width() - 44.0));
-                    // A caret as bright as the words, which blinks: the
-                    // usual one is dark, and is lost on the dark frame.
-                    ui.visuals_mut().text_cursor.stroke =
-                        egui::Stroke::new(2.0, egui::Color32::WHITE);
-                    ui.visuals_mut().text_cursor.blink = true;
+                    // egui's own caret is as tall as the whole line and
+                    // close up against the letter before it; it is not
+                    // drawn, and the console draws its own (see `caret`).
+                    ui.visuals_mut().text_cursor.stroke = egui::Stroke::NONE;
                     egui::ScrollArea::vertical()
                         .max_height(SIZE[1])
                         .min_scrolled_height(SIZE[1])
@@ -229,9 +226,21 @@ impl Console {
                         .frame(egui::Frame::NONE)
                         .text_color(egui::Color32::WHITE)
                         .font(egui::TextStyle::Monospace);
-                    let line = ui.add(line);
+                    let shown = line.show(ui);
+                    caret(ui, &shown);
+                    let line = shown.response.response;
+                    // The caret goes to the end of what is there: after the
+                    // slash a command begins with, as it opens.
+                    let to_end = |ui: &egui::Ui, words: &str| {
+                        if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), line.id) {
+                            let end = egui::text::CCursor::new(words.chars().count());
+                            state.cursor.set_char_range(Some(egui::text::CCursorRange::one(end)));
+                            state.store(ui.ctx(), line.id);
+                        }
+                    };
                     if std::mem::take(&mut self.unfocused) {
                         line.request_focus();
+                        to_end(ui, &self.line);
                     }
                     // Up is the command before, down the one after: past
                     // the latest is the bare slash again.
@@ -245,12 +254,7 @@ impl Console {
                         self.back = back;
                         let earlier = self.entered.len().checked_sub(back).filter(|_| back > 0);
                         self.line = earlier.map_or("/".into(), |at| self.entered[at].clone());
-                        // The caret goes to the end of what is now there.
-                        if let Some(mut state) = egui::TextEdit::load_state(ui.ctx(), line.id) {
-                            let end = egui::text::CCursor::new(self.line.chars().count());
-                            state.cursor.set_char_range(Some(egui::text::CCursorRange::one(end)));
-                            state.store(ui.ctx(), line.id);
-                        }
+                        to_end(ui, &self.line);
                     }
                     entered = line.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
                 });
@@ -277,7 +281,11 @@ impl Console {
                 Ok(Done::Said(self.line.clone()))
             }
             Ok(Asked::Help) => Err(help()),
-            Ok(Asked::SetPreview) => set_preview(editor, eye),
+            // The box is clicked on in the view, so the console makes way.
+            Ok(Asked::SetPreview) => {
+                self.open = false;
+                Ok(Done::Preview)
+            }
             // The build as it goes to the game: the world's own grid, if
             // anything is on it, and each turned grid.
             Ok(Asked::Count(grids)) => {
@@ -315,30 +323,34 @@ impl Console {
     }
 }
 
-/// Makes the selected form what its kind starts as, pictured from the face
-/// or corner of its box nearest the camera at `eye`, and writes that into
-/// the source folder's previews (see [`crate::previews`]). Says so in the
-/// console as well as the status line, with the file to commit; or why
-/// it could not be written, in which case the preview is this session's
-/// alone.
-fn set_preview(editor: &mut Editor, eye: [f32; 3]) -> Result<Done, String> {
-    let placed = *editor
-        .selected()
-        .ok_or_else(|| text::console("no_form").replace("{word}", "set_preview"))?;
-    let view = crate::previews::seen_from(&editor.document, &placed, eye)
-        .ok_or_else(|| text::console("no_form").replace("{word}", "set_preview"))?;
-    editor.previews.set(&placed.form, view);
-    let key = placed.form.key();
-    let index = brickwright_core::form::Form::KEYS
-        .iter()
-        .position(|known| *known == key)
-        .expect("a form's own key");
-    let file = crate::previews::write(&editor.previews, key)?;
-    let said = text::console("preview_set")
-        .replace("{form}", &text::form_name(key))
-        .replace("{view}", &crate::previews::named(view))
-        .replace("{file}", &file);
-    Ok(Done::Preview(index, said))
+/// Of the height of the line typed on, how much is above the letters and
+/// how much below them: the caret is as tall as the letters, measured on
+/// the slash a command begins with.
+const CARET_ROOM: [f32; 2] = [0.24, 0.12];
+/// How far the caret stands clear of the letter before it, and how wide
+/// it is, in points.
+const CARET: [f32; 2] = [2.5, 1.5];
+/// How long the caret is shown and then hidden as it blinks, in seconds.
+const BLINK: f64 = 0.5;
+
+/// The console's caret: a bright upright line where the next letter goes,
+/// clear of the letter before it and as tall as the letters, which blinks
+/// while the line has the keyboard.
+fn caret(ui: &egui::Ui, shown: &egui::text_edit::TextEditOutput) {
+    let Some(at) = shown.cursor_range.filter(|_| shown.response.has_focus()) else { return };
+    let row = shown.galley.pos_from_cursor(at.primary).translate(shown.galley_pos.to_vec2());
+    let time = ui.input(|input| input.time);
+    ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(BLINK - time % BLINK));
+    if (time / BLINK) as u64 % 2 == 1 {
+        return;
+    }
+    let [above, below] = CARET_ROOM.map(|share| share * row.height());
+    let x = row.left() + CARET[0];
+    let stroke = egui::Stroke::new(CARET[1], egui::Color32::WHITE);
+    ui.painter().line_segment(
+        [egui::pos2(x, row.top() + above), egui::pos2(x, row.bottom() - below)],
+        stroke,
+    );
 }
 
 /// How wide the console is, and how high its lines of answers, in points.

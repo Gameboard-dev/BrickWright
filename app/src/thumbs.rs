@@ -74,7 +74,7 @@ impl Thumbs {
         gpu: &Gpu,
         painter: &mut egui_wgpu::Renderer,
         form: Form,
-        view: impl Fn([f32; 3], [f32; 3]) -> [f32; 3],
+        view: impl Fn([f32; 3], [f32; 3]) -> ([f32; 3], [f32; 3]),
     ) -> egui::TextureId {
         // egui takes a picture as bytes already made ready for the screen,
         // and the renderer makes them so only when it draws into an sRGB
@@ -98,7 +98,11 @@ impl Thumbs {
         self.editor.document = Document::of(form);
         self.stage.sync(&self.editor, gpu, &mut self.renderer);
         let (low, high) = self.renderer.bounds().expect("a form has bricks");
-        let camera = Fly::framing(low, high, view(low.to_array(), high.to_array())).camera();
+        // Framed as the box, moved by how far from its middle the camera
+        // looks.
+        let (angles, aim) = view(low.to_array(), high.to_array());
+        let aim = brickwright_render::glam::Vec3::from(aim);
+        let camera = Fly::framing(low + aim, high + aim, angles).camera();
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         self.renderer.draw(gpu, &mut encoder, &drawn, (SIDE, SIDE), &camera);
         // Sent at once: the camera is written to the card when the frame

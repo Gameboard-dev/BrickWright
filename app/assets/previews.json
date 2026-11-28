@@ -16,7 +16,7 @@
       "height": 26
     }
   },
-  "cube": { "view": [1, 1, 1] },
+  "cube": { "view": [-1, 1, 1] },
   "pyramid": {
     "view": [1, 0, 0],
     "settings": {
@@ -26,7 +26,7 @@
       "hollow": 1
     }
   },
-  "revolve": { "view": [1, 0, 0] },
+  "revolve": { "view": [0, 1, 0] },
   "sphere": { "view": [0, 1, 0] },
   "spline": { "view": [0, 0, 1] },
   "torus": {

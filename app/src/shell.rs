@@ -53,9 +53,6 @@ pub struct Asked {
     pub next: Option<Duration>,
 }
 
-/// How many degrees the camera looks down by when it is put back.
-const DOWN: f32 = 15.0;
-
 impl Shell {
     /// A shell that draws pictures of `format`.
     pub fn new(gpu: &Gpu, format: wgpu::TextureFormat, editor: Editor, view: [f32; 3]) -> Shell {
@@ -110,17 +107,21 @@ impl Shell {
         self.fly.get_or_insert_with(|| Fly::framing(low, high, view))
     }
 
-    /// Where the camera is put back to: straight in front of what is being
-    /// worked on and a little above it, looking down on it by [`DOWN`]
-    /// degrees. The front is the side at low y of its grid, from where x
-    /// runs to the right: the side an arch's opening is seen through.
-    fn front(&self) -> [f32; 3] {
+    /// Where the camera is put back to: looking down on what is being
+    /// worked on from its front right corner, along the diagonal that is
+    /// at the same angle to x, y and z of its grid, about 35 degrees down
+    /// for a level grid. The front is the side at low y of its grid, from
+    /// where x runs to the right: the side an arch's opening is seen
+    /// through.
+    fn corner(&self) -> [f32; 3] {
         let placed = self.editor.selected();
         let grid = placed.and_then(|placed| self.editor.document.grid(placed.grid));
-        let out = grid.map_or(-Vec3::Y, |grid| Quat::from_array(grid.turn) * -Vec3::Y);
-        // A grid turned to face up or down has no front on the ground.
-        let level = out.truncate().length() >= 0.01;
-        [if level { out.y.atan2(out.x).to_degrees() } else { -90.0 }, DOWN, 1.0]
+        let turn = grid.map_or(Quat::IDENTITY, |grid| Quat::from_array(grid.turn));
+        let out = turn * Vec3::new(1.0, -1.0, 1.0).normalize();
+        // Straight up or down from it, the camera has no way round.
+        let round =
+            if out.truncate().length() >= 0.01 { out.y.atan2(out.x) } else { -90f32.to_radians() };
+        [round.to_degrees(), out.z.clamp(-1.0, 1.0).asin().to_degrees(), 1.0]
     }
 
     /// Puts the camera back where it takes in what is being worked on. It
@@ -255,7 +256,7 @@ impl Shell {
             if shown.controls {
                 controls.show(ui.ctx(), &mut shown.controls);
             }
-            shown.commands(ui.ctx(), rest, editor, controls, fly.camera().eye.to_array());
+            shown.commands(ui.ctx(), rest, editor, controls);
             // A form that is taking long to build has its bar.
             #[cfg(not(target_arch = "wasm32"))]
             if let Some((share, began)) = stage.building() {
@@ -268,7 +269,7 @@ impl Shell {
         self.stage.sync(&self.editor, gpu, renderer);
         let camera = fly.camera();
         if std::mem::take(&mut self.panel.fit) {
-            self.view = self.front();
+            self.view = self.corner();
             self.fit();
         }
         renderer.marks = std::mem::take(&mut self.viewport.marks);

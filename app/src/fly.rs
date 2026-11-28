@@ -48,7 +48,7 @@ pub struct Fly {
 impl Fly {
     /// How many of a box's diagonals away the camera stands to take the
     /// whole box in: the ball round the box just fits the view's height.
-    const FITS: f32 = 1.3;
+    pub const FITS: f32 = 1.3;
 
     /// A camera that takes in the box from `low` to `high`. `view` is the
     /// `--view` argument: degrees round the box and above the ground that

@@ -58,16 +58,16 @@ const MOST_STEPS: i64 = 16;
 /// it for each microbrick the dot moves.
 ///
 /// Each side's dot moves its own side and leaves the opposite side where
-/// it is. With Shift, a side's dot makes the base as long both ways as it
-/// is along the dot's axis, and grows it about its middle; the apex's dot
-/// changes all three sizes by as much.
+/// it is. With Shift, any dot resizes the whole form in proportion, about
+/// its middle: all three sizes grow as many times over as the dot's own,
+/// so the form keeps its shape.
 pub(super) fn dots(sizes: &'static [(usize, i64); 3]) -> [Handle; 5] {
     let side = |axis: usize, high| Handle {
-        even: &sizes[..2],
-        alike: std::slice::from_ref(&sizes[1 - axis].0),
+        even: sizes,
+        scaled: true,
         ..Handle::new(sizes[axis].0, axis, high)
     };
-    let apex = Handle { even: sizes, ..Handle::new(sizes[2].0, 2, true) };
+    let apex = Handle { even: sizes, scaled: true, ..Handle::new(sizes[2].0, 2, true) };
     [side(0, false), side(0, true), side(1, false), side(1, true), apex]
 }
 

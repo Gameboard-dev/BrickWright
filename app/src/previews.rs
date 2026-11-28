@@ -13,13 +13,15 @@
 //! low end of y and the top, `[1, 0, 1]` the middle of the top edge at
 //! high x, and `[0, 0, 1]` the middle of the top.
 //!
-//! `/set_preview` (see [`crate::console`]) makes the selected form, as it
-//! is now, its kind's preview, seen from the face, edge or corner nearest
-//! the camera. It rewrites the file in the source folder the editor was
-//! built from, so that the change can be committed. An editor built
-//! anywhere else has no such folder, and has no such command.
+//! `/set_preview` (see [`crate::console`]) shows the selected form's box,
+//! and its face, edge or corner that is clicked is where its kind's
+//! picture is taken from; the form as it is now is what its kind starts
+//! as (see [`make`]). That rewrites the file in the source folder the
+//! editor was built from, so that the change can be committed. An editor
+//! built anywhere else has no such folder, and has no such command.
 
-use brickwright_core::document::{turned, Document, Placed};
+use crate::editor::Editor;
+use brickwright_core::document::Placed;
 use brickwright_core::form::{Form, Kind};
 use brickwright_core::shape::ORIENTATIONS;
 use std::collections::BTreeMap;
@@ -64,6 +66,72 @@ fn is_view(view: [i8; 3]) -> bool {
     view.iter().all(|way| (-1..=1).contains(way)) && view != [0; 3]
 }
 
+/// A numbered setting's name and number: `x_4` is `x` and 4.
+fn numbered(key: &str) -> Option<(&str, u32)> {
+    let (name, number) = key.rsplit_once('_')?;
+    Some((name, number.parse().ok()?))
+}
+
+/// The settings a key in the file names: itself, or for a range such as
+/// `in_y_1-4` each of `in_y_1` to `in_y_4`. `None` if it is a range that
+/// is not one, as one that runs backwards. A range names no more settings
+/// than a form has: a name the form has not is refused when it is looked
+/// up.
+fn named_by(key: &str) -> Option<Vec<String>> {
+    let Some((name, range)) = key.rsplit_once('_').filter(|(_, range)| range.contains('-')) else {
+        return Some(vec![key.to_string()]);
+    };
+    let (from, to) = range.split_once('-')?;
+    let (from, to): (u32, u32) = (from.parse().ok()?, to.parse().ok()?);
+    let count = to.checked_sub(from)?.checked_add(1)?;
+    (count <= MOST_IN_RANGE).then(|| (from..=to).map(|number| format!("{name}_{number}")).collect())
+}
+
+/// The most settings one range in the file names: more than any form has.
+const MOST_IN_RANGE: u32 = 1000;
+
+/// A preview's settings as the file writes them, in the order of the
+/// table: a numbered setting, such as each anchor's `in_y` of a path, is
+/// one line for a run of numbers in a row that are set alike, as
+/// `in_y_1-4: 12`. Each line is the name written, the place in the table
+/// of the run's first, and the value.
+fn runs(
+    table: &[brickwright_core::form::Setting],
+    settings: &[(usize, i64)],
+) -> Vec<(String, usize, i64)> {
+    // Each run so far: the name, its first and last number, the place of
+    // its first, and the value.
+    let mut runs: Vec<(String, Option<(u32, u32)>, usize, i64)> = Vec::new();
+    for &(at, value) in settings {
+        let key = table[at].key;
+        let grown = numbered(key).and_then(|(name, number)| {
+            runs.iter_mut()
+                .find(|run| {
+                    run.0 == name
+                        && run.3 == value
+                        && run.1.is_some_and(|(_, last)| last + 1 == number)
+                })
+                .map(|run| run.1 = run.1.map(|(first, _)| (first, number)))
+        });
+        if grown.is_none() {
+            let (name, numbers) = match numbered(key) {
+                Some((name, number)) => (name.to_string(), Some((number, number))),
+                None => (key.to_string(), None),
+            };
+            runs.push((name, numbers, at, value));
+        }
+    }
+    let line = |(name, numbers, at, value): (String, Option<(u32, u32)>, usize, i64)| {
+        let written = match numbers {
+            Some((first, last)) if first == last => format!("{name}_{first}"),
+            Some((first, last)) => format!("{name}_{first}-{last}"),
+            None => name,
+        };
+        (written, at, value)
+    };
+    runs.into_iter().map(line).collect()
+}
+
 /// A form with these settings over its table's, settled as the editor
 /// settles it.
 fn with(key: &str, settings: &[(usize, i64)]) -> Option<Form> {
@@ -105,21 +173,27 @@ impl Previews {
             });
             let mut settings = Vec::new();
             for (name, value) in given.transpose()?.into_iter().flatten() {
-                let at =
-                    form.index(name).ok_or_else(|| format!("a {key} has no setting {name}"))?;
-                let setting = form.settings()[at];
-                // A choice is written as its word, any other as its number.
-                let value = match (setting.kind, value.as_str()) {
-                    (Kind::Choice(words), Some(word)) => {
-                        words.iter().position(|known| *known == word).map(|at| at as i64)
-                    }
-                    (Kind::Choice(_), None) => None,
-                    _ => value.as_i64().filter(|value| setting.kind.clamp(*value) == *value),
-                };
-                let value =
-                    value.ok_or_else(|| format!("{key}'s {name} is not a value it can have"))?;
-                settings.push((at, value));
+                for name in named_by(name)
+                    .ok_or_else(|| format!("{key} has {name}, which is no range of settings"))?
+                {
+                    let at = form
+                        .index(&name)
+                        .ok_or_else(|| format!("a {key} has no setting {name}"))?;
+                    let setting = form.settings()[at];
+                    // A choice is written as its word, any other as its number.
+                    let value = match (setting.kind, value.as_str()) {
+                        (Kind::Choice(words), Some(word)) => {
+                            words.iter().position(|known| *known == word).map(|at| at as i64)
+                        }
+                        (Kind::Choice(_), None) => None,
+                        _ => value.as_i64().filter(|value| setting.kind.clamp(*value) == *value),
+                    };
+                    let value = value
+                        .ok_or_else(|| format!("{key}'s {name} is not a value it can have"))?;
+                    settings.push((at, value));
+                }
             }
+            settings.dedup_by_key(|(at, _)| *at);
             settings.sort_unstable();
             previews.insert(form.key(), Preview { settings, view });
         }
@@ -135,13 +209,15 @@ impl Previews {
     /// tilt and distance for a box from `low` to `high`. A form with no
     /// preview, which a test sees none is, is seen from the corner in
     /// front, to the right and above.
-    pub fn view(&self, key: &str, low: [f32; 3], high: [f32; 3]) -> [f32; 3] {
+    ///
+    /// Also how far from the box's middle the camera looks (see [`aim`]).
+    pub fn view(&self, key: &str, low: [f32; 3], high: [f32; 3]) -> ([f32; 3], [f32; 3]) {
         let view = self.0.get(key).map_or([1, -1, 1], |preview| preview.view);
-        let toward: [f32; 3] =
-            std::array::from_fn(|a| view[a] as f32 * (high[a] - low[a]).max(1.0) / 2.0);
+        let half: [f32; 3] = std::array::from_fn(|a| (high[a] - low[a]).max(1.0) / 2.0);
+        let toward = toward(view, half);
         let turn = toward[1].atan2(toward[0]).to_degrees();
         let tilt = toward[2].atan2(toward[0].hypot(toward[1])).to_degrees();
-        [turn, tilt, 1.0]
+        ([turn, tilt, 1.0], aim(view, half))
     }
 
     /// Makes `form`, as it is, its kind's preview, pictured from `view`.
@@ -170,16 +246,13 @@ impl Previews {
     pub fn text(&self) -> String {
         let entry = |(key, preview): (&&str, &Preview)| {
             let table = Form::new(key).expect("a form's own key").settings();
-            let lines: Vec<String> = preview
-                .settings
-                .iter()
-                .map(|&(at, value)| {
-                    let written = match table[at].kind {
-                        Kind::Choice(words) => format!("\"{}\"", words[value as usize]),
-                        _ => value.to_string(),
-                    };
-                    format!("      \"{}\": {written}", table[at].key)
-                })
+            let written = |at: usize, value: i64| match table[at].kind {
+                Kind::Choice(words) => format!("\"{}\"", words[value as usize]),
+                _ => value.to_string(),
+            };
+            let lines: Vec<String> = runs(table, &preview.settings)
+                .into_iter()
+                .map(|(name, at, value)| format!("      \"{name}\": {}", written(at, value)))
                 .collect();
             let view = preview.view.map(|way| way.to_string()).join(", ");
             // A form that starts as its table says has no settings.
@@ -210,8 +283,13 @@ pub fn writable() -> bool {
 
 /// Writes one form's preview into the file in the source folder, and
 /// leaves the file's other previews as the file has them. Says where.
+/// The program's own tests choose places as a user does, and must leave
+/// the source folder's file as it is: there, nothing is written.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn write(previews: &Previews, key: &str) -> Result<String, String> {
+    if cfg!(test) {
+        return Ok("nothing, in a test".into());
+    }
     write_into(previews, std::path::Path::new(SOURCE), key)
 }
 
@@ -237,42 +315,76 @@ fn write_into(previews: &Previews, path: &std::path::Path, key: &str) -> Result<
     Ok(file)
 }
 
-/// Of the places round a form's box (see [`is_view`]), the one nearest the
-/// way from the box's middle to the camera at `eye`: by the angle between
-/// the two ways, as the form's own frame has them. The form may be
-/// turned, flipped and on a turned grid; its picture is taken of it as it
-/// is in its own frame.
-pub fn seen_from(document: &Document, placed: &Placed, eye: [f32; 3]) -> Option<[i8; 3]> {
-    let grid = document.grid(placed.grid)?;
-    let (low, high) = placed.bounds();
-    let middle: [f32; 3] =
-        std::array::from_fn(|a| placed.at[a] as f32 + (low[a] + high[a]) as f32 / 2.0);
-    let middle = grid.in_world(middle);
-    let way: [f32; 3] = std::array::from_fn(|a| eye[a] - middle[a]);
-    // Into the grid's frame: the grid's turn undone.
-    let back = [-grid.turn[0], -grid.turn[1], -grid.turn[2], grid.turn[3]];
-    let on_grid = turned(back, way);
-    // Into the form's own: axis `i` of the grid is the form's axis
-    // `axis[i]`, the other way if flipped, and the other way again if the
-    // form is flipped along it.
+/// The way from a box's middle to the camera for its picture, when the
+/// camera is at `view` (see [`is_view`]) of a box `half` its size each way
+/// from its middle.
+///
+/// The camera stands back from the box by as far as it takes to see all
+/// of it (see [`crate::fly::Fly::framing`]), and it is at that place of the
+/// box grown by that much each way. A cube's corner is then seen along
+/// its diagonal, as the cube's own corner is. A flat form's, such as a
+/// path's, is not seen nearly edge on, as its own corner would see it,
+/// but from about as high above it as the camera is far: the whole form
+/// is in the picture.
+pub fn toward(view: [i8; 3], half: [f32; 3]) -> [f32; 3] {
+    let back = 2.0 * half.iter().map(|h| h * h).sum::<f32>().sqrt() * crate::fly::Fly::FITS;
+    std::array::from_fn(|a| view[a] as f32 * (half[a] + back))
+}
+
+/// How far from the middle of a box `half` its size each way the camera
+/// looks, at `view` of it: a quarter of the box's height towards the top
+/// if it is above the middle, and towards the foot if below. A vase
+/// pictured from the top's edge is then seen with its neck and lip in the
+/// middle of the picture; from its side, it is looked at square.
+pub fn aim(view: [i8; 3], half: [f32; 3]) -> [f32; 3] {
+    [0.0, 0.0, view[2] as f32 * half[2] / 2.0]
+}
+
+/// Every place round a box the camera may be at (see [`is_view`]): the
+/// eight corners, the twelve edges' middles and the six faces' middles.
+pub fn places() -> impl Iterator<Item = [i8; 3]> {
+    // Each of x, y and z is -1, 0 or 1: the 27 numbers 0 to 26 in threes.
+    let way = |place: i8, axis: u32| place / 3i8.pow(axis) % 3 - 1;
+    (0..27i8).map(move |place| [0, 1, 2].map(|axis| way(place, axis))).filter(|view| is_view(*view))
+}
+
+/// A place round the form's box as its grid has it, as the form's own
+/// frame has it: the frame its picture is taken in, before the form is
+/// turned or flipped. Axis `i` of the grid is the form's axis `axis[i]`,
+/// the other way if the turn flips it, and the other way again if the
+/// form is flipped along it.
+pub fn own_view(placed: &Placed, on_grid: [i8; 3]) -> [i8; 3] {
     let turn = ORIENTATIONS[placed.quarter as usize % 24];
-    let mut own = [0.0f32; 3];
+    let mut own = [0i8; 3];
     for i in 0..3 {
         let axis = turn.axis[i] as usize;
         let flipped = (turn.flip >> i ^ placed.flip >> axis) & 1 == 1;
         own[axis] = if flipped { -on_grid[i] } else { on_grid[i] };
     }
-    let (low, high) = placed.form.bounds();
-    let half: [f32; 3] = std::array::from_fn(|a| (high[a] - low[a]).max(1) as f32 / 2.0);
-    let length = |v: [f32; 3]| v.iter().map(|c| c * c).sum::<f32>().sqrt().max(1e-6);
-    let cosine = |view: [i8; 3]| {
-        let at: [f32; 3] = std::array::from_fn(|a| view[a] as f32 * half[a]);
-        (0..3).map(|a| at[a] * own[a]).sum::<f32>() / length(at) / length(own)
+    own
+}
+
+/// Makes the selected form, as it is now, what its kind starts as,
+/// pictured from `view` of its box as its grid has it, and writes that
+/// into the source folder's previews. Gives the form's place in the list
+/// of forms, whose picture is to be taken again, and what to say: that it
+/// was written, with the file to commit, or why it could not be, in which
+/// case the preview is this session's alone.
+pub fn make(editor: &mut Editor, view: [i8; 3]) -> (usize, String) {
+    let Some(placed) = editor.selected().copied() else {
+        return (0, crate::text::console("no_form").replace("{word}", "set_preview"));
     };
-    let ways = [-1i8, 0, 1];
-    let all =
-        ways.into_iter().flat_map(|x| ways.into_iter().flat_map(move |y| ways.map(|z| [x, y, z])));
-    all.filter(|view| is_view(*view)).max_by(|a, b| cosine(*a).total_cmp(&cosine(*b)))
+    let view = own_view(&placed, view);
+    editor.previews.set(&placed.form, view);
+    let key = placed.form.key();
+    let index = Form::KEYS.iter().position(|known| *known == key).expect("a form's own key");
+    let said = write(&editor.previews, key).map(|file| {
+        crate::text::console("preview_set")
+            .replace("{form}", &crate::text::form_name(key))
+            .replace("{view}", &named(view))
+            .replace("{file}", &file)
+    });
+    (index, said.unwrap_or_else(|why| why))
 }
 
 /// A camera's place in words, for saying where a picture is taken from.
@@ -291,6 +403,7 @@ pub fn named(view: [i8; 3]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use brickwright_core::document::Document;
 
     /// Every form has a preview built in, and a file's text reads back as
     /// the previews it was written from.
@@ -309,11 +422,46 @@ mod tests {
         assert_eq!(read.form("torus").unwrap().get(0), 14);
         // A choice is its word.
         assert!(BUILT_IN.contains("\"profile\": \"tube\""), "{BUILT_IN}");
-        let [turn, tilt, _] = read.view("torus", [0.0; 3], [2.0; 3]);
+        let [turn, tilt, _] = read.view("torus", [0.0; 3], [2.0; 3]).0;
         assert_eq!((turn, tilt), (0.0, 45.0), "from the middle of an edge");
+        // A flat form's corner is seen from well above it, not edge on as
+        // its box's own corner is: a box 48 by 48 by 1 from about 29
+        // degrees up, where its own corner is less than one.
+        let mut corner = read.clone();
+        corner.set(&Form::new("spline").unwrap(), [1, -1, 1]);
+        let [_, tilt, _] = corner.view("spline", [0.0, 0.0, 0.0], [48.0, 48.0, 1.0]).0;
+        assert!((25.0..36.0).contains(&tilt), "a path's corner from {tilt} degrees up");
         // A form's settings as its table has them are not written.
         previews.set(&Form::new("cube").unwrap(), [1, -1, 1]);
         assert!(previews.text().contains("\"cube\": { \"view\": [1, -1, 1] }"));
+    }
+
+    /// A run of numbered settings set alike is one line, and reads back
+    /// as each of them; a range that is no range is refused.
+    #[test]
+    fn settings_set_alike_in_a_row_are_one_line() {
+        let mut path = Form::new("bezier").unwrap();
+        for anchor in 1..=4 {
+            path.set(path.index(&format!("in_y_{anchor}")).unwrap(), 9);
+        }
+        path.set(path.index("in_x_2").unwrap(), 7);
+        path.settle();
+        let mut previews = Previews::read("{}").unwrap();
+        previews.set(&path, [0, 0, 1]);
+        let text = previews.text();
+        assert!(text.contains("\"in_y_1-4\": 9") && text.contains("\"in_x_2\": 7"), "{text}");
+        assert_eq!(Previews::read(&text).unwrap().form("bezier"), Some(path));
+        for (range, said) in [
+            ("in_y_4-1", "no range"),
+            ("in_y_1-5000", "no range"),
+            ("in_y_30-40", "no setting in_y_33"),
+        ] {
+            let text = format!(
+                "{{\"bezier\": {{\"view\": [0, 0, 1], \"settings\": {{\"{range}\": 1}}}}}}"
+            );
+            let why = Previews::read(&text).unwrap_err();
+            assert!(why.contains(said), "{range}: {why}");
+        }
     }
 
     /// Only the settings it takes to make a form again are kept: a path
@@ -379,33 +527,20 @@ mod tests {
         }
     }
 
-    /// The camera is snapped to the face, edge or corner nearest it, in
-    /// the form's own frame: a form turned a quarter about z is seen from
-    /// the face that is turned to the camera.
+    /// A place round a turned form's box is the place round its own: a
+    /// form turned a quarter about z, so that its own x is along the
+    /// grid's y, is pictured from its own high x when the grid's high y
+    /// is chosen, or its low x if that axis is flipped too.
     #[test]
-    fn the_camera_is_snapped_to_the_nearest_face_edge_or_corner() {
-        let mut document = Document::of(Form::new("cube").unwrap());
-        let placed = document.forms()[0];
-        let (low, high) = placed.bounds();
-        let at: [f32; 3] = std::array::from_fn(|a| (low[a] + high[a]) as f32 / 2.0);
-        let from = |document: &Document, way: [f32; 3]| {
-            let placed = document.forms()[0];
-            seen_from(document, &placed, std::array::from_fn(|a| at[a] + way[a]))
-        };
-        assert_eq!(from(&document, [100.0, -90.0, 80.0]), Some([1, -1, 1]));
-        assert_eq!(from(&document, [0.0, 0.0, 100.0]), Some([0, 0, 1]));
-        assert_eq!(from(&document, [100.0, 10.0, 5.0]), Some([1, 0, 0]));
-        assert_eq!(from(&document, [100.0, 5.0, 95.0]), Some([1, 0, 1]));
-        // Turned so that its own x is along the grid's y: seen from the
-        // grid's high y, it is seen from its own high x, or low x if that
-        // axis is flipped too.
+    fn a_place_on_the_grid_is_the_forms_own() {
+        assert_eq!(places().count(), 26);
+        let mut placed = Document::of(Form::new("cube").unwrap()).forms()[0];
+        assert_eq!(own_view(&placed, [1, -1, 1]), [1, -1, 1]);
         let turned = |q: &u8| ORIENTATIONS[*q as usize].axis == [1, 0, 2];
-        let quarter = (0..24u8).find(turned).expect("a quarter turn about z");
-        document.change(placed.id, |placed| placed.quarter = quarter);
-        let way = if ORIENTATIONS[quarter as usize].flip >> 1 & 1 == 1 { -1 } else { 1 };
-        assert_eq!(from(&document, [0.0, 100.0, 0.0]), Some([way, 0, 0]));
-        // Flipped along its own x as well, the other way.
-        document.change(placed.id, |placed| placed.flip = 1);
-        assert_eq!(from(&document, [0.0, 100.0, 0.0]), Some([-way, 0, 0]));
+        placed.quarter = (0..24u8).find(turned).expect("a quarter turn about z");
+        let way = if ORIENTATIONS[placed.quarter as usize].flip >> 1 & 1 == 1 { -1 } else { 1 };
+        assert_eq!(own_view(&placed, [0, 1, 0]), [way, 0, 0]);
+        placed.flip = 1;
+        assert_eq!(own_view(&placed, [0, 1, 0]), [-way, 0, 0]);
     }
 }

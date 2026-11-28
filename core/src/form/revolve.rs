@@ -95,10 +95,6 @@ pub const PRESETS: [(&str, [[i64; 2]; POINTS], i64); 7] = [
 /// as a height on the lattice is to the surface anywhere.
 const FLUSH: f64 = 0.5;
 
-/// How far clear of the surface a control point's dot stands, in
-/// microbricks.
-const CLEAR: f64 = 4.0;
-
 /// How many points of the curve are taken between two control points. The
 /// curve between two of those is taken as straight.
 const FINE: usize = 48;
@@ -224,40 +220,21 @@ impl Revolve {
     /// and up from the ground in proportion, as far as the dot does, so
     /// the outline keeps its shape.
     ///
-    /// The dot stands off its point, square to the outline there, by
-    /// [`CLEAR`]: outward from the axis, or upward where the outline is
-    /// level. On the point itself it would be half in the surface. No dot
-    /// stands lower than the revolve's foot, where the ground would hide
-    /// it.
+    /// The dot is on its point, on the side of the axis along x; the view
+    /// draws it towards the eye from there, clear of the surface.
     pub fn handles(&self) -> Vec<Handle> {
         // Every point's distance from the axis and its height.
         const WHOLE: &[(usize, i64)] =
             &[(0, 1), (1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (6, 1), (7, 1)];
         let (far, foot, outline) = (self.reach(), self.foot(), self.outline());
         let point = |point: usize| {
-            // The way the outline runs through the point, from the points
-            // of the curve either side of it, and the way square to that.
-            let at = point * FINE;
-            let (before, after) =
-                (outline[at.saturating_sub(1)], outline[(at + 1).min(outline.len() - 1)]);
-            let (out, up) = (after[0] - before[0], after[1] - before[1]);
-            let long = out.hypot(up).max(1e-9);
-            let square =
-                if up - out >= 0.0 { [up / long, -out / long] } else { [-up / long, out / long] };
-            let stands = [outline[at][0] + square[0] * CLEAR, outline[at][1] + square[1] * CLEAR];
-            // Square to a wall that leans out from its foot is downward,
-            // into the ground the revolve stands on. There the dot stands
-            // as far out, and a microbrick above the foot.
-            let stands = match stands[1].round() < foot as f64 {
-                true => [stands[0], outline[at][1].max(foot as f64 + 1.0)],
-                false => stands,
-            };
+            let [out, up] = outline[point * FINE].map(|at| at.round() as i64);
             Handle {
                 anchored: false,
                 even: WHOLE,
                 scaled: true,
-                inset: far - stands[0].round() as i64,
-                aside: Some((2, false, 2 * (stands[1].round() as i64 - foot))),
+                inset: far - out,
+                aside: Some((2, false, 2 * (up - foot))),
                 also: Some((2 * point + 1, 2, true)),
                 ..Handle::new(2 * point, 0, true)
             }
@@ -1151,7 +1128,7 @@ mod tests {
     }
 
     /// A revolve with no width anywhere is given some. Each point has a
-    /// dot where it is, which moves it both ways.
+    /// dot on it, which moves it both ways.
     #[test]
     fn it_is_given_some_width_and_each_point_has_a_dot() {
         let mut flat = made([[0, 30], [0, 10], [0, 11], [0, 12]]);
@@ -1162,13 +1139,12 @@ mod tests {
         assert_eq!(dots.len(), POINTS);
         for (point, dot) in dots.iter().enumerate() {
             assert_eq!((dot.setting, dot.also), (2 * point, Some((2 * point + 1, 2, true))));
-            // It stands clear of the wall, whose outer face the outline is.
+            // It is on its point, to the nearest lattice point.
             let Some((_, _, halves)) = dot.aside else { panic!("a dot has its height") };
             let stands = [(dome.reach() - dot.inset) as f64, (halves / 2 + dome.foot()) as f64];
             let from = dome.points()[point];
             let far = (stands[0] - from[0]).hypot(stands[1] - from[1]);
-            // As far as [`CLEAR`], to the nearest lattice point.
-            assert!(far > 1.0 && far < CLEAR + 0.5, "point {point}: {far}");
+            assert!(far < 0.75, "point {point}: {far}");
             assert!(dot.scaled && dot.even.len() == 2 * POINTS, "Shift resizes all of it");
         }
     }
@@ -1260,20 +1236,6 @@ mod tests {
             (worst, off) = (worst.max(away), off + (away > 0.67) as usize);
         }
         assert!(worst < 1.9 && off < 50, "{worst:.2} at the worst, {off} places off");
-    }
-
-    /// No dot is under the ground the revolve stands on: the vase's first
-    /// point is at its foot, where its wall leans outward, and its dot is
-    /// above the foot and clear of the wall.
-    #[test]
-    fn no_dot_is_under_the_foot() {
-        for (name, points, thickness) in PRESETS {
-            let made = Revolve { thickness, ..Revolve::default() }.preset(points);
-            for dot in made.handles() {
-                let Some((_, _, twice)) = dot.aside else { panic!("a dot has its height") };
-                assert!(twice >= 0, "{name}: a dot {twice} half microbricks above the foot");
-            }
-        }
     }
 
     /// A thin wall that climbs steeply has a smooth outer face: seen from

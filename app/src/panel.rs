@@ -87,6 +87,9 @@ pub struct Panel {
     pub grid: (u32, bool),
     /// The last thing done, or why it could not be done.
     pub status: String,
+    /// Whether the place the selected form's picture is taken from is
+    /// being chosen on its box (see [`crate::previews`]).
+    pub previewing: bool,
 }
 
 impl Default for Panel {
@@ -113,6 +116,7 @@ impl Default for Panel {
             folded: false,
             debug: false,
             selecting: false,
+            previewing: false,
             console: Console::default(),
             // The ground's grid: a cell to a microbrick, shown from the start.
             grid: (1, true),
@@ -210,7 +214,6 @@ impl Panel {
         view: egui::Rect,
         editor: &mut Editor,
         controls: &Controls,
-        eye: [f32; 3],
     ) {
         // While grids are looked into, how to, at the foot of the view.
         if self.debug {
@@ -258,13 +261,9 @@ impl Panel {
                 self.left_out = None;
             }
         }
-        match self.console.show(ctx, view, editor, controls, eye) {
+        match self.console.show(ctx, view, editor, controls) {
             Some(Done::Said(line)) => self.status = format!("Done: {line}"),
-            // A form's preview is new: its picture is taken again.
-            Some(Done::Preview(index, said)) => {
-                self.thumbs[index] = None;
-                self.status = said;
-            }
+            Some(Done::Preview) => self.previewing = true,
             // With a size, shown at that size. With none, shown if it was
             // hidden and hidden if it was shown, at the size it had.
             Some(Done::Grid(Some(size))) => self.grid = (size, true),
