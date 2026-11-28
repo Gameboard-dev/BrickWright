@@ -79,15 +79,15 @@ form! {
 /// each a distance from the axis and a height, and how thick a wall suits
 /// it. A hat is a thin shell, open underneath for a head, and a vase has
 /// a thick wall. Choosing one sets the points and the wall's thickness
-/// and nothing else, and both can then be changed as before.
-pub const PRESETS: [(&str, [[i64; 2]; POINTS], i64); 8] = [
-    ("sombrero", [[0, 30], [16, 4], [30, 7], [36, 12]], 3),
-    ("onion", [[16, 0], [22, 6], [28, 22], [0, 56]], 8),
+/// and nothing else, and both can then be changed as before. They are in
+/// the order of the alphabet, as the panel lists them.
+pub const PRESETS: [(&str, [[i64; 2]; POINTS], i64); 7] = [
     ("bell", [[30, 0], [21, 12], [14, 22], [0, 44]], 8),
-    ("vase", [[7, 2], [22, 32], [13, 48], [21, 60]], 8),
     ("bowl", [[0, 0], [22, 6], [29, 18], [30, 24]], 8),
-    ("cone", [[30, 0], [20, 20], [15, 30], [0, 60]], 8),
+    ("bulbous", [[16, 0], [22, 6], [28, 22], [0, 56]], 8),
+    ("sombrero", [[0, 30], [16, 4], [30, 7], [36, 12]], 3),
     ("tube", [[20, 0], [20, 6], [20, 20], [20, 40]], 8),
+    ("vase", [[7, 2], [22, 32], [13, 48], [21, 60]], 8),
     ("vortex", [[16, 0], [11, 10], [16, 29], [40, 48]], 4),
 ];
 
@@ -872,6 +872,11 @@ mod tests {
     use super::*;
     use crate::Brick;
 
+    /// The control points of one of the outlines to start from.
+    fn preset(key: &str) -> [[i64; 2]; POINTS] {
+        PRESETS.iter().find(|preset| preset.0 == key).expect("a preset's key").1
+    }
+
     fn volume(bricks: &[Brick]) -> f64 {
         bricks.iter().map(Brick::volume6).sum::<i64>() as f64 / 6.0
     }
@@ -1083,7 +1088,7 @@ mod tests {
     /// height, and has its wall at every height.
     #[test]
     fn a_hollow_pillar_is_open_down_its_axis() {
-        for points in [[[10, 0], [11, 9], [16, 29], [40, 48]], PRESETS[7].1] {
+        for points in [[[10, 0], [11, 9], [16, 29], [40, 48]], preset("vortex")] {
             let vortex = Revolve { hollow: 1, thickness: 4, ..Revolve::default() }.preset(points);
             let bricks = vortex.solid([0; 4]).bricks;
             // A place in sixteenths of a microbrick, on no brick's face.
@@ -1111,7 +1116,8 @@ mod tests {
     /// than a microbrick too high or too low.
     #[test]
     fn a_hats_surface_is_where_its_outline_is() {
-        let hat = Revolve { hollow: 1, thickness: 3, ..Revolve::default() }.preset(PRESETS[0].1);
+        let hat =
+            Revolve { hollow: 1, thickness: 3, ..Revolve::default() }.preset(preset("sombrero"));
         let (bricks, outline) = (hat.solid([0; 4]).bricks, hat.outline());
         let held = |p: [i64; 3]| {
             bricks.iter().any(|b| {

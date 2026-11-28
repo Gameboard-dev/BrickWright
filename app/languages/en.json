@@ -2406,13 +2406,12 @@
     "cut_remove": "Takes this cut away: what it hid is back.",
     "cut_share": "A place along this axis, in hundredths of the form's size: 0 is its low side and 100 its high side. A cube, a circle and an arch are cut exactly here. A sphere and a revolve are too, where the lattice has room; a pyramid on a rectangle loses the bricks whose middles are in the block.",
     "preset": "Outlines to start from. Choosing one moves the four control points to that outline and sets the Thickness that suits it, 3 for the sombrero, 4 for the vortex and 8 for the others, and changes nothing else: Hollow and the cuts stay. The dots can then be dragged as before.",
-    "preset_sombrero": "Sombrero",
-    "preset_onion": "Onion dome",
     "preset_bell": "Bell",
-    "preset_vase": "Vase",
     "preset_bowl": "Bowl",
-    "preset_cone": "Cone",
+    "preset_bulbous": "Bulbous",
+    "preset_sombrero": "Sombrero",
     "preset_tube": "Tube",
+    "preset_vase": "Vase",
     "preset_vortex": "Vortex"
   },
   "controls": {
