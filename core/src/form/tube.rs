@@ -9,15 +9,15 @@
 //! microbrick further in than the last. So the tube is as round from
 //! above as a flat band is, at any size.
 //!
-//! **The outlines.** An outline is on the lattice, with its corners on
-//! the oval and its edges turning one way all along, so it has no bumps
-//! (see [`Quarter`]). Most edges cross one row or one column. Where the
-//! oval's slope lies between two such, an edge crosses more: 5 along and
-//! 2 down, where 3 and 2 by turns would be a kink at every corner. The next outline in is the
-//! same edges moved one microbrick: an edge that runs along x moves along
-//! y, and one that runs along y moves along x. Each edge then stays on
-//! the lattice and keeps its slope, so every outline is as smooth as the
-//! widest.
+//! **The outlines.** An outline is on the lattice and its edges turn one
+//! way all along, so it has no bumps: of all such outlines it is the one
+//! nearest the oval (see [`Chains`]). Most edges cross one row or one
+//! column. Where the oval's slope lies between two such, an edge crosses
+//! more: 5 along and 2 down, where 3 and 2 by turns would be a kink at
+//! every corner. The next outline in is the same edges moved one
+//! microbrick: an edge that runs along x moves along y, and one that runs
+//! along y moves along x. Each edge then stays on the lattice and keeps
+//! its slope, so every outline is as smooth as the widest.
 //!
 //! **The bricks.** Between an outline and the next one in, each edge has
 //! a flat sloped face from where it is to where it moves to. That face
@@ -59,10 +59,9 @@ const CHAMFER: f64 = 0.293;
 
 /// A quarter of an oval's outline, on the lattice: from its top, on the y
 /// axis, round to its side, on the x axis, as the steps from each corner
-/// to the next. First the edges that go some microbricks along x and one
-/// down, then those at 45 degrees, then those that go one along x and
-/// some down. Every corner is within half a microbrick of the oval, and
-/// the edges turn one way all along.
+/// to the next. First the edges that go further along x than down, then
+/// those at 45 degrees, then those that go further down than along. The
+/// edges turn one way all along.
 #[derive(Clone, Debug, PartialEq)]
 struct Quarter {
     /// How high its top is.
@@ -76,48 +75,118 @@ struct Quarter {
     steep: Vec<[i32; 2]>,
 }
 
-/// Edges that follow a curve and turn one way: `target` is how far the
-/// curve has gone after so many rows, there are `rows` in all, and each
-/// edge crosses one of `rises` rows. Each is how far the edge goes, and
-/// how many rows it crosses. Every corner is within half a microbrick of
-/// the curve, since each is the curve's own place at its row, to the
-/// nearest lattice point. `None` if an edge would go less far than it
-/// crosses rows.
+/// How far outside an oval a place is, and less than nothing inside it,
+/// in microbricks where the oval is narrowest.
+fn off(radii: [i32; 2], x: f64, y: f64) -> f64 {
+    let [a, b] = radii.map(f64::from);
+    ((x / a).hypot(y / b) - 1.0) * a.min(b)
+}
+
+/// The most rows an edge crosses. More would fit a large oval no nearer,
+/// and there would be more edges to try.
+const RISES: i32 = 16;
+
+/// The outlines from the top of an oval that turn one way: for each
+/// lattice point near the oval, the one that reaches it and keeps nearest
+/// the oval on the way.
 ///
-/// A curve that goes two and a half microbricks a row cannot be followed
-/// by edges of a row each without turning back and forth, 3 then 2 then
-/// 3: each change is a small kink, and the outline is bumpy. An edge that
-/// crosses two rows and goes five follows it straight. So at each corner
-/// the next edge is the one, of those the rises allow, that turns least
-/// from the last without turning back: the gentlest slope that is no
-/// gentler than the curve has yet been. A longer edge is taken only
-/// where a shorter would turn back.
-fn follows(target: impl Fn(i32) -> f64, rows: i32, rises: &[i32]) -> Option<Vec<[i32; 2]>> {
-    let (mut edges, mut at, mut done) = (Vec::<[i32; 2]>::new(), 0, 0);
-    while done < rows {
-        let fits = rises.iter().filter(|rise| done + **rise <= rows);
-        let options: Vec<[i32; 2]> = fits
-            .filter_map(|&rise| {
-                let far = target(done + rise).round() as i32 - at;
-                (far >= rise).then_some([far, rise])
+/// An outline's edges each go some microbricks along x and cross as many
+/// rows or fewer, and each goes less far for its rows than the one before
+/// or as far: so the outline has no bump. Rounding the oval row by row
+/// cannot do that. Where the oval goes two and a half microbricks a row,
+/// it gives 3 then 2 then 3, a kink at every corner, and an edge that
+/// goes 5 over two rows is not always allowed. So the best outline is
+/// searched for among all that turn one way: by how far its corners and
+/// the middles of its edges are from the oval, squared and added up.
+///
+/// The search takes the edges in turn from the one that goes furthest for
+/// its rows, and adds each to the best outlines found so far wherever it
+/// betters one. An outline is then built only of edges in that order.
+/// https://en.wikipedia.org/wiki/Knapsack_problem#Unbounded_knapsack_problem
+struct Chains {
+    /// For each row down from the top: the first x near the oval there,
+    /// and for each x from it the cost of the best outline to that place
+    /// and its last edge, if one reaches it.
+    rows: Vec<(i32, Vec<Option<(f64, u32)>>)>,
+    /// Every edge of those outlines: how far it goes and how many rows it
+    /// crosses, and the edge before it.
+    edges: Vec<([i32; 2], u32)>,
+}
+
+impl Chains {
+    /// The outlines of the oval with these radii down to this row, whose
+    /// edges each cross one of `rises` rows.
+    fn of(radii: [i32; 2], rises: &[i32], last: i32) -> Chains {
+        let [a, b] = radii.map(f64::from);
+        // How near the oval a corner is kept. The fewer rows an edge may
+        // cross, the fewer slopes there are, and the further a large oval
+        // is from the nearest outline that turns one way.
+        let near = 1.0 + a.min(b) / 64.0;
+        let row = |row: i32| {
+            let y = (radii[1] - row) as f64;
+            let middle = (a * (1.0 - (y / b).powi(2)).max(0.0).sqrt()).round() as i32;
+            let fits = |x: &i32| off(radii, *x as f64, y).abs() <= near;
+            let low = (0..=middle).rev().take_while(fits).last().unwrap_or(middle);
+            let high = (middle..).take_while(fits).last().unwrap_or(middle);
+            match row {
+                // An outline starts at the top, on the axis.
+                0 => (0, vec![Some((0.0, u32::MAX))]),
+                _ => (low, vec![None; (high - low + 1) as usize]),
+            }
+        };
+        let mut rows: Vec<_> = (0..=last).map(row).collect();
+        let mut tried: Vec<[i32; 2]> = rises
+            .iter()
+            .filter(|rise| **rise <= last)
+            .flat_map(|&rise| {
+                let (low, row) = &rows[rise as usize];
+                let most = low + row.len() as i32 - 1;
+                let whole = move |far: &i32| crate::gcd(*far as i64, rise as i64) == 1;
+                (rise..=most).filter(whole).map(move |far| [far, rise])
             })
             .collect();
-        // Whether one edge goes further for its rows than another: the
-        // edges go less far a row as the curve steepens, and never more.
-        let further = |one: &[i32; 2], other: &[i32; 2]| one[0] * other[1] - other[0] * one[1];
-        let onward = |edge: &&[i32; 2]| edges.last().is_none_or(|last| further(edge, last) <= 0);
-        let order = |one: &&[i32; 2], other: &&[i32; 2]| {
-            further(one, other).cmp(&0).then(other[1].cmp(&one[1]))
-        };
-        let next = match options.iter().filter(onward).max_by(order) {
-            Some(next) => *next,
-            // None turns onward: the one that turns back least.
-            None => *options.iter().min_by(order)?,
-        };
-        (at, done) = (at + next[0], done + next[1]);
-        edges.push(next);
+        tried.sort_by(|one, other| (other[0] * one[1]).cmp(&(one[0] * other[1])));
+        let mut edges = Vec::new();
+        for [far, rise] in tried {
+            // From the top down, so that an edge is added again to the
+            // outlines it has just bettered.
+            for done in 0..=last - rise {
+                let (above, below) = rows.split_at_mut((done + rise) as usize);
+                let ((low, here), (first, there)) = (&above[done as usize], &mut below[0]);
+                let y = (radii[1] - done) as f64;
+                for (x, state) in (*low..).zip(here) {
+                    let Some((cost, before)) = *state else { continue };
+                    let at = usize::try_from(x + far - *first).ok();
+                    let Some(next) = at.and_then(|at| there.get_mut(at)) else { continue };
+                    let (x, far, down) = (x as f64, far as f64, rise as f64);
+                    let end = off(radii, x + far, y - down);
+                    let middle = off(radii, x + far / 2.0, y - down / 2.0);
+                    let cost = cost + down * (end * end + middle * middle);
+                    if next.is_none_or(|(best, _)| cost < best) {
+                        *next = Some((cost, edges.len() as u32));
+                        edges.push(([far as i32, rise], before));
+                    }
+                }
+            }
+        }
+        Chains { rows, edges }
     }
-    Some(edges)
+
+    /// The cost and the last edge of the best outline to a place.
+    fn at(&self, row: i32, x: i32) -> Option<(f64, u32)> {
+        let (low, row) = self.rows.get(usize::try_from(row).ok()?)?;
+        *row.get(usize::try_from(x - low).ok()?)?
+    }
+
+    /// An outline's edges, from its last back to the top.
+    fn back(&self, mut last: u32) -> Vec<[i32; 2]> {
+        let mut edges = Vec::new();
+        while let Some((edge, before)) = self.edges.get(last as usize) {
+            edges.push(*edge);
+            last = *before;
+        }
+        edges
+    }
 }
 
 impl Quarter {
@@ -125,58 +194,54 @@ impl Quarter {
     /// least `least` edges at 45 degrees, or `None` if the lattice has no
     /// room for it.
     ///
-    /// Every corner is within half a microbrick of the oval, and the
-    /// edges turn one way all along where the lattice allows (see
-    /// [`follows`]): the outline is the oval's own at any size, with no
-    /// bumps. An edge may cross as many rows as divide `chamfer`, the
-    /// depth of the chamfer it is to carry, since an edge is built
-    /// between as many outlines at once as it crosses rows. The 45 degree
-    /// stretch is put where the oval is at 45 degrees. A chord so short
-    /// stands off the oval by a small part of a microbrick.
+    /// Of all the outlines whose edges turn one way all along, it is the
+    /// one nearest the oval (see [`Chains`]): its first edges are found
+    /// from the y axis inward, its last from the x axis inward, and the
+    /// 45 degree stretch joins the two. An edge may cross as many rows as
+    /// divide `chamfer`, the depth of the chamfer it is to carry, since an
+    /// edge is built between as many outlines at once as it crosses rows.
     ///
-    /// A circle is the same across its diagonal, so its 45 degree stretch
-    /// is chosen to be so too, and its last edges are found from the x
-    /// axis inward as its first are from the y axis.
+    /// A circle is the same across its diagonal, so its last edges are
+    /// its first, turned over.
     fn of(radii: [i32; 2], least: i32, chamfer: i32) -> Option<Quarter> {
-        let [a, b] = radii.map(f64::from);
-        if a < 1.0 || b < 1.0 {
+        let [a, b] = radii;
+        if a < 1 || b < 1 {
             return None;
         }
-        let rises: Vec<i32> =
-            (1..=chamfer.max(1)).filter(|rise| chamfer.max(1) % rise == 0).collect();
-        let along = |y: i32| a * (1.0 - (y as f64 / b).powi(2)).max(0.0).sqrt();
-        let down = |x: i32| b * (1.0 - (x as f64 / a).powi(2)).max(0.0).sqrt();
-        // The quarter whose 45 degree stretch begins at this height and is
-        // this many edges long, and how far its end is from the oval.
-        let made = |diagonal: i32, from: i32| -> Option<(i32, Quarter)> {
-            let begins = along(from).round() as i32;
-            let (x, y) = (begins + diagonal, from - diagonal);
-            if y < 0 || from > radii[1] || x > radii[0] || (a == b && x != from) {
-                return None;
-            }
-            let off = (down(x).round() as i32 - y).abs();
-            if off > 1 || (x == radii[0] && y != 0) {
-                return None;
-            }
-            // Each run of edges from its own axis inward to the stretch,
-            // whose two ends are on the lattice already.
-            let (rows, columns) = (radii[1] - from, radii[0] - x);
-            let across = |row: i32| if row == rows { begins as f64 } else { along(radii[1] - row) };
-            let up =
-                |column: i32| if column == columns { y as f64 } else { down(radii[0] - column) };
-            let shallow = follows(across, rows, &rises)?;
-            let mut steep: Vec<[i32; 2]> =
-                follows(up, columns, &rises)?.into_iter().map(|[far, rise]| [rise, far]).collect();
-            steep.reverse();
-            Some((off, Quarter { top: radii[1], shallow, diagonal, steep }))
+        let chamfer = chamfer.max(1);
+        let rises: Vec<i32> = (1..=chamfer.min(RISES)).filter(|rise| chamfer % rise == 0).collect();
+        // Each run of edges ends about where the oval is at 45 degrees.
+        let chains = |[a, b]: [i32; 2]| {
+            let turn = (b as f64).powi(2) / (a as f64).hypot(b as f64);
+            Chains::of([a, b], &rises, (b - turn as i32 + RISES + 2).min(b))
         };
-        // Where the oval is at 45 degrees.
-        let turn = b * b / a.hypot(b);
-        (least..=least + radii[0] + radii[1]).find_map(|diagonal| {
-            let middle = (turn + diagonal as f64 / 2.0).round() as i32;
-            let near = (middle - 3..=middle + 3).filter_map(|from| made(diagonal, from));
-            near.min_by_key(|(off, _)| *off).map(|(_, quarter)| quarter)
-        })
+        let first = chains(radii);
+        let turned = (a != b).then(|| chains([b, a]));
+        let last = turned.as_ref().unwrap_or(&first);
+        // The cost of the best quarter yet, how long its 45 degree
+        // stretch is, and the last edge of each of its runs.
+        let mut best: Option<(f64, i32, u32, u32)> = None;
+        for (rows, (low, row)) in (0..).zip(&first.rows) {
+            for (x, state) in (*low..).zip(row) {
+                let Some((cost, shallow)) = *state else { continue };
+                let from = b - rows;
+                let lengths = if a == b { from - x..=from - x } else { 0..=from.min(a - x) };
+                for diagonal in lengths.filter(|diagonal| *diagonal >= least) {
+                    let (far, y) = (x + diagonal, from - diagonal);
+                    let Some((more, steep)) = last.at(a - far, y) else { continue };
+                    let middle = off(radii, (x + far) as f64 / 2.0, (from + y) as f64 / 2.0);
+                    let cost = cost + more + diagonal as f64 * middle * middle;
+                    if best.is_none_or(|(least, ..)| cost < least) {
+                        best = Some((cost, diagonal, shallow, steep));
+                    }
+                }
+            }
+        }
+        let (_, diagonal, shallow, steep) = best?;
+        let mut shallow = first.back(shallow);
+        shallow.reverse();
+        let steep = last.back(steep).into_iter().map(|[far, rise]| [rise, far]).collect();
+        Some(Quarter { top: b, shallow, diagonal, steep })
     }
 
     /// The outline `by` microbricks further out, or further in if that is
@@ -428,11 +493,9 @@ fn brick(low: Point, ext: Point, heights: [i32; 2], foot: u8, top: u8, colour: [
 /// where the oval is at 45 degrees the same move is only `1 / sqrt(2)` of
 /// one across the edge. So the chamfer reaches less far in at the
 /// diagonals than at the axes, by 0.29 of its depth, and only one outline
-/// can be truly the oval's. It is the widest, at the wall: the tube's
-/// outer edge and its hole are then true to within half a microbrick at
-/// any size, so that a torus fits a circle of its size, and the flat top
-/// is wider at the diagonals than at the axes by 0.59 of the chamfer's
-/// depth.
+/// can be fitted to the oval. It is the widest, at the wall, so that a
+/// torus fits a circle of its size, and the flat top is wider at the
+/// diagonals than at the axes by 0.59 of the chamfer's depth.
 const ROUND_AT: f64 = 0.0;
 
 /// The solid of an oval band as a round tube: `outer` is how far its
@@ -569,44 +632,34 @@ pub(crate) fn ring(
 mod tests {
     use super::*;
 
-    /// A quarter's outline goes from its top to its side, never more than
-    /// half a microbrick from the oval at a corner, at any size, but
-    /// along its 45 degree stretch, whose chord is a little inside. Its
-    /// edges turn one way all along: each goes less far for the rows it
-    /// crosses than the one before, or as far, and never further. A
-    /// circle's is the same across its diagonal.
+    /// A quarter's outline goes from its top to its side and its edges
+    /// turn one way all along, at every size: each goes less far for the
+    /// rows it crosses than the one before, or as far, and never further.
+    /// Its corners are near the oval: the nearer, the more rows an edge
+    /// may cross. A circle's is the same across its diagonal.
     #[test]
-    fn a_quarter_is_the_ovals_own_outline_with_no_bump() {
-        let sizes = [
-            ([28, 28], 2, 2),
-            ([45, 45], 5, 5),
-            ([70, 70], 6, 6),
-            ([42, 28], 2, 2),
-            ([9, 30], 1, 1),
-            ([5, 5], 0, 1),
-            ([106, 106], 4, 4),
-            ([215, 215], 9, 9),
-            ([420, 420], 12, 12),
-        ];
-        for (radii, least, chamfer) in sizes {
+    fn a_quarter_turns_one_way_at_every_size() {
+        let ovals = [([42, 28], 2, 2), ([9, 30], 1, 1), ([5, 5], 0, 1), ([300, 120], 6, 6)];
+        let circles = [1, 2, 3, 4, 5, 6, 8, 12, 13].into_iter().flat_map(|chamfer| {
+            let radii = (6 * chamfer..=140).chain([215, 420, 1000]);
+            radii.flat_map(move |radius| [chamfer, 0].map(|least| ([radius; 2], least, chamfer)))
+        });
+        for (radii, least, chamfer) in ovals.into_iter().chain(circles) {
             let quarter = Quarter::of(radii, least, chamfer).expect("it has room");
             let corners = quarter.corners();
             assert_eq!((corners[0], corners[corners.len() - 1]), ([0, radii[1]], [radii[0], 0]));
             assert!(quarter.diagonal >= least, "{radii:?}: {}", quarter.diagonal);
+            let most = 1.25 + 0.011 * radii[0].min(radii[1]) as f64 / chamfer as f64;
             for [x, y] in &corners {
-                let far = (*x as f64 / radii[0] as f64).hypot(*y as f64 / radii[1] as f64);
-                let off = (far - 1.0).abs() * radii[0].min(radii[1]) as f64;
-                assert!(off < 1.0, "{radii:?}: ({x}, {y}) is {off:.2} off the oval");
+                let far = off(radii, *x as f64, *y as f64).abs();
+                assert!(far < most, "{radii:?} {chamfer}: ({x}, {y}) is {far:.2} off the oval");
             }
-            // Each edge's slope, as a turn from level: they only grow.
-            let slopes: Vec<f64> = corners
-                .windows(2)
-                .map(|pair| {
-                    ((pair[0][1] - pair[1][1]) as f64).atan2((pair[1][0] - pair[0][0]) as f64)
-                })
-                .collect();
-            let back = slopes.windows(2).filter(|pair| pair[0] > pair[1] + 1e-9).count();
-            assert_eq!(back, 0, "{radii:?}: {back} of {} corners turn back", slopes.len());
+            // Which way the outline turns at each corner: never outward.
+            let back = corners.windows(3).filter(|at| {
+                let step = |k: usize| [at[k + 1][0] - at[k][0], at[k + 1][1] - at[k][1]];
+                step(0)[0] * step(1)[1] - step(0)[1] * step(1)[0] > 0
+            });
+            assert_eq!(back.count(), 0, "{radii:?} {chamfer}: a corner turns back");
             if radii[0] == radii[1] {
                 let turned: Vec<Point> = corners.iter().rev().map(|[x, y]| [*y, *x]).collect();
                 assert_eq!(corners, turned, "{radii:?}");
