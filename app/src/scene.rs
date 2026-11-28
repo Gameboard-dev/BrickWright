@@ -8,6 +8,7 @@ use brickwright_core::Brick;
 /// ground, a column of earth and one piece of turf on it, a cube or a ramp.
 /// Columns one microbrick wide are the hardest ground for the renderer: no
 /// brick is large, and each hill shows its columns' sides.
+#[cfg(feature = "dev")]
 pub fn synthetic(bricks: usize) -> Vec<Brick> {
     // Two bricks a column, on a rectangle of 5 by 4.
     let columns = (bricks / 2).max(1) as f32;
@@ -46,6 +47,7 @@ pub fn synthetic(bricks: usize) -> Vec<Brick> {
 /// axis, so that a brick the game turns the wrong way or sizes along the
 /// wrong axis does not look like the editor's. It is the scene to compare
 /// between the editor and the game.
+#[cfg(any(test, feature = "dev"))]
 pub fn shapes() -> Vec<Brick> {
     use brickwright_core::shape::{shape, Kind};
     const KINDS: [(Kind, [u8; 3]); 9] = [
@@ -77,6 +79,7 @@ pub fn shapes() -> Vec<Brick> {
 
 /// A well-mixed number from two coordinates.
 /// https://github.com/skeeto/hash-prospector (the lowbias32 finisher)
+#[cfg(feature = "dev")]
 fn hash(x: u32, y: u32) -> u32 {
     let mut h = x.wrapping_mul(0x9e37_79b9) ^ y.wrapping_mul(0x85eb_ca6b);
     h ^= h >> 16;
@@ -120,6 +123,7 @@ mod tests {
         assert_eq!(masks.len(), 125);
     }
 
+    #[cfg(feature = "dev")]
     #[test]
     fn the_synthetic_scene_has_the_bricks_asked_for_and_no_overlap() {
         let bricks = synthetic(20_000);

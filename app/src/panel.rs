@@ -89,10 +89,12 @@ pub struct Panel {
     /// The size of the cells of the grid drawn on the ground, in
     /// microbricks, and whether it is shown.
     pub grid: (u32, bool),
-    /// The last thing done, or why it could not be done.
-    pub status: String,
+    /// The messages shown over the foot of the view: what was done, why
+    /// something could not be, and what the program had to give up.
+    pub notices: crate::notices::Notices,
     /// Whether the place the selected form's picture is taken from is
     /// being chosen on its box (see [`crate::previews`]).
+    #[cfg(feature = "dev")]
     pub previewing: bool,
 }
 
@@ -109,7 +111,7 @@ impl Default for Panel {
             rulers: false,
             picking: false,
             fit: false,
-            status: String::new(),
+            notices: Default::default(),
             controls: false,
             thumbs: vec![None; Form::KEYS.len()],
             wanted: Vec::new(),
@@ -121,6 +123,7 @@ impl Default for Panel {
             selecting: false,
             slicing: false,
             flipping: false,
+            #[cfg(feature = "dev")]
             previewing: false,
             console: Console::default(),
             // The ground's grid: a cell to a microbrick, shown from the start.
@@ -302,7 +305,8 @@ impl Panel {
             }
         }
         match self.console.show(ctx, view, editor, controls) {
-            Some(Done::Said(line)) => self.status = format!("Done: {line}"),
+            Some(Done::Said(line)) => self.notices.done(line),
+            #[cfg(feature = "dev")]
             Some(Done::Preview) => self.previewing = true,
             // With a size, shown at that size. With none, shown if it was
             // hidden and hidden if it was shown, at the size it had.
@@ -311,6 +315,7 @@ impl Panel {
             Some(Done::Debug) => self.debug = !self.debug,
             None => {}
         }
+        self.notices.show(ctx, view);
     }
 
     /// Hands a command to the editor, as a step of undo or as more of the
@@ -318,7 +323,7 @@ impl Panel {
     fn apply(&mut self, editor: &mut Editor, command: Command, step: bool) {
         let done = if step { editor.apply(command) } else { editor.apply_more(command) };
         if let Err(why) = done {
-            self.status = why;
+            self.notices.refused(why);
         }
     }
 
@@ -427,10 +432,6 @@ impl Panel {
 
         #[cfg(not(target_arch = "wasm32"))]
         self.files(ui, editor);
-        if !self.status.is_empty() {
-            ui.separator();
-            ui.label(&self.status);
-        }
     }
 
     /// The rows of one grid's forms, each of `(grid, name, id)`.
@@ -832,7 +833,7 @@ impl Panel {
         work: impl FnOnce(&crate::task::Progress) -> Worked + Send + 'static,
     ) {
         match self.task {
-            Some(_) => self.status = text::panel("working"),
+            Some(_) => self.notices.refused(text::panel("working")),
             None => self.task = Some(crate::task::Task::start(what, work)),
         }
     }
@@ -844,11 +845,11 @@ impl Panel {
     #[cfg(not(target_arch = "wasm32"))]
     fn finish(&mut self, editor: &mut Editor, worked: Worked) {
         let (name, opened) = match worked {
-            Worked::Said(said) => return self.status = said,
-            Worked::Opened(_, Err(why)) => return self.status = format!("Not done: {why}"),
+            Worked::Said(said) => return self.notices.done(said),
+            Worked::Opened(_, Err(why)) => return self.notices.refused(format!("Not done: {why}")),
             Worked::Opened(name, Ok(opened)) => (name, opened),
         };
-        self.status = match opened.document {
+        let said = match opened.document {
             Some(document) => {
                 let forms = document.forms().len();
                 self.apply(editor, Command::Insert(document), true);
@@ -860,6 +861,7 @@ impl Panel {
                 format!("Opened {name}: {bricks} bricks. It was not made here, so they are bricks and not forms.")
             }
         };
+        self.notices.done(said);
         if !opened.left_out.is_empty() || opened.apart > 0 {
             self.left_out = Some((opened.left_out, opened.apart));
         }

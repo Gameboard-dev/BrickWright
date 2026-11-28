@@ -20,6 +20,15 @@ opt-level = 3
 codegen-units = 16
 debug = false
 
+# The tests at release speed with overflow checks and debug assertions on,
+# so that a sum too large for its type fails a test and does not wrap
+# silently: `cargo test --profile checked --workspace`. The program the user
+# runs is a plain release build, where the checks would cost every frame.
+[profile.checked]
+inherits = "release"
+overflow-checks = true
+debug-assertions = true
+
 # Tests and debug runs build the dependencies optimised once, so a debug
 # editor still draws at a usable rate.
 [profile.dev.package."*"]

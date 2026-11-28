@@ -24,9 +24,15 @@ bytemuck = "1"
 pollster = "1"
 
 # Windows and Linux draw with Vulkan, macOS with Metal, a browser with WebGPU.
-# No OpenGL, WebGL or DirectX is built anywhere.
+# Windows also has DirectX 12, tried only where Vulkan is not there (see
+# src/gpu.rs): a virtual machine or a remote desktop, or with no card at all
+# Windows' own software renderer. It adds about 0.9 MB to the program. No
+# OpenGL or WebGL is built anywhere.
 [target.'cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))'.dependencies]
 wgpu = { version = "30", default-features = false, features = ["vulkan"] }
+
+[target.'cfg(windows)'.dependencies]
+wgpu = { version = "30", default-features = false, features = ["dx12"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 wgpu = { version = "30", default-features = false, features = ["metal"] }

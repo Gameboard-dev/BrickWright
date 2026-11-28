@@ -20,9 +20,12 @@
 //! editor was built from, so that the change can be committed. An editor
 //! built anywhere else has no such folder, and has no such command.
 
+#[cfg(feature = "dev")]
 use crate::editor::Editor;
+#[cfg(feature = "dev")]
 use brickwright_core::document::Placed;
 use brickwright_core::form::{Form, Kind};
+#[cfg(feature = "dev")]
 use brickwright_core::shape::ORIENTATIONS;
 use std::collections::BTreeMap;
 
@@ -31,7 +34,7 @@ const BUILT_IN: &str = include_str!("../assets/previews.json");
 
 /// The file in the source folder that `/set_preview` writes. It is fixed
 /// when the editor is built, and never taken from a setting.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "dev", not(target_arch = "wasm32")))]
 const SOURCE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/previews.json");
 
 /// The largest previews file read, in bytes.
@@ -67,6 +70,7 @@ fn is_view(view: [i8; 3]) -> bool {
 }
 
 /// A numbered setting's name and number: `x_4` is `x` and 4.
+#[cfg(feature = "dev")]
 fn numbered(key: &str) -> Option<(&str, u32)> {
     let (name, number) = key.rsplit_once('_')?;
     Some((name, number.parse().ok()?))
@@ -95,6 +99,7 @@ const MOST_IN_RANGE: u32 = 1000;
 /// one line for a run of numbers in a row that are set alike, as
 /// `in_y_1-4: 12`. Each line is the name written, the place in the table
 /// of the run's first, and the value.
+#[cfg(feature = "dev")]
 fn runs(
     table: &[brickwright_core::form::Setting],
     settings: &[(usize, i64)],
@@ -219,6 +224,7 @@ impl Previews {
     }
 
     /// Makes `form`, as it is, its kind's preview, pictured from `view`.
+    #[cfg(feature = "dev")]
     /// Only the settings it takes to make it again are kept: those the
     /// editor would set to as much anyway, as a path's anchors past its
     /// last are set to where the last is, are left out.
@@ -241,6 +247,7 @@ impl Previews {
 
     /// The file's text: a form a block, its settings a line each in the
     /// order of its table.
+    #[cfg(feature = "dev")]
     pub fn text(&self) -> String {
         let entry = |(key, preview): (&&str, &Preview)| {
             let table = Form::new(key).expect("a form's own key").settings();
@@ -270,20 +277,11 @@ impl Previews {
     }
 }
 
-/// Whether `/set_preview` can write the previews: whether the editor runs
-/// where the source folder it was built from is.
-pub fn writable() -> bool {
-    #[cfg(not(target_arch = "wasm32"))]
-    return std::path::Path::new(SOURCE).is_file();
-    #[cfg(target_arch = "wasm32")]
-    false
-}
-
 /// Writes one form's preview into the file in the source folder, and
 /// leaves the file's other previews as the file has them. Says where.
 /// The program's own tests choose places as a user does, and must leave
 /// the source folder's file as it is: there, nothing is written.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "dev", not(target_arch = "wasm32")))]
 pub fn write(previews: &Previews, key: &str) -> Result<String, String> {
     if cfg!(test) {
         return Ok("nothing, in a test".into());
@@ -292,14 +290,14 @@ pub fn write(previews: &Previews, key: &str) -> Result<String, String> {
 }
 
 /// A web page writes no files, and has no `/set_preview` to ask it to.
-#[cfg(target_arch = "wasm32")]
+#[cfg(all(feature = "dev", target_arch = "wasm32"))]
 pub fn write(_: &Previews, _: &str) -> Result<String, String> {
     Err(crate::text::console("preview_web"))
 }
 
 /// The same, into the previews file at `path`. A file that cannot be read
 /// as previews is left as it is.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "dev", not(target_arch = "wasm32")))]
 fn write_into(previews: &Previews, path: &std::path::Path, key: &str) -> Result<String, String> {
     let file = path.display().to_string();
     let unwritable = |why: String| {
@@ -338,6 +336,7 @@ pub fn toward(view: [i8; 3], half: [f32; 3]) -> [f32; 3] {
 
 /// Every place round a box the camera may be at (see [`is_view`]): the
 /// eight corners, the twelve edges' middles and the six faces' middles.
+#[cfg(feature = "dev")]
 pub fn places() -> impl Iterator<Item = [i8; 3]> {
     // Each of x, y and z is -1, 0 or 1: the 27 numbers 0 to 26 in threes.
     let way = |place: i8, axis: u32| place / 3i8.pow(axis) % 3 - 1;
@@ -349,6 +348,7 @@ pub fn places() -> impl Iterator<Item = [i8; 3]> {
 /// turned or flipped. Axis `i` of the grid is the form's axis `axis[i]`,
 /// the other way if the turn flips it, and the other way again if the
 /// form is flipped along it.
+#[cfg(feature = "dev")]
 pub fn own_view(placed: &Placed, on_grid: [i8; 3]) -> [i8; 3] {
     let turn = ORIENTATIONS[placed.quarter as usize % 24];
     let mut own = [0i8; 3];
@@ -366,6 +366,7 @@ pub fn own_view(placed: &Placed, on_grid: [i8; 3]) -> [i8; 3] {
 /// of forms, whose picture is to be taken again, and what to say: that it
 /// was written, with the file to commit, or why it could not be, in which
 /// case the preview is this session's alone.
+#[cfg(feature = "dev")]
 pub fn make(editor: &mut Editor, view: [i8; 3]) -> (usize, String) {
     let Some(placed) = editor.selected().copied() else {
         return (0, crate::text::console("no_form").replace("{word}", "set_preview"));
@@ -384,6 +385,7 @@ pub fn make(editor: &mut Editor, view: [i8; 3]) -> (usize, String) {
 }
 
 /// A camera's place in words, for saying where a picture is taken from.
+#[cfg(feature = "dev")]
 pub fn named(view: [i8; 3]) -> String {
     let side = |a: usize, way: i8| match (a, way) {
         (2, 1) => "the top".to_string(),
@@ -401,14 +403,22 @@ mod tests {
     use super::*;
     use brickwright_core::document::Document;
 
-    /// Every form has a preview built in, and a file's text reads back as
-    /// the previews it was written from.
+    /// Every form has a preview built in, and a choice is kept as its word.
     #[test]
-    fn every_form_has_a_preview_that_reads_back_as_written() {
+    fn every_form_has_a_preview() {
         let built = Previews::read(BUILT_IN).expect("the built-in previews");
         for key in Form::KEYS {
             assert!(built.0.contains_key(key), "{key} has no preview");
         }
+        assert!(BUILT_IN.contains("\"profile\": \"tube\""), "{BUILT_IN}");
+    }
+
+    /// A file's text reads back as the previews it was written from, and
+    /// each place round a box is seen from as it should be.
+    #[cfg(feature = "dev")]
+    #[test]
+    fn a_preview_reads_back_as_written() {
+        let built = Previews::read(BUILT_IN).expect("the built-in previews");
         let mut previews = built.clone();
         let mut torus = Form::new("torus").unwrap();
         torus.set(0, 14);
@@ -416,8 +426,6 @@ mod tests {
         let read = Previews::read(&previews.text()).unwrap();
         assert_eq!(read, previews);
         assert_eq!(read.form("torus").unwrap().get(0), 14);
-        // A choice is its word.
-        assert!(BUILT_IN.contains("\"profile\": \"tube\""), "{BUILT_IN}");
         let [turn, tilt] = read.view("torus", [0.0; 3], [2.0; 3]);
         assert_eq!((turn, tilt), (0.0, 45.0), "from the middle of an edge");
         // An arch's top corner leans towards its front, its thinnest side.
@@ -436,6 +444,7 @@ mod tests {
 
     /// A run of numbered settings set alike is one line, and reads back
     /// as each of them; a range that is no range is refused.
+    #[cfg(feature = "dev")]
     #[test]
     fn settings_set_alike_in_a_row_are_one_line() {
         let mut path = Form::new("bezier").unwrap();
@@ -463,6 +472,7 @@ mod tests {
     }
 
     /// A form's picture angles from its top corner in front, to the right.
+    #[cfg(feature = "dev")]
     fn corner_of(previews: &Previews, key: &str, low: [f32; 3], high: [f32; 3]) -> [f32; 2] {
         let mut previews = previews.clone();
         previews.set(&Form::new(key).unwrap(), [1, -1, 1]);
@@ -472,6 +482,7 @@ mod tests {
     /// Only the settings it takes to make a form again are kept: a path
     /// with four anchors keeps none of those past its fourth, which the
     /// editor sets to where the fourth is.
+    #[cfg(feature = "dev")]
     #[test]
     fn a_preview_keeps_only_what_it_takes() {
         let mut path = Form::new("bezier").unwrap();
@@ -487,6 +498,7 @@ mod tests {
 
     /// Writing one form's preview keeps the file's others, and a file
     /// that is not previews is left as it was.
+    #[cfg(feature = "dev")]
     #[test]
     fn writing_one_preview_keeps_the_others() {
         let path =
@@ -536,6 +548,7 @@ mod tests {
     /// form turned a quarter about z, so that its own x is along the
     /// grid's y, is pictured from its own high x when the grid's high y
     /// is chosen, or its low x if that axis is flipped too.
+    #[cfg(feature = "dev")]
     #[test]
     fn a_place_on_the_grid_is_the_forms_own() {
         assert_eq!(places().count(), 26);

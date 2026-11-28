@@ -2510,5 +2510,10 @@
   },
   "mcp": {
     "settled": "The setting {setting} was asked or left as {asked} and was built as {built}, and now says {built}. {why}"
+  },
+  "notices": {
+    "directx": "Vulkan is not on this computer, so DirectX 12 draws instead. Everything works, though the window may open more slowly.",
+    "software": "No graphics card here can draw, so the processor draws instead. Everything works, but slowly: keep forms small, or update the graphics driver.",
+    "unsmoothed": "This graphics card cannot smooth the edges of bricks, so they are drawn jagged. What is built is the same."
   }
 }

@@ -5,6 +5,9 @@
 //! those lacks: no mesh shaders, no compute pass, no indirect draws. The
 //! speed comes from giving the card little to do (see [`tiles`]).
 
+// Memory safety is the compiler's to check here: no unsafe code at all.
+#![forbid(unsafe_code)]
+
 pub mod camera;
 mod gpu;
 // Reading a picture back waits for the card, which a browser forbids.
@@ -16,7 +19,7 @@ pub mod tiles;
 
 pub use camera::{Camera, Sun};
 pub use glam;
-pub use gpu::Gpu;
+pub use gpu::{Fallback, Gpu};
 #[cfg(not(target_arch = "wasm32"))]
 pub use offscreen::Offscreen;
 pub use renderer::{ball, line, Drawn, Mark, Renderer, Rows, Slice};

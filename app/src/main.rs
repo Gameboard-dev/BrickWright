@@ -1,5 +1,7 @@
 //! The desktop program.
 
+// One unsafe call, to join the terminal on Windows, allowed where it is.
+#![deny(unsafe_code)]
 // On Windows, a program is either a console program, which is given a
 // terminal window whenever it is started from Explorer, or a windowed one,
 // which never is. The editor is windowed. `main` then joins the terminal
@@ -17,6 +19,7 @@ use std::process::ExitCode;
 /// Output sent to a file or a pipe needs no terminal and is left alone.
 /// https://learn.microsoft.com/en-us/windows/console/attachconsole
 #[cfg(windows)]
+#[allow(unsafe_code)]
 fn join_terminal() {
     #[link(name = "kernel32")]
     extern "system" {
@@ -49,7 +52,9 @@ fn run() -> Result<(), String> {
     // A form is a document to edit. Anything else is a backdrop: bricks
     // shown and exported with the document, but not part of it.
     let backdrop = match &options.scene {
-        Scene::Synthetic => scene::synthetic(options.bricks),
+        #[cfg(feature = "dev")]
+        Scene::Synthetic => scene::synthetic(options.dev.bricks),
+        #[cfg(feature = "dev")]
         Scene::Shapes => scene::shapes(),
         Scene::File(path) => scene::load(path)?,
         Scene::Form(_) => Vec::new(),

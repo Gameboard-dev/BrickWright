@@ -1,6 +1,9 @@
 //! The Brickwright editor: forms in a window with a panel, saves, export to
 //! Brickadia, and hidden mode for pictures and measurements.
 
+// Memory safety is the compiler's to check here: no unsafe code at all.
+#![forbid(unsafe_code)]
+
 pub mod args;
 pub mod console;
 pub mod controls;
@@ -14,6 +17,7 @@ pub mod hidden;
 // The MCP server listens on a socket, which a web page cannot.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mcp;
+pub mod notices;
 pub mod panel;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod places;

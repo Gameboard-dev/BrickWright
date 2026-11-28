@@ -13,7 +13,6 @@ All sizes and places are in microbricks.
 | Argument | What it does |
 |---|---|
 | `--scene <what>` | What to start with. See the table below. Default `cube`. |
-| `--bricks <n>` | About how many bricks the `synthetic` scene has. Default 1600000. |
 | `--size <w>x<h>` | The size of the window, or of hidden pictures, in pixels. Default 1600x900. |
 | `--view <turn>,<tilt>,<distance>` | Where the camera starts: degrees round the scene, degrees above the ground, and the distance, where 1 just fits the scene in. Default 35,30,1. |
 | `--copy` | Puts the scene on the clipboard as a prefab, to paste in Brickadia with Ctrl+V. In the window, Ctrl+C does the same for what is selected. |
@@ -21,14 +20,9 @@ All sizes and places are in microbricks.
 | `--replace` | With `--save-world`: writes over a world of that name. |
 | `--claude` | Starts the MCP server, so that an AI model such as Claude can drive the editor: add and change forms, look at pictures of it, and close it. It listens on this computer only, at `http://127.0.0.1:<port>/mcp`. |
 | `--port <n>` | The port `--claude` listens on. Default 7878. 0 takes any free port, and the port taken is printed. |
-| `--hidden` | Opens no window. Needs `--screenshot`, `--bench`, `--copy`, `--save-world` or `--claude`. |
+| `--hidden` | Opens no window. Needs `--screenshot`, `--copy`, `--save-world` or `--claude` (or `--bench` in a build for development). |
 | `--screenshot <file>` | With `--hidden`: draws one frame and writes it as a PNG. |
 | `--panel` | With `--screenshot`: shows the panel over the scene, as the window does. Without it the picture is the scene alone. |
-| `--show <what>` | With `--screenshot`: draws what the window shows only on request over the selected form. Any of `rulers`, `arrows` (as with the arrows key held), `rings` (as with the gyroscope key held) `controls` (the Controls menu), `console` (the line commands are typed on), `grid` (the grid on the ground), `grids` (as after `/debug grids`, with the middle of the picture pointed at), `slice` (the Slice tool, with the middle of the picture pointed at: its X plane is shown there) `slice-choose` (the same, clicked there once to keep the plane, so that the part under the pointer is shown darkened) and `flip` (the Flip tool's window), with commas between. The Controls menu and the console need `--panel`. |
-| `--bench <frames>` | With `--hidden`: draws that many frames while turning the camera once round the scene, and prints how long a frame takes. |
-| `--no-vsync` | Draws as fast as the card can, not at the screen's rate. For measuring frame times in the window. |
-| `--spin` | Turns the camera steadily, so that frames are drawn without input. For measuring frame times. |
-| `--smoke` | A self-test of the window: opens it without showing it, draws 60 frames while turning the camera, prints the frame time and closes. |
 | `--help` | Prints this page. |
 
 ## Scenes
@@ -69,9 +63,40 @@ A cube, a circle, an ellipse, a torus, an arch, a spline, a Bézier path, a pyra
 | `revolve:30x0x21x12x14x22x0x44` | A revolve through four control points in turn, each a distance from the axis and then a height. Here a bell. |
 | `revolve:0x30x16x4x30x7x36x12` | A hat: a crown on the axis, a brim that dips to 4 high and turns up to 12 at its rim. |
 | `revolve:8x2x22x32x13x48x21x60x0` | A solid vase, with a belly, a neck and a lip: the 0 after the points is for not hollow. With `1` and a number after it, a wall of that thickness. |
+| `<path>` | A raw brick file (`.bwraw`). |
+
+## For development
+
+Some of Brickwright is there only for developing it: measuring frame times, scenes for testing the renderer, pictures of what the window shows on request, and the `/set_preview` console command, which writes the forms' starting settings and pictures into the source folder (`app/assets/previews.json`). A release build leaves all of it out, and refuses its arguments with a note saying so. It is built with the `dev` feature:
+
+```sh
+cargo run --release --features dev -- [arguments]
+```
+
+That builds the editor with the development parts in and runs it with the arguments after `--`, from the source folder. `cargo build --release --features dev` builds it without running it, to `target/release/brickwright` (or the folder `CARGO_TARGET_DIR` names). The tests of the development parts run with `cargo test --release --features dev`. To run every test with overflow checks and debug assertions on, at release speed:
+
+```sh
+cargo test --profile checked --workspace --features dev
+```
+
+What a build for development takes as well:
+
+| Argument | What it does |
+|---|---|
+| `--bricks <n>` | About how many bricks the `synthetic` scene has. Default 1600000. |
+| `--show <what>` | With `--screenshot`: draws what the window shows only on request over the selected form. Any of `rulers`, `arrows` (as with the arrows key held), `rings` (as with the gyroscope key held) `controls` (the Controls menu), `console` (the line commands are typed on), `grid` (the grid on the ground), `grids` (as after `/debug grids`, with the middle of the picture pointed at), `slice` (the Slice tool, with the middle of the picture pointed at: its X plane is shown there) `slice-choose` (the same, clicked there once to keep the plane, so that the part under the pointer is shown darkened) and `flip` (the Flip tool's window), with commas between. The Controls menu and the console need `--panel`. |
+| `--bench <frames>` | With `--hidden`: draws that many frames while turning the camera once round the scene, and prints how long a frame takes. |
+| `--no-vsync` | Draws as fast as the card can, not at the screen's rate. For measuring frame times in the window. |
+| `--spin` | Turns the camera steadily, so that frames are drawn without input. For measuring frame times. |
+| `--smoke` | A self-test of the window: opens it without showing it, draws 60 frames while turning the camera, prints the frame time and closes. |
+| `--software` | Draws with Windows' own software renderer, which draws on the processor, as on a computer with no graphics card: to check that the editor still works there and says so. Elsewhere, with the system's own software renderer if it has one. |
+
+| `--scene` | What it is |
+|---|---|
 | `synthetic` | A generated landscape. |
 | `shapes` | Every brick shape in every pose, to compare with the game. |
-| `<path>` | A raw brick file (`.bwraw`). |
+
+The console command `/set_preview` is in a build for development alone (see [editor.md](editor.md)).
 
 ## Environment variables
 

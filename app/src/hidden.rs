@@ -6,35 +6,43 @@ use crate::controls::Action;
 use crate::editor::Editor;
 use crate::mcp::{self, Answer, Outcome};
 use crate::shell::Shell;
-use brickwright_render::{wgpu, Drawn, Gpu, Offscreen, Renderer};
+#[cfg(feature = "dev")]
+use brickwright_render::{wgpu, Drawn};
+use brickwright_render::{Gpu, Offscreen, Renderer};
 use std::time::Instant;
 
 pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
-    if options.screenshot.is_none() && options.bench.is_none() && !options.claude {
+    if options.screenshot.is_none() && options.bench().is_none() && !options.claude {
         return Ok(());
     }
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    let gpu = pollster::block_on(Gpu::new(&instance, None))?;
+    let gpu = pollster::block_on(Gpu::hidden(options.software()))?;
     let mut renderer = Renderer::new(&gpu, Offscreen::FORMAT);
+
     let mut shell = Shell::new(&gpu, Offscreen::FORMAT, editor, options.view);
-    shell.panel.rulers = options.show.iter().any(|what| what == "rulers");
+    // What was given up to draw at all is logged, and shown in pictures
+    // as the window shows it.
+    for words in crate::shell::given_up(&gpu, &renderer) {
+        crate::log("warn", &words);
+        shell.panel.notices.warning(words);
+    }
+    shell.panel.rulers = options.shows("rulers");
     for (what, action) in [("arrows", Action::Arrows), ("rings", Action::Rings)] {
-        if options.show.iter().any(|shown| shown == what) {
+        if options.shows(what) {
             shell.held.push(shell.controls.bind(action).key);
         }
     }
-    shell.panel.controls = options.show.iter().any(|what| what == "controls");
-    shell.panel.grid.1 = options.show.iter().any(|what| what == "grid");
-    shell.panel.debug = options.show.iter().any(|what| what == "grids");
+    shell.panel.controls = options.shows("controls");
+    shell.panel.grid.1 = options.shows("grid");
+    shell.panel.debug = options.shows("grids");
     // The slice tool on the selected form, pointed at the middle of the
     // view; and to choose the part to cut, clicked there once.
-    let choose = options.show.iter().any(|what| what == "slice-choose");
-    if choose || options.show.iter().any(|what| what == "slice") {
+    let choose = options.shows("slice-choose");
+    if choose || options.shows("slice") {
         shell.panel.slicing = true;
         shell.pointing = (true, choose);
     }
-    shell.panel.flipping = options.show.iter().any(|what| what == "flip");
-    if options.show.iter().any(|what| what == "console") {
+    shell.panel.flipping = options.shows("flip");
+    if options.shows("console") {
         shell.panel.console.open();
     }
     let start = Instant::now();
@@ -57,7 +65,8 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
         })?;
         println!("screenshot: {}", path.display());
     }
-    if let Some(frames) = options.bench {
+    #[cfg(feature = "dev")]
+    if let Some(frames) = options.bench() {
         bench(&gpu, &mut renderer, &mut shell, options.size, frames)?;
     }
     if options.claude {
@@ -89,6 +98,7 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
 /// Times `frames` frames of the scene alone while the camera turns once
 /// round it. Each frame is waited for: the time is the processor's work to
 /// issue the frame plus the card's to finish it, with no screen's pace in it.
+#[cfg(feature = "dev")]
 fn bench(
     gpu: &Gpu,
     renderer: &mut Renderer,

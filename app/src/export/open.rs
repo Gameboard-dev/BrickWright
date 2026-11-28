@@ -101,24 +101,35 @@ fn read<T: BrFsReader>(file: &BrReader<T>, progress: &Progress) -> Result<Opened
     // no list of them.
     let count = |grid: usize| {
         let chunks = file.brick_chunk_index(grid).unwrap_or_default();
-        chunks.iter().map(|chunk| chunk.num_bricks as usize).sum::<usize>()
+        chunks.iter().map(|chunk| chunk.num_bricks as usize).fold(0, usize::saturating_add)
     };
     for chunk in file.entity_chunk_index().unwrap_or_default() {
         let entities = file.entity_chunk(chunk).unwrap_or_default();
-        opened.apart += entities.iter().filter_map(|entity| entity.id).map(count).sum::<usize>();
+        let apart = entities.iter().filter_map(|entity| entity.id).map(count);
+        opened.apart = apart.fold(opened.apart, usize::saturating_add);
     }
     // The world's own grid is grid 1. A file all on grids of its own has
     // nothing of it.
     let chunks = file.brick_chunk_index(1).unwrap_or_default();
-    if chunks.iter().map(|chunk| chunk.num_bricks as usize).sum::<usize>() > MOST_BRICKS {
-        return Err(format!("it holds more than {MOST_BRICKS} bricks, more than are read"));
+    let many = format!("it holds more than {MOST_BRICKS} bricks, more than are read");
+    let said = chunks.iter().map(|chunk| chunk.num_bricks as usize).fold(0, usize::saturating_add);
+    if said > MOST_BRICKS {
+        return Err(many);
     }
+    // The counts are the file's word. The bricks are counted again as they
+    // are read, so that a file that says fewer than it holds is stopped
+    // there too, before it fills the memory.
+    let mut read = 0usize;
     let count = chunks.len() as f32;
     for (done, chunk) in chunks.into_iter().enumerate() {
         progress.set(done as f32 / count);
         let bricks = file.brick_chunk_soa(1, chunk.index).map_err(unread)?;
         for brick in bricks.iter_bricks(chunk.index, data.clone()) {
             let brick = brick.map_err(|e| unread(e.into()))?;
+            read += 1;
+            if read > MOST_BRICKS {
+                return Err(many);
+            }
             match ours(&brick) {
                 Some(brick) => opened.bricks.push(brick),
                 None => {

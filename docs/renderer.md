@@ -80,6 +80,10 @@ The old editor drew its 1.57 million brick landscape in about 7 ms with Vulkan m
 
 Glass is drawn as if it were solid. There is no floor, and none of the editor's handles. These come with the milestones that need them.
 
+## Opening the card
+
+The card is opened the usual way first ([render/src/gpu.rs](../render/src/gpu.rs)): Vulkan on Windows and Linux, Metal on macOS, WebGPU in a browser. Where that finds no card, Windows is tried again with DirectX 12, and then with its own software renderer, WARP, which draws on the processor. `Gpu::fallbacks` says what was given up on the way, and the editor shows it as a warning. Only Vulkan and DirectX 12 are built on Windows: DirectX 12 adds about 0.9 MB to the program, and is never tried where Vulkan works, since a window opened through it took longer. The picture is drawn with four samples a pixel, which smooths the edges of bricks, where the card can draw that many into the picture's format and the depth's (`Gpu::samples`). Where it cannot, there is one sample a pixel and the picture is drawn into the target itself, with nothing to average. Both ways are tested by drawing a picture, and so is the software renderer.
+
 ## The ground
 
 The ground is the level plane at height 0. It is not made of bricks or triangles. One triangle covers the screen, and each pixel works out where its line of sight meets the plane ([render/src/shaders/ground.wgsl](../render/src/shaders/ground.wgsl)). The ground is lit and shadowed as bricks are, and it writes its depth, so bricks stand on it and sink into it correctly. It fades into the sky far away, which keeps the horizon soft. Seen from beneath, it is drawn about two thirds seen through, so that what stands on it shows from below. A grid can be drawn on it, with every tenth line heavier; its lines fade out where they would be closer than two pixels.

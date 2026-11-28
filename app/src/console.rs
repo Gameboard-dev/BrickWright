@@ -26,23 +26,23 @@ enum Takes {
     Word(&'static str),
 }
 
-/// The commands: each word, and what follows it.
-const COMMANDS: [(&str, Takes); 8] = [
+/// The commands: each word, and what follows it. `/set_preview`, which
+/// writes into the source folder, is in a build for development alone.
+const COMMANDS: &[(&str, Takes)] = &[
     ("flip", Takes::Axis),
     ("grid", Takes::Size),
     ("brickcount", Takes::Nothing),
     ("gridcount", Takes::Nothing),
     ("debug", Takes::Word("grids")),
     ("clear", Takes::Nothing),
+    #[cfg(feature = "dev")]
     ("set_preview", Takes::Nothing),
     ("help", Takes::Nothing),
 ];
 
-/// The commands there are here: all of [`COMMANDS`], but `/set_preview`
-/// only where it can write what it makes (see [`crate::previews`]).
+/// The commands there are.
 fn commands() -> impl Iterator<Item = &'static (&'static str, Takes)> {
-    let writable = crate::previews::writable();
-    COMMANDS.iter().filter(move |(name, _)| *name != "set_preview" || writable)
+    COMMANDS.iter()
 }
 
 /// The largest cell the ground's grid may have, in microbricks.
@@ -67,6 +67,7 @@ pub enum Asked {
     Help,
     /// The selected form's box is shown, for the place its kind's picture
     /// is taken from to be chosen (see [`crate::previews`]).
+    #[cfg(feature = "dev")]
     SetPreview,
 }
 
@@ -114,6 +115,7 @@ pub fn parse(line: &str, selected: Option<&Placed>) -> Result<Asked, String> {
         "help" => return Ok(Asked::Help),
         "debug" => return Ok(Asked::Debug),
         "clear" => return Ok(Asked::Clear),
+        #[cfg(feature = "dev")]
         "set_preview" => {
             selected.ok_or_else(|| text::console("no_form").replace("{word}", name))?;
             return Ok(Asked::SetPreview);
@@ -146,6 +148,7 @@ pub enum Done {
     Debug,
     /// The place a picture is taken from is to be chosen on the selected
     /// form's box (see [`Asked::SetPreview`]).
+    #[cfg(feature = "dev")]
     Preview,
 }
 
@@ -289,6 +292,7 @@ impl Console {
             }
             Ok(Asked::Help) => Err(help()),
             // The box is clicked on in the view, so the console makes way.
+            #[cfg(feature = "dev")]
             Ok(Asked::SetPreview) => {
                 self.open = false;
                 Ok(Done::Preview)

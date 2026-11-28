@@ -106,11 +106,14 @@ struct Set {
 }
 
 /// What the picture is drawn into before it is averaged into the target:
-/// colour and depth with [`SAMPLES`] samples a pixel, remade when the size
+/// colour and depth with [`SAMPLES`] samples a pixel, or with one sample
+/// depth alone, the colour being drawn into the target itself; remade when
+/// the size
 /// changes.
 struct Targets {
     size: (u32, u32),
-    colour: wgpu::TextureView,
+    /// The samples, averaged into the target; none with one sample a pixel.
+    colour: Option<wgpu::TextureView>,
     depth: wgpu::TextureView,
 }
 
@@ -153,9 +156,17 @@ pub struct Renderer {
 impl Renderer {
     /// A renderer that draws pictures of `format`.
     pub fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Renderer {
+        let smooth = gpu.samples(SAMPLES, format, DEPTH);
+        Renderer::with_samples(gpu, format, if smooth { SAMPLES } else { 1 })
+    }
+
+    /// A renderer that draws `samples` samples a pixel: [`SAMPLES`] where
+    /// the card can, and one where it cannot, with the edges of bricks
+    /// unsmoothed.
+    pub(crate) fn with_samples(gpu: &Gpu, format: wgpu::TextureFormat, samples: u32) -> Renderer {
         let alignment = gpu.device.limits().min_uniform_buffer_offset_alignment as u64;
         Renderer {
-            fixed: Pipelines::new(gpu, format),
+            fixed: Pipelines::new(gpu, format, samples),
             stride: TILE_BYTES.next_multiple_of(alignment),
             slots: None,
             targets: None,
@@ -231,6 +242,12 @@ impl Renderer {
             set.slice = slice;
             self.stale = true;
         }
+    }
+
+    /// Whether the edges of bricks are smoothed: the card can draw
+    /// several samples a pixel.
+    pub fn smooth(&self) -> bool {
+        self.fixed.samples > 1
     }
 
     /// Moves or turns set `id` without giving its bricks again.
@@ -423,7 +440,7 @@ impl Renderer {
                         depth_or_array_layers: 1,
                     },
                     mip_level_count: 1,
-                    sample_count: SAMPLES,
+                    sample_count: self.fixed.samples,
                     dimension: wgpu::TextureDimension::D2,
                     format,
                     usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
@@ -431,20 +448,24 @@ impl Renderer {
                 });
                 texture.create_view(&Default::default())
             };
-            let (colour, depth) = (view("samples", self.fixed.format), view("depth", DEPTH));
-            self.targets = Some(Targets { size, colour, depth });
+            let colour = (self.fixed.samples > 1).then(|| view("samples", self.fixed.format));
+            self.targets = Some(Targets { size, colour, depth: view("depth", DEPTH) });
         }
         let targets = self.targets.as_ref().expect("made above");
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("lit"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: &targets.colour,
+                view: targets.colour.as_ref().unwrap_or(target),
                 depth_slice: None,
-                resolve_target: Some(target),
+                resolve_target: targets.colour.as_ref().map(|_| target),
                 ops: wgpu::Operations {
                     load: wgpu::LoadOp::Clear(self.sky),
-                    // Only the averaged picture is kept.
-                    store: wgpu::StoreOp::Discard,
+                    // Only the averaged picture is kept, where there are
+                    // samples to average.
+                    store: match targets.colour {
+                        Some(_) => wgpu::StoreOp::Discard,
+                        None => wgpu::StoreOp::Store,
+                    },
                 },
             })],
             depth_stencil_attachment: Some(depth_pass(&targets.depth, 0.0)),
@@ -497,4 +518,71 @@ fn facing(axes: [(bool, bool); 3]) -> u8 {
         bits | (low as u8) << (2 * a) | (high as u8) << (2 * a + 1)
     });
     sides | 1 << brickwright_core::shape::SLOPE
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Camera, Offscreen};
+
+    const SIZE: (u32, u32) = (160, 120);
+
+    /// A picture of a red cube in the middle of the view, drawn with
+    /// `samples` samples a pixel, as rows of RGBA.
+    fn red_cube(gpu: &Gpu, samples: u32) -> Vec<u8> {
+        let mut renderer = Renderer::with_samples(gpu, Offscreen::FORMAT, samples);
+        let brick = Brick {
+            min: [-5; 3],
+            ext: [10; 3],
+            shape: 0xff,
+            material: 0,
+            colour: [220, 20, 20, 255],
+        };
+        renderer.set_bricks(gpu, 0, &[brick], &[0x3f], Mat4::IDENTITY);
+        let target = Offscreen::new(gpu, SIZE);
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        let camera = Camera::orbit(Vec3::ZERO, 0.5, 0.4, 40.0);
+        renderer.draw(gpu, &mut encoder, &target.view, SIZE, &camera);
+        gpu.queue.submit([encoder.finish()]);
+        target.read(gpu).expect("the picture is read back")
+    }
+
+    /// The middle pixel: red where the cube is.
+    fn middle(picture: &[u8]) -> [u8; 3] {
+        let at = 4 * (SIZE.1 / 2 * SIZE.0 + SIZE.0 / 2) as usize;
+        [picture[at], picture[at + 1], picture[at + 2]]
+    }
+
+    fn red(rgb: [u8; 3]) -> bool {
+        rgb[0] > 2 * rgb[1].max(rgb[2]).max(20)
+    }
+
+    /// A card that cannot smooth edges draws with one sample a pixel, into
+    /// the target itself: the picture is the same away from the edges.
+    #[test]
+    fn one_sample_a_pixel_draws_the_same_picture() {
+        let gpu = pollster::block_on(Gpu::hidden(false)).expect("these tests need a graphics card");
+        let (smooth, plain) = (red_cube(&gpu, SAMPLES), red_cube(&gpu, 1));
+        assert!(
+            red(middle(&smooth)) && red(middle(&plain)),
+            "{:?} {:?}",
+            middle(&smooth),
+            middle(&plain)
+        );
+        let near = middle(&smooth).iter().zip(middle(&plain)).all(|(a, b)| a.abs_diff(b) <= 2);
+        assert!(near, "{:?} against {:?}", middle(&smooth), middle(&plain));
+    }
+
+    /// On Windows, a computer whose card cannot draw draws on the
+    /// processor with Windows' own software renderer, and the picture is
+    /// still drawn.
+    #[cfg(windows)]
+    #[test]
+    fn the_software_renderer_draws_the_picture() {
+        let instance = crate::gpu::instance(wgpu::Backends::DX12);
+        let open = crate::gpu::Gpu::open(&instance, None, true, vec![crate::Fallback::Software]);
+        let gpu = pollster::block_on(open).expect("Windows has a software renderer");
+        let samples = if gpu.samples(SAMPLES, Offscreen::FORMAT, DEPTH) { SAMPLES } else { 1 };
+        assert!(red(middle(&red_cube(&gpu, samples))), "{}", gpu.name);
+    }
 }

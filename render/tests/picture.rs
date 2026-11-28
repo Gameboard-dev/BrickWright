@@ -10,8 +10,7 @@ use brickwright_render::{wgpu, Camera, Gpu, Offscreen, Renderer, Sun};
 const SIZE: (u32, u32) = (320, 240);
 
 fn gpu() -> Gpu {
-    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-    pollster::block_on(Gpu::new(&instance, None)).expect("these tests need a graphics card")
+    pollster::block_on(Gpu::hidden(false)).expect("these tests need a graphics card")
 }
 
 fn cube(min: [i32; 3], ext: [u16; 3], colour: [u8; 3]) -> Brick {

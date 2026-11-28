@@ -8,8 +8,9 @@ pub(crate) const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 /// (a landscape 1000 by 800, corner to corner) a texel is a third of a
 /// microbrick, so a shadow's edge is not visibly stepped.
 const SHADOW_SIZE: u32 = 4096;
-/// How many samples a pixel of the picture has. Four smooths the edges of
-/// bricks; every card and browser that runs WebGPU offers it.
+/// How many samples a pixel of the picture has, where the card can: four
+/// smooths the edges of bricks. WebGPU promises it, but a card opened some
+/// other way may not offer it, and then a pixel has one sample.
 pub(crate) const SAMPLES: u32 = 4;
 /// The bytes of one mark (see [`crate::Mark`]).
 const MARK_BYTES: u64 = 48;
@@ -21,6 +22,8 @@ pub(crate) const TILE_BYTES: u64 = 160;
 pub(crate) struct Pipelines {
     /// The format of the pictures drawn.
     pub format: wgpu::TextureFormat,
+    /// How many samples a pixel has: [`SAMPLES`], or one.
+    pub samples: u32,
     /// Draws the picture: faces lit by the sun and the sky.
     pub lit: wgpu::RenderPipeline,
     /// Draws the shadow map: the same faces from the sun, depth only.
@@ -46,7 +49,7 @@ pub const GLOBALS: usize = 60;
 const GLOBALS_BYTES: u64 = 4 * GLOBALS as u64;
 
 impl Pipelines {
-    pub fn new(gpu: &Gpu, format: wgpu::TextureFormat) -> Pipelines {
+    pub fn new(gpu: &Gpu, format: wgpu::TextureFormat, samples: u32) -> Pipelines {
         let device = &gpu.device;
         // Each shader is its own file, with the file of what they share put
         // before it: WGSL has no way for one file to name another.
@@ -159,7 +162,7 @@ impl Pipelines {
             // reversed depth: nearer is greater (see `Camera::view_proj`)
             wgpu::CompareFunction::Greater,
             Default::default(),
-            SAMPLES,
+            samples,
         );
         let shadow = pipeline(
             "shadow",
@@ -206,7 +209,7 @@ impl Pipelines {
                     stencil: Default::default(),
                     bias: Default::default(),
                 }),
-                multisample: wgpu::MultisampleState { count: SAMPLES, ..Default::default() },
+                multisample: wgpu::MultisampleState { count: samples, ..Default::default() },
                 fragment: Some(wgpu::FragmentState {
                     module: &ground_shader,
                     entry_point: Some("ground_fragment"),
@@ -253,7 +256,7 @@ impl Pipelines {
                 stencil: Default::default(),
                 bias: Default::default(),
             }),
-            multisample: wgpu::MultisampleState { count: SAMPLES, ..Default::default() },
+            multisample: wgpu::MultisampleState { count: samples, ..Default::default() },
             fragment: Some(wgpu::FragmentState {
                 module: &marks_shader,
                 entry_point: Some("mark_fragment"),
@@ -315,6 +318,7 @@ impl Pipelines {
         });
         Pipelines {
             format,
+            samples,
             lit,
             shadow,
             ground,

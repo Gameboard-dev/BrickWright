@@ -258,7 +258,7 @@ impl Shell {
         let controls = &mut self.controls;
         let (counts, frame_ms) = (stage.counts(), self.frame_ms);
         let mut flying = false;
-        let output = self.context.run_ui(input, |ui| {
+        let mut output = self.context.run_ui(input, |ui| {
             egui::Panel::left("panel").resizable(false).default_size(300.0).show(ui, |ui| {
                 egui::ScrollArea::vertical()
                     .show(ui, |ui| shown.show(ui, editor, counts, frame_ms));
@@ -321,6 +321,8 @@ impl Shell {
         for id in &output.textures_delta.free {
             self.painter.free_texture(id);
         }
+        // Every change of the panel's textures has been made on the card.
+        output.textures_delta.clear();
         // A camera to be fitted again is fitted in the next frame. A camera
         // flying must be drawn again at once: a key held down sends no
         // events, and frames drawn only on events would stop and start.
@@ -333,4 +335,27 @@ impl Shell {
         let next = if now { Some(Duration::ZERO) } else { due };
         Asked { drawn, platform: output.platform_output, next }
     }
+}
+
+/// What the program gave up to draw at all, in words for the notices and
+/// the log: a backend other than the usual, drawing on the processor, and
+/// edges left unsmoothed.
+pub fn given_up(gpu: &Gpu, renderer: &Renderer) -> Vec<String> {
+    use brickwright_render::Fallback;
+    let mut words: Vec<String> = gpu
+        .fallbacks
+        .iter()
+        .map(|fallback| match fallback {
+            Fallback::DirectX => crate::text::notice("directx"),
+            Fallback::Software => crate::text::notice("software"),
+        })
+        .collect();
+    // Drawing in software says it all: the DirectX notice is not needed too.
+    if gpu.fallbacks.contains(&Fallback::Software) {
+        words.retain(|w| *w != crate::text::notice("directx"));
+    }
+    if !renderer.smooth() {
+        words.push(crate::text::notice("unsmoothed"));
+    }
+    words
 }

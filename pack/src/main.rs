@@ -15,6 +15,9 @@
 //! by their full paths with their arguments as a list, never through a
 //! shell.
 
+// Memory safety is the compiler's to check here: no unsafe code at all.
+#![forbid(unsafe_code)]
+
 use base64::Engine;
 use std::path::{Path, PathBuf};
 use std::process::Command;

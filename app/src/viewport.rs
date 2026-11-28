@@ -258,6 +258,7 @@ fn active(editor: &Editor) -> Vec<(Placed, Grid, Stand)> {
 }
 
 /// The selected form, its grid, and how it stands.
+#[cfg(feature = "dev")]
 fn selected(editor: &Editor) -> Option<(Placed, Grid, Stand)> {
     let placed = *editor.selected()?;
     let grid = *editor.document.grid(placed.grid)?;
@@ -559,11 +560,14 @@ fn landing(onto: Option<&Grid>, view: &View, form: Form, at: Vec2) -> Option<(Pl
 /// How near the pointer is to a corner of a form's box, in points, for the
 /// corner to be the place chosen for its picture; and, failing a corner,
 /// to an edge for the edge to be. Failing both, the face it is over.
+#[cfg(feature = "dev")]
 const CORNER_REACH: f32 = 16.0;
+#[cfg(feature = "dev")]
 const EDGE_REACH: f32 = 10.0;
 
 /// The colour of the place on a form's box the pointer is over while its
 /// picture's place is chosen.
+#[cfg(feature = "dev")]
 const GLOW: [u8; 3] = [255, 196, 64];
 
 /// While the place the selected form's picture is taken from is chosen
@@ -572,6 +576,7 @@ const GLOW: [u8; 3] = [255, 196, 64];
 /// nothing, or Escape, stops. Returns whether the pointer is the
 /// chooser's: the view does nothing else with it then.
 #[allow(clippy::too_many_arguments)]
+#[cfg(feature = "dev")]
 fn choose_preview(
     ctx: &egui::Context,
     rect: egui::Rect,
@@ -667,7 +672,7 @@ fn choose_preview(
         if let Some(place) = lit {
             let (index, said) = crate::previews::make(editor, place);
             panel.thumbs[index] = None;
-            panel.status = said;
+            panel.notices.done(said);
         }
     }
     true
@@ -889,8 +894,13 @@ impl Viewport {
 
         // While the slice tool is on, a press is its own.
         let pressed = pointer.primary_pressed() && over_view && slicing.is_none() && !used;
+        // While a form's picture is being placed (`/set_preview`, in a
+        // build for development), a press is the chooser's.
+        #[cfg(feature = "dev")]
         let previewing =
             choose_preview(ctx, rect, &mut self.marks, editor, panel, &view, at, pressed);
+        #[cfg(not(feature = "dev"))]
+        let previewing = false;
         if let (true, Some(at)) = (pressed && !previewing, at) {
             // A click puts the rulers back along the whole form.
             self.measured = None;
@@ -1116,7 +1126,7 @@ impl Viewport {
                     #[cfg(not(target_arch = "wasm32"))]
                     if !editor.chosen().is_empty() {
                         let copied = crate::export::clipboard::copy(&editor.build_chosen());
-                        panel.status = copied.unwrap_or_else(|why| format!("Not done: {why}"));
+                        panel.notices.result(copied.map_err(|why| format!("Not done: {why}")));
                     }
                     continue;
                 }
@@ -1743,11 +1753,13 @@ mod tests {
             let stage = Stage::built(&self.editor);
             let Rig { context, viewport, editor, fly, panel, controls, icon, .. } = self;
             let mut flying = false;
-            let output = context.run_ui(input, |ui| {
+            let mut output = context.run_ui(input, |ui| {
                 flying =
                     viewport.show(ui.ctx(), rect, editor, &stage, fly, panel, controls, true, 0.016)
             });
             *icon = output.platform_output.cursor_icon;
+            // No card here: the panel's textures are not made.
+            output.textures_delta.clear();
             flying
         }
 
@@ -2455,6 +2467,7 @@ mod tests {
     /// pointer is near, else the edge, else the face it is over, is the
     /// place, as the form's own frame has it; the chooser then stops. A
     /// click on nothing stops it with nothing chosen.
+    #[cfg(feature = "dev")]
     #[test]
     fn a_pictures_place_is_chosen_on_the_forms_box() {
         let mut rig = Rig::new();
@@ -2967,9 +2980,10 @@ mod tests {
             egui::RawInput { screen_rect: Some(rect), events: vec![press], ..Default::default() };
         let stage = Stage::built(&rig.editor);
         let Rig { context, viewport, editor, fly, panel, controls, .. } = &mut rig;
-        let _ = context.run_ui(input, |ui| {
+        let mut output = context.run_ui(input, |ui| {
             viewport.show(ui.ctx(), rect, editor, &stage, fly, panel, controls, false, 0.016);
         });
+        output.textures_delta.clear();
         assert_eq!(rig.cube(), before);
     }
 }

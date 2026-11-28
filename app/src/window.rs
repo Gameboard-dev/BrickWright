@@ -84,11 +84,7 @@ pub struct Live {
 
 impl Live {
     async fn open(window: Arc<Window>, options: Options, editor: Editor) -> Result<Live, String> {
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
-        let surface = instance.create_surface(window.clone()).map_err(|e| {
-            format!("the window could not be drawn to ({e}); update the graphics driver.")
-        })?;
-        let gpu = Gpu::new(&instance, Some(&surface)).await?;
+        let (gpu, surface) = Gpu::for_window(window.clone(), options.software()).await?;
         let size = window.inner_size();
         let mut config = surface
             .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
@@ -98,7 +94,7 @@ impl Live {
         // through an sRGB view of it; on the desktop the two are the same.
         let format = config.format.add_srgb_suffix();
         config.view_formats = vec![format];
-        config.present_mode = if options.vsync {
+        config.present_mode = if options.vsync() {
             wgpu::PresentMode::AutoVsync
         } else {
             wgpu::PresentMode::AutoNoVsync
@@ -113,7 +109,7 @@ impl Live {
         // The user's own keys, from their controls file. The self-test
         // reads no file of the user's.
         #[cfg(not(target_arch = "wasm32"))]
-        if !options.smoke {
+        if !options.smoke() {
             shell.controls = crate::controls::Controls::load();
         }
         let scale = window.scale_factor() as f32;
@@ -126,6 +122,11 @@ impl Live {
             None,
         );
         crate::log("info", &format!("card: {}", gpu.name));
+        // What was given up to draw at all is said, and stays said.
+        for words in crate::shell::given_up(&gpu, &renderer) {
+            crate::log("warn", &words);
+            shell.panel.notices.warning(words);
+        }
         Ok(Live {
             window,
             surface,
@@ -181,7 +182,7 @@ impl Live {
         let now = Instant::now();
         let seconds = (now - self.last_frame).as_secs_f32();
         self.last_frame = now;
-        let spinning = self.options.spin || self.options.smoke;
+        let spinning = self.options.spin() || self.options.smoke();
         if spinning {
             self.shell.turn(0.3 * seconds.min(0.1));
         }
@@ -242,11 +243,11 @@ struct App {
 impl App {
     fn draw(&mut self, event_loop: &ActiveEventLoop) {
         let Some(live) = &mut self.live else { return };
-        if live.options.smoke && live.frames >= SMOKE_FRAMES {
+        if live.options.smoke() && live.frames >= SMOKE_FRAMES {
             return;
         }
         let next = live.frame();
-        if live.options.smoke && live.frames == SMOKE_FRAMES {
+        if live.options.smoke() && live.frames == SMOKE_FRAMES {
             println!("smoke: {SMOKE_FRAMES} frames, {:.2} ms a frame", live.shell.frame_ms);
             return event_loop.exit();
         }
@@ -334,7 +335,7 @@ impl ApplicationHandler<Wake> for App {
                     }
                     live.window.request_redraw();
                     #[cfg(not(target_arch = "wasm32"))]
-                    let (smoke, window) = (live.options.smoke, live.window.clone());
+                    let (smoke, window) = (live.options.smoke(), live.window.clone());
                     self.live = Some(live);
                     // A window not yet shown is never asked to redraw, so
                     // its first frame is drawn here, and then it is shown
@@ -373,7 +374,7 @@ impl ApplicationHandler<Wake> for App {
     /// The self-test's window is not shown, and a window that is not shown
     /// is never asked to redraw, so its frames are drawn from here.
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
-        if self.options.smoke {
+        if self.options.smoke() {
             event_loop.set_control_flow(ControlFlow::Poll);
             self.draw(event_loop);
         }

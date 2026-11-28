@@ -16,6 +16,15 @@ crate-type = ["cdylib", "rlib"]
 name = "brickwright"
 path = "src/main.rs"
 
+[features]
+# What only matters while developing Brickwright: /set_preview, which
+# writes the forms' previews into the source folder; measuring frame times
+# (--bench, --spin, --smoke, --no-vsync) and their test scenes; pictures of
+# what the window shows on request (--show); and --software. A build made
+# without it, as a release is, leaves all of that code out. See
+# docs/usage.md for how to build and run it.
+dev = []
+
 [dependencies]
 brickwright-core.workspace = true
 brickwright-render.workspace = true

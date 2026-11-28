@@ -8,31 +8,70 @@ pub const USAGE: &str = include_str!("../../docs/usage.md");
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Scene {
+    /// A generated landscape, for measuring frame times.
+    #[cfg(feature = "dev")]
     Synthetic,
+    /// Every shape of brick, for checking the renderer.
+    #[cfg(feature = "dev")]
     Shapes,
     Form(Form),
     File(PathBuf),
 }
 
+/// What only a build for development takes: measuring frame times, test
+/// scenes, and pictures of what the window shows only on request. A build
+/// made with `--features dev` has it; any other build has none of it, and
+/// says so of these arguments (see docs/usage.md).
+#[cfg(feature = "dev")]
+#[derive(Clone, Debug, PartialEq)]
+pub struct Dev {
+    /// About how many bricks the synthetic scene has.
+    pub bricks: usize,
+    pub vsync: bool,
+    pub spin: bool,
+    pub smoke: bool,
+    pub bench: Option<u32>,
+    /// What else a hidden screenshot shows: rulers, arrows, rings, the
+    /// controls menu and the tools.
+    pub show: Vec<String>,
+    /// Whether the card is opened only as Windows' software renderer, to
+    /// see the program as a computer with no card sees it.
+    pub software: bool,
+}
+
+#[cfg(feature = "dev")]
+impl Default for Dev {
+    fn default() -> Dev {
+        Dev {
+            bricks: 1_600_000,
+            vsync: true,
+            spin: false,
+            smoke: false,
+            bench: None,
+            show: Vec::new(),
+            software: false,
+        }
+    }
+}
+
+/// The arguments only a build for development takes.
+#[cfg(not(feature = "dev"))]
+const DEV_ONLY: [&str; 8] =
+    ["--bricks", "--no-vsync", "--spin", "--smoke", "--bench", "--show", "--software", "synthetic"];
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Options {
     pub scene: Scene,
-    pub bricks: usize,
     pub size: (u32, u32),
     /// Degrees round the scene, degrees above the ground, and the distance
     /// as a multiple of the scene's size.
     pub view: [f32; 3],
-    pub vsync: bool,
-    pub spin: bool,
-    pub smoke: bool,
     pub hidden: bool,
     pub screenshot: Option<PathBuf>,
-    pub bench: Option<u32>,
     /// Whether a hidden screenshot shows the panel over the scene.
     pub panel: bool,
-    /// What else a hidden screenshot shows: rulers, arrows, rings, and
-    /// the controls menu.
-    pub show: Vec<String>,
+    #[cfg(feature = "dev")]
+    pub dev: Dev,
     /// Whether the MCP server is started, and the port it listens on.
     pub claude: bool,
     pub port: u16,
@@ -45,17 +84,13 @@ impl Default for Options {
     fn default() -> Options {
         Options {
             scene: Scene::Form(Form::new("cube").expect("the cube is a form")),
-            bricks: 1_600_000,
             size: (1600, 900),
             view: [35.0, 30.0, 1.0],
-            vsync: true,
-            spin: false,
-            smoke: false,
             hidden: false,
             screenshot: None,
-            bench: None,
             panel: false,
-            show: Vec::new(),
+            #[cfg(feature = "dev")]
+            dev: Dev::default(),
             claude: false,
             port: 7878,
             copy: false,
@@ -65,7 +100,61 @@ impl Default for Options {
     }
 }
 
+/// What the program does where only a build for development could be told
+/// otherwise: in any other build these are fixed, and the code that would
+/// do otherwise is left out of it.
 impl Options {
+    /// Whether frames wait for the screen.
+    pub fn vsync(&self) -> bool {
+        #[cfg(feature = "dev")]
+        return self.dev.vsync;
+        #[cfg(not(feature = "dev"))]
+        true
+    }
+
+    /// Whether the camera turns steadily, drawing frames with no input.
+    pub fn spin(&self) -> bool {
+        #[cfg(feature = "dev")]
+        return self.dev.spin;
+        #[cfg(not(feature = "dev"))]
+        false
+    }
+
+    /// Whether this is the window's self-test.
+    pub fn smoke(&self) -> bool {
+        #[cfg(feature = "dev")]
+        return self.dev.smoke;
+        #[cfg(not(feature = "dev"))]
+        false
+    }
+
+    /// How many frames to time, if frames are to be timed.
+    pub fn bench(&self) -> Option<u32> {
+        #[cfg(feature = "dev")]
+        return self.dev.bench;
+        #[cfg(not(feature = "dev"))]
+        None
+    }
+
+    /// Whether a hidden screenshot shows `what` (see `--show`).
+    pub fn shows(&self, what: &str) -> bool {
+        #[cfg(feature = "dev")]
+        return self.dev.show.iter().any(|shown| shown == what);
+        #[cfg(not(feature = "dev"))]
+        {
+            let _ = what;
+            false
+        }
+    }
+
+    /// Whether the card is opened only as a software renderer.
+    pub fn software(&self) -> bool {
+        #[cfg(feature = "dev")]
+        return self.dev.software;
+        #[cfg(not(feature = "dev"))]
+        false
+    }
+
     /// The editor these options start with: the scene's form as its
     /// document, and `backdrop` as bricks shown beside it.
     pub fn editor(&self, backdrop: Vec<brickwright_core::Brick>) -> crate::editor::Editor {
@@ -90,11 +179,17 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
         };
         match arg.as_str() {
             "--help" | "-h" => return Ok(None),
-            "--no-vsync" => options.vsync = false,
-            "--spin" => options.spin = true,
-            "--smoke" => options.smoke = true,
+            #[cfg(feature = "dev")]
+            "--no-vsync" => options.dev.vsync = false,
+            #[cfg(feature = "dev")]
+            "--spin" => options.dev.spin = true,
+            #[cfg(feature = "dev")]
+            "--smoke" => options.dev.smoke = true,
+            #[cfg(feature = "dev")]
+            "--software" => options.dev.software = true,
             "--hidden" => options.hidden = true,
             "--panel" => options.panel = true,
+            #[cfg(feature = "dev")]
             "--show" => {
                 let text = value("what to show, such as rulers,arrows")?;
                 for what in text.split(',') {
@@ -113,7 +208,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
                     if !shown.contains(&what) {
                         return Err(format!("--show {what}: give any of rulers, arrows, rings, controls, console, grid, grids, slice, slice-choose and flip, with commas between."));
                     }
-                    options.show.push(what.to_string());
+                    options.dev.show.push(what.to_string());
                 }
             }
             "--copy" => options.copy = true,
@@ -128,19 +223,25 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
                 let text = value("\"synthetic\", a form or a file's path")?;
                 let parts: Vec<&str> = text.split(':').collect();
                 options.scene = match (&parts[..], form(&parts)) {
+                    #[cfg(feature = "dev")]
                     (["synthetic"], _) => Scene::Synthetic,
+                    #[cfg(feature = "dev")]
                     (["shapes"], _) => Scene::Shapes,
+                    #[cfg(not(feature = "dev"))]
+                    (["synthetic" | "shapes"], _) => return Err(dev_only(&text)),
                     (_, Some(form)) => Scene::Form(form?),
                     _ => Scene::File(text.into()),
                 }
             }
+            #[cfg(feature = "dev")]
             "--bricks" => {
                 let text = value("a number of bricks")?;
-                options.bricks = number(&text, "--bricks", 1.0, 16e6)? as usize;
+                options.dev.bricks = number(&text, "--bricks", 1.0, 16e6)? as usize;
             }
+            #[cfg(feature = "dev")]
             "--bench" => {
                 let text = value("a number of frames")?;
-                options.bench = Some(number(&text, "--bench", 1.0, 1e6)? as u32);
+                options.dev.bench = Some(number(&text, "--bench", 1.0, 1e6)? as u32);
             }
             "--screenshot" => options.screenshot = Some(value("a PNG file's path")?.into()),
             "--size" => {
@@ -163,19 +264,21 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
                     number(distance, "--view", 0.01, 100.0)?,
                 ];
             }
+            #[cfg(not(feature = "dev"))]
+            other if DEV_ONLY.contains(&other) => return Err(dev_only(other)),
             other => {
                 return Err(format!("{other} is not an argument Brickwright knows. See --help."))
             }
         }
     }
     let exports = options.copy || options.save_world.is_some() || options.claude;
-    if options.hidden && options.screenshot.is_none() && options.bench.is_none() && !exports {
+    if options.hidden && options.screenshot.is_none() && options.bench().is_none() && !exports {
         return Err("--hidden opens no window, so it needs --screenshot <file>, --bench <frames>, --copy, --save-world <name> or --claude to have something to do.".into());
     }
     if options.replace && options.save_world.is_none() {
         return Err("--replace goes with --save-world <name>: it lets that save write over a world of the same name.".into());
     }
-    if !options.hidden && (options.screenshot.is_some() || options.bench.is_some()) {
+    if !options.hidden && (options.screenshot.is_some() || options.bench().is_some()) {
         return Err("--screenshot and --bench work only with --hidden. Add --hidden.".into());
     }
     Ok(Some(options))
@@ -244,6 +347,12 @@ fn example(form: &Form) -> String {
     format!("{written} ({})", keys.join(", "))
 }
 
+/// Why an argument for development is refused by a build made without it.
+#[cfg(not(feature = "dev"))]
+fn dev_only(what: &str) -> String {
+    format!("{what} is for developing Brickwright and is left out of this build. A build made with `cargo run --release --features dev` takes it; see docs/usage.md.")
+}
+
 fn number(text: &str, arg: &str, least: f32, most: f32) -> Result<f32, String> {
     match text.trim().parse::<f32>() {
         Ok(n) if (least..=most).contains(&n) => Ok(n),
@@ -262,19 +371,46 @@ mod tests {
     #[test]
     fn arguments_are_read() {
         let options =
-            parsed("--hidden --bench 50 --size 800x600 --view 10,20,2 --scene a.bwraw --no-vsync");
+            parsed("--hidden --screenshot a.png --size 800x600 --view 10,20,2 --scene a.bwraw");
         let expected = Options {
             hidden: true,
-            bench: Some(50),
+            screenshot: Some("a.png".into()),
             size: (800, 600),
             view: [10.0, 20.0, 2.0],
             scene: Scene::File("a.bwraw".into()),
-            vsync: false,
             ..Options::default()
         };
         assert_eq!(options, Ok(Some(expected)));
         assert_eq!(parsed(""), Ok(Some(Options::default())));
         assert_eq!(parsed("--help"), Ok(None));
+    }
+
+    /// A build for development reads what only it takes.
+    #[cfg(feature = "dev")]
+    #[test]
+    fn arguments_for_development_are_read() {
+        let line =
+            "--hidden --bench 50 --no-vsync --show rulers,slice --software --scene synthetic";
+        let options = parsed(line).unwrap().unwrap();
+        assert_eq!(options.bench(), Some(50));
+        assert!(!options.vsync() && options.software() && options.shows("slice"));
+        assert!(!options.shows("rings") && options.scene == Scene::Synthetic);
+    }
+
+    /// Any other build leaves them out, and says how to build one that
+    /// takes them.
+    #[cfg(not(feature = "dev"))]
+    #[test]
+    fn arguments_for_development_are_refused_by_other_builds() {
+        let lines = ["--spin", "--smoke", "--no-vsync", "--bench 5", "--show rulers", "--software"];
+        for line in lines.into_iter().chain(["--bricks 9", "--scene synthetic", "--scene shapes"]) {
+            let said = parsed(line).unwrap_err();
+            assert!(said.contains("--features dev"), "{line}: {said}");
+        }
+        let options = parsed("").unwrap().unwrap();
+        assert!(
+            options.vsync() && !options.spin() && !options.smoke() && options.bench().is_none()
+        );
     }
 
     /// Every launch argument and environment variable is documented: the

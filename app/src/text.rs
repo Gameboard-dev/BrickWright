@@ -70,6 +70,11 @@ pub fn choice(form: &str, key: &str, word: &str) -> String {
         .unwrap_or_else(|| word.into())
 }
 
+/// A notice's words, by key (see [`crate::notices`]).
+pub fn notice(key: &str) -> String {
+    at(&["notices", key])
+}
+
 /// The panel's own help, by key.
 pub fn panel(key: &str) -> String {
     at(&["panel", key])
