@@ -74,7 +74,7 @@ impl Thumbs {
         gpu: &Gpu,
         painter: &mut egui_wgpu::Renderer,
         form: Form,
-        view: impl Fn([f32; 3], [f32; 3]) -> ([f32; 3], [f32; 3]),
+        view: impl Fn([f32; 3], [f32; 3]) -> [f32; 2],
     ) -> egui::TextureId {
         // egui takes a picture as bytes already made ready for the screen,
         // and the renderer makes them so only when it draws into an sRGB
@@ -95,22 +95,30 @@ impl Thumbs {
             format: Some(DRAWN),
             ..Default::default()
         });
-        // The form's own box, as it stands at the origin: the renderer's
-        // bounds are its tiles', which are on a lattice of their own and
-        // stand out past a small form further on one side than another,
-        // and the picture would not be taken of its middle.
+        // Framed on the corners of its bricks: on its box, a round form
+        // such as a vase would leave the box's empty corners round it. The
+        // way it is seen is from its box, which the renderer's bounds are
+        // not: they are its tiles', on a lattice of their own.
         let placed = Document::of(form);
-        let (low, high) = placed.forms()[0].bounds();
+        let stands = placed.forms()[0];
+        let (low, high) = stands.bounds();
         let corner = |v: [i32; 3]| brickwright_render::glam::Vec3::from(v.map(|c| c as f32));
-        let (low, high) = (corner(low), corner(high));
+        let corners = |low: [i32; 3], high: [i32; 3]| {
+            (0..8).map(move |c| {
+                corner(std::array::from_fn(|a| if c >> a & 1 == 1 { high[a] } else { low[a] }))
+            })
+        };
+        let mut points: Vec<_> =
+            stands.bricks().iter().flat_map(|b| corners(b.min, b.max())).collect();
+        // A form whose bricks are all on grids of their own, as a pyramid
+        // on a triangle, is framed on its box.
+        if points.is_empty() {
+            points.extend(corners(low, high));
+        }
+        let angles = view(corner(low).to_array(), corner(high).to_array());
+        let camera = Fly::fitting(&points, angles).camera();
         self.editor.document = placed;
         self.stage.sync(&self.editor, gpu, &mut self.renderer);
-        // Framed round where the camera looks, which may be off the box's
-        // middle. The ball round the box that framing fits in the picture
-        // has room for that: a box's corners stand out past what is in it.
-        let (angles, aim) = view(low.to_array(), high.to_array());
-        let aim = brickwright_render::glam::Vec3::from(aim);
-        let camera = Fly::framing(low + aim, high + aim, angles).camera();
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         self.renderer.draw(gpu, &mut encoder, &drawn, (SIDE, SIDE), &camera);
         // Sent at once: the camera is written to the card when the frame

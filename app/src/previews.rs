@@ -209,15 +209,13 @@ impl Previews {
     /// tilt and distance for a box from `low` to `high`. A form with no
     /// preview, which a test sees none is, is seen from the corner in
     /// front, to the right and above.
-    ///
-    /// Also how far from the box's middle the camera looks (see [`aim`]).
-    pub fn view(&self, key: &str, low: [f32; 3], high: [f32; 3]) -> ([f32; 3], [f32; 3]) {
+    pub fn view(&self, key: &str, low: [f32; 3], high: [f32; 3]) -> [f32; 2] {
         let view = self.0.get(key).map_or([1, -1, 1], |preview| preview.view);
         let half: [f32; 3] = std::array::from_fn(|a| (high[a] - low[a]).max(1.0) / 2.0);
         let toward = toward(view, half);
         let turn = toward[1].atan2(toward[0]).to_degrees();
         let tilt = toward[2].atan2(toward[0].hypot(toward[1])).to_degrees();
-        ([turn, tilt, 1.0], aim(view, half))
+        [turn, tilt]
     }
 
     /// Makes `form`, as it is, its kind's preview, pictured from `view`.
@@ -331,18 +329,6 @@ pub fn toward(view: [i8; 3], half: [f32; 3]) -> [f32; 3] {
     std::array::from_fn(|a| view[a] as f32 / half[a].max(0.5).sqrt())
 }
 
-/// How far from the middle of a box `half` its size each way the camera
-/// looks, at `view` of it. A tall box, taller than it is wide and deep, is
-/// looked at a quarter of its height towards the top if the camera is
-/// above its middle, and towards the foot if below: a vase pictured from
-/// the top's edge is seen with its neck and lip in the middle of the
-/// picture. Any other is looked at in its middle, so that a cube is
-/// centred in its picture.
-pub fn aim(view: [i8; 3], half: [f32; 3]) -> [f32; 3] {
-    let tall = half[2] > half[0].max(half[1]);
-    [0.0, 0.0, if tall { view[2] as f32 * half[2] / 2.0 } else { 0.0 }]
-}
-
 /// Every place round a box the camera may be at (see [`is_view`]): the
 /// eight corners, the twelve edges' middles and the six faces' middles.
 pub fn places() -> impl Iterator<Item = [i8; 3]> {
@@ -425,17 +411,17 @@ mod tests {
         assert_eq!(read.form("torus").unwrap().get(0), 14);
         // A choice is its word.
         assert!(BUILT_IN.contains("\"profile\": \"tube\""), "{BUILT_IN}");
-        let [turn, tilt, _] = read.view("torus", [0.0; 3], [2.0; 3]).0;
+        let [turn, tilt] = read.view("torus", [0.0; 3], [2.0; 3]);
         assert_eq!((turn, tilt), (0.0, 45.0), "from the middle of an edge");
         // An arch's top corner leans towards its front, its thinnest side.
-        let [turn, _, _] = corner_of(&read, "arch", [-24.0, -3.0, 0.0], [24.0, 3.0, 34.0]);
+        let [turn, _] = corner_of(&read, "arch", [-24.0, -3.0, 0.0], [24.0, 3.0, 34.0]);
         assert!((-75.0..-65.0).contains(&turn), "an arch's corner from {turn} degrees round");
         // A flat form's corner is seen from well above it, not edge on as
         // its box's own corner is: a box 48 by 48 by 1 from more than 60
         // degrees up, where its own corner is less than one.
         let mut corner = read.clone();
         corner.set(&Form::new("spline").unwrap(), [1, -1, 1]);
-        let [_, tilt, _] = corner.view("spline", [0.0, 0.0, 0.0], [48.0, 48.0, 1.0]).0;
+        let [_, tilt] = corner.view("spline", [0.0, 0.0, 0.0], [48.0, 48.0, 1.0]);
         assert!(tilt > 60.0, "a path's corner from {tilt} degrees up");
         // A form's settings as its table has them are not written.
         previews.set(&Form::new("cube").unwrap(), [1, -1, 1]);
@@ -471,10 +457,10 @@ mod tests {
     }
 
     /// A form's picture angles from its top corner in front, to the right.
-    fn corner_of(previews: &Previews, key: &str, low: [f32; 3], high: [f32; 3]) -> [f32; 3] {
+    fn corner_of(previews: &Previews, key: &str, low: [f32; 3], high: [f32; 3]) -> [f32; 2] {
         let mut previews = previews.clone();
         previews.set(&Form::new(key).unwrap(), [1, -1, 1]);
-        previews.view(key, low, high).0
+        previews.view(key, low, high)
     }
 
     /// Only the settings it takes to make a form again are kept: a path

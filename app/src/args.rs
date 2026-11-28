@@ -293,7 +293,11 @@ mod tests {
         assert_eq!(scene("--scene cube:17x4x9"), Scene::Form(Form::Cube(sized)));
         let ring = Circle { radius: 30, thickness: 5, depth: 6, ..Circle::default() };
         assert_eq!(scene("--scene circle:30x5x6"), Scene::Form(Form::Circle(ring)));
-        let arch = brickwright_core::form::Arch { kind: 1, span: 30, ..Default::default() };
+        // Settings left out are as the form starts.
+        let Some(Form::Arch(starts)) = crate::previews::Previews::default().form("arch") else {
+            panic!("an arch starts as an arch")
+        };
+        let arch = brickwright_core::form::Arch { kind: 1, span: 30, ..starts };
         assert_eq!(scene("--scene arch:pointed:30"), Scene::Form(Form::Arch(arch)));
         assert_eq!(scene("--scene circle.bwraw"), Scene::File("circle.bwraw".into()));
 

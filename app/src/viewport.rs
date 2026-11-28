@@ -600,8 +600,30 @@ impl Viewport {
             ray.filter(|_| panel.debug && over_view).and_then(|ray| stage.pick(view.eye, ray));
         let pointed = pointed.and_then(|hit| editor.document.get(hit.id));
         // Forms selected together glow, so that it is seen which they are.
-        self.glowing =
-            Some(editor.chosen()).filter(|chosen| chosen.len() > 1).into_iter().flatten().collect();
+        // Where whole grids are worked on, the grids selected are shown by
+        // their boxes instead: a grid is what is selected, not its forms.
+        self.glowing = match panel.whole {
+            true => Vec::new(),
+            false => Some(editor.chosen())
+                .filter(|chosen| chosen.len() > 1)
+                .into_iter()
+                .flatten()
+                .collect(),
+        };
+        if panel.whole {
+            let mut grids: Vec<u32> = editor
+                .chosen()
+                .iter()
+                .filter_map(|id| Some(editor.document.get(*id)?.grid))
+                .collect();
+            grids.sort_unstable();
+            grids.dedup();
+            for grid in grids.iter().filter_map(|grid| editor.document.grid(*grid)) {
+                if let Some((low, high)) = editor.document.grid_bounds(grid.id) {
+                    self.marks.extend(frame(*grid, low, high));
+                }
+            }
+        }
         if let Some(grid) = pointed.and_then(|placed| editor.document.grid(placed.grid)) {
             if let Some((low, high)) = editor.document.grid_bounds(grid.id) {
                 self.marks.extend(frame(*grid, low, high));
@@ -2168,7 +2190,7 @@ mod tests {
         let (low, high) = placed.bounds();
         let (middle, half) = ((vec3(low) + vec3(high)) / 2.0, (vec3(high) - vec3(low)) / 2.0);
         let place = |way: Vec3, rig: &Rig| rig.at(rig.stand().point(middle + half * way));
-        let seen = |rig: &Rig| rig.editor.previews.view("cube", [0.0; 3], [2.0; 3]).0;
+        let seen = |rig: &Rig| rig.editor.previews.view("cube", [0.0; 3], [2.0; 3]);
         for (way, view) in [
             // A corner, the middle of an edge, and a point well inside a face.
             (Vec3::new(1.0, -1.0, 1.0), [1, -1, 1]),
@@ -2182,7 +2204,7 @@ mod tests {
             assert!(!rig.panel.previewing, "it stops once a place is chosen");
             let mut previews = rig.editor.previews.clone();
             previews.set(&placed.form, view);
-            assert_eq!(seen(&rig), previews.view("cube", [0.0; 3], [2.0; 3]).0, "{way}");
+            assert_eq!(seen(&rig), previews.view("cube", [0.0; 3], [2.0; 3]), "{way}");
             assert_eq!(rig.editor.selected, Some(id), "the click selects nothing else");
         }
         // A click on nothing stops it and changes nothing.

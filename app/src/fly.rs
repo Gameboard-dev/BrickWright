@@ -65,6 +65,41 @@ impl Fly {
         fly
     }
 
+    /// A camera at `view` degrees round and above, as `--view` gives them,
+    /// that takes in every one of `points` and no more: its middle is the
+    /// middle of where they fall across the picture and up it, and it
+    /// stands as near as lets the nearest of them in, `MARGIN` clear of
+    /// the picture's edge. The picture is square. A form's picture is
+    /// taken so: framed on its bricks, not on its box, it fills the
+    /// picture whatever its shape.
+    pub fn fitting(points: &[Vec3], view: [f32; 2]) -> Fly {
+        const MARGIN: f32 = 1.06;
+        let (heading, tilt) = (view[0].to_radians() + std::f32::consts::PI, -view[1].to_radians());
+        let mut fly =
+            Fly { eye: Vec3::ZERO, heading, tilt, velocity: Vec3::ZERO, pivot: Vec3::ZERO };
+        let (ahead, up) = fly.facing();
+        let right = ahead.cross(up);
+        // Across, up and along the way it looks: the least and the most.
+        let mut low = Vec3::splat(f32::INFINITY);
+        let mut high = Vec3::splat(f32::NEG_INFINITY);
+        for point in points {
+            let on = Vec3::new(right.dot(*point), up.dot(*point), ahead.dot(*point));
+            (low, high) = (low.min(on), high.max(on));
+        }
+        let middle = (low + high) / 2.0;
+        fly.pivot = right * middle.x + up * middle.y + ahead * middle.z;
+        // A point a way across, or up, from the middle, and so far nearer
+        // than it, is in the picture if the camera is far enough back for
+        // the half of the field of view to reach it.
+        let reach = (Camera::FOV / 2.0).tan() / MARGIN;
+        let back = points.iter().fold(1.0f32, |back, point| {
+            let off = Vec3::new(right.dot(*point), up.dot(*point), ahead.dot(*point)) - middle;
+            back.max(off.x.abs().max(off.y.abs()) / reach - off.z)
+        });
+        fly.eye = fly.pivot - ahead * back;
+        fly
+    }
+
     /// The direction it looks in, and which way is up for it: a quarter
     /// turn of tilt further on.
     fn facing(&self) -> (Vec3, Vec3) {

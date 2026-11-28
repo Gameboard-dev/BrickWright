@@ -420,16 +420,20 @@ impl Panel {
         let level = grid.is_level();
         ui.strong(format!("Grid {}", grid.id)).tip(text::panel("grid"));
         ui.small(text::panel(if level { "grid_level" } else { "grid_turned" }));
-        // Its place, where whole grids are worked on: to any place at all,
-        // typed or dragged. Within a grid, its forms are moved and not it.
+        // Its place and its turn, where whole grids are worked on: to any
+        // place and any turn, typed or dragged. Within a grid, its forms
+        // are moved and not it, and a form can be given a grid of its own.
         if self.whole {
             self.grid_place(ui, editor, &grid);
+            self.grid_turn(ui, editor, &grid);
         }
         ui.horizontal(|ui| {
-            let own = ui.add_enabled(shared, egui::Button::new("Own grid"));
-            let tip = text::panel("own_grid");
-            if own.tip(&tip).clicked() {
-                self.apply(editor, Command::OwnGrid { id: placed.id }, true);
+            if !self.whole {
+                let own = ui.add_enabled(shared, egui::Button::new("Own grid"));
+                let tip = text::panel("own_grid");
+                if own.tip(&tip).clicked() {
+                    self.apply(editor, Command::OwnGrid { id: placed.id }, true);
+                }
             }
             let levelled = ui.add_enabled(!level, egui::Button::new("Level the grid"));
             let tip = text::panel("level");
@@ -469,6 +473,46 @@ impl Panel {
                 let at = std::array::from_fn(|a| grid.at[a] + moved[a] - shown[a]);
                 self.apply(editor, Command::MoveGrid { grid: grid.id, at }, !dragging);
             }
+        });
+    }
+
+    /// A grid's turn, as angles in degrees about x, y and z, each from -180
+    /// to 180: the turn about x first, then about y, then about z, each
+    /// about the world's axes. Changed, the grid turns about the middle of
+    /// what is on it, as its rings turn it, so that the middle stays.
+    /// https://en.wikipedia.org/wiki/Euler_angles
+    fn grid_turn(&mut self, ui: &mut egui::Ui, editor: &mut Editor, grid: &Grid) {
+        use brickwright_render::glam::{EulerRot, Quat, Vec3};
+        ui.horizontal(|ui| {
+            ui.label("Turn").tip(text::panel("grid_turn"));
+            let turn = Quat::from_array(grid.turn);
+            let (x, y, z) = turn.to_euler(EulerRot::ZYX);
+            let shown = [z, y, x].map(|angle| angle.to_degrees());
+            let mut turned = shown;
+            let (mut changed, mut dragging) = (false, false);
+            for (axis, value) in ["x ", "y ", "z "].into_iter().zip(&mut turned) {
+                let drag = ui::number(value).prefix(axis).suffix("°").range(-180.0..=180.0);
+                let response =
+                    ui.add(drag.max_decimals(2).speed(0.5)).tip(text::panel("grid_turn"));
+                changed |= response.changed();
+                dragging |= response.dragged() && !response.drag_started();
+            }
+            if !changed {
+                return;
+            }
+            let [x, y, z] = turned.map(f32::to_radians);
+            let now = Quat::from_euler(EulerRot::ZYX, z, y, x).normalize();
+            let middle = editor.document.grid_bounds(grid.id).map_or(Vec3::ZERO, |(low, high)| {
+                (Vec3::from(low.map(|v| v as f32)) + Vec3::from(high.map(|v| v as f32))) / 2.0
+            });
+            let centre = Vec3::from(grid.in_world(middle.to_array()));
+            let at = (centre - now * middle).to_array();
+            self.apply(
+                editor,
+                Command::TurnGrid { grid: grid.id, turn: now.to_array() },
+                !dragging,
+            );
+            self.apply(editor, Command::MoveGrid { grid: grid.id, at }, false);
         });
     }
 
