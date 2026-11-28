@@ -43,7 +43,7 @@ A cube, a circle, a torus, an arch, a spline, a Bézier path, a pyramid, a cone,
 | `circle:24x4x4` | A ring of that radius, thickness and depth. |
 | `circle:24x4x4x14x0` | The same stretched 14 further along x, and 0 along y: an oval. |
 | `circle:24x12x12x0x0:tube` | A torus: the last word is the radial profile of the band, `none`, `tube` (a round tube) or `bands` (stepped bands). |
-| `torus` | A torus of radius 24 whose tube is 8 across. |
+| `torus` | A torus of radius 12 whose tube is 8 across. |
 | `torus:24x8x8x14x0` | A torus of that radius, thickness and depth, stretched 14 further along x. |
 | `arch` | A round arch 40 wide and 30 high: a half circle on legs 10 long. |
 | `arch:pointed:40x40x0x4x6` | An arch of that kind, span, rise, length of legs, thickness and depth. The kinds are `curved` and `pointed`. |
@@ -52,12 +52,12 @@ A cube, a circle, a torus, an arch, a spline, a Bézier path, a pyramid, a cone,
 | `arch:curved:40x30x0x10x12x0x50:bands` | The same arch with a thicker band in stepped bands: the last word is the radial profile, `none` or `bands`. |
 | `spline` | A band 8 thick and 1 deep, as a footpath is, along a curve drawn towards six control points, round two bends. |
 | `spline:4x4x1x1:none:3x-20x0x50x0x20x90x20x0x50` | Thickness, depth, closed (`1`) or open, filled or not, the radial profile (`none` or `bands`), the number of points, then each point's x, y and pull (0 to 100, 50 for an even pull): here a filled loop by three points, the second pulling the curve close. |
-| `bezier` | A Bézier path 8 thick: an arch through three anchors. |
+| `bezier` | A Bézier path 8 thick, through four anchors, round two bends. |
 | `bezier:6x2x0x0:none:2x-20x0x0x0x0x20x20x0x0x20x0x0` | Thickness, depth, closed or open, filled or not, the radial profile, the number of anchors, then for each anchor its x and y, where the handle the curve arrives by is from it (x, y), and where the handle it leaves by is. |
 | `pyramid` | A pyramid 5 by 5 at its base and 4 high. |
 | `pyramid:25x17x12` | A pyramid of that base and height. |
 | `pyramid:24x24x16x1` | A pyramid 24 by 24 and 16 high, hollow: the last number is 1 for hollow and 0 for solid. |
-| `cone` | A cone 24 across and 16 high. |
+| `cone` | A cone 18 across and 18 high. |
 | `cone:48x48x32x1` | A cone 48 across and 32 high, hollow: the last number is 1 for hollow and 0 for solid. |
 | `pyramid:triangle:48x42x30` | A pyramid on a triangle with sides of 48, 30 high. The middle number is set from the first. |
 | `sphere` | A sphere 16 across: a radius of 8. |

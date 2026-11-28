@@ -24,6 +24,11 @@ const SIDE: u32 = 2 * crate::ui::THUMB as u32;
 /// front, a little above, and as far off as takes the whole form in.
 const VIEW: [f32; 3] = [-60.0, 25.0, 1.0];
 
+/// The forms looked down on from higher up, each with how many degrees
+/// above the ground: a cone seen from low down is a triangle, and shows
+/// that it is round only from above.
+const TILTS: [(&str, f32); 1] = [("cone", 45.0)];
+
 /// The format a picture is drawn in: sRGB bytes, which egui shows as they
 /// are.
 const DRAWN: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
@@ -94,10 +99,11 @@ impl Thumbs {
             format: Some(DRAWN),
             ..Default::default()
         });
+        let tilt = TILTS.iter().find(|(key, _)| *key == form.key()).map_or(VIEW[1], |tilt| tilt.1);
         self.editor.document = Document::of(form);
         self.stage.sync(&self.editor, gpu, &mut self.renderer);
         let (low, high) = self.renderer.bounds().expect("a form has bricks");
-        let camera = Fly::framing(low, high, VIEW).camera();
+        let camera = Fly::framing(low, high, [VIEW[0], tilt, VIEW[2]]).camera();
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         self.renderer.draw(gpu, &mut encoder, &drawn, (SIDE, SIDE), &camera);
         // Sent at once: the camera is written to the card when the frame

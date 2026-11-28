@@ -11,11 +11,11 @@ form! {
     /// A cone, whose base can be longer one way than the other.
     Cone, "cone", cut {
         /// Its base's size along x, in microbricks.
-        width: pyramid::SIZE => 24,
+        width: pyramid::SIZE => 18,
         /// Its base's size along y.
-        depth: pyramid::SIZE => 24,
+        depth: pyramid::SIZE => 18,
         /// Its height.
-        height: pyramid::HEIGHT => 16,
+        height: pyramid::HEIGHT => 18,
         /// Whether it is only its surface, open underneath.
         hollow: Kind::Flag => 0,
     }

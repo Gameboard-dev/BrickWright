@@ -1568,6 +1568,17 @@ mod tests {
         assert!(rig.cube().form == form && rig.view().eye != eye, "the view moved");
     }
 
+    /// A Bezier path that is an arch through three anchors: the handle
+    /// the second leaves by is 12 along x from it.
+    fn arch_path() -> Form {
+        let mut path = Form::new("bezier").unwrap();
+        let anchors = [[-24, 0, 0, 0, 0, 12], [0, 16, -12, 0, 12, 0], [24, 0, 0, 12, 0, 0]];
+        path.set(5, anchors.len() as i64);
+        let settings = anchors.iter().flatten().enumerate();
+        settings.for_each(|(at, value)| path.set(6 + at, *value));
+        path
+    }
+
     /// Over a dot that moves two ways, as a path's anchor does, the
     /// pointer is the four arrows of a move, and stays so while the dot
     /// is dragged. Over a dot with one setting it is the two arrows of a
@@ -1575,7 +1586,7 @@ mod tests {
     #[test]
     fn over_a_dot_that_moves_two_ways_the_pointer_is_the_move_arrows() {
         let mut rig = Rig::new();
-        rig.editor = Editor::new(Document::of(Form::new("bezier").unwrap()), Vec::new());
+        rig.editor = Editor::new(Document::of(arch_path()), Vec::new());
         let placed = rig.cube();
         rig.editor.apply(Command::Choose { ids: vec![placed.id], toggle: false }).unwrap();
         let resizes = [
@@ -1619,7 +1630,7 @@ mod tests {
     #[test]
     fn a_paths_handles_are_shown_for_the_anchor_chosen() {
         let mut rig = Rig::new();
-        rig.editor = Editor::new(Document::of(Form::new("bezier").unwrap()), Vec::new());
+        rig.editor = Editor::new(Document::of(arch_path()), Vec::new());
         let before = rig.cube();
         rig.editor.apply(Command::Choose { ids: vec![before.id], toggle: false }).unwrap();
         // The second anchor's x, and the x of the handle it leaves by.
@@ -1651,6 +1662,7 @@ mod tests {
     fn with_shift_a_toruss_side_resizes_all_of_it() {
         let mut rig = Rig::new();
         let mut torus = Form::new("torus").unwrap();
+        torus.set(0, 24);
         torus.set(2, 14);
         rig.editor = Editor::new(Document::of(torus), Vec::new());
         let id = rig.cube().id;

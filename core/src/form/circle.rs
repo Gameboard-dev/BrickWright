@@ -34,7 +34,8 @@ form! {
     }
 }
 
-/// A torus: a circle that starts as a round tube, 8 microbricks across.
+/// A torus: a circle that starts as a round tube, 8 microbricks across,
+/// round a circle of radius 12.
 /// It has the circle's settings and is built as the circle is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Torus(pub Circle);
@@ -52,7 +53,7 @@ impl Torus {
             rows[row] = Circle::SETTINGS[row];
             row += 1;
         }
-        (rows[1].usual, rows[2].usual, rows[5].usual) = (8, 8, TUBE);
+        (rows[0].usual, rows[1].usual, rows[2].usual, rows[5].usual) = (12, 8, 8, TUBE);
         rows
     };
 

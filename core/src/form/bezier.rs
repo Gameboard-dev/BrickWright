@@ -48,33 +48,33 @@ form! {
         /// The section across the band.
         profile: Kind::Choice(STEPPED) => profile::NONE,
         /// How many anchors the curve has.
-        points: Kind::Whole { min: 2, max: MOST as i64 } => 3,
+        points: Kind::Whole { min: 2, max: MOST as i64 } => 4,
         /// Where each anchor is from the form's own middle, along x and
         /// along y, then where the handle the curve arrives by is from
         /// the anchor, and then the handle it leaves by. Those past the
         /// last in use are where it is.
         x_1: AT => -24,
-        y_1: AT => 0,
+        y_1: AT => 48,
         in_x_1: AT => 0,
         in_y_1: AT => 0,
-        out_x_1: AT => 0,
-        out_y_1: AT => 12,
-        x_2: AT => 0,
-        y_2: AT => 16,
-        in_x_2: AT => -12,
-        in_y_2: AT => 0,
-        out_x_2: AT => 12,
-        out_y_2: AT => 0,
-        x_3: AT => 24,
-        y_3: AT => 0,
+        out_x_1: AT => 16,
+        out_y_1: AT => 0,
+        x_2: AT => 18,
+        y_2: AT => 26,
+        in_x_2: AT => 0,
+        in_y_2: AT => 12,
+        out_x_2: AT => 0,
+        out_y_2: AT => -12,
+        x_3: AT => -18,
+        y_3: AT => -22,
         in_x_3: AT => 0,
         in_y_3: AT => 12,
         out_x_3: AT => 0,
-        out_y_3: AT => 0,
+        out_y_3: AT => -12,
         x_4: AT => 24,
-        y_4: AT => 0,
-        in_x_4: AT => 0,
-        in_y_4: AT => 12,
+        y_4: AT => -44,
+        in_x_4: AT => -16,
+        in_y_4: AT => 0,
         out_x_4: AT => 0,
         out_y_4: AT => 0,
         x_5: AT => 24,
@@ -446,9 +446,9 @@ mod tests {
         let mut path = Bezier::default();
         path.settle();
         let was = path.curve();
-        path.points = 4;
+        path.points = 5;
         path.settle();
-        assert_eq!(path.points, 4);
+        assert_eq!(path.points, 5);
         let now = path.curve();
         // Rounding moves the new anchor and its handles by half a
         // microbrick at most.
@@ -461,7 +461,7 @@ mod tests {
         let ring = Bezier { closed: 1, ..Bezier::default() };
         let curve = ring.curve();
         assert_eq!(curve[0], curve[curve.len() - 1]);
-        assert_eq!(curve.len(), 3 * curve::FINE + 1);
+        assert_eq!(curve.len(), 4 * curve::FINE + 1);
     }
 
     /// Each anchor has a dot, and each handle in use has one tied to its
@@ -471,12 +471,12 @@ mod tests {
     fn each_anchor_and_each_handle_has_a_dot() {
         let path = Bezier::default();
         let dots = path.handles();
-        // Three anchors, four handles in use, and the two sizes.
-        assert_eq!(dots.len(), 3 + 4 + 2);
+        // Four anchors, six handles in use, and the two sizes.
+        assert_eq!(dots.len(), 4 + 6 + 2);
         let tied = dots.iter().filter(|dot| dot.tied.is_some() && dot.folded).count();
-        assert_eq!(tied, 4);
+        assert_eq!(tied, 6);
         let closed = Bezier { closed: 1, ..path };
-        assert_eq!(closed.handles().len(), 3 + 6 + 2);
+        assert_eq!(closed.handles().len(), 4 + 8 + 2);
         let (low, high) = Form::Bezier(path).bounds();
         let leaves = dots.iter().find(|dot| dot.setting == FIRST + 4).unwrap();
         let Some((1, false, halves)) = leaves.aside else { panic!("a dot has its y") };
