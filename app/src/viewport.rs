@@ -1681,7 +1681,11 @@ mod tests {
     #[test]
     fn with_shift_a_revolves_dot_resizes_the_whole_of_it() {
         let mut rig = Rig::new();
-        rig.editor = Editor::new(Document::of(Form::new("revolve").unwrap()), Vec::new());
+        // A hat: a crown on the axis, and a brim that dips and turns up.
+        let mut hat = Form::new("revolve").unwrap();
+        let points = [0, 30, 16, 4, 30, 7, 36, 12];
+        points.into_iter().enumerate().for_each(|(at, value)| hat.set(at, value));
+        rig.editor = Editor::new(Document::of(hat), Vec::new());
         let before = rig.cube();
         rig.editor.apply(Command::Choose { ids: vec![before.id], toggle: false }).unwrap();
         // The last point, at the brim's rim: 36 from the axis.

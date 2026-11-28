@@ -64,7 +64,7 @@ A cube, a circle, a torus, an arch, a spline, a Bézier path, a pyramid, a cone,
 | `sphere:48x32x24` | A sphere of those sizes along x and y and that height. |
 | `sphere:120x120x120x1x6` | A hollow sphere with a wall 6 thick: the last two numbers are 1 for hollow and the wall's thickness. |
 | `sphere:64x64x64x0x4x0x100x0x100x50x100` | A dome: after hollow and thickness come the cuts, each a block as six numbers: where it begins and ends along x, then y, then z, in hundredths. This one is the whole ball along x and y and its upper half along z. Every form ends with four such blocks, and all zeros is no block. |
-| `revolve` | A hat that is a wall 8 thick: a crown, and a brim that dips and turns up. |
+| `revolve` | A vase that is a wall 8 thick, with a belly, a neck and a lip. |
 | `revolve:30x0x21x12x14x22x0x44` | A revolve through four control points in turn, each a distance from the axis and then a height. Here a bell. |
 | `revolve:0x30x16x4x30x7x36x12` | A hat: a crown on the axis, a brim that dips to 4 high and turns up to 12 at its rim. |
 | `revolve:7x2x22x32x13x48x21x60x0` | A solid vase, with a belly, a neck and a lip: the 0 after the points is for not hollow. With `1` and a number after it, a wall of that thickness. |

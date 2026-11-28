@@ -56,16 +56,16 @@ form! {
     Revolve, "revolve", cut {
         /// How far the surface is from the axis at the first control
         /// point, in microbricks.
-        radius_1: RADIUS => 0,
+        radius_1: RADIUS => 7,
         /// How high the first control point is above the ground.
-        height_1: HEIGHT => 30,
+        height_1: HEIGHT => 2,
         /// The same for each control point after it.
-        radius_2: RADIUS => 16,
-        height_2: HEIGHT => 4,
-        radius_3: RADIUS => 30,
-        height_3: HEIGHT => 7,
-        radius_4: RADIUS => 36,
-        height_4: HEIGHT => 12,
+        radius_2: RADIUS => 22,
+        height_2: HEIGHT => 32,
+        radius_3: RADIUS => 13,
+        height_3: HEIGHT => 48,
+        radius_4: RADIUS => 21,
+        height_4: HEIGHT => 60,
         /// Whether it is a wall along its outline, and not all that lies
         /// between the outline and the axis.
         hollow: Kind::Flag => 1,
