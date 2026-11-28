@@ -27,6 +27,9 @@ struct Tile {
     planes: vec4<f32>,
     shade_low: vec4<f32>,
     shade_high: vec4<f32>,
+    // Every place a plane could be put (see `renderer.rs`'s `Rows`): x the
+    // axis, or -1 for none; y the side's low end, z its size, w its parts.
+    rows: vec4<f32>,
 }
 
 @group(1) @binding(0) var<uniform> tile: Tile;
@@ -116,6 +119,31 @@ const SLICE_X = vec3<f32>(0.85, 0.06, 0.04);
 const SLICE_Y = vec3<f32>(0.08, 0.62, 0.06);
 const SLICE_Z = vec3<f32>(0.05, 0.16, 0.95);
 const SLICE_SHADE = 0.35;
+// The rows of places a plane could be put: a black line this many pixels
+// wide, edged each side by a pale band this much wider. A brick's edge is
+// a grey line with no pale edge, so the two are told apart at a glance.
+const ROW_WIDTH = 1.2;
+const ROW_EDGE = 1.0;
+const ROW_PALE = vec3<f32>(0.92, 0.92, 0.88);
+
+// How far a point along the rows' axis is from the nearest row, in
+// pixels: the rows are at the side's low end and each whole share of it
+// between its ends, rounded half up as `slice.rs` rounds them. Only the
+// shares either side of the point are looked at.
+fn from_rows(along: f32, pixel: f32) -> f32 {
+    let low = tile.rows.y;
+    let size = tile.rows.z;
+    let parts = tile.rows.w;
+    let near = round((along - low) / size * parts);
+    var off = 1.0e9;
+    for (var k = -1.0; k <= 1.0; k += 1.0) {
+        let share = near + k;
+        if share >= 1.0 && share <= parts - 1.0 {
+            off = min(off, abs(along - (low + floor(size * share / parts + 0.5))));
+        }
+    }
+    return off / pixel;
+}
 
 // The light of a point with its slice drawn on it: darkened where it is
 // in the slice's box, and coloured where a plane crosses it. A face that
@@ -128,6 +156,14 @@ fn sliced(lit: vec3<f32>, local: vec3<f32>) -> vec3<f32> {
         out *= SLICE_SHADE;
     }
     let pixel = fwidth(local);
+    let axis = i32(tile.rows.x);
+    if axis >= 0 && pixel[axis] > 1.0e-5 {
+        let off = from_rows(local[axis], pixel[axis]);
+        let pale = 1.0 - smoothstep(ROW_WIDTH + ROW_EDGE - 0.5, ROW_WIDTH + ROW_EDGE + 0.5, off);
+        let dark = 1.0 - smoothstep(ROW_WIDTH - 0.5, ROW_WIDTH + 0.5, off);
+        out = mix(out, ROW_PALE, pale);
+        out = mix(out, vec3<f32>(0.0), dark);
+    }
     let off = abs(local - tile.planes.xyz);
     let on = select(vec3<f32>(0.0), 1.0 - smoothstep(pixel * (SLICE_WIDTH - 0.5), pixel * (SLICE_WIDTH + 0.5), off), pixel > vec3<f32>(1.0e-5));
     out = mix(out, SLICE_X, on.x);

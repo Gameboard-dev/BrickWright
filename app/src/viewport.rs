@@ -809,19 +809,29 @@ impl Viewport {
             _ => {}
         }
         let scroll = ctx.input(|input| input.smooth_scroll_delta.y);
+        // A press the tool used is not used again below; one that left the
+        // tool, on another form or on the ground, is a click as any other.
+        let mut used = false;
         if let Some(slicing) = &mut self.slicing {
             let pressed = pointer.primary_pressed() && over_view;
+            // A right click, not a right drag, which turns the camera.
+            let skip = pointer.button_clicked(egui::PointerButton::Secondary) && over_view;
             let notches = if over_view && slicing.placing() { scroll / NOTCH } else { 0.0 };
             let escape = keys && ctx.input(|input| input.key_pressed(egui::Key::Escape));
             let place = at.filter(|_| over_view);
-            match slicing.frame(editor, stage, &view, place, pressed, notches, escape, now) {
-                Step::Going(slice) => self.sliced = Some((slicing.id(), slice)),
+            match slicing.frame(editor, stage, &view, place, pressed, skip, notches, escape) {
+                Step::Going(slice) => {
+                    self.sliced = Some((slicing.id(), slice));
+                    used = pressed;
+                }
                 Step::Done(cut) => {
                     if let Some(cut) = cut {
                         let _ = editor.apply(*cut);
                     }
                     self.slicing = None;
+                    used = pressed;
                 }
+                Step::Left => self.slicing = None,
             }
         }
         panel.slicing = self.slicing.is_some();
@@ -866,7 +876,7 @@ impl Viewport {
         }
 
         // While the slice tool is on, a press is its own.
-        let pressed = pointer.primary_pressed() && over_view && slicing.is_none();
+        let pressed = pointer.primary_pressed() && over_view && slicing.is_none() && !used;
         let previewing =
             choose_preview(ctx, rect, &mut self.marks, editor, panel, &view, at, pressed);
         if let (true, Some(at)) = (pressed && !previewing, at) {
@@ -2745,8 +2755,8 @@ mod tests {
 
     /// The slice tool: the pointer over the form puts an X plane at its
     /// middle, which a click keeps; the side under the pointer is then
-    /// darkened, and a click cuts it out and ends the tool. Escape passes
-    /// over a plane, and twice leaves with nothing cut.
+    /// darkened, and a click cuts it out and ends the tool. A right click
+    /// passes over a plane; Escape, or a click off the form, leaves.
     #[test]
     fn the_slice_tool_puts_a_plane_and_cuts_the_side_chosen() {
         let mut rig = Rig::new();
@@ -2781,18 +2791,32 @@ mod tests {
         let bricks = rig.cube().bricks();
         assert!(bricks.iter().all(|b| b.max()[0] as f32 <= middle), "the high side is gone");
         assert!(bricks.len() >= 1 && bricks != whole);
-        // Escape passes over the X plane: the Y plane is put next. Escape
-        // again at once leaves the tool.
+        // A right click passes over the X plane: the Y plane is put next.
+        // Escape leaves the tool.
         rig.editor.apply(Command::Undo).unwrap();
         rig.panel.slicing = true;
         rig.frame(Vec::new(), false);
-        rig.key(egui::Key::Escape, true);
-        rig.key(egui::Key::Escape, false);
+        let right = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        rig.frame(vec![right(true)], false);
+        rig.frame(vec![right(false)], false);
         assert!(rig.panel.slicing, "still on");
         assert!(rig.viewport.slicing.as_ref().unwrap().words(&rig.editor).contains("across Y"));
         rig.key(egui::Key::Escape, true);
-        assert!(!rig.panel.slicing, "twice leaves it");
+        assert!(!rig.panel.slicing, "Escape leaves it");
         assert_eq!(rig.cube().form.cuts(), 0, "with nothing cut");
+        // A click on the ground leaves it too, and selects nothing, as any
+        // click there does.
+        rig.panel.slicing = true;
+        rig.frame(Vec::new(), false);
+        let ground = egui::pos2(SIZE.x - 40.0, SIZE.y - 40.0);
+        rig.drag(ground, ground, false);
+        assert!(!rig.panel.slicing && rig.editor.selected.is_none());
+        assert_eq!(rig.cube().form.cuts(), 0);
     }
 
     /// Where whole grids are worked on, the grids selected together are

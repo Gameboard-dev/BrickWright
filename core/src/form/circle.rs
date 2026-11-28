@@ -16,7 +16,7 @@ const STRETCH: i64 = LONGEST as i64 / 2;
 form! {
     /// A ring, or a disc where the band reaches the centre. Stretched
     /// along x or y it is an oval.
-    Circle, "circle", cut flat 2 {
+    Circle, "circle", cut {
         /// The radius of the circle the band follows, in microbricks. The
         /// panel shows it while the circle is round.
         radius: Kind::Whole { min: 1, max: LONGEST as i64 / 2 } => 24; if |form| form.wide == form.long,
@@ -51,7 +51,6 @@ macro_rules! named {
 
         impl $name {
             pub const KEY: &'static str = $key;
-            pub const DEPTH: Option<usize> = Circle::DEPTH;
             pub const SETTINGS: &'static [Setting] = Circle::SETTINGS;
 
             pub fn get(&self, i: usize) -> i64 {

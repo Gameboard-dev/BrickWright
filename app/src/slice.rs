@@ -8,9 +8,10 @@
 //! it, and a click keeps the plane there. The parts the planes kept so far
 //! split the form into are then chosen between: the part under the
 //! pointer is darkened, and a click cuts it out, which ends the tool.
-//! Escape passes over the step the tool is at, the plane or the cut, and
-//! goes on to the next axis, whose plane splits the form further. Escape
-//! twice in quick succession leaves the tool with nothing cut.
+//! A right click passes over the step the tool is at, the plane or the
+//! cut, and goes on to the next axis, whose plane splits the form further.
+//! Escape leaves the tool with nothing cut, and so does a click on another
+//! form or on the ground, which then selects as any click does.
 //!
 //! A plane snaps to the middle of the form at first. Each notch of the
 //! wheel forward snaps it more finely: to quarters, eighths, and so on,
@@ -26,11 +27,7 @@ use crate::editor::{Command, Editor};
 use crate::stage::{stands, Stage};
 use crate::view::View;
 use brickwright_render::glam::{Vec2, Vec3};
-use brickwright_render::Slice;
-
-/// How soon a second Escape must follow the first to leave the tool, in
-/// seconds: about as quick as a double click.
-const TWICE: f64 = 0.4;
+use brickwright_render::{Rows, Slice};
 
 /// The tool at work on one form.
 pub struct Slicing {
@@ -48,8 +45,6 @@ pub struct Slicing {
     fine: u32,
     /// How far the wheel has turned towards its next notch.
     turned: f32,
-    /// When Escape was last pressed, in seconds.
-    escaped: f64,
 }
 
 /// What the tool comes to in a frame.
@@ -59,6 +54,9 @@ pub enum Step {
     /// It is done: with a cut to make, or with nothing cut. The cut is
     /// boxed, as it is a whole form and far larger than the rest.
     Done(Option<Box<Command>>),
+    /// It is left by a click off its form, with nothing cut: the view
+    /// carries the click out as it would any other.
+    Left,
 }
 
 /// The finest that planes across a side of `size` microbricks snap to: the
@@ -84,20 +82,22 @@ fn snapped(at: f64, low: i32, high: i32, fine: u32) -> Option<f64> {
     }
     let parts = (1u32 << fine) as f64;
     let part = ((at - low) / size * parts).round().clamp(1.0, parts - 1.0);
-    Some(within((low + part / parts * size).round()))
+    // Rounded from the low end, half up, as the shader draws the rows.
+    Some(within(low + (part / parts * size).round()))
+}
+
+/// The rows of every place a plane across `axis` of the box from `low` to
+/// `high` can be put, snapped as finely as `fine` says: what [`snapped`]
+/// gives, for the renderer to draw. None where the side has no room.
+fn rows(axis: usize, low: i32, high: i32, fine: u32) -> Option<Rows> {
+    let size = high - low;
+    let parts = if fine >= finest(size) { size as u32 } else { 1 << fine };
+    (size >= 2).then_some(Rows { axis, low: low as f32, size: size as f32, parts })
 }
 
 impl Slicing {
     pub fn new(id: u32) -> Slicing {
-        Slicing {
-            id,
-            axis: 0,
-            choosing: false,
-            planes: [None; 3],
-            fine: 1,
-            turned: 0.0,
-            escaped: f64::NEG_INFINITY,
-        }
+        Slicing { id, axis: 0, choosing: false, planes: [None; 3], fine: 1, turned: 0.0 }
     }
 
     /// The form being cut.
@@ -112,9 +112,9 @@ impl Slicing {
     }
 
     /// One frame of the tool: the pointer at `at` over the view, whether
-    /// it was pressed there, the wheel's notches forward, and whether
-    /// Escape was pressed, at `now` in seconds. The tool stops if its form
-    /// is no longer the one selected.
+    /// it was pressed there, whether the right button was clicked, the
+    /// wheel's notches forward, and whether Escape was pressed. The tool
+    /// stops if its form is no longer the one selected.
     #[allow(clippy::too_many_arguments)]
     pub fn frame(
         &mut self,
@@ -123,9 +123,9 @@ impl Slicing {
         view: &View,
         at: Option<Vec2>,
         pressed: bool,
+        skip: bool,
         notches: f32,
         escape: bool,
-        now: f64,
     ) -> Step {
         let placed = editor.selected().copied().filter(|placed| placed.id == self.id);
         let Some((placed, grid)) =
@@ -134,10 +134,9 @@ impl Slicing {
             return Step::Done(None);
         };
         if escape {
-            if now - self.escaped < TWICE {
-                return Step::Done(None);
-            }
-            self.escaped = now;
+            return Step::Done(None);
+        }
+        if skip {
             // The plane, or the cut, is passed over.
             (self.axis, self.choosing) = (self.axis + 1, false);
             if self.axis == 3 {
@@ -153,8 +152,11 @@ impl Slicing {
             let hit = stage.pick(view.eye, ray).filter(|hit| hit.id == self.id)?;
             Some(back.transform_point3(view.eye + ray * hit.far))
         });
-        let mut shown =
-            Slice { planes: self.planes.map(|plane| plane.map(|p| p as f32)), shade: None };
+        if pressed && point.is_none() {
+            return Step::Left;
+        }
+        let planes = self.planes.map(|plane| plane.map(|p| p as f32));
+        let mut shown = Slice { planes, ..Slice::default() };
         if self.choosing {
             let Some(point) = point else { return Step::Going(shown) };
             // The part under the pointer: along each axis with a plane,
@@ -181,6 +183,7 @@ impl Slicing {
         let steps = self.turned.trunc();
         self.turned -= steps;
         self.fine = (self.fine.min(most) as i32 + steps as i32).clamp(1, most as i32) as u32;
+        shown.rows = rows(axis, low[axis], high[axis], self.fine);
         let plane =
             point.and_then(|point| snapped(point[axis] as f64, low[axis], high[axis], self.fine));
         if let Some(plane) = plane {
@@ -241,5 +244,26 @@ mod tests {
         // An odd side's middle is on a whole microbrick.
         assert_eq!(snapped(0.0, 0, 5, 1), Some(3.0));
         assert_eq!(snapped(0.4, 0, 1, 1), None, "no room inside one microbrick");
+    }
+
+    /// The rows drawn are every place a plane snaps to, as the shader
+    /// works them out from the rows it is given, and nowhere else.
+    #[test]
+    fn the_rows_are_where_a_plane_can_snap() {
+        for (low, high) in [(-8, 8), (0, 5), (-13, 24), (3, 40)] {
+            for fine in 1..=finest(high - low) {
+                let rows = rows(0, low, high, fine).unwrap();
+                let (from, size, parts) = (rows.low as f64, rows.size as f64, rows.parts as f64);
+                // As the shader rounds: half up, from the low end.
+                let drawn: Vec<f64> = (1..rows.parts)
+                    .map(|share| from + (size * share as f64 / parts + 0.5).floor())
+                    .collect();
+                let mut snaps: Vec<f64> = (low * 10..=high * 10)
+                    .filter_map(|tenth| snapped(tenth as f64 / 10.0, low, high, fine))
+                    .collect();
+                snaps.dedup();
+                assert_eq!(snaps, drawn, "{low} to {high}, fine {fine}");
+            }
+        }
     }
 }

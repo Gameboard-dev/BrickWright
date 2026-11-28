@@ -19,5 +19,5 @@ pub use glam;
 pub use gpu::Gpu;
 #[cfg(not(target_arch = "wasm32"))]
 pub use offscreen::Offscreen;
-pub use renderer::{ball, line, Drawn, Mark, Renderer, Slice};
+pub use renderer::{ball, line, Drawn, Mark, Renderer, Rows, Slice};
 pub use wgpu;

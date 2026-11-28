@@ -35,7 +35,7 @@ type Anchor = [i64; EACH];
 
 form! {
     /// A band along a curve through anchors with handles.
-    Bezier, "bezier", cut flat 2 {
+    Bezier, "bezier", cut {
         /// The band's width in the curve's plane, half of it either side
         /// of the curve.
         thickness: Kind::Whole { min: 1, max: LONGEST as i64 } => 8,

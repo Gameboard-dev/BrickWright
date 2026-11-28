@@ -50,13 +50,16 @@ A **Circle**, an **Ellipse** and a **Torus** are one form under three names, wit
 
 **Preset**, which a revolve has, is a list of outlines to start from: bell, bowl, bulb, jet, tube, vase and vortex. Choosing one moves the four control points to that outline and sets the wall's Thickness to what suits it (4 for the vortex and 8 for the others). The form stays resting where it was, its lowest point at the height it had, so a bell chosen over a vase sits on the ground as the vase did. It changes nothing else, and the dots can then be dragged as before. With Shift, a control point's dot resizes the whole revolve: every point moves out from the axis and up from the ground in proportion, as far as the dot does, so the outline keeps its shape.
 
-**Remove cuts** shows in the panel once a part of the form has been cut out with the Perpendicular Slice tool (below). It takes every cut away, so the form is whole again; undo takes back one cut at a time. A row of the table says when its setting is used, and a row that says nothing is always shown.
+**Remove cuts** shows in the panel once a part of the form has been cut out with the Slice tool (below). It takes every cut away, so the form is whole again; undo takes back one cut at a time. A row of the table says when its setting is used, and a row that says nothing is always shown.
 
-**Perpendicular Slice** is a white button at the top right of the view, under Multi-select. It cuts a part out of the selected form by up to three planes, one across each of its axes: X first, then Y, then Z. While it is on, the corner of the view says what to do next.
+**Slice** is a white button at the top right of the view, under Multi-select. It cuts a part out of the selected form by up to three planes, one across each of its axes: X first, then Y, then Z. While it is on, the corner of the view says what to do next, under short headings.
 
-1. Move the pointer over the form. A line round its surface shows where a plane across X would go: red for X, green for Y and blue for Z, as the axes are coloured. Click to keep the plane there.
+**Mirror** is a white button under Slice. It opens a small window with a button for X, Y and Z, the axes of the selected form's grid. A button makes the form its own mirror image along that axis: the low side is kept and the high side becomes its image. A lit button is an axis the form is mirrored along now, and pressing it again takes the mirror back. It does what `/mirror` does in the console, and is refused in the same words for a form whose bricks the mirror would cut in two.
+
+1. Move the pointer over the form. A line round its surface shows where a plane across X would go: red for X, green for Y and blue for Z, as the axes are coloured. Rows of black lines, edged in pale, show every other place the plane can go as it snaps now; a brick's own edges are grey with no pale edge. Click to keep the plane there.
 2. The planes kept so far split the form into parts: two after one plane, four after two, eight after three. The part under the pointer is darkened. Click it to cut it out, which ends the tool.
-3. Escape passes over the step the tool is at: the plane, or the cut. Passing over the cut keeps the plane and goes on to the next axis, whose plane splits the form further. Escape twice in quick succession leaves the tool with nothing cut.
+3. A right click passes over the step the tool is at: the plane, or the cut. Passing over the cut keeps the plane and goes on to the next axis, whose plane splits the form further. A right drag still turns the camera.
+4. Escape leaves the tool with nothing cut. So does a click on another form or on the ground, which then selects that form, or nothing, as any click does.
 
 A plane snaps to the middle of the form at first. The wheel turned forward snaps it more finely, to quarters, then eighths, and on down to whole microbricks; turned back, more coarsely again. Wherever it snaps, the plane is put on the nearest whole microbrick, where the cut's edge will be. The axes are those of the form as it stands on its grid. A cut is kept as shares of the form's box, so it grows with the form: a sphere with its upper half cut out stays a dome however it is resized. A form has room for 8 cuts, and the button is grey for a form that has used them all.
 
@@ -117,7 +120,7 @@ There are two levels to build at, and the panel's **Work on** dropdown chooses w
 
 ## The console: mirror and the ground's grid
 
-Some things are done now and then and would otherwise each need a button. They are typed instead. Press the key under Escape (`` ` ``) in the view and the console opens at the top left of the view: a line to type on, with what was typed and answered above it. Every command begins with `/`; a line without one is no command, and the console says so. Enter carries the line out, and the console stays open for the next. The up arrow brings back the command entered before, and again the one before that; the down arrow goes forward again, and past the latest it leaves the bare slash. The same key closes it, and so does Escape. A command that cannot be carried out is answered with what to type instead.
+Some things are done now and then and would otherwise each need a button. They are typed instead. Mirroring has a button as well, the Mirror tool above. Press the key under Escape (`` ` ``) in the view and the console opens at the top left of the view: a line to type on, with what was typed and answered above it. Every command begins with `/`; a line without one is no command, and the console says so. Enter carries the line out, and the console stays open for the next. The up arrow brings back the command entered before, and again the one before that; the down arrow goes forward again, and past the latest it leaves the bare slash. The same key closes it, and so does Escape. A command that cannot be carried out is answered with what to type instead.
 
 | Command | What it does |
 |---|---|
@@ -184,7 +187,7 @@ The colour button sets the colour of every brick of the form: red, green and blu
 A save holds the grids and their forms and nothing else, as readable JSON:
 
 ```json
-{"brickwright": 1,
+{"brickwright": 2,
  "grids": [{"id": 0, "at": [0, 0, 0], "turn": [0, 0, 0, 1]}],
  "forms": [
   {"id": 0, "grid": 0, "form": "cube", "at": [0, 0, 0], "quarter": 16,

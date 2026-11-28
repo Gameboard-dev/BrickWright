@@ -73,6 +73,22 @@ pub struct Slice {
     pub planes: [Option<f32>; 3],
     /// A box whose part of the set is darkened: what a cut would take.
     pub shade: Option<(Vec3, Vec3)>,
+    /// Every place a plane across one axis could be put, drawn as rows of
+    /// black lines round the surface.
+    pub rows: Option<Rows>,
+}
+
+/// The places a plane across `axis` can be put: a side from `low`, `size`
+/// long, shared into `parts` equal parts, with a plane at each share
+/// between its ends, put on the nearest whole microbrick. At `low` plus
+/// `size` times `i` over `parts`, rounded, for `i` from 1 to `parts` less
+/// one; the shader works them out the same way.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rows {
+    pub axis: usize,
+    pub low: f32,
+    pub size: f32,
+    pub parts: u32,
 }
 
 /// Where a plane that is not there is said to stand: far past any set.
@@ -291,12 +307,17 @@ impl Renderer {
                 Some((low, high)) => (low, high, 1.0),
                 None => (Vec3::ZERO, Vec3::ZERO, 0.0),
             };
+            // An axis of -1 is no rows.
+            let rows = slice.rows.map_or([-1.0, 0.0, 1.0, 1.0], |rows| {
+                [rows.axis as f32, rows.low, rows.size, rows.parts as f32]
+            });
             let o = tile.origin;
-            let rest: [f32; 20] = [
+            let rest: [f32; 24] = [
                 set.glow, set.layer, 0.0, 0.0, o.x, o.y, o.z, 0.0, planes[0], planes[1], planes[2],
-                0.0, low.x, low.y, low.z, 0.0, high.x, high.y, high.z, shaded,
+                0.0, low.x, low.y, low.z, 0.0, high.x, high.y, high.z, shaded, rows[0], rows[1],
+                rows[2], rows[3],
             ];
-            bytes[at + 64..at + 144].copy_from_slice(bytemuck::cast_slice(&rest));
+            bytes[at + 64..at + 160].copy_from_slice(bytemuck::cast_slice(&rest));
         });
         gpu.queue.write_buffer(&self.slots.as_ref().expect("made above").buffer, 0, &bytes);
     }

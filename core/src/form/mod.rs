@@ -233,24 +233,21 @@ impl Form {
 /// A setting the panel folds away with others adds `; in` and the name
 /// of their section: `cut_1_x_from: SHARE => 0; in "cut"`. With `cut`
 /// after the form's key, the table ends with the blocks that are cut out
-/// of it, and with `cut flat 2` the form says its depth runs along z.
+/// of it.
 macro_rules! form {
     // When a setting is used: always, unless its row says when.
     (@used) => { |_| true };
     (@used $used:expr) => { $used };
-    // The axis a form's depth runs along: none, unless the form says.
-    (@depth) => { None };
-    (@depth $depth:literal) => { Some($depth) };
     // The section a setting is folded away in: none, unless its row says.
     (@section) => { None };
     (@section $section:literal) => { Some($section) };
     // A form that can be cut: its table ends with the blocks that are cut
     // out of it (see `crate::solid::Block`), each a share of its size to
-    // begin at and one to end at, along x, y and z. The panel lists them
-    // under Cut.
+    // begin at and one to end at, along x, y and z. The slice tool makes
+    // them; the panel does not show them.
     (
         $(#[$doc:meta])*
-        $name:ident, $key:literal, cut $(flat $depth:literal)? { $($rows:tt)* }
+        $name:ident, $key:literal, cut { $($rows:tt)* }
     ) => {
         $crate::form::form! {
             $(#[$doc])*
@@ -308,11 +305,6 @@ macro_rules! form {
         }
 
         impl $name {
-            /// The axis its depth runs along, if it is a flat outline
-            /// with a depth: a block is not set along that axis, since
-            /// the depth is a setting of its own.
-            pub const DEPTH: Option<usize> = $crate::form::form!(@depth $($depth)?);
-
             /// The place of the first block's first share in the table.
             const CUTS: usize = Self::SETTINGS.len() - 6 * $crate::form::BLOCKS;
 
@@ -437,12 +429,6 @@ macro_rules! forms {
             /// Whether setting `i` does anything as the others are set.
             pub fn uses(&self, i: usize) -> bool {
                 match self { $( Form::$name(form) => form.uses(i) ),* }
-            }
-
-            /// The axis the form's depth runs along, if it is a flat
-            /// outline with a depth.
-            pub fn depth(&self) -> Option<usize> {
-                match self { $( Form::$name(_) => $name::DEPTH ),* }
             }
 
             /// Sets the form to what it can build: settings it cannot

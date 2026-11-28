@@ -121,16 +121,32 @@ pub fn parse(line: &str, selected: Option<&Placed>) -> Result<Asked, String> {
         "brickcount" | "gridcount" => return Ok(Asked::Count(name == "gridcount")),
         _ => {}
     }
-    // The axis typed is the grid's. The form keeps which of its own axes
-    // it is mirrored along, so that turning it afterwards turns the whole
-    // of it.
     let placed = selected.ok_or_else(|| text::console("no_form").replace("{word}", name))?;
-    let along = ORIENTATIONS[placed.quarter as usize % 24].axis[axis] as usize;
+    mirrored(placed, axis).map(Asked::Change)
+}
+
+/// The form's own axis that `axis` of its grid runs along, as it is
+/// turned. A form keeps which of its own axes it is mirrored along, so
+/// that turning it afterwards turns the whole of it.
+pub fn own_axis(placed: &Placed, axis: usize) -> usize {
+    ORIENTATIONS[placed.quarter as usize % 24].axis[axis] as usize
+}
+
+/// Whether a form is its own mirror image along `axis` of its grid.
+pub fn is_mirrored(placed: &Placed, axis: usize) -> bool {
+    placed.mirror >> own_axis(placed, axis) & 1 == 1
+}
+
+/// What makes a form its own mirror image along `axis` of its grid, or
+/// takes that back if it is: for `/mirror` and the panel's Mirror tool.
+/// Refused in words for a form whose bricks the mirror would cut in two.
+pub fn mirrored(placed: &Placed, axis: usize) -> Result<Command, String> {
+    let along = own_axis(placed, axis);
     if !placed.mirrors(along) {
         return Err(text::console("no_mirror").replace("{form}", placed.form.key()));
     }
     let mirror = placed.mirror ^ 1 << along;
-    Ok(Asked::Change(Command::Fold { id: placed.id, flip: placed.flip, mirror }))
+    Ok(Command::Fold { id: placed.id, flip: placed.flip, mirror })
 }
 
 /// What a command carried out leaves for whoever shows the console.

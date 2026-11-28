@@ -108,9 +108,10 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
                         "grids",
                         "slice",
                         "slice-choose",
+                        "mirror",
                     ];
                     if !shown.contains(&what) {
-                        return Err(format!("--show {what}: give any of rulers, arrows, rings, controls, console, grid, grids, slice and slice-choose, with commas between."));
+                        return Err(format!("--show {what}: give any of rulers, arrows, rings, controls, console, grid, grids, slice, slice-choose and mirror, with commas between."));
                     }
                     options.show.push(what.to_string());
                 }

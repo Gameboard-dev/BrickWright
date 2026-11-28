@@ -16,7 +16,7 @@ const MARK_BYTES: u64 = 48;
 
 /// The bytes of one tile's matrix, then its glow, its low corner, and the
 /// slice its set is shown with (see `shaders/brick.wgsl`'s `Tile`).
-pub(crate) const TILE_BYTES: u64 = 144;
+pub(crate) const TILE_BYTES: u64 = 160;
 
 pub(crate) struct Pipelines {
     /// The format of the pictures drawn.

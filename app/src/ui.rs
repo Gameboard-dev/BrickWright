@@ -34,8 +34,9 @@ impl Tip for egui::Response {
 }
 
 /// Words written with the little of Markdown a tooltip needs. A blank line
-/// begins a new paragraph; a paragraph that begins `# ` is a heading; a
-/// line that begins `- ` is a point of a list; and within a line,
+/// begins a new paragraph; a line that begins `# ` is a heading, one that
+/// begins `## ` a smaller heading over the lines after it, and one that
+/// begins `- ` a point of a list; and within a line,
 /// `**words**` are strong and `*words*` slanted. Nothing else is read as
 /// Markdown: there are no links, pictures or markup, so the words can ask
 /// for nothing but how they look.
@@ -51,11 +52,15 @@ pub fn written(ui: &mut egui::Ui, words: &str) {
         if at > 0 {
             ui.add_space(TIP_GAP);
         }
-        if let Some(heading) = block.strip_prefix("# ") {
-            ui.label(RichText::new(heading).strong().size(15.0));
-            continue;
-        }
         for line in block.lines().map(str::trim) {
+            if let Some(heading) = line.strip_prefix("## ") {
+                ui.label(RichText::new(heading).strong().size(13.5));
+                continue;
+            }
+            if let Some(heading) = line.strip_prefix("# ") {
+                ui.label(RichText::new(heading).strong().size(15.0));
+                continue;
+            }
             match line.strip_prefix("- ") {
                 Some(point) => {
                     ui.horizontal_top(|ui| {
@@ -252,9 +257,19 @@ pub fn tools(ctx: &egui::Context, view: egui::Rect, body: impl FnOnce(&mut egui:
 /// A tool's button: white with rounded corners and dark words, every one
 /// the same size. A tool that is `on` is tinted.
 pub fn tool(ui: &mut egui::Ui, word: &str, on: bool) -> egui::Response {
+    tool_sized(ui, word, on, TOOL)
+}
+
+/// A button as a tool's is, white or lit blue while `on`, a third as wide:
+/// for one of three choices in a row, as the axes are.
+pub fn choice(ui: &mut egui::Ui, word: &str, on: bool) -> egui::Response {
+    tool_sized(ui, word, on, [TOOL[0] / 1.5, TOOL[1]])
+}
+
+fn tool_sized(ui: &mut egui::Ui, word: &str, on: bool, size: [f32; 2]) -> egui::Response {
     let fill = if on { Color32::from_rgb(160, 205, 255) } else { Color32::WHITE };
     let word = RichText::new(word).color(Color32::from_gray(20));
-    ui.add_sized(TOOL, egui::Button::new(word).fill(fill).corner_radius(8))
+    ui.add_sized(size, egui::Button::new(word).fill(fill).corner_radius(8))
 }
 
 /// The frame of the console: black that the view shows through, so that
@@ -281,7 +296,7 @@ pub fn hint(ctx: &egui::Context, pivot: egui::Align2, corner: egui::Pos2, words:
 /// a list.
 pub fn note(ctx: &egui::Context, pivot: egui::Align2, corner: egui::Pos2, words: &str) {
     hinted(ctx, pivot, corner, |ui| {
-        ui.visuals_mut().override_text_color = Some(Color32::WHITE);
+        on_dark(ui);
         written(ui, words);
     });
 }
@@ -319,6 +334,43 @@ pub fn window(
     open: &mut bool,
     body: impl FnOnce(&mut egui::Ui),
 ) {
+    window_at(ctx, title, size, (egui::Align2::CENTER_CENTER, egui::Vec2::ZERO), open, body)
+}
+
+/// A window as [`window`] makes it, beside the column of tools at the top
+/// right of the view, `down` points below its top: for a tool's own
+/// window, which leaves the form in the middle of the view in sight.
+pub fn tool_window(
+    ctx: &egui::Context,
+    title: &str,
+    size: [f32; 2],
+    down: f32,
+    open: &mut bool,
+    body: impl FnOnce(&mut egui::Ui),
+) {
+    let beside = egui::vec2(-(TOOL[0] + 24.0), 12.0 + down);
+    window_at(ctx, title, size, (egui::Align2::RIGHT_TOP, beside), open, |ui| {
+        on_dark(ui);
+        body(ui)
+    })
+}
+
+/// Light grey words, with headings and strong words in white, for words
+/// on a dark ground.
+pub fn on_dark(ui: &mut egui::Ui) {
+    let widgets = &mut ui.visuals_mut().widgets;
+    widgets.noninteractive.fg_stroke.color = Color32::from_gray(205);
+    widgets.active.fg_stroke.color = Color32::WHITE;
+}
+
+fn window_at(
+    ctx: &egui::Context,
+    title: &str,
+    size: [f32; 2],
+    anchor: (egui::Align2, egui::Vec2),
+    open: &mut bool,
+    body: impl FnOnce(&mut egui::Ui),
+) {
     let frame =
         egui::Frame::new().fill(Color32::from_black_alpha(235)).corner_radius(14).inner_margin(16);
     let window = egui::Window::new(title)
@@ -328,7 +380,7 @@ pub fn window(
         // Open at once and gone at once.
         .fade_in(false)
         .fade_out(false)
-        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+        .anchor(anchor.0, anchor.1)
         .fixed_size(size)
         .frame(frame);
     window.show(ctx, |ui| {

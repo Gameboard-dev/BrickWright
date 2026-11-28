@@ -33,7 +33,7 @@ const PULL: Kind = Kind::Unseen { min: 0, max: 100 };
 
 form! {
     /// A band along a smooth curve drawn towards control points.
-    Spline, "spline", cut flat 2 {
+    Spline, "spline", cut {
         /// The band's width in the curve's plane, half of it either side
         /// of the curve.
         thickness: Kind::Whole { min: 1, max: LONGEST as i64 } => 8,

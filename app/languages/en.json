@@ -2260,19 +2260,19 @@
       }
     },
     "cut_n_x_from": {
-      "help": "Cut {n} is a block cut out of the form, made by the editor's Perpendicular Slice tool. This is where the block begins along x, in 65536ths of the size along x of the form with nothing cut out of it: 0 is its low side and 65536 its high side. A block of nothing along any axis, as one of all noughts, cuts nothing. A block that is the whole form every way is taken away."
+      "help": "Cut {n} is a block cut out of the form, made by the editor's Slice tool. This is where the block begins along x, in 65536ths of the size along x of the form with nothing cut out of it: 0 is its low side and 65536 its high side. A block of nothing along any axis, as one of all noughts, cuts nothing. A block that is the whole form every way is taken away."
     },
     "cut_n_x_to": {
       "help": "Where the block of cut {n} ends along x, in 65536ths of the form's size along x. It is never less than where the block begins."
     },
     "cut_n_y_from": {
-      "help": "Cut {n} is a block cut out of the form, made by the editor's Perpendicular Slice tool. This is where the block begins along y, in 65536ths of the size along y of the form with nothing cut out of it: 0 is its low side and 65536 its high side. A block of nothing along any axis, as one of all noughts, cuts nothing. A block that is the whole form every way is taken away."
+      "help": "Cut {n} is a block cut out of the form, made by the editor's Slice tool. This is where the block begins along y, in 65536ths of the size along y of the form with nothing cut out of it: 0 is its low side and 65536 its high side. A block of nothing along any axis, as one of all noughts, cuts nothing. A block that is the whole form every way is taken away."
     },
     "cut_n_y_to": {
       "help": "Where the block of cut {n} ends along y, in 65536ths of the form's size along y. It is never less than where the block begins."
     },
     "cut_n_z_from": {
-      "help": "Cut {n} is a block cut out of the form, made by the editor's Perpendicular Slice tool. This is where the block begins along z, in 65536ths of the size along z of the form with nothing cut out of it: 0 is its low side and 65536 its high side. A block of nothing along any axis, as one of all noughts, cuts nothing. A block that is the whole form every way is taken away."
+      "help": "Cut {n} is a block cut out of the form, made by the editor's Slice tool. This is where the block begins along z, in 65536ths of the size along z of the form with nothing cut out of it: 0 is its low side and 65536 its high side. A block of nothing along any axis, as one of all noughts, cuts nothing. A block that is the whole form every way is taken away."
     },
     "cut_n_z_to": {
       "help": "Where the block of cut {n} ends along z, in 65536ths of the form's size along z. It is never less than where the block begins."
@@ -2335,16 +2335,19 @@
     "preset_vase": "Vase",
     "preset_vortex": "Vortex",
     "uncut_name": "Remove cuts",
-    "uncut": "Takes away every cut made in the form with the Perpendicular Slice tool, so that it is whole again. Undo takes back one cut at a time instead.",
-    "slice": "# Perpendicular Slice\n\nCuts a part out of the selected form, by planes across its axes: X, then Y, then Z.\n\n- For each axis, move over the form to put the plane, and click to keep it.\n- Then move over the parts the planes split the form into: the darkened one is what a click cuts out.\n- **Esc** passes over a plane or a cut, and goes on to the next axis. **Esc** twice leaves the tool.\n\nA form has room for 8 cuts. **Remove cuts** in the panel takes them all away.",
-    "slice_place": "# Slice across {axis}\n\n- Move over the form: the {colour} line is where the plane goes.\n- Click to keep the plane there.\n- The plane snaps {snap}. Turn the wheel forward to snap it more finely, and back to snap it more coarsely.\n- **Esc** passes over this plane. **Esc** twice leaves the tool.",
-    "slice_choose": "# Choose what to cut\n\n- Move over the form: the darkened part is what a click cuts out.\n- Click to cut it out. That ends the tool.\n- **Esc** keeps the form whole for now and goes on to the next axis, whose plane splits it further. **Esc** twice leaves the tool.",
+    "uncut": "Takes away every cut made in the form with the Slice tool, so that it is whole again. Undo takes back one cut at a time instead.",
+    "slice": "# Slice\n\nCuts a part out of the selected form, by planes across its axes: X, then Y, then Z.\n\n## Put a plane\nMove over the form, and click to keep the plane where its line is.\n\n## Cut a part\nMove over the part to cut out, which darkens, and click.\n\n## Pass over a step\nA **right click** passes over a plane or a cut and goes on to the next axis.\n\n## Leave\n**Esc**, or a click on another form or the ground, leaves the tool with nothing cut.\n\n## Take cuts away\nA form has room for 8 cuts. **Remove cuts** in the panel takes them all away.",
+    "slice_place": "# Slice across {axis}\n\n## Put the plane\nMove over the form. The {colour} line is where the plane goes, and the rows of black lines are every place it can go. Click to keep it.\n\n## Snap\nThe plane snaps {snap}. Turn the wheel forward to snap it more finely, and back to snap it more coarsely.\n\n## Pass over\nA **right click** passes over this plane.\n\n## Leave\n**Esc**, or a click off the form, leaves the tool.",
+    "slice_choose": "# Choose what to cut\n\n## Cut a part\nMove over the form: the darkened part is what a click cuts out. Cutting it ends the tool.\n\n## Split it further\nA **right click** keeps the form whole for now and goes on to the next axis, whose plane splits it into more parts.\n\n## Leave\n**Esc**, or a click off the form, leaves the tool with nothing cut.",
     "slice_middle": "to the middle of the form",
     "slice_parts": "to {parts} equal parts of the form",
     "slice_microbricks": "to whole microbricks",
     "slice_colour_0": "red",
     "slice_colour_1": "green",
-    "slice_colour_2": "blue"
+    "slice_colour_2": "blue",
+    "mirror": "# Mirror\n\nMakes the selected form its own mirror image along an axis of its grid.\n\n## Choose the axis\nThe window has a button for X, Y and Z. A lit one is an axis the form is mirrored along now.\n\n## What is kept\nThe low side is kept and the high side becomes its image. Pressed again, the mirror is taken back.\n\n## In the console\n**/mirror x** does the same.",
+    "mirror_window": "The low side of the form is kept and the high side becomes its image. A lit axis is one it is mirrored along now; press it again to take the mirror back.",
+    "mirror_axis": "Mirrors the form along this axis of its grid, or takes the mirror back if it is lit."
   },
   "controls": {
     "forward": {
