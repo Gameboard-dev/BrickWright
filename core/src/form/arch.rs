@@ -80,18 +80,14 @@ fn curve(kind: i64, fullness: i64, half: f64, rise: f64, out: f64) -> Vec<[f64; 
     let (a, b) = (half + out, rise + out);
     // The height `b (1 - (x / a)²)` raised to a power: a parabola with 1,
     // half an ellipse with a half.
-    let powered = |power: f64| -> Shape {
-        (a, Box::new(move |x: f64| b * (1.0 - (x / a) * (x / a)).max(0.0).powf(power)))
-    };
+    let powered =
+        |power: f64| -> Shape { (a, Box::new(move |x: f64| b * (1.0 - (x / a) * (x / a)).max(0.0).powf(power))) };
     // The band's outer arc has the same middle as the opening's, so the
     // band is as thick all the way round.
     let round = || -> Shape {
         if rise > half {
             let (legs, radius) = (rise - half, half + out);
-            return (
-                radius,
-                Box::new(move |x: f64| legs + (radius * radius - x * x).max(0.0).sqrt()),
-            );
+            return (radius, Box::new(move |x: f64| legs + (radius * radius - x * x).max(0.0).sqrt()));
         }
         let radius = (half * half + rise * rise) / (2.0 * rise);
         let (centre, radius) = (rise - radius, radius + out);
@@ -109,7 +105,7 @@ fn curve(kind: i64, fullness: i64, half: f64, rise: f64, out: f64) -> Vec<[f64; 
             let radius = centre + half + out;
             let arc = move |x: f64| (radius * radius - (x + centre) * (x + centre)).max(0.0).sqrt();
             vec![(1.0, (half + out, Box::new(arc)))]
-        }
+        },
         (_, full) if full <= 1.0 => vec![(1.0 - full, powered(1.0)), (full, round())],
         (_, full) => vec![(2.0 - full, round()), (full - 1.0, powered(0.25))],
     };
@@ -210,24 +206,15 @@ impl Arch {
         // The arch grows about its middle, so the span changes by twice
         // as far as one side moves.
         const EVEN: &[(usize, i64)] = &[(1, 2), (2, 1)];
-        let grows = |setting, axis, high| Handle {
-            anchored: false,
-            even: EVEN,
-            ..Handle::new(setting, axis, high)
-        };
+        let grows = |setting, axis, high| Handle { anchored: false, even: EVEN, ..Handle::new(setting, axis, high) };
         let span = |high| Handle { gain: 2, ..grows(1, 0, high) };
         let depth = |high| Handle { even: &[(5, 2)], ..Handle::new(5, 1, high) };
         // Under the middle of each leg. Either dot is the length of both
         // legs, and the crown stays where it is: pulled down, the legs are
         // longer. They are never shorter than nothing, which is the arch
         // with its curve from the ground.
-        let leg = |high| Handle {
-            even: &[(3, 1)],
-            aside: Some((0, high, self.thickness)),
-            ..Handle::new(3, 2, false)
-        };
-        let (rise, depths, legs) =
-            (grows(2, 2, true), [false, true].map(depth), [false, true].map(leg));
+        let leg = |high| Handle { even: &[(3, 1)], aside: Some((0, high, self.thickness)), ..Handle::new(3, 2, false) };
+        let (rise, depths, legs) = (grows(2, 2, true), [false, true].map(depth), [false, true].map(leg));
         [vec![span(false), span(true), rise], depths.to_vec(), legs.to_vec()].concat()
     }
 
@@ -243,10 +230,7 @@ impl Arch {
             to: front + to,
             colour,
         };
-        layers(self.profile != profile::NONE, self.thickness, self.depth)
-            .into_iter()
-            .map(slab)
-            .collect()
+        layers(self.profile != profile::NONE, self.thickness, self.depth).into_iter().map(slab).collect()
     }
 }
 
@@ -261,9 +245,7 @@ mod tests {
     /// and has sloped bricks along its band.
     #[test]
     fn a_round_tube_is_its_own_mirror_image() {
-        for (kind, rise, span) in
-            [(CURVED, 30, 40), (POINTED, 40, 40), (CURVED, 30, 41), (POINTED, 36, 40)]
-        {
+        for (kind, rise, span) in [(CURVED, 30, 40), (POINTED, 40, 40), (CURVED, 30, 41), (POINTED, 36, 40)] {
             let plain = Arch { kind, rise, span, thickness: 8, depth: 8, ..Arch::default() };
             let made = Arch { profile: profile::TUBE, ..plain };
             let bricks = made.tube([0; 4]).expect("it has room").bricks;
@@ -287,10 +269,7 @@ mod tests {
     /// The area of the arch's face, in cells: a ramp is half its box.
     fn face(bricks: &[Brick], depth: i64) -> f64 {
         let share = |b: &Brick| if b.shape == 0xff { 1.0 } else { 0.5 };
-        let volume: f64 = bricks
-            .iter()
-            .map(|b| share(b) * b.ext.iter().map(|&e| e as f64).product::<f64>())
-            .sum();
+        let volume: f64 = bricks.iter().map(|b| share(b) * b.ext.iter().map(|&e| e as f64).product::<f64>()).sum();
         volume / depth as f64
     }
 
@@ -325,19 +304,10 @@ mod tests {
                 // legs, which its curve begins and ends at the top of.
                 let legs = if kind == CURVED { (rise - half).max(0.0) } else { 0.0 };
                 for (foot, x) in [(first, -half), (last, half)] {
-                    assert!(
-                        (foot[0] - x).abs() < 1e-6 && (foot[1] - legs).abs() < 1e-3,
-                        "{name}: {foot:?}"
-                    );
+                    assert!((foot[0] - x).abs() < 1e-6 && (foot[1] - legs).abs() < 1e-3, "{name}: {foot:?}");
                 }
-                assert!(
-                    crown[0].abs() < 1e-9 && (crown[1] - rise).abs() < 1e-6,
-                    "{name}: {crown:?}"
-                );
-                assert!(
-                    points.windows(2).all(|pair| pair[1][0] >= pair[0][0]),
-                    "{name}: left to right"
-                );
+                assert!(crown[0].abs() < 1e-9 && (crown[1] - rise).abs() < 1e-6, "{name}: {crown:?}");
+                assert!(points.windows(2).all(|pair| pair[1][0] >= pair[0][0]), "{name}: left to right");
                 // Each is its own mirror image.
                 let n = points.len() - 1;
                 assert!((0..=n).all(|i| (points[i][1] - points[n - i][1]).abs() < 1e-6), "{name}");
@@ -377,10 +347,7 @@ mod tests {
                 assert!(top >= wanted - 1 && (peaked || top <= wanted + 1), "{name}: top at {top}");
                 assert!(cells.keys().all(|cell| cell[1] >= 0), "{name}: nothing under the ground");
                 let bricks = build(&made.solid([9, 9, 9, 255]));
-                assert!(
-                    bricks.iter().all(|b| (b.min[1], b.ext[1]) == (-3, 6)),
-                    "{name}: the depth"
-                );
+                assert!(bricks.iter().all(|b| (b.min[1], b.ext[1]) == (-3, 6)), "{name}: the depth");
             }
         }
     }
@@ -410,9 +377,7 @@ mod tests {
             // each the band's thickness wide.
             let legs: Vec<&Brick> = high.iter().filter(|b| b.min[2] < 7).collect();
             assert!(legs.iter().all(|b| b.shape == 0xff), "{name}");
-            let below = |b: &&Brick| {
-                (7 - b.min[2]).min(b.ext[2] as i32) as i64 * b.ext[0] as i64 * b.ext[1] as i64
-            };
+            let below = |b: &&Brick| (7 - b.min[2]).min(b.ext[2] as i32) as i64 * b.ext[0] as i64 * b.ext[1] as i64;
             let stood: i64 = legs.iter().map(below).sum();
             assert_eq!(stood, 2 * 7 * plain.thickness * plain.depth, "{name}");
             // Above them is the arch, that far up. Its feet are laid a
@@ -453,11 +418,8 @@ mod tests {
                 let set: std::collections::HashSet<Brick> = made.iter().copied().collect();
                 let sum = span as i32 % 2;
                 for brick in &made {
-                    let shape = (0..8u8)
-                        .filter(|c| brick.shape >> c & 1 == 1)
-                        .fold(0, |mask, c| mask | 1 << (c ^ 1));
-                    let min =
-                        [sum - brick.min[0] - brick.ext[0] as i32, brick.min[1], brick.min[2]];
+                    let shape = (0..8u8).filter(|c| brick.shape >> c & 1 == 1).fold(0, |mask, c| mask | 1 << (c ^ 1));
+                    let min = [sum - brick.min[0] - brick.ext[0] as i32, brick.min[1], brick.min[2]];
                     let image = Brick { min, shape, ..*brick };
                     let name = KINDS[kind as usize];
                     assert!(set.contains(&image), "{name} span {span}: no image of {brick:?}");

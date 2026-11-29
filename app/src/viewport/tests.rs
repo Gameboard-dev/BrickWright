@@ -62,8 +62,7 @@ impl Rig {
         let Rig { context, viewport, editor, fly, panel, controls, icon, .. } = self;
         let mut flying = false;
         let mut output = context.run_ui(input, |ui| {
-            flying =
-                viewport.show(ui.ctx(), rect, editor, &stage, fly, panel, controls, true, 0.016)
+            flying = viewport.show(ui.ctx(), rect, editor, &stage, fly, panel, controls, true, 0.016)
         });
         *icon = output.platform_output.cursor_icon;
         // No card here: the panel's textures are not made.
@@ -73,13 +72,7 @@ impl Rig {
 
     /// Holds a key down from now on, or lets it go.
     fn key(&mut self, key: egui::Key, pressed: bool) -> bool {
-        let event = egui::Event::Key {
-            key,
-            physical_key: None,
-            pressed,
-            repeat: false,
-            modifiers: Default::default(),
-        };
+        let event = egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: Default::default() };
         self.frame(vec![event], false)
     }
 
@@ -100,13 +93,7 @@ impl Rig {
         self.drag_as(button, from, to, false)
     }
 
-    fn drag_as(
-        &mut self,
-        with: egui::PointerButton,
-        from: egui::Pos2,
-        to: egui::Pos2,
-        shift: bool,
-    ) {
+    fn drag_as(&mut self, with: egui::PointerButton, from: egui::Pos2, to: egui::Pos2, shift: bool) {
         let button = |pos, pressed| egui::Event::PointerButton {
             pos,
             button: with,
@@ -329,8 +316,7 @@ fn a_splines_point_is_chosen_by_its_dot_and_pulled_by_the_wheel() {
     let pulled = rig.cube();
     assert_eq!(pulled.form.get(5), 6, "as many points as it had");
     assert!(pulled.form.get(second) > before.form.get(second) + 8);
-    let others =
-        (0..6).filter(|point| *point != 1).flat_map(|point| [6 + 3 * point, 7 + 3 * point]);
+    let others = (0..6).filter(|point| *point != 1).flat_map(|point| [6 + 3 * point, 7 + 3 * point]);
     assert!(others.into_iter().all(|at| pulled.form.get(at) == before.form.get(at)));
     // The wheel at the chosen point's dot raises its pull. The camera
     // is put back round the form first: the pull took the point out
@@ -441,8 +427,7 @@ fn a_paths_handles_are_shown_for_the_anchor_chosen() {
     rig.editor.apply(Command::Choose { ids: vec![before.id], toggle: false }).unwrap();
     // The second anchor's x, and the x of the handle it leaves by.
     let (anchor, leaves) = (6 + 6, 6 + 6 + 4);
-    let handles =
-        |rig: &Rig| -> [i64; 2] { [leaves, leaves + 1].map(|at| rig.cube().form.get(at)) };
+    let handles = |rig: &Rig| -> [i64; 2] { [leaves, leaves + 1].map(|at| rig.cube().form.get(at)) };
     rig.pull(|h| h.setting == leaves, 6.0, false);
     assert_eq!(handles(&rig), [12, 0], "put away, it is not taken hold of");
     rig.editor = Editor::new(Document::of(before.form), Vec::new());
@@ -687,11 +672,7 @@ fn the_rings_work_only_while_their_key_is_held_and_turn_the_grid_by_any_angle() 
     assert!(turned.angle_between(wanted) < 0.01, "37 degrees about z: {:?}", rig.grid().turn);
     let now = rig.centre();
     assert!((now - centre).length() < 0.01, "its middle stayed: {now:?} against {centre:?}");
-    assert_eq!(
-        rig.cube().quarter,
-        brickwright_core::shape::UPRIGHT,
-        "the form did not turn on its grid"
-    );
+    assert_eq!(rig.cube().quarter, brickwright_core::shape::UPRIGHT, "the form did not turn on its grid");
     rig.editor.apply(Command::Undo).unwrap();
     assert!(rig.grid().is_level() && rig.grid().at == [0.0; 3], "one step of undo");
 }
@@ -789,11 +770,7 @@ fn shift_pressed_part_way_through_a_drag_takes_effect_from_there() {
     rig.frame(vec![egui::Event::PointerMoved(to)], false);
     assert_eq!([0, 1, 2].map(|i| rig.cube().form.get(i)), [20, 17, 17]);
     rig.frame(vec![egui::Event::PointerMoved(to + egui::vec2(0.5, 0.0))], true);
-    assert_eq!(
-        [0, 1, 2].map(|i| rig.cube().form.get(i)),
-        [23, 23, 23],
-        "evenly, once Shift is down"
-    );
+    assert_eq!([0, 1, 2].map(|i| rig.cube().form.get(i)), [23, 23, 23], "evenly, once Shift is down");
     rig.frame(vec![button(to, false)], true);
     // A form: along the ground, then with Shift up from where it is.
     let mut rig = Rig::new();
@@ -818,15 +795,9 @@ fn a_circle_is_stretched_by_its_side_dots_and_grown_evenly_with_shift() {
     let circle = |rig: &Rig| rig.settings::<5>();
     assert_eq!(circle(&rig), [24, 4, 4, 0, 0]);
     // The dot on its high x side, pulled 6 outward: longer along x.
-    let pull = |rig: &mut Rig, axis: usize, by: f32, shift: bool| {
-        rig.pull(|h| h.axis == axis && h.high, by, shift)
-    };
+    let pull = |rig: &mut Rig, axis: usize, by: f32, shift: bool| rig.pull(|h| h.axis == axis && h.high, by, shift);
     pull(&mut rig, 0, 6.0, false);
-    assert_eq!(
-        circle(&rig),
-        [24, 4, 4, 6, 0],
-        "stretched along x; thickness and depth as they were"
-    );
+    assert_eq!(circle(&rig), [24, 4, 4, 6, 0], "stretched along x; thickness and depth as they were");
     let (low, high) = rig.cube().bounds();
     assert_eq!((low[0], high[0], low[1], high[1]), (-32, 32, -26, 26));
     // With Shift, the same dot makes it a circle again, of its longer
@@ -936,10 +907,7 @@ fn with_shift_a_pyramid_is_resized_in_proportion() {
     // shape is kept, to the nearest microbrick.
     let kept = |sizes: [i64; 4]| {
         let times = sizes[1] as f64 / 40.0;
-        [24.0, 16.0]
-            .iter()
-            .zip(&sizes[2..])
-            .all(|(was, now)| (was * times - *now as f64).abs() <= 1.0)
+        [24.0, 16.0].iter().zip(&sizes[2..]).all(|(was, now)| (was * times - *now as f64).abs() <= 1.0)
     };
     rig.pull(|h| h.axis == 1 && h.high, 3.0, true);
     let grown = rig.settings::<4>();
@@ -960,8 +928,7 @@ fn a_dot_under_either_leg_of_an_arch_is_the_length_of_both_legs() {
     rig.editor.apply(Command::Add { form: "arch".into(), grid: None, at: None }).unwrap();
     assert!(rig.cube().at[2] > 0, "set down above the ground, which would hide the dots");
     // Seen from low down: from above, each leg hides the dot under it.
-    rig.fly =
-        Fly::framing(Vec3::new(-25.0, -5.0, 0.0), Vec3::new(25.0, 5.0, 45.0), [35.0, -15.0, 1.0]);
+    rig.fly = Fly::framing(Vec3::new(-25.0, -5.0, 0.0), Vec3::new(25.0, 5.0, 45.0), [35.0, -15.0, 1.0]);
     let top = |rig: &Rig| rig.cube().at[2] + rig.cube().bounds().1[2];
     let crown = top(&rig);
     for (high, by, legs) in [(true, 5.0, 5), (false, 3.0, 8), (true, -20.0, 0)] {
@@ -1048,13 +1015,7 @@ fn ctrl_z_undoes_and_does_not_turn_the_form() {
     let mut rig = Rig::new();
     rig.editor.apply(Command::Move { id: 0, at: [5, 0, 0] }).unwrap();
     let ctrl = egui::Modifiers { ctrl: true, command: true, ..Default::default() };
-    let z = egui::Event::Key {
-        key: egui::Key::Z,
-        physical_key: None,
-        pressed: true,
-        repeat: false,
-        modifiers: ctrl,
-    };
+    let z = egui::Event::Key { key: egui::Key::Z, physical_key: None, pressed: true, repeat: false, modifiers: ctrl };
     rig.frame_with(vec![z], ctrl);
     let cube = rig.cube();
     assert_eq!((cube.at, cube.quarter), ([0, 0, 0], brickwright_core::shape::UPRIGHT));
@@ -1315,9 +1276,7 @@ fn grids_selected_together_move_together() {
     let first = rig.cube().id;
     let add = Command::Add { form: "cube".into(), grid: None, at: Some([0, 40, 0]) };
     let second = rig.editor.apply(add).unwrap().unwrap();
-    let grid_of = |rig: &Rig, id| {
-        *rig.editor.document.grid(rig.editor.document.get(id).unwrap().grid).unwrap()
-    };
+    let grid_of = |rig: &Rig, id| *rig.editor.document.grid(rig.editor.document.get(id).unwrap().grid).unwrap();
     assert_ne!(grid_of(&rig, first).id, grid_of(&rig, second).id, "a grid each");
     let before = grid_of(&rig, second).at;
     rig.editor.apply(Command::Choose { ids: vec![second, first], toggle: false }).unwrap();
@@ -1361,13 +1320,7 @@ fn a_tap_of_the_turning_key_is_a_quarter_turn_about_the_upright() {
 }
 
 fn key(key: egui::Key, pressed: bool) -> egui::Event {
-    egui::Event::Key {
-        key,
-        physical_key: None,
-        pressed,
-        repeat: false,
-        modifiers: Default::default(),
-    }
+    egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: Default::default() }
 }
 
 fn shift() -> egui::Modifiers {
@@ -1409,8 +1362,7 @@ fn keys_do_nothing_while_a_menu_reads_them() {
         repeat: false,
         modifiers: Default::default(),
     };
-    let input =
-        egui::RawInput { screen_rect: Some(rect), events: vec![press], ..Default::default() };
+    let input = egui::RawInput { screen_rect: Some(rect), events: vec![press], ..Default::default() };
     let stage = Stage::built(&rig.editor);
     let Rig { context, viewport, editor, fly, panel, controls, .. } = &mut rig;
     let mut output = context.run_ui(input, |ui| {

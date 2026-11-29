@@ -101,7 +101,7 @@ pub fn parse(line: &str, selected: Option<&Placed>) -> Result<Asked, String> {
                 Takes::Switch => "switch",
                 _ => "size",
             })
-        }
+        },
         (Takes::Nothing, None) => 0,
         (Takes::Word(word), Some(typed)) if typed == word => 0,
         (Takes::Word(_), _) => return wrong("word"),
@@ -120,7 +120,7 @@ pub fn parse(line: &str, selected: Option<&Placed>) -> Result<Asked, String> {
                 Ok(size) if (1..=LARGEST_CELL).contains(&size) => Ok(Asked::Grid(Some(size))),
                 _ => wrong("size"),
             }
-        }
+        },
     };
     match name {
         "help" => return Ok(Asked::Help),
@@ -130,9 +130,9 @@ pub fn parse(line: &str, selected: Option<&Placed>) -> Result<Asked, String> {
         "set_preview" => {
             selected.ok_or_else(|| text::words!("console", "no_form", word = name))?;
             return Ok(Asked::SetPreview);
-        }
+        },
         "brickcount" | "gridcount" => return Ok(Asked::Count(name == "gridcount")),
-        _ => {}
+        _ => {},
     }
     let placed = selected.ok_or_else(|| text::words!("console", "no_form", word = name))?;
     Ok(Asked::Change(flipped(placed, axis)))
@@ -302,23 +302,21 @@ impl Console {
             return None;
         }
         let done = match parse(&self.line, editor.selected()) {
-            Ok(Asked::Change(command)) => {
-                editor.apply(command).map(|_| Done::Said(self.line.clone()))
-            }
+            Ok(Asked::Change(command)) => editor.apply(command).map(|_| Done::Said(self.line.clone())),
             Ok(Asked::Grid(size)) => Ok(Done::Grid(size)),
             Ok(Asked::Debug) => Ok(Done::Debug),
             Ok(Asked::Rest(on)) => Ok(Done::Rest(on)),
             Ok(Asked::Clear) => {
                 self.log.clear();
                 Ok(Done::Said(self.line.clone()))
-            }
+            },
             Ok(Asked::Help) => Err(help()),
             // The box is clicked on in the view, so the console makes way.
             #[cfg(feature = "dev")]
             Ok(Asked::SetPreview) => {
                 self.open = false;
                 Ok(Done::Preview)
-            }
+            },
             // The build as it goes to the game: the world's own grid, if
             // anything is on it, and each turned grid.
             Ok(Asked::Count(grids)) => {
@@ -329,7 +327,7 @@ impl Console {
                     false => (build.bricks.len() + turned, "bricks"),
                 };
                 Err(text::words!("console", key, count = count))
-            }
+            },
             Err(why) => Err(why),
         };
         // What was typed, and why it was not done or the list asked for.
@@ -345,9 +343,7 @@ impl Console {
         self.back = 0;
         // Each line of an answer is a message of its own, with room
         // before the next: the list of commands is one line a command.
-        self.log.extend(
-            done.as_ref().err().into_iter().flat_map(|said| said.lines()).map(String::from),
-        );
+        self.log.extend(done.as_ref().err().into_iter().flat_map(|said| said.lines()).map(String::from));
         let over = self.log.len().saturating_sub(KEPT);
         self.log.drain(..over);
         // The line is ready for the next command, with the keyboard.
@@ -380,10 +376,8 @@ fn caret(ui: &egui::Ui, shown: &egui::text_edit::TextEditOutput) {
     let [above, below] = CARET_ROOM.map(|share| share * row.height());
     let x = row.left() + CARET[0];
     let stroke = egui::Stroke::new(CARET[1], egui::Color32::WHITE);
-    ui.painter().line_segment(
-        [egui::pos2(x, row.top() + above), egui::pos2(x, row.bottom() - below)],
-        stroke,
-    );
+    ui.painter()
+        .line_segment([egui::pos2(x, row.top() + above), egui::pos2(x, row.bottom() - below)], stroke);
 }
 
 /// How wide the console is, and how high its lines of answers, in points.
@@ -454,8 +448,7 @@ mod tests {
     #[test]
     fn a_line_that_cannot_be_carried_out_says_what_to_type() {
         let editor = arch();
-        let wrong =
-            ["/flip", "/flip w", "/flip x y", "/help x", "/mirror z", "", "/", "/calc.exe; rm"];
+        let wrong = ["/flip", "/flip w", "/flip x y", "/help x", "/mirror z", "", "/", "/calc.exe; rm"];
         for line in wrong {
             let said = parse(line, editor.selected()).expect_err(line);
             assert!(said.len() > 20 && !said.contains('{'), "{line}: {said}");

@@ -114,14 +114,11 @@ impl Notices {
                     crate::ui::on_dark(ui);
                     ui.horizontal(|ui| {
                         // A bar of the notice's colour, as tall as a line.
-                        let (bar, _) =
-                            ui.allocate_exact_size(egui::vec2(4.0, 16.0), egui::Sense::hover());
+                        let (bar, _) = ui.allocate_exact_size(egui::vec2(4.0, 16.0), egui::Sense::hover());
                         ui.painter().rect_filled(bar, 2.0, colour);
                         // Words that cannot be selected, so that a click is the
                         // notice's own and puts it away.
-                        ui.add(
-                            egui::Label::new(RichText::new(&notice.words)).wrap().selectable(false),
-                        );
+                        ui.add(egui::Label::new(RichText::new(&notice.words)).wrap().selectable(false));
                         if notice.kind == Kind::Warning && ui.small_button("X").clicked() {
                             closed = Some(at);
                         }
@@ -136,9 +133,7 @@ impl Notices {
             bottom.y = shown.response.rect.top() - 6.0;
             // A notice that goes on its own is drawn again when it goes.
             if let Some(lasts) = lasts(notice.kind) {
-                ctx.request_repaint_after(std::time::Duration::from_secs_f64(
-                    lasts - (now - since),
-                ));
+                ctx.request_repaint_after(std::time::Duration::from_secs_f64(lasts - (now - since)));
             }
         }
         if let Some(at) = closed {
@@ -197,12 +192,10 @@ mod tests {
             pressed,
             modifiers: Default::default(),
         };
-        let frames =
-            [vec![], vec![egui::Event::PointerMoved(on)], vec![button(true)], vec![button(false)]];
+        let frames = [vec![], vec![egui::Event::PointerMoved(on)], vec![button(true)], vec![button(false)]];
         for (n, events) in frames.into_iter().enumerate() {
             let time = Some(n as f64 * 0.1);
-            let input =
-                egui::RawInput { time, screen_rect: Some(view), events, ..Default::default() };
+            let input = egui::RawInput { time, screen_rect: Some(view), events, ..Default::default() };
             let mut output = ctx.run_ui(input, |ui| notices.show(ui.ctx(), view));
             output.textures_delta.clear();
         }

@@ -286,14 +286,7 @@ impl Renderer {
     /// what can be seen of them (`brickwright_core::faces::seen`), and `model`
     /// places the set's grid in the world. Returns how many faces the card
     /// was given.
-    pub fn set_bricks(
-        &mut self,
-        gpu: &Gpu,
-        id: u32,
-        bricks: &[Brick],
-        seen: &Seen,
-        model: Mat4,
-    ) -> usize {
+    pub fn set_bricks(&mut self, gpu: &Gpu, id: u32, bricks: &[Brick], seen: &Seen, model: Mat4) -> usize {
         let tiles: Vec<Tile> = tiles(bricks, seen)
             .into_iter()
             .map(|tile| {
@@ -470,9 +463,9 @@ impl Renderer {
                 None => (Vec3::ZERO, Vec3::ZERO, 0.0),
             };
             // An axis of -1 is no rows.
-            let rows = slice.rows.map_or([-1.0, 0.0, 1.0, 1.0], |rows| {
-                [rows.axis as f32, rows.low, rows.size, rows.parts as f32]
-            });
+            let rows = slice
+                .rows
+                .map_or([-1.0, 0.0, 1.0, 1.0], |rows| [rows.axis as f32, rows.low, rows.size, rows.parts as f32]);
             numbers[GLOW..GLOW + 2].copy_from_slice(&[set.glow, set.layer]);
             numbers[ORIGIN..ORIGIN + 3].copy_from_slice(&tile.origin.to_array());
             numbers[PLANES..PLANES + 3].copy_from_slice(&planes);
@@ -500,14 +493,7 @@ impl Renderer {
 
     /// Draws the groups of one tile that `groups` says, as bits over all
     /// [`ALL_GROUPS`]; zero draws nothing.
-    fn draw_groups(
-        &self,
-        pass: &mut wgpu::RenderPass,
-        slot: u64,
-        tile: &Tile,
-        groups: u16,
-        drawn: &mut Drawn,
-    ) {
+    fn draw_groups(&self, pass: &mut wgpu::RenderPass, slot: u64, tile: &Tile, groups: u16, drawn: &mut Drawn) {
         let Some(slots) = self.slots.as_ref().filter(|_| groups != 0) else {
             return;
         };
@@ -555,9 +541,8 @@ impl Renderer {
     /// at no tile at all, so it costs a frame nothing.
     fn in_view(&self, materials: u8, view_proj: Mat4, eye: Vec3) -> bool {
         let sets = self.sets.values().filter(|set| set.materials & materials != 0);
-        sets.flat_map(|set| set.tiles.iter().map(move |tile| (set, tile))).any(|(set, tile)| {
-            tile.materials & materials != 0 && self.seen_sides(set, tile, view_proj, eye) != 0
-        })
+        sets.flat_map(|set| set.tiles.iter().map(move |tile| (set, tile)))
+            .any(|(set, tile)| tile.materials & materials != 0 && self.seen_sides(set, tile, view_proj, eye) != 0)
     }
 
     /// The tiles with faces seen through that are in view, in the order
@@ -607,11 +592,7 @@ impl Renderer {
     /// can be wrong where their faces overlap, which the game can show too.
     /// Without the two draws, a see-through box would show its far wall in
     /// front of its near one from half the ways it is seen.
-    fn draw_seen_through(
-        &self,
-        pass: &mut wgpu::RenderPass,
-        order: &[(u64, &Tile, Vec3)],
-    ) -> Drawn {
+    fn draw_seen_through(&self, pass: &mut wgpu::RenderPass, order: &[(u64, &Tile, Vec3)]) -> Drawn {
         let mut drawn = Drawn { tiles: order.len() as u32, ..Drawn::default() };
         pass.set_bind_group(0, &self.fixed.globals_group, &[]);
         pass.set_bind_group(2, &self.fixed.shadow_group, &[]);
@@ -697,10 +678,7 @@ impl Renderer {
 
         let depth_pass = |view, clear| wgpu::RenderPassDepthStencilAttachment {
             view,
-            depth_ops: Some(wgpu::Operations {
-                load: wgpu::LoadOp::Clear(clear),
-                store: wgpu::StoreOp::Store,
-            }),
+            depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(clear), store: wgpu::StoreOp::Store }),
             stencil_ops: None,
         };
         if remake_shadows && self.graphics.shadows {
@@ -830,8 +808,7 @@ impl Renderer {
         });
         pass.set_pipeline(&self.fixed.lit);
         pass.set_bind_group(2, lighting, &[]);
-        let solid =
-            self.draw_tiles(&mut pass, |set, tile| self.seen_sides(set, tile, view_proj, eye));
+        let solid = self.draw_tiles(&mut pass, |set, tile| self.seen_sides(set, tile, view_proj, eye));
         // After the bricks, so that it is worked out only where no brick
         // is in front of it. Seen from above it is solid, and glass on it
         // is laid over it; seen from beneath it is seen through itself,
@@ -907,10 +884,7 @@ impl Renderer {
                     color_attachments: &[Some(into_scene(wgpu::LoadOp::Load, false))],
                     depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                         view: &targets.depth,
-                        depth_ops: Some(wgpu::Operations {
-                            load: wgpu::LoadOp::Load,
-                            store: wgpu::StoreOp::Discard,
-                        }),
+                        depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Discard }),
                         stencil_ops: None,
                     }),
                     ..Default::default()
@@ -926,10 +900,7 @@ impl Renderer {
                     view: target,
                     depth_slice: None,
                     resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(self.sky),
-                        store: wgpu::StoreOp::Store,
-                    },
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(self.sky), store: wgpu::StoreOp::Store },
                 })],
                 ..Default::default()
             });
@@ -942,9 +913,10 @@ impl Renderer {
 /// The groups to draw, as bits, given for each axis whether its low side and
 /// its high side can be seen. Slopes face no one way, so they are always drawn.
 fn facing(axes: [(bool, bool); 3]) -> u8 {
-    let sides = axes.iter().enumerate().fold(0, |bits, (a, &(low, high))| {
-        bits | (low as u8) << (2 * a) | (high as u8) << (2 * a + 1)
-    });
+    let sides = axes
+        .iter()
+        .enumerate()
+        .fold(0, |bits, (a, &(low, high))| bits | (low as u8) << (2 * a) | (high as u8) << (2 * a + 1));
     sides | 1 << brickwright_core::shape::SLOPE
 }
 

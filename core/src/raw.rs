@@ -55,8 +55,7 @@ pub fn decode(bytes: &[u8]) -> Result<Vec<Brick>, RawError> {
     body.chunks_exact(Brick::BYTES)
         .enumerate()
         .map(|(index, b)| {
-            Brick::from_bytes(b.try_into().expect("chunks are one brick long"))
-                .ok_or(RawError::Brick { index })
+            Brick::from_bytes(b.try_into().expect("chunks are one brick long")).ok_or(RawError::Brick { index })
         })
         .collect()
 }
@@ -92,8 +91,7 @@ mod tests {
         huge[8..12].copy_from_slice(&u32::MAX.to_le_bytes());
         let mut bad_shape = good.clone();
         bad_shape[HEADER + 18] = 0x01;
-        let short =
-            RawError::Length { count: 5, bytes: 5 * Brick::BYTES - 1, wanted: 5 * Brick::BYTES };
+        let short = RawError::Length { count: 5, bytes: 5 * Brick::BYTES - 1, wanted: 5 * Brick::BYTES };
         let refused = [
             (&good[..5], RawError::Header),
             (&good[..good.len() - 1], short),

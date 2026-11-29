@@ -128,9 +128,7 @@ impl Slicing {
         escape: bool,
     ) -> Step {
         let placed = editor.selected().copied().filter(|placed| placed.id == self.id);
-        let Some((placed, grid)) =
-            placed.and_then(|placed| Some((placed, *editor.document.grid(placed.grid)?)))
-        else {
+        let Some((placed, grid)) = placed.and_then(|placed| Some((placed, *editor.document.grid(placed.grid)?))) else {
             return Step::Done(None);
         };
         if escape {
@@ -161,9 +159,8 @@ impl Slicing {
             let Some(point) = point else { return Step::Going(shown) };
             // The part under the pointer: along each axis with a plane,
             // the side of it the point is on.
-            let sides: [Option<(f64, bool)>; 3] = std::array::from_fn(|a| {
-                self.planes[a].map(|plane| (plane, point[a] as f64 > plane))
-            });
+            let sides: [Option<(f64, bool)>; 3] =
+                std::array::from_fn(|a| self.planes[a].map(|plane| (plane, point[a] as f64 > plane)));
             let ends = |a: usize| match sides[a] {
                 Some((plane, true)) => (plane as f32, high[a] as f32 + 1.0),
                 Some((plane, false)) => (low[a] as f32 - 1.0, plane as f32),
@@ -184,8 +181,7 @@ impl Slicing {
         self.turned -= steps;
         self.fine = (self.fine.min(most) as i32 + steps as i32).clamp(1, most as i32) as u32;
         shown.rows = rows(axis, low[axis], high[axis], self.fine);
-        let plane =
-            point.and_then(|point| snapped(point[axis] as f64, low[axis], high[axis], self.fine));
+        let plane = point.and_then(|point| snapped(point[axis] as f64, low[axis], high[axis], self.fine));
         if let Some(plane) = plane {
             shown.planes[axis] = Some(plane as f32);
             if pressed {
@@ -213,7 +209,7 @@ impl Slicing {
             (1, false) => crate::text::panel("slice_middle"),
             (power, false) => {
                 crate::text::words!("panel", "slice_parts", parts = 1u32 << power)
-            }
+            },
         };
         let colour = crate::text::panel(&format!("slice_colour_{}", self.axis));
         crate::text::words!("panel", "slice_place", axis = axis, colour = colour, snap = snap)
@@ -252,12 +248,10 @@ mod tests {
                 let rows = rows(0, low, high, fine).unwrap();
                 let (from, size, parts) = (rows.low as f64, rows.size as f64, rows.parts as f64);
                 // As the shader rounds: half up, from the low end.
-                let drawn: Vec<f64> = (1..rows.parts)
-                    .map(|share| from + (size * share as f64 / parts + 0.5).floor())
-                    .collect();
-                let mut snaps: Vec<f64> = (low * 10..=high * 10)
-                    .filter_map(|tenth| snapped(tenth as f64 / 10.0, low, high, fine))
-                    .collect();
+                let drawn: Vec<f64> =
+                    (1..rows.parts).map(|share| from + (size * share as f64 / parts + 0.5).floor()).collect();
+                let mut snaps: Vec<f64> =
+                    (low * 10..=high * 10).filter_map(|tenth| snapped(tenth as f64 / 10.0, low, high, fine)).collect();
                 snaps.dedup();
                 assert_eq!(snaps, drawn, "{low} to {high}, fine {fine}");
             }

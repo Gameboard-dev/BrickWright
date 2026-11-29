@@ -77,17 +77,15 @@ impl Region {
     /// the sign is meaningful; it is not a distance.
     fn side(&self, p: [f64; 2]) -> f64 {
         match self {
-            Region::Rect { low, high } => {
-                (low[0] - p[0]).max(p[0] - high[0]).max(low[1] - p[1]).max(p[1] - high[1])
-            }
+            Region::Rect { low, high } => (low[0] - p[0]).max(p[0] - high[0]).max(low[1] - p[1]).max(p[1] - high[1]),
             Region::Disc { centre, radius } => {
                 let (x, y) = (p[0] - centre[0], p[1] - centre[1]);
                 x * x + y * y - radius * radius
-            }
+            },
             Region::Oval { centre, radii } => {
                 let (x, y) = ((p[0] - centre[0]) / radii[0], (p[1] - centre[1]) / radii[1]);
                 x * x + y * y - 1.0
-            }
+            },
             Region::Polygon(corners) => {
                 let corners: Vec<[f64; 2]> = corners.iter().map(|c| c.map(f64::from)).collect();
                 if within(&corners, p) {
@@ -95,7 +93,7 @@ impl Region {
                 } else {
                     1.0
                 }
-            }
+            },
             Region::Along { path, half, filled } => {
                 let looped = path.first() == path.last();
                 let (far, beyond) = off(path, p);
@@ -106,13 +104,12 @@ impl Region {
                 } else {
                     far - half
                 }
-            }
+            },
             Region::Under { curve } => {
                 // The stretch of the curve over the point is found by
                 // halving, so a curve of many points costs little.
                 let after = curve.partition_point(|q| q[0] < p[0]);
-                let top = match (after.checked_sub(1).and_then(|i| curve.get(i)), curve.get(after))
-                {
+                let top = match (after.checked_sub(1).and_then(|i| curve.get(i)), curve.get(after)) {
                     (Some(a), Some(b)) => a[1] + (b[1] - a[1]) * (p[0] - a[0]) / (b[0] - a[0]),
                     // On the first point, which nothing comes before.
                     (None, Some(b)) if b[0] == p[0] => b[1],
@@ -122,7 +119,7 @@ impl Region {
                 // height between two points is worked out, and comes out a
                 // last digit differently on a curve's two mirrored halves.
                 (-p[1]).max(p[1] - top - ON_THE_CURVE)
-            }
+            },
             Region::Less(whole, hole) => whole.side(p).max(-hole.side(p)),
             Region::Across { .. } => {
                 if self.holds(p) {
@@ -130,7 +127,7 @@ impl Region {
                 } else {
                     1.0
                 }
-            }
+            },
         }
     }
 
@@ -141,16 +138,14 @@ impl Region {
     pub fn far(&self, p: [f64; 2]) -> f64 {
         match self {
             Region::Rect { .. } => self.side(p).abs(),
-            Region::Disc { centre, radius } => {
-                ((p[0] - centre[0]).hypot(p[1] - centre[1]) - radius).abs()
-            }
+            Region::Disc { centre, radius } => ((p[0] - centre[0]).hypot(p[1] - centre[1]) - radius).abs(),
             // Shrunk by its half-widths an ellipse is the unit circle, and
             // no two points come out further apart than they were divided
             // by the lesser half-width.
             Region::Oval { centre, radii } => {
                 let (x, y) = ((p[0] - centre[0]) / radii[0], (p[1] - centre[1]) / radii[1]);
                 (x.hypot(y) - 1.0).abs() * radii[0].min(radii[1])
-            }
+            },
             // Its edge is edges of the two.
             Region::Less(whole, hole) => whole.far(p).min(hole.far(p)),
             // A point and its image are as far from an edge and its image.
@@ -158,7 +153,7 @@ impl Region {
                 let mut from = p;
                 from[*axis] = *twice as f64 - p[*axis];
                 region.far(from)
-            }
+            },
             // Its edge is this far from the path, or on the line across
             // one of its ends. What a filled loop goes round is further
             // from the edge than from the path.
@@ -173,7 +168,7 @@ impl Region {
                 } else {
                     (far - half).abs().min(off_ends(path, p))
                 }
-            }
+            },
             Region::Under { .. } | Region::Polygon(_) => 0.0,
         }
     }
@@ -189,7 +184,7 @@ impl Region {
                 let mut from = p;
                 from[*axis] = *twice as f64 - p[*axis];
                 region.holds(from)
-            }
+            },
             _ => self.side(p) <= 0.0,
         }
     }
@@ -211,17 +206,16 @@ impl Region {
             Region::Rect { low, high } => (*low, *high),
             Region::Disc { centre, radius } => {
                 ([centre[0] - radius, centre[1] - radius], [centre[0] + radius, centre[1] + radius])
-            }
-            Region::Oval { centre, radii } => (
-                [centre[0] - radii[0], centre[1] - radii[1]],
-                [centre[0] + radii[0], centre[1] + radii[1]],
-            ),
+            },
+            Region::Oval { centre, radii } => {
+                ([centre[0] - radii[0], centre[1] - radii[1]], [centre[0] + radii[0], centre[1] + radii[1]])
+            },
             Region::Polygon(corners) => {
                 let ends = |axis: usize| corners.iter().map(move |p| p[axis]);
                 let low = [0, 1].map(|axis| ends(axis).min().unwrap_or(0));
                 let high = [0, 1].map(|axis| ends(axis).max().unwrap_or(0));
                 return (low, high);
-            }
+            },
             // A band is a strip along each step of its path, as wide as
             // the band, and round where two strips meet: so it reaches as
             // far as the strips' corners, and half its width from each
@@ -235,10 +229,7 @@ impl Region {
                     [-1.0, 1.0]
                         .map(|side| [a[0] + side * across[0], a[1] + side * across[1]])
                         .into_iter()
-                        .chain(
-                            [-1.0, 1.0]
-                                .map(|side| [b[0] + side * across[0], b[1] + side * across[1]]),
-                        )
+                        .chain([-1.0, 1.0].map(|side| [b[0] + side * across[0], b[1] + side * across[1]]))
                 };
                 // Round each point where two strips meet it is round, as
                 // far each way as is not past a square end.
@@ -250,25 +241,22 @@ impl Region {
                             .map(|way| [p[0] + way[0] * half, p[1] + way[1] * half])
                     })
                     .filter(|p| self.side(*p) <= 1e-9);
-                let reached: Vec<[f64; 2]> =
-                    path.windows(2).flat_map(corners).chain(round).collect();
+                let reached: Vec<[f64; 2]> = path.windows(2).flat_map(corners).chain(round).collect();
                 if reached.is_empty() {
                     return ([0; 2], [0; 2]);
                 }
                 let ends = |axis: usize| reached.iter().map(move |p| p[axis]);
                 // An edge is laid at the lattice line nearest it.
-                let low =
-                    [0, 1].map(|axis| ends(axis).fold(f64::INFINITY, f64::min).round() as i32);
-                let high =
-                    [0, 1].map(|axis| ends(axis).fold(f64::NEG_INFINITY, f64::max).round() as i32);
+                let low = [0, 1].map(|axis| ends(axis).fold(f64::INFINITY, f64::min).round() as i32);
+                let high = [0, 1].map(|axis| ends(axis).fold(f64::NEG_INFINITY, f64::max).round() as i32);
                 return (low, high);
-            }
+            },
             Region::Under { curve } => {
                 let ends = |axis: usize| curve.iter().map(move |p| p[axis]);
                 let least = |axis| ends(axis).fold(f64::INFINITY, f64::min);
                 let most = |axis| ends(axis).fold(f64::NEG_INFINITY, f64::max);
                 ([least(0), 0.0], [most(0), most(1).max(0.0)])
-            }
+            },
             Region::Less(whole, hole) => {
                 // A rectangle taken off the whole of one side leaves a
                 // smaller box: a form cut flat is as large as what is left.
@@ -287,13 +275,13 @@ impl Region {
                     }
                 }
                 return (low, high);
-            }
+            },
             Region::Across { region, axis, twice } => {
                 let (mut low, mut high) = region.bounds();
                 // Flipped, its two edges change places.
                 (low[*axis], high[*axis]) = (twice - high[*axis], twice - low[*axis]);
                 return (low, high);
-            }
+            },
         };
         (low.map(|v| v.floor() as i32), high.map(|v| v.ceil() as i32))
     }
@@ -333,9 +321,7 @@ mod tests {
         // The roof flipped about a line to its right stands as far the
         // other side of that line.
         let flipped = Region::Across { region: Box::new(roof.clone()), axis: 0, twice: 6 };
-        assert!(
-            flipped.holds([6.0, 4.0]) && flipped.holds([8.0, 0.0]) && !flipped.holds([0.0, 1.0])
-        );
+        assert!(flipped.holds([6.0, 4.0]) && flipped.holds([8.0, 0.0]) && !flipped.holds([0.0, 1.0]));
         assert_eq!(flipped.bounds(), ([4, 0], [8, 4]));
 
         let rect = Region::Rect { low: [-1.5, 0.0], high: [2.0, 3.0] };

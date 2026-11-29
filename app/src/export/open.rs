@@ -69,9 +69,7 @@ pub fn file(path: &Path, progress: &Progress) -> Result<Opened, String> {
         true => Brdb::open_readonly(path)
             .map_err(|e| e.to_string())
             .and_then(|file| read(&file.into_reader(), progress)),
-        false => std::fs::read(path)
-            .map_err(|e| e.to_string())
-            .and_then(|bytes| prefab(&bytes, progress)),
+        false => std::fs::read(path).map_err(|e| e.to_string()).and_then(|bytes| prefab(&bytes, progress)),
     };
     opened.map_err(failed)
 }
@@ -89,8 +87,7 @@ fn read<T: BrFsReader>(file: &BrReader<T>, progress: &Progress) -> Result<Opened
             return Err(words!("export", "large_record"));
         }
         let text = String::from_utf8(record).map_err(|_| words!("export", "record_not_text"))?;
-        let document = crate::saves::from_text(&text)
-            .map_err(|why| words!("export", "unread_record", why = why))?;
+        let document = crate::saves::from_text(&text).map_err(|why| words!("export", "unread_record", why = why))?;
         return Ok(Opened { document: Some(document), ..Opened::default() });
     }
     let unread = |e: brdb::BrError| words!("export", "unread_bricks", why = e);
@@ -137,7 +134,7 @@ fn read<T: BrFsReader>(file: &BrReader<T>, progress: &Progress) -> Result<Opened
                         BrickType::Basic(name) | BrickType::Procedural { asset: name, .. } => name,
                     };
                     *left.entry(name.to_string()).or_default() += 1;
-                }
+                },
             }
         }
     }
@@ -150,9 +147,7 @@ fn read<T: BrFsReader>(file: &BrReader<T>, progress: &Progress) -> Result<Opened
 /// if the editor has a shape of that name.
 fn unturned(name: &str) -> Option<Mask> {
     let upright = brickwright_core::shape::UPRIGHT;
-    let named = |mask: &Mask| {
-        shape(*mask).is_some_and(|s| asset(s.kind) == name && s.orientation == upright)
-    };
+    let named = |mask: &Mask| shape(*mask).is_some_and(|s| asset(s.kind) == name && s.orientation == upright);
     (0..=255).find(named)
 }
 
@@ -217,10 +212,7 @@ mod tests {
     /// A world the editor saves opens by its record too, from its file.
     #[test]
     fn a_world_saved_here_opens_as_its_forms() {
-        let editor = Editor::new(
-            Document::of(brickwright_core::form::Form::new("circle").unwrap()),
-            Vec::new(),
-        );
+        let editor = Editor::new(Document::of(brickwright_core::form::Form::new("circle").unwrap()), Vec::new());
         let folder = std::env::temp_dir().join(format!("brickwright-open-{}", std::process::id()));
         let progress = Progress::default();
         super::super::save::save(&editor.build(), &folder, "ring", true, &progress).unwrap();

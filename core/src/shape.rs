@@ -255,11 +255,7 @@ impl Shape {
                 };
                 let (a, b, c) = (at(0), at(1), at(2));
                 let (u, v) = (sub(b, a), sub(c, a));
-                let normal = [
-                    u[1] * v[2] - u[2] * v[1],
-                    u[2] * v[0] - u[0] * v[2],
-                    u[0] * v[1] - u[1] * v[0],
-                ];
+                let normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
                 let d = sub(p, a);
                 normal[0] * d[0] + normal[1] * d[1] + normal[2] * d[2] <= 0
             })
@@ -308,9 +304,8 @@ fn filling(mask: Mask) -> Vec<Mask> {
     if !exact.is_empty() || !roomy(mask) {
         return exact;
     }
-    let volume = |bricks: &Vec<Mask>| -> i32 {
-        bricks.iter().map(|brick| shape(*brick).map_or(0, Shape::volume6)).sum()
-    };
+    let volume =
+        |bricks: &Vec<Mask>| -> i32 { bricks.iter().map(|brick| shape(*brick).map_or(0, Shape::volume6)).sum() };
     // With every lower corner, or with every upper one.
     let fuller = [mask | 0x0f, mask | 0xf0].map(exactly);
     let filled = fuller.into_iter().filter(|bricks| !bricks.is_empty());
@@ -325,8 +320,7 @@ fn roomy(mask: Mask) -> bool {
     let pairs = (1..on.len()).flat_map(|b| (b + 1..on.len()).map(move |c| (b, c)));
     pairs.into_iter().any(|(b, c)| {
         let (u, v) = (from(on[b]), from(on[c]));
-        let normal =
-            [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        let normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
         on.iter().any(|d| (0..3).map(|a| normal[a] * from(*d)[a]).sum::<i64>() != 0)
     })
 }
@@ -354,16 +348,13 @@ fn exactly(mask: Mask) -> Vec<Mask> {
     let apart = |a: Mask, b: Mask| {
         let (a, b) = (shape(a).expect("a hull"), shape(b).expect("a hull"));
         let along = |first: i64| (first..32).step_by(8);
-        let points =
-            along(1).flat_map(|x| along(2).flat_map(move |y| along(4).map(move |z| [x, y, z])));
+        let points = along(1).flat_map(|x| along(2).flat_map(move |y| along(4).map(move |z| [x, y, z])));
         points.into_iter().all(|p| !(a.holds([32; 3], p) && b.holds([32; 3], p)))
     };
     // The first of a pair is less than the second, so it stops short of
     // 255: past it there is no second, and 255 + 1 is not a byte.
     let pairs = (1..255u8).flat_map(|a| (a + 1..=255).map(move |b| (a, b)));
-    let fit = |&(a, b): &(Mask, Mask)| {
-        a | b == mask && hull(a) && hull(b) && (a & b).count_ones() >= 2 && apart(a, b)
-    };
+    let fit = |&(a, b): &(Mask, Mask)| a | b == mask && hull(a) && hull(b) && (a & b).count_ones() >= 2 && apart(a, b);
     // A box can often be split two ways. Seen from above, its corners are
     // alike across one of its diagonals wherever the solid is one turned
     // round an axis: the split that is alike across that diagonal too is
@@ -371,9 +362,7 @@ fn exactly(mask: Mask) -> Vec<Mask> {
     // images.
     let across = |mask: Mask, pairs: [(u8, u8); 2]| {
         let bit = |c: u8| mask >> c & 1;
-        pairs
-            .into_iter()
-            .fold(mask, |mask, (a, b)| mask & !(1 << a | 1 << b) | bit(a) << b | bit(b) << a)
+        pairs.into_iter().fold(mask, |mask, (a, b)| mask & !(1 << a | 1 << b) | bit(a) << b | bit(b) << a)
     };
     let diagonals = [[(1, 2), (5, 6)], [(0, 3), (4, 7)]];
     let alike = |&(a, b): &(Mask, Mask)| {
@@ -411,9 +400,7 @@ fn table() -> Box<[Option<Shape>; 256]> {
     let mut out = Box::new([None; 256]);
     for (kind, mask) in CANONICAL {
         let (faces, parts): (Vec<Face>, [Mask; 2]) = match kind {
-            Kind::Inner => {
-                (INNER_FACES.iter().map(|&f| ordered(f, INNER_INSIDE)).collect(), INNER_PARTS)
-            }
+            Kind::Inner => (INNER_FACES.iter().map(|&f| ordered(f, INNER_INSIDE)).collect(), INNER_PARTS),
             _ => (hull(mask).into_iter().map(|f| ordered(f, middle(mask))).collect(), [mask; 2]),
         };
         for orientation in order.clone() {
@@ -473,8 +460,7 @@ fn hull(mask: Mask) -> Vec<Mask> {
             for &c in &held[j + 1..] {
                 let normal = cross(sub(point(b), point(a)), sub(point(c), point(a)));
                 let side = |p: u8| dot(normal, sub(point(p), point(a)));
-                let one_sided =
-                    held.iter().all(|&p| side(p) <= 0) || held.iter().all(|&p| side(p) >= 0);
+                let one_sided = held.iter().all(|&p| side(p) <= 0) || held.iter().all(|&p| side(p) >= 0);
                 if normal == [0; 3] || !one_sided {
                     continue;
                 }
@@ -527,17 +513,14 @@ fn ordered(face: Mask, inside: [f32; 3]) -> Face {
 
 impl Face {
     fn of(strip: [u8; 4]) -> Face {
-        let side =
-            (0..6u8).find(|s| strip.iter().all(|c| c >> (s / 2) & 1 == s % 2)).unwrap_or(SLOPE);
+        let side = (0..6u8).find(|s| strip.iter().all(|c| c >> (s / 2) & 1 == s % 2)).unwrap_or(SLOPE);
         Face { strip, side, full: side != SLOPE && strip[2] != strip[3] }
     }
 
     /// Its triangles, as corners.
     pub fn triangles(&self) -> impl Iterator<Item = [u8; 3]> {
         let s = self.strip;
-        [[s[0], s[1], s[2]], [s[2], s[1], s[3]]]
-            .into_iter()
-            .filter(|t| t[1] != t[2] && t[0] != t[2])
+        [[s[0], s[1], s[2]], [s[2], s[1], s[3]]].into_iter().filter(|t| t[1] != t[2] && t[0] != t[2])
     }
 }
 
@@ -630,10 +613,7 @@ mod tests {
                 .count() as f64;
             let share = held / (n * n * n) as f64;
             let expected = volume6(shape) as f64 / 6.0;
-            assert!(
-                (share - expected).abs() < 0.06,
-                "mask {mask:#04x}: {share} against {expected}"
-            );
+            assert!((share - expected).abs() < 0.06, "mask {mask:#04x}: {share} against {expected}");
         }
     }
 
@@ -696,14 +676,7 @@ mod tests {
     fn corners_with_room_between_them_are_filled() {
         let turned = (0..64u8).map(|bits| {
             let on = |bit: u8| (bits >> bit & 1) as Mask;
-            on(0)
-                | on(1) << 1
-                | on(1) << 2
-                | on(2) << 3
-                | on(3) << 4
-                | on(4) << 5
-                | on(4) << 6
-                | on(5) << 7
+            on(0) | on(1) << 1 | on(1) << 2 | on(2) << 3 | on(3) << 4 | on(4) << 5 | on(4) << 6 | on(5) << 7
         });
         let open: Vec<Mask> = turned.filter(|m| roomy(*m) && pieces(*m).is_empty()).collect();
         assert!(open.is_empty(), "{} unfilled: {:02x?}", open.len(), open);

@@ -72,10 +72,7 @@ pub fn run(command: &mut Command) -> Result<(), String> {
 /// Runs a program, waits for it, and gives what it printed. What it says
 /// of errors still goes to xtask's own output.
 pub fn output(command: &mut Command) -> Result<String, String> {
-    let done = command
-        .stderr(std::process::Stdio::inherit())
-        .output()
-        .map_err(|e| unstarted(command, &e))?;
+    let done = command.stderr(std::process::Stdio::inherit()).output().map_err(|e| unstarted(command, &e))?;
     if done.status.success() {
         Ok(String::from_utf8_lossy(&done.stdout).into_owned())
     } else {

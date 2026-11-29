@@ -24,11 +24,11 @@ pub fn fill(template: &str, values: &[(&str, &dyn Display)]) -> String {
                 // Writing to a String cannot fail.
                 let _ = write!(out, "{value}");
                 rest = &after[close + 1..];
-            }
+            },
             None => {
                 out.push('{');
                 rest = after;
-            }
+            },
         }
     }
     out.push_str(rest);
@@ -39,9 +39,7 @@ pub fn fill(template: &str, values: &[(&str, &dyn Display)]) -> String {
 /// `_` between braces. The tests of the editor's and xtask's words check
 /// with it that every message names exactly the values it is given.
 pub fn placeholders(template: &str) -> BTreeSet<&str> {
-    let named = |name: &&str| {
-        !name.is_empty() && name.bytes().all(|b| b == b'_' || b.is_ascii_alphanumeric())
-    };
+    let named = |name: &&str| !name.is_empty() && name.bytes().all(|b| b == b'_' || b.is_ascii_alphanumeric());
     template
         .split('{')
         .skip(1)
@@ -73,8 +71,7 @@ mod tests {
         let templates = ["{a}{b}{c}", "}{a}{", "x{a}y{b}z", "{a b}{_9}", "{}{a}"];
         for template in templates {
             let filled = fill(template, &[("a", &1), ("b", &"text")]);
-            let left: BTreeSet<&str> =
-                placeholders(template).into_iter().filter(|n| *n != "a" && *n != "b").collect();
+            let left: BTreeSet<&str> = placeholders(template).into_iter().filter(|n| *n != "a" && *n != "b").collect();
             assert_eq!(placeholders(&filled), left, "{template} -> {filled}");
         }
         assert_eq!(placeholders("{a} {b_2} {a} {no space} {}"), BTreeSet::from(["a", "b_2"]));

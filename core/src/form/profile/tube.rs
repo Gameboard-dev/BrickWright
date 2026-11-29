@@ -422,15 +422,11 @@ impl Side {
             }
         }
         let (count, deep) = (self.diagonal as usize, chamfer as usize);
-        let whole =
-            |edges, under, over| Run { part: 1, edges, from: 0, size: chamfer, under, over };
+        let whole = |edges, under, over| Run { part: 1, edges, from: 0, size: chamfer, under, over };
         if self.grows < 0 {
             let lines = count / deep;
             runs.push(whole(count - deep..count, true, false));
-            runs.extend(
-                (1..lines)
-                    .map(|line| whole(count - (line + 1) * deep..count - line * deep, true, true)),
-            );
+            runs.extend((1..lines).map(|line| whole(count - (line + 1) * deep..count - line * deep, true, true)));
             squares(1, 0..count - lines * deep, 1, 0..chamfer, &mut runs);
         } else {
             squares(1, 0..count, 1, 0..chamfer, &mut runs);
@@ -444,13 +440,7 @@ impl Side {
 /// square: see [`Side::runs`]. Each edge is built between `rise` outlines
 /// at the least, so a run of so many edges is between that many times as
 /// many outlines.
-fn squares(
-    part: usize,
-    edges: std::ops::Range<usize>,
-    rise: i32,
-    outlines: std::ops::Range<i32>,
-    runs: &mut Vec<Run>,
-) {
+fn squares(part: usize, edges: std::ops::Range<usize>, rise: i32, outlines: std::ops::Range<i32>, runs: &mut Vec<Run>) {
     let count = (edges.len() as i32).min(outlines.len() as i32 / rise);
     if count == 0 {
         return;
@@ -473,14 +463,7 @@ fn squares(
 
 /// A brick over a box of the plane/// A brick over a box of the plane, from one height to another, with
 /// these corners of the box at its foot and these at its top.
-pub(super) fn brick(
-    low: Point,
-    ext: Point,
-    heights: [i32; 2],
-    foot: u8,
-    top: u8,
-    colour: [u8; 4],
-) -> Brick {
+pub(super) fn brick(low: Point, ext: Point, heights: [i32; 2], foot: u8, top: u8, colour: [u8; 4]) -> Brick {
     let mask = foot | top << 4;
     debug_assert!(shape(mask).is_some(), "{mask:#x} is no brick's shape");
     Brick {
@@ -530,13 +513,7 @@ pub(crate) fn chamfer(thick: i32, deep: i32) -> i32 {
 /// two heights: one brick. Above that is the brick the sloped face of
 /// the next outline out cuts a corner off, and above that the corner
 /// brick under this outline's own face; and the same below.
-pub(crate) fn ring(
-    outer: [i32; 2],
-    thick: i32,
-    deep: i32,
-    holes: &[Hole],
-    colour: [u8; 4],
-) -> Option<Solid> {
+pub(crate) fn ring(outer: [i32; 2], thick: i32, deep: i32, holes: &[Hole], colour: [u8; 4]) -> Option<Solid> {
     let chamfer = chamfer(thick, deep);
     if chamfer < 1 {
         return None;
@@ -598,8 +575,7 @@ pub(crate) fn ring(
         let most = [side.steps[0].len(), (side.diagonal + chamfer) as usize, side.steps[1].len()];
         let edges = (0..3).flat_map(|part| (0..most[part]).map(move |at| (part, at)));
         for (part, at) in edges {
-            let mut over: Vec<&Run> =
-                runs.iter().filter(|run| run.part == part && run.edges.contains(&at)).collect();
+            let mut over: Vec<&Run> = runs.iter().filter(|run| run.part == part && run.edges.contains(&at)).collect();
             over.sort_by_key(|run| run.from);
             // An edge's boxes lie one clear of the next at every so many
             // outlines as it is built between.
@@ -612,9 +588,8 @@ pub(crate) fn ring(
                 // The wall's own boxes are whole only as high as the wall.
                 for run in over.iter().filter(|_| inset > 0) {
                     let boxes = [(run.under, run.from), (run.over, run.from + run.size)];
-                    let touched = boxes.into_iter().any(|(there, outline)| {
-                        there && side.span(run, outline).is_some_and(inside)
-                    });
+                    let touched =
+                        boxes.into_iter().any(|(there, outline)| there && side.span(run, outline).is_some_and(inside));
                     if inset < run.from || touched {
                         break;
                     }
@@ -686,9 +661,7 @@ mod tests {
     /// degree stretch of the outer edge, at any size.
     #[test]
     fn the_wall_is_true_to_its_circles_at_any_size() {
-        for (radius, thick) in
-            [(12, 6), (24, 8), (37, 16), (60, 20), (100, 12), (200, 30), (400, 40)]
-        {
+        for (radius, thick) in [(12, 6), (24, 8), (37, 16), (60, 20), (100, 12), (200, 30), (400, 40)] {
             let outer = radius - thick / 2 + thick;
             let chamfer = ((CHAMFER * thick as f64).round() as i32).min((thick - 1) / 2);
             let rim = Quarter::of([outer; 2], chamfer, chamfer).unwrap();
@@ -736,8 +709,7 @@ mod tests {
                 let holds = |b: &&Brick| {
                     let at: [i64; 3] = std::array::from_fn(|a| p[a] - 64 * b.min[a] as i64);
                     let ext: [i64; 3] = std::array::from_fn(|a| 64 * b.ext[a] as i64);
-                    (0..3).all(|a| (0..=ext[a]).contains(&at[a]))
-                        && shape(b.shape).unwrap().holds(ext, at)
+                    (0..3).all(|a| (0..=ext[a]).contains(&at[a])) && shape(b.shape).unwrap().holds(ext, at)
                 };
                 bricks.iter().filter(holds).count()
             };
@@ -753,8 +725,7 @@ mod tests {
             for z in 0..deep {
                 for y in 0..=outer[1] {
                     for x in 0..=outer[0] {
-                        let count =
-                            held([64 * x as i64 + 13, 64 * y as i64 + 29, 64 * z as i64 + 37]);
+                        let count = held([64 * x as i64 + 13, 64 * y as i64 + 29, 64 * z as i64 + 37]);
                         let (fx, fy) = (x as f64 + 13.0 / 64.0, y as f64 + 29.0 / 64.0);
                         let name = format!("{outer:?} {thick} {deep} at {x} {y} {z}");
                         assert!(count <= 1, "{name}: in {count} bricks");
@@ -769,10 +740,7 @@ mod tests {
                 }
             }
             let set: std::collections::HashSet<Brick> = bricks.iter().copied().collect();
-            assert!(
-                bricks.iter().all(|b| set.contains(&b.across(2, deep))),
-                "{outer:?} turned over"
-            );
+            assert!(bricks.iter().all(|b| set.contains(&b.across(2, deep))), "{outer:?} turned over");
             let bounds = ([-outer[0], -outer[1], 0], [outer[0], outer[1], deep]);
             assert_eq!(solid.bounds(), bounds);
         }
@@ -789,8 +757,7 @@ mod tests {
             solid.bricks.iter().any(|b| {
                 let at: [i64; 3] = std::array::from_fn(|a| p[a] - 16 * b.min[a] as i64);
                 let ext: [i64; 3] = std::array::from_fn(|a| 16 * b.ext[a] as i64);
-                (0..3).all(|a| (0..=ext[a]).contains(&at[a]))
-                    && shape(b.shape).unwrap().holds(ext, at)
+                (0..3).all(|a| (0..=ext[a]).contains(&at[a])) && shape(b.shape).unwrap().holds(ext, at)
             })
         };
         // Outward along rays at many headings, in sixteenths.
@@ -802,8 +769,7 @@ mod tests {
                     let (x, y) = (far as f64 * turn.cos(), far as f64 * turn.sin());
                     [x.round() as i64 | 1, y.round() as i64 | 1, z]
                 };
-                let run: Vec<bool> =
-                    (16 * 24..16 * 31).step_by(3).map(|far| held(at(far))).collect();
+                let run: Vec<bool> = (16 * 24..16 * 31).step_by(3).map(|far| held(at(far))).collect();
                 let ends = run.iter().filter(|pair| **pair).count() as i64;
                 let changes = run.windows(2).filter(|pair| pair[0] != pair[1]).count();
                 assert!(changes <= 1 && run[0], "heading {heading} at {z}: {run:?}");

@@ -64,15 +64,13 @@ pub fn make(job: &Job) -> Result<(), String> {
     // free space before installing.
     let root = staging.join(format!("brickwright_{version}_amd64"));
     place(DEB, &built, &root)?;
-    let said =
-        programs::output(Command::new(programs::system("du")).arg("-sk").arg(root.join("usr")))?;
+    let said = programs::output(Command::new(programs::system("du")).arg("-sk").arg(root.join("usr")))?;
     let size = said
         .split_whitespace()
         .next()
         .filter(|size| !size.is_empty() && size.bytes().all(|b| b.is_ascii_digit()))
         .ok_or_else(|| words("unexpected", &[("program", &"du"), ("said", &said.trim())]))?;
-    let values: [(&str, &dyn std::fmt::Display); 2] =
-        [("version", &version), ("installed_size", &size)];
+    let values: [(&str, &dyn std::fmt::Display); 2] = [("version", &version), ("installed_size", &size)];
     from_template(CONTROL, &values, &root.join("DEBIAN").join("control"))?;
     // `--root-owner-group` makes every file root's in the package, as
     // installed files should be, whoever built it. Given a folder to write

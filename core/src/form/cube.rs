@@ -66,9 +66,7 @@ mod tests {
 
     #[test]
     fn a_cube_is_one_brick_of_its_size_on_the_ground() {
-        let made = build(
-            &Cube { width: 17, depth: 4, height: 9, ..Default::default() }.solid([1, 2, 3, 255]),
-        );
+        let made = build(&Cube { width: 17, depth: 4, height: 9, ..Default::default() }.solid([1, 2, 3, 255]));
         assert_eq!(made.len(), 1);
         assert_eq!((made[0].min, made[0].ext, made[0].shape), ([-8, -2, 0], [17, 4, 9], 0xff));
     }

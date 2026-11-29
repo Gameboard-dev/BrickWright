@@ -8,8 +8,7 @@ use std::fmt::Display;
 /// What xtask says, by its key in `xtask/words.json`, with each `{name}` in
 /// it put in for its value. A missing key shows as `xtask.<key>`.
 pub fn words(key: &str, values: &[(&str, &dyn Display)]) -> String {
-    let file: serde_json::Value =
-        serde_json::from_str(include_str!("../words.json")).expect("words.json parses");
+    let file: serde_json::Value = serde_json::from_str(include_str!("../words.json")).expect("words.json parses");
     match file[key].as_str() {
         Some(words) => brickwright_core::fill::fill(words, values),
         None => format!("xtask.{key}"),
@@ -36,10 +35,14 @@ mod tests {
                 let words = file[key].as_str().unwrap_or_else(|| panic!("xtask.{key} is missing"));
                 // The values are the call's ("name", &value) pairs, up to its end.
                 let end = call.find("])").unwrap();
+                // A value's name is the string that opens a `("name", value)`
+                // pair: a comma follows it, as none follows the string of a
+                // `format!("...")` written inside a value.
                 let given: std::collections::BTreeSet<&str> = call[..end]
                     .split("(\"")
                     .skip(1)
-                    .map(|pair| pair.split('"').next().unwrap())
+                    .filter_map(|pair| pair.split_once('"').filter(|(_, rest)| rest.starts_with(',')))
+                    .map(|(name, _)| name)
                     .collect();
                 assert_eq!(placeholders(words), given, "xtask.{key}");
                 checked += 1;

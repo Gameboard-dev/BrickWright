@@ -122,10 +122,7 @@ impl Gpu {
     /// window's surface with it, trying each way in turn (see the top of
     /// this file). Asynchronous because a browser answers later; the
     /// desktop program just waits for it.
-    pub async fn for_window<T>(
-        target: T,
-        software: bool,
-    ) -> Result<(Gpu, wgpu::Surface<'static>), GpuError>
+    pub async fn for_window<T>(target: T, software: bool) -> Result<(Gpu, wgpu::Surface<'static>), GpuError>
     where
         T: Into<wgpu::SurfaceTarget<'static>>
             + wgpu::rwh::HasDisplayHandle
@@ -141,8 +138,7 @@ impl Gpu {
             // OpenGL draws to a window only through the window system's own
             // connection, which Wayland needs given as the instance is made.
             // The other backends pass it by.
-            let mut descriptor =
-                wgpu::InstanceDescriptor::new_with_display_handle(Box::new(target.clone()));
+            let mut descriptor = wgpu::InstanceDescriptor::new_with_display_handle(Box::new(target.clone()));
             descriptor.backends = way.backends;
             let instance = wgpu::Instance::new(descriptor);
             let surface = match instance.create_surface(target.clone()) {
@@ -150,7 +146,7 @@ impl Gpu {
                 Err(e) => {
                     why = Some(GpuError::Surface(e));
                     continue;
-                }
+                },
             };
             match Gpu::open(&instance, Some(&surface), way).await {
                 Ok(gpu) => return Ok((gpu, surface)),
@@ -173,11 +169,7 @@ impl Gpu {
         Err(why.expect("one way is always tried"))
     }
 
-    async fn open(
-        instance: &wgpu::Instance,
-        surface: Option<&wgpu::Surface<'_>>,
-        way: Way,
-    ) -> Result<Gpu, GpuError> {
+    async fn open(instance: &wgpu::Instance, surface: Option<&wgpu::Surface<'_>>, way: Way) -> Result<Gpu, GpuError> {
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::HighPerformance,
@@ -261,12 +253,7 @@ impl Gpu {
 
     /// Whether the card can smooth edges by drawing `samples` samples a
     /// pixel into pictures of `format`, with depth in `depth`.
-    pub fn samples(
-        &self,
-        samples: u32,
-        format: wgpu::TextureFormat,
-        depth: wgpu::TextureFormat,
-    ) -> bool {
+    pub fn samples(&self, samples: u32, format: wgpu::TextureFormat, depth: wgpu::TextureFormat) -> bool {
         // What the device was opened with decides, not what the card could
         // do: a device opened without the card's own format features
         // refuses a pipeline of any sample count past WebGPU's promise.
@@ -275,10 +262,8 @@ impl Gpu {
             true => self.adapter.get_texture_format_features(format),
             false => format.guaranteed_format_features(features),
         };
-        let resolves = samples == 1
-            || can(format).flags.contains(wgpu::TextureFormatFeatureFlags::MULTISAMPLE_RESOLVE);
-        resolves
-            && [format, depth].into_iter().all(|f| can(f).flags.sample_count_supported(samples))
+        let resolves = samples == 1 || can(format).flags.contains(wgpu::TextureFormatFeatureFlags::MULTISAMPLE_RESOLVE);
+        resolves && [format, depth].into_iter().all(|f| can(f).flags.sample_count_supported(samples))
     }
 }
 

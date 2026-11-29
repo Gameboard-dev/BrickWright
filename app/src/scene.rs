@@ -137,9 +137,7 @@ pub const GLASS_SCENES: [&str; 12] = [
 ///   on a floor of Metallic at 2, behind a pane of Glass at 7.
 #[cfg(feature = "dev")]
 pub fn glass(subject: &str, bricks: usize) -> Vec<Brick> {
-    use brickwright_core::brick::{
-        alpha, GLASS, HOLOGRAM, MATERIALS, METALLIC, PLASTIC, TRANSLUCENT_PLASTIC,
-    };
+    use brickwright_core::brick::{alpha, GLASS, HOLOGRAM, MATERIALS, METALLIC, PLASTIC, TRANSLUCENT_PLASTIC};
     let block = |min: [i32; 3], ext: [u16; 3], [r, g, b]: [u8; 3], material, level| Brick {
         min,
         ext,
@@ -170,7 +168,7 @@ pub fn glass(subject: &str, bricks: usize) -> Vec<Brick> {
                 out.push(block([x + 2, 8, 14], [16, 16, 2], pale, TRANSLUCENT_PLASTIC, level));
             }
             out
-        }
+        },
         "cross" => {
             let mut out = vec![
                 block([-24, -1, 0], [48, 2, 24], [230, 90, 90], GLASS, 5),
@@ -180,19 +178,16 @@ pub fn glass(subject: &str, bricks: usize) -> Vec<Brick> {
                 out.push(cube([x, y, 0], [8, 8, 8], [235, 200, 40]));
             }
             out
-        }
+        },
         "sphere" => {
             let mut out = form("sphere", [40; 3], [60, 190, 90], GLASS);
             let (low, high) = out.iter().fold(([i32::MAX; 3], [i32::MIN; 3]), |(lo, hi), b| {
-                (
-                    std::array::from_fn(|a| lo[a].min(b.min[a])),
-                    std::array::from_fn(|a| hi[a].max(b.max()[a])),
-                )
+                (std::array::from_fn(|a| lo[a].min(b.min[a])), std::array::from_fn(|a| hi[a].max(b.max()[a])))
             });
             let middle: [i32; 3] = std::array::from_fn(|a| (low[a] + high[a]) / 2 - 6);
             out.push(cube(middle, [12, 12, 12], [240, 130, 30]));
             out
-        }
+        },
         "mixed" => {
             let wall = [180, 160, 130];
             vec![
@@ -205,19 +200,19 @@ pub fn glass(subject: &str, bricks: usize) -> Vec<Brick> {
                 cube([-6, 16, 0], [12, 12, 12], [210, 40, 40]),
                 block([-34, -24, 0], [16, 16, 16], [240, 140, 40], TRANSLUCENT_PLASTIC, 4),
             ]
-        }
+        },
         "white" | "frosted" => {
             let material = if subject == "white" { GLASS } else { TRANSLUCENT_PLASTIC };
             let mut out = form("sphere", [40; 3], [235, 235, 240], material);
             out.iter_mut().for_each(|brick| brick.min[2] += 30);
             out
-        }
+        },
         "cone" => form("cone", [40; 3], blue, GLASS),
         "torus" => {
             let torus = brickwright_core::form::Form::new("torus").expect("a form");
             let sizes = [0, 1, 2].map(|i| torus.get(i));
             form("torus", sizes, blue, GLASS)
-        }
+        },
         "pair" => vec![
             block([-12, -6, 0], [12, 12, 12], [230, 60, 60], GLASS, 5),
             block([0, -6, 0], [12, 12, 12], blue, GLASS, 5),
@@ -237,14 +232,14 @@ pub fn glass(subject: &str, bricks: usize) -> Vec<Brick> {
             }
             out.push(block([-10, -14, 2], [20, 2, 16], pale, GLASS, 7));
             out
-        }
+        },
         "landscape" => {
             let mut out = synthetic(bricks);
             for turf in out.iter_mut().skip(1).step_by(2) {
                 (turf.material, turf.colour[3]) = (GLASS, alpha(5));
             }
             out
-        }
+        },
         _ => Vec::new(),
     }
 }
@@ -307,10 +302,10 @@ pub fn load(path: &std::path::Path) -> Result<Vec<Brick>, String> {
         RawError::Header => words!("launch", "raw_header"),
         RawError::TooMany { count } => {
             words!("launch", "raw_many", count = count, most = raw::MOST)
-        }
+        },
         RawError::Length { count, bytes, wanted } => {
             words!("launch", "raw_length", count = count, bytes = bytes, wanted = wanted)
-        }
+        },
         RawError::Brick { index } => words!("launch", "raw_brick", index = index),
     };
     raw::decode(&bytes).map_err(|error| failed(unraw(error)))

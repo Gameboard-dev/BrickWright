@@ -113,10 +113,8 @@ impl Occlusion {
         let shader = module(device, "occlusion", SHADER);
         let unfiltered = wgpu::TextureSampleType::Float { filterable: false };
         let depth_entry = texture_entry(0, wgpu::TextureSampleType::Depth, false);
-        let gtao_layout =
-            layout(device, "occlusion gtao", &[depth_entry, texture_entry(1, unfiltered, false)]);
-        let blur_layout =
-            layout(device, "occlusion blur", &[depth_entry, texture_entry(2, unfiltered, false)]);
+        let gtao_layout = layout(device, "occlusion gtao", &[depth_entry, texture_entry(1, unfiltered, false)]);
+        let blur_layout = layout(device, "occlusion blur", &[depth_entry, texture_entry(2, unfiltered, false)]);
         let over = |label, layout, entry| {
             pipeline(
                 device,
@@ -136,14 +134,7 @@ impl Occlusion {
         };
         let gtao = over("occlusion gtao", &gtao_layout, "gtao_fragment");
         let blur = over("occlusion blur", &blur_layout, "blur_fragment");
-        Occlusion {
-            faces: faces_pipeline,
-            ground: ground_pipeline,
-            gtao,
-            blur,
-            gtao_layout,
-            blur_layout,
-        }
+        Occlusion { faces: faces_pipeline, ground: ground_pipeline, gtao, blur, gtao_layout, blur_layout }
     }
 
     /// What it draws into and reads, for a scene of `size` pixels: half
@@ -156,41 +147,25 @@ impl Occlusion {
         let normals = view("occlusion normals", NORMALS);
         let unblurred = view("occlusion unblurred", OCCLUSION);
         let occlusion = view("occlusion", OCCLUSION);
-        let bind = |binding, view| wgpu::BindGroupEntry {
-            binding,
-            resource: wgpu::BindingResource::TextureView(view),
-        };
+        let bind = |binding, view| wgpu::BindGroupEntry { binding, resource: wgpu::BindingResource::TextureView(view) };
         let group = |label, layout, entries: &[wgpu::BindGroupEntry]| {
-            device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some(label),
-                layout,
-                entries,
-            })
+            device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some(label), layout, entries })
         };
-        let gtao_group =
-            group("occlusion gtao", &self.gtao_layout, &[bind(0, &depth), bind(1, &normals)]);
-        let blur_group =
-            group("occlusion blur", &self.blur_layout, &[bind(0, &depth), bind(2, &unblurred)]);
+        let gtao_group = group("occlusion gtao", &self.gtao_layout, &[bind(0, &depth), bind(1, &normals)]);
+        let blur_group = group("occlusion blur", &self.blur_layout, &[bind(0, &depth), bind(2, &unblurred)]);
         Maps { depth, normals, unblurred, occlusion, gtao_group, blur_group }
     }
 
     /// Begins the pass that draws the normals and depth, ready for the
     /// solid faces to be drawn into it with [`Occlusion::faces`]'s
     /// pipeline, which it sets.
-    pub fn depth_pass<'a>(
-        &'a self,
-        encoder: &'a mut wgpu::CommandEncoder,
-        maps: &'a Maps,
-    ) -> wgpu::RenderPass<'a> {
+    pub fn depth_pass<'a>(&'a self, encoder: &'a mut wgpu::CommandEncoder, maps: &'a Maps) -> wgpu::RenderPass<'a> {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("occlusion depth"),
             color_attachments: &[Some(target(&maps.normals))],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: &maps.depth,
-                depth_ops: Some(wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(0.0),
-                    store: wgpu::StoreOp::Store,
-                }),
+                depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(0.0), store: wgpu::StoreOp::Store }),
                 stencil_ops: None,
             }),
             ..Default::default()
@@ -208,12 +183,7 @@ impl Occlusion {
 
     /// Works the occlusion out from the depth and normals drawn, and blurs
     /// it, with the frame's globals in `globals`.
-    pub fn work_out(
-        &self,
-        encoder: &mut wgpu::CommandEncoder,
-        maps: &Maps,
-        globals: &wgpu::BindGroup,
-    ) {
+    pub fn work_out(&self, encoder: &mut wgpu::CommandEncoder, maps: &Maps, globals: &wgpu::BindGroup) {
         let steps = [
             ("occlusion gtao", &self.gtao, &maps.gtao_group, &maps.unblurred),
             ("occlusion blur", &self.blur, &maps.blur_group, &maps.occlusion),
@@ -238,9 +208,6 @@ fn target(view: &wgpu::TextureView) -> wgpu::RenderPassColorAttachment<'_> {
         view,
         depth_slice: None,
         resolve_target: None,
-        ops: wgpu::Operations {
-            load: wgpu::LoadOp::Clear(wgpu::Color::WHITE),
-            store: wgpu::StoreOp::Store,
-        },
+        ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::WHITE), store: wgpu::StoreOp::Store },
     }
 }

@@ -20,9 +20,10 @@ pub fn write() -> Result<(), String> {
     let mut names = Vec::new();
     for entry in std::fs::read_dir(&out).map_err(unlisted)? {
         let entry = entry.map_err(unlisted)?;
-        let name = entry.file_name().into_string().map_err(|name| {
-            words("unread", &[("file", &Path::new(&name).display()), ("why", &"not UTF-8")])
-        })?;
+        let name = entry
+            .file_name()
+            .into_string()
+            .map_err(|name| words("unread", &[("file", &Path::new(&name).display()), ("why", &"not UTF-8")]))?;
         if entry.file_type().map_err(unlisted)?.is_file() && name != SUMS {
             names.push(name);
         }
@@ -35,14 +36,11 @@ pub fn write() -> Result<(), String> {
     for name in &names {
         let file = out.join(name);
         let opened = std::fs::File::open(&file);
-        let sum = opened
-            .and_then(sha256)
-            .map_err(|e| words("unread", &[("file", &file.display()), ("why", &e)]))?;
+        let sum = opened.and_then(sha256).map_err(|e| words("unread", &[("file", &file.display()), ("why", &e)]))?;
         sums.push_str(&line(&sum, name));
     }
     let file = out.join(SUMS);
-    std::fs::write(&file, &sums)
-        .map_err(|e| words("unwritten", &[("file", &file.display()), ("why", &e)]))?;
+    std::fs::write(&file, &sums).map_err(|e| words("unwritten", &[("file", &file.display()), ("why", &e)]))?;
     print!("{sums}");
     Ok(())
 }
@@ -83,13 +81,9 @@ mod tests {
     #[test]
     fn the_sums_are_sha256_in_its_form() {
         let sum = sha256(&b"abc"[..]).unwrap();
-        assert_eq!(
-            line(&sum, "a.zip"),
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  a.zip\n"
-        );
+        assert_eq!(line(&sum, "a.zip"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  a.zip\n");
         // A million a's, read in many pieces.
         let sum = sha256(std::io::repeat(b'a').take(1_000_000)).unwrap();
-        assert!(line(&sum, "x")
-            .starts_with("cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"));
+        assert!(line(&sum, "x").starts_with("cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"));
     }
 }

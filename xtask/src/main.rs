@@ -31,7 +31,7 @@ fn main() {
         [] | ["--help" | "-h" | "help"] => {
             println!("{}", words("help", &[]));
             Ok(())
-        }
+        },
         ["web"] => web::build().map(|_| ()),
         ["notices"] => notices::write(),
         ["install", tool] => notices::install(tool),
@@ -40,7 +40,7 @@ fn main() {
         _ => {
             let asked = arguments.join(" ");
             Err(words("unknown_job", &[("job", &asked)]))
-        }
+        },
     };
     if let Err(why) = done {
         eprintln!("{}", words("error", &[("why", &why)]));
@@ -73,9 +73,7 @@ mod tests {
     /// calls are found in the code.
     #[test]
     fn every_variable_is_documented() {
-        let building =
-            std::fs::read_to_string(crate::workspace::root().join("docs").join("building.md"))
-                .unwrap();
+        let building = std::fs::read_to_string(crate::workspace::root().join("docs").join("building.md")).unwrap();
         let mut found = 0;
         let mut reads = 0;
         for code in sources() {
@@ -95,8 +93,7 @@ mod tests {
     #[test]
     fn the_help_names_every_job() {
         let help = crate::words("help", &[]);
-        let packages =
-            crate::package::Package::ALL.map(|package| format!("package {}", package.name()));
+        let packages = crate::package::Package::ALL.map(|package| format!("package {}", package.name()));
         let jobs = ["web", "notices", "install wasm-bindgen", "install cargo-about", "checksums"];
         for job in jobs.iter().copied().chain(packages.iter().map(String::as_str)) {
             assert!(help.contains(&format!("cargo xtask {job}")), "{job}");

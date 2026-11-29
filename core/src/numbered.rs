@@ -166,8 +166,7 @@ pub fn cuts(
     // For each cut, its states: the cut, the gap outside it, the cost so
     // far, and which state of the cut outside it this came from.
     let mut states: Vec<Vec<(f64, f64, f64, usize)>> = vec![Vec::new(); count + 1];
-    states[count] =
-        choices(count).into_iter().map(|t| (t, 1.0, (t - ideal(count)).powi(2), 0)).collect();
+    states[count] = choices(count).into_iter().map(|t| (t, 1.0, (t - ideal(count)).powi(2), 0)).collect();
     for i in (0..count).rev() {
         let mut found: Vec<(f64, f64, f64, usize)> = Vec::new();
         for t in choices(i) {
@@ -179,7 +178,7 @@ pub fn cuts(
                 let state = (t, outer - t, cost + (t - ideal(i)).powi(2), from);
                 match found.iter_mut().find(|s| s.0 == state.0 && s.1 == state.1) {
                     Some(s) if s.2 > state.2 => *s = state,
-                    Some(_) => {}
+                    Some(_) => {},
                     None => found.push(state),
                 }
             }
@@ -206,21 +205,14 @@ pub fn cuts(
 /// With a `wall`, the solid is hollow: the corners that many numbers or
 /// more under the surface are taken out. The wall must be thick enough
 /// that a box the hollow cuts through is whole in the solid.
-pub fn bricks(
-    cuts: [&[Cut]; 3],
-    over: impl Fn([i32; 3]) -> i32,
-    wall: Option<i32>,
-    colour: [u8; 4],
-) -> Vec<Brick> {
+pub fn bricks(cuts: [&[Cut]; 3], over: impl Fn([i32; 3]) -> i32, wall: Option<i32>, colour: [u8; 4]) -> Vec<Brick> {
     let [xs, ys, zs] = cuts;
     let mut out = Vec::new();
     for x in xs.windows(2) {
         for y in ys.windows(2) {
             // How far over the surface a corner of the column is at a
             // height: bit 0 of `corner` is its side along x, bit 1 along y.
-            let level = |corner: u8, z: i32| {
-                over([x[(corner & 1) as usize].1, y[(corner >> 1 & 1) as usize].1, z])
-            };
+            let level = |corner: u8, z: i32| over([x[(corner & 1) as usize].1, y[(corner >> 1 & 1) as usize].1, z]);
             // How many of the cuts across z, from the lowest, have all four
             // corners of the column that deep, and how many have any in
             // the solid.
@@ -242,7 +234,7 @@ pub fn bricks(
                         push(0, whole, CUBE);
                     }
                     whole
-                }
+                },
             };
             for low in first..any.min(zs.len() - 1) {
                 let mask = |deep: i32| {
@@ -256,7 +248,7 @@ pub fn bricks(
                     Some(_) => {
                         debug_assert_eq!(outer, CUBE, "the wall is thinner than the cuts");
                         rest(hollow)
-                    }
+                    },
                     None => Some(outer),
                 };
                 if let Some(mask) = brick.filter(|&mask| shape(mask).is_some()) {

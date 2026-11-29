@@ -12,8 +12,7 @@ pub(super) fn frame(grid: Grid, low: [i32; 3], high: [i32; 3]) -> impl Iterator<
         Vec3::from(grid.in_world(on_grid))
     };
     // An edge joins two corners that differ along one axis.
-    let edges =
-        (0..8).flat_map(|c| (0..3).filter(move |a| c >> a & 1 == 0).map(move |a| (c, c | 1 << a)));
+    let edges = (0..8).flat_map(|c| (0..3).filter(move |a| c >> a & 1 == 0).map(move |a| (c, c | 1 << a)));
     edges.map(move |(a, b)| line(corner(a), corner(b), FRAME, [255; 3]))
 }
 
@@ -85,9 +84,7 @@ pub(super) fn choose_preview(
     let nearest = |reach: f32, far: &dyn Fn([i8; 3], Vec2) -> Option<f32>, count: usize| {
         let at = at?;
         let near = of(count).filter_map(|place| Some((place, far(place, at)?)));
-        near.filter(|(_, far)| *far < reach)
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(place, _)| place)
+        near.filter(|(_, far)| *far < reach).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(place, _)| place)
     };
     let to_corner = |place: [i8; 3], at: Vec2| Some(screen(place)?.distance(at));
     let to_edge = |place: [i8; 3], at: Vec2| {
@@ -120,12 +117,11 @@ pub(super) fn choose_preview(
                 let round = corners(place);
                 marks.extend((0..4).map(|k| glow(round[k], round[(k + 1) % 4])));
                 marks.extend([glow(round[0], round[2]), glow(round[1], round[3])]);
-            }
+            },
         }
     }
     let corner = rect.left_bottom() + egui::vec2(14.0, -14.0);
-    let words =
-        egui::RichText::new(crate::text::console("preview_hint")).color(egui::Color32::WHITE);
+    let words = egui::RichText::new(crate::text::console("preview_hint")).color(egui::Color32::WHITE);
     crate::ui::hint(ctx, egui::Align2::LEFT_BOTTOM, corner, words);
     if pressed {
         panel.previewing = false;
@@ -223,8 +219,7 @@ pub(super) fn draw(
         let Some((centre, ways)) = pointers(editor, whole, placed, grid, stand) else { continue };
         let size = (centre - view.eye).length();
         for axis in 0..3 {
-            let (Some(a), Some(b)) = (point(centre), point(centre + ways[axis] * ARROW * size))
-            else {
+            let (Some(a), Some(b)) = (point(centre), point(centre + ways[axis] * ARROW * size)) else {
                 continue;
             };
             painter.line_segment([a, b], egui::Stroke::new(5.0, INK));
@@ -240,8 +235,7 @@ pub(super) fn draw(
     let size = (centre - view.eye).length();
     if rings {
         for axis in 0..3 {
-            let points: Vec<egui::Pos2> =
-                ring(centre, axis, RING * size).filter_map(point).collect();
+            let points: Vec<egui::Pos2> = ring(centre, axis, RING * size).filter_map(point).collect();
             painter.add(egui::Shape::line(points.clone(), egui::Stroke::new(5.0, INK)));
             painter.add(egui::Shape::line(points, egui::Stroke::new(3.0, AXIS[axis])));
         }
@@ -259,13 +253,7 @@ pub(super) fn faces(painter: &egui::Painter, view: &View, editor: &Editor, ray: 
 }
 
 /// The box of faces round one form (see [`faces`]).
-pub(super) fn faces_of(
-    painter: &egui::Painter,
-    view: &View,
-    placed: &Placed,
-    stand: &Stand,
-    ray: Option<Vec3>,
-) {
+pub(super) fn faces_of(painter: &egui::Painter, view: &View, placed: &Placed, stand: &Stand, ray: Option<Vec3>) {
     let placed = *placed;
     let (middle, half) = stand.case(&placed);
     // With no cursor in the view, the way it faces now is the one chosen.
@@ -290,8 +278,7 @@ pub(super) fn faces_of(
             continue;
         };
         let fill = if f == chosen { CHOSEN } else { OTHER };
-        let stroke =
-            if f == now { egui::Stroke::new(2.5, NOW) } else { egui::Stroke::new(1.0, WHITE) };
+        let stroke = if f == now { egui::Stroke::new(2.5, NOW) } else { egui::Stroke::new(1.0, WHITE) };
         painter.add(egui::Shape::convex_polygon(corners, fill, stroke));
     }
     if let Some(at) = point(face(chosen).0) {

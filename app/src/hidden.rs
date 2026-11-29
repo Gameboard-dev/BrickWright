@@ -17,8 +17,7 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
     if options.screenshot.is_none() && !measures && !options.claude {
         return Ok(());
     }
-    let gpu = pollster::block_on(Gpu::hidden(options.software()))
-        .map_err(|e| crate::shell::trouble(&e))?;
+    let gpu = pollster::block_on(Gpu::hidden(options.software())).map_err(|e| crate::shell::trouble(&e))?;
     let mut renderer = Renderer::new(&gpu, Offscreen::FORMAT);
     // What moves is drawn at a set time, so that a picture is the same
     // each time it is drawn.
@@ -64,16 +63,13 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
     shell.camera(&gpu, &mut renderer);
     let (bricks, faces) = shell.stage.counts();
     let ms = format!("{:.0}", start.elapsed().as_secs_f64() * 1000.0);
-    let built =
-        text::words!("run", "built", bricks = bricks, faces = faces, ms = ms, card = gpu.name);
+    let built = text::words!("run", "built", bricks = bricks, faces = faces, ms = ms, card = gpu.name);
     crate::log("info", &built);
 
     if let Some(path) = &options.screenshot {
-        let png =
-            shell.picture(&gpu, &mut renderer, Offscreen::FORMAT, options.size, options.panel)?;
+        let png = shell.picture(&gpu, &mut renderer, Offscreen::FORMAT, options.size, options.panel)?;
         let file = path.display();
-        std::fs::write(path, png)
-            .map_err(|e| text::words!("run", "unwritten_screenshot", file = file, why = e))?;
+        std::fs::write(path, png).map_err(|e| text::words!("run", "unwritten_screenshot", file = file, why = e))?;
         println!("{}", text::words!("run", "screenshot", file = file));
     }
     #[cfg(feature = "dev")]
@@ -102,7 +98,7 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
                     // Long enough for the answer to leave before the program does.
                     std::thread::sleep(std::time::Duration::from_millis(200));
                     break;
-                }
+                },
             };
             let _ = call.answer.send(answer);
         }
@@ -150,13 +146,7 @@ fn bench(
         slowest = at(1.0)
     );
     println!("{timed}");
-    let fullest = text::words!(
-        "run",
-        "bench_fullest",
-        faces = most.faces,
-        tiles = most.tiles,
-        draws = most.draws
-    );
+    let fullest = text::words!("run", "bench_fullest", faces = most.faces, tiles = most.tiles, draws = most.draws);
     println!("{fullest}");
     Ok(())
 }
@@ -183,10 +173,7 @@ fn timed_frame(
         // The window's size, as a window gives it: without it egui lays
         // the panel out on a screen 10000 points tall.
         egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
-                egui::vec2(size.0 as f32, size.1 as f32),
-            )),
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(size.0 as f32, size.1 as f32))),
             ..Default::default()
         },
         0.0,
@@ -226,10 +213,7 @@ fn rest_test(
         // What was let go is given back to the system once the card is done.
         let _ = gpu.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
         let (pid, seconds) = (std::process::id(), REST_HOLD);
-        println!(
-            "{}",
-            text::words!("run", "rest_state", state = state, seconds = seconds, pid = pid)
-        );
+        println!("{}", text::words!("run", "rest_state", state = state, seconds = seconds, pid = pid));
         std::thread::sleep(std::time::Duration::from_secs(REST_HOLD));
     };
     hold("awake");

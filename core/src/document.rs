@@ -41,9 +41,8 @@ pub const UPRIGHT: Turn = [0.0, 0.0, 0.0, 1.0];
 /// https://en.wikipedia.org/wiki/Quaternions_and_spatial_rotation#Using_quaternions_as_rotations
 pub fn turned(turn: Turn, v: [f32; 3]) -> [f32; 3] {
     let (q, w) = ([turn[0], turn[1], turn[2]], turn[3]);
-    let cross = |a: [f32; 3], b: [f32; 3]| {
-        [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-    };
+    let cross =
+        |a: [f32; 3], b: [f32; 3]| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
     // v + 2 q x (q x v + w v)
     let inner = cross(q, v);
     let outer = cross(q, [inner[0] + w * v[0], inner[1] + w * v[1], inner[2] + w * v[2]]);
@@ -96,9 +95,7 @@ impl Grid {
     /// world's lattice.
     fn settle(&mut self) {
         self.turn = sound(self.turn);
-        self.at =
-            self.at
-                .map(|v| if v.is_finite() { v.clamp(-(REACH as f32), REACH as f32) } else { 0.0 });
+        self.at = self.at.map(|v| if v.is_finite() { v.clamp(-(REACH as f32), REACH as f32) } else { 0.0 });
     }
 }
 
@@ -247,8 +244,7 @@ impl Placed {
     /// turned: the axis of its grid, and whether the high end of it.
     fn side(&self, own: usize, high: bool) -> (usize, bool) {
         let turn = ORIENTATIONS[self.quarter as usize % 24];
-        let axis =
-            (0..3).find(|&i| turn.axis[i] as usize == own).expect("every axis goes somewhere");
+        let axis = (0..3).find(|&i| turn.axis[i] as usize == own).expect("every axis goes somewhere");
         // A side that is flipped is the other side of the box.
         let flipped = self.flip >> own & 1 == 1;
         (axis, high ^ flipped ^ (turn.flip >> axis & 1 == 1))
@@ -325,16 +321,7 @@ impl Document {
         let id = self.next;
         self.next += 1;
         let at = at.map(|v| v.clamp(-REACH, REACH));
-        self.forms.push(Placed {
-            id,
-            grid,
-            form,
-            at,
-            quarter: UNTURNED,
-            flip: 0,
-            colour,
-            material: 0,
-        });
+        self.forms.push(Placed { id, grid, form, at, quarter: UNTURNED, flip: 0, colour, material: 0 });
         Some(id)
     }
 
@@ -394,10 +381,11 @@ impl Document {
         let mut out = Vec::new();
         for grid in self.grids.iter().filter(|grid| grid.is_level()) {
             let at = grid.at.map(|v| v as i32);
-            out.extend(self.grid_bricks(grid.id).into_iter().map(|brick| Brick {
-                min: std::array::from_fn(|a| brick.min[a] + at[a]),
-                ..brick
-            }));
+            out.extend(
+                self.grid_bricks(grid.id)
+                    .into_iter()
+                    .map(|brick| Brick { min: std::array::from_fn(|a| brick.min[a] + at[a]), ..brick }),
+            );
         }
         out
     }
@@ -406,10 +394,12 @@ impl Document {
     pub fn grid_bricks(&self, grid: u32) -> Vec<Brick> {
         let mut out = Vec::new();
         for placed in self.on_grid(grid) {
-            out.extend(placed.bricks().into_iter().map(|brick| Brick {
-                min: std::array::from_fn(|a| brick.min[a] + placed.at[a]),
-                ..brick
-            }));
+            out.extend(
+                placed
+                    .bricks()
+                    .into_iter()
+                    .map(|brick| Brick { min: std::array::from_fn(|a| brick.min[a] + placed.at[a]), ..brick }),
+            );
         }
         out
     }
@@ -422,9 +412,7 @@ impl Document {
             let at = placed.at;
             ([0, 1, 2].map(|a| low[a] + at[a]), [0, 1, 2].map(|a| high[a] + at[a]))
         });
-        boxes.reduce(|(low, high), (l, h)| {
-            ([0, 1, 2].map(|a| low[a].min(l[a])), [0, 1, 2].map(|a| high[a].max(h[a])))
-        })
+        boxes.reduce(|(low, high), (l, h)| ([0, 1, 2].map(|a| low[a].min(l[a])), [0, 1, 2].map(|a| high[a].max(h[a]))))
     }
 
     /// The lowest point in the world of everything on a grid: what rests on
@@ -457,8 +445,7 @@ mod tests {
         Form::Cube(Cube { width, depth, height, ..Default::default() })
     }
 
-    const QUARTER_Z: Turn =
-        [0.0, 0.0, std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2];
+    const QUARTER_Z: Turn = [0.0, 0.0, std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2];
 
     /// A block made from a plane in the frame of a form's bricks takes
     /// the side of the plane asked for, however the form is turned and
@@ -509,8 +496,7 @@ mod tests {
     #[test]
     fn forms_keep_their_ids_and_an_empty_grid_goes() {
         let mut document = Document::default();
-        let (a, b) =
-            (document.add_grid([0.0; 3], UPRIGHT), document.add_grid([50.0, 0.0, 0.0], UPRIGHT));
+        let (a, b) = (document.add_grid([0.0; 3], UPRIGHT), document.add_grid([50.0, 0.0, 0.0], UPRIGHT));
         let first = document.add(cube(2, 2, 2), a, [0; 3], UNPAINTED).unwrap();
         let second = document.add(cube(2, 2, 2), a, [9, 0, 0], UNPAINTED).unwrap();
         let third = document.add(cube(2, 2, 2), b, [0; 3], UNPAINTED).unwrap();
@@ -585,8 +571,7 @@ mod tests {
         assert_eq!(kept(grid.turn, grid.at), [1.0, -3.0, 8.0], "dragged, it keeps to it");
         document.change_grid(0, |grid| grid.at = [1.0, -3.0, 8.0]);
         assert!(document.grid(0).unwrap().is_level());
-        document
-            .change_grid(0, |grid| (grid.turn, grid.at) = ([0.0, 0.0, 3.0, 3.0], [1.4, -2.6, 7.5]));
+        document.change_grid(0, |grid| (grid.turn, grid.at) = ([0.0, 0.0, 3.0, 3.0], [1.4, -2.6, 7.5]));
         let grid = *document.grid(0).unwrap();
         assert!((grid.turn[2] - QUARTER_Z[2]).abs() < 1e-6, "made of length one");
         assert_eq!(grid.at, [1.4, -2.6, 7.5], "a turned grid is free");
@@ -601,8 +586,7 @@ mod tests {
     #[test]
     fn level_grids_are_the_worlds_bricks_and_turned_grids_keep_theirs() {
         let mut document = Document::default();
-        let (level, turned) =
-            (document.add_grid([10.0, 20.0, 30.0], UPRIGHT), document.add_grid([0.0; 3], UPRIGHT));
+        let (level, turned) = (document.add_grid([10.0, 20.0, 30.0], UPRIGHT), document.add_grid([0.0; 3], UPRIGHT));
         document.add(cube(2, 2, 2), level, [5, 0, 0], [1, 2, 3, 255]);
         document.add(cube(2, 2, 2), turned, [0, 7, 0], [4, 5, 6, 255]);
         document.change_grid(turned, |grid| grid.turn = QUARTER_Z);
@@ -630,12 +614,10 @@ mod tests {
         assert_eq!(after.bounds(), ([-1, -3, 0], [1, 3, 1]));
         let bricks = after.bricks();
         let low: [i32; 3] = std::array::from_fn(|a| bricks.iter().map(|b| b.min[a]).min().unwrap());
-        let high: [i32; 3] =
-            std::array::from_fn(|a| bricks.iter().map(|b| b.max()[a]).max().unwrap());
+        let high: [i32; 3] = std::array::from_fn(|a| bricks.iter().map(|b| b.max()[a]).max().unwrap());
         assert_eq!((low, high), after.bounds(), "the box is the bricks' box");
         // The handle that was on the high x side is on the high y side.
-        let width =
-            |handles: Vec<Handle>| handles.into_iter().find(|h| h.setting == 0 && h.high).unwrap();
+        let width = |handles: Vec<Handle>| handles.into_iter().find(|h| h.setting == 0 && h.high).unwrap();
         assert_eq!((width(before.handles()).axis, width(after.handles()).axis), (0, 1));
         // Four quarter turns are none.
         let mut turned = after;
@@ -670,9 +652,8 @@ mod tests {
             let across = |brick: Brick| {
                 let mut min = brick.min;
                 min[axis] = twice - brick.min[axis] - brick.ext[axis] as i32;
-                let shape = (0..8u8)
-                    .filter(|c| brick.shape >> c & 1 == 1)
-                    .fold(0, |mask, c| mask | 1 << (c ^ 1 << axis));
+                let shape =
+                    (0..8u8).filter(|c| brick.shape >> c & 1 == 1).fold(0, |mask, c| mask | 1 << (c ^ 1 << axis));
                 Brick { min, shape, ..brick }
             };
             bricks.into_iter().map(across).collect()
@@ -682,10 +663,7 @@ mod tests {
         document.change(0, |placed| placed.flip = 0b100);
         let flipped = document.forms()[0];
         assert_eq!(flipped.bounds(), plain.bounds());
-        assert_eq!(
-            cells(&flipped),
-            crate::merge::digest(&image(plain.bricks(), 2, low[2] + high[2]))
-        );
+        assert_eq!(cells(&flipped), crate::merge::digest(&image(plain.bricks(), 2, low[2] + high[2])));
         assert_ne!(cells(&flipped), cells(&plain));
         // Along x it is its own mirror image already, so nothing changes.
         let mut same = Document::of(arch);

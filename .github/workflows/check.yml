@@ -70,7 +70,12 @@ jobs:
         with:
           persist-credentials: false
       - name: Rust
-        run: rustup toolchain install 1.99.1 --profile minimal && rustup default 1.99.1 && rustup target add wasm32-unknown-unknown
+        run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt && rustup default 1.99.1 && rustup target add wasm32-unknown-unknown
+      # The code is laid out as rustfmt.toml says, everywhere: a change
+      # that isn't is refused here, so that layout never shows up as part
+      # of another change.
+      - name: Layout
+        run: cargo fmt --all --check
       - name: Check the web page
         env:
           RUSTFLAGS: -D warnings

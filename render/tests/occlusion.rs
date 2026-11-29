@@ -57,8 +57,7 @@ fn a_flat_floor_of_many_bricks_and_the_ground_are_evenly_open() {
     let middle = (SIZE.0 / 4, SIZE.1 / 4);
     let far = (SIZE.0 * 3 / 4, SIZE.1 * 3 / 4);
     for bricks in [&floor[..], &[]] {
-        let (open, plain) =
-            (drawn(&gpu, bricks, &camera, true), drawn(&gpu, bricks, &camera, false));
+        let (open, plain) = (drawn(&gpu, bricks, &camera, true), drawn(&gpu, bricks, &camera, false));
         let most = most_apart(&open, &plain, middle, far);
         assert!(most == 0, "{} bricks: {most} levels apart", bricks.len());
     }

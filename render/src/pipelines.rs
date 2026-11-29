@@ -111,18 +111,10 @@ macro_rules! joined {
 pub(crate) const BRICK: &str = joined!("shaders/materials.wgsl", "shaders/brick.wgsl");
 /// The same with the screen-space reflections (see `ssr.rs`), reading the
 /// picture's depth drawn with one sample a pixel, or with several.
-const REFLECTIONS_ONE: &str = joined!(
-    "shaders/materials.wgsl",
-    "shaders/brick.wgsl",
-    "shaders/depth_one.wgsl",
-    "shaders/ssr.wgsl"
-);
-const REFLECTIONS_SAMPLES: &str = joined!(
-    "shaders/materials.wgsl",
-    "shaders/brick.wgsl",
-    "shaders/depth_samples.wgsl",
-    "shaders/ssr.wgsl"
-);
+const REFLECTIONS_ONE: &str =
+    joined!("shaders/materials.wgsl", "shaders/brick.wgsl", "shaders/depth_one.wgsl", "shaders/ssr.wgsl");
+const REFLECTIONS_SAMPLES: &str =
+    joined!("shaders/materials.wgsl", "shaders/brick.wgsl", "shaders/depth_samples.wgsl", "shaders/ssr.wgsl");
 const GROUND: &str = joined!("shaders/screen.wgsl", "shaders/ground.wgsl");
 const MARKS: &str = joined!("shaders/marks.wgsl");
 
@@ -189,16 +181,11 @@ pub(crate) fn pipeline(device: &wgpu::Device, recipe: Recipe) -> wgpu::RenderPip
         },
         depth_stencil: recipe.depth,
         multisample: wgpu::MultisampleState { count: recipe.samples, ..Default::default() },
-        fragment: recipe.fragment.as_ref().zip(targets.as_ref()).map(|((entry, _), targets)| {
-            wgpu::FragmentState {
-                module: recipe.module,
-                entry_point: Some(entry),
-                compilation_options: wgpu::PipelineCompilationOptions {
-                    constants: recipe.constants,
-                    ..Default::default()
-                },
-                targets,
-            }
+        fragment: recipe.fragment.as_ref().zip(targets.as_ref()).map(|((entry, _), targets)| wgpu::FragmentState {
+            module: recipe.module,
+            entry_point: Some(entry),
+            compilation_options: wgpu::PipelineCompilationOptions { constants: recipe.constants, ..Default::default() },
+            targets,
         }),
         multiview_mask: None,
         cache: None,
@@ -206,11 +193,7 @@ pub(crate) fn pipeline(device: &wgpu::Device, recipe: Recipe) -> wgpu::RenderPip
 }
 
 /// A shader module from WGSL source.
-pub(crate) fn module(
-    device: &wgpu::Device,
-    label: &str,
-    source: &'static str,
-) -> wgpu::ShaderModule {
+pub(crate) fn module(device: &wgpu::Device, label: &str, source: &'static str) -> wgpu::ShaderModule {
     device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some(label),
         source: wgpu::ShaderSource::Wgsl(source.into()),
@@ -223,8 +206,7 @@ pub(crate) fn layout(
     label: &str,
     entries: &[wgpu::BindGroupLayoutEntry],
 ) -> wgpu::BindGroupLayout {
-    device
-        .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some(label), entries })
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some(label), entries })
 }
 
 /// A 2D texture read by the fragment stage, at `binding`.
@@ -236,11 +218,7 @@ pub(crate) fn texture_entry(
     wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Texture {
-            sample_type,
-            view_dimension: wgpu::TextureViewDimension::D2,
-            multisampled,
-        },
+        ty: wgpu::BindingType::Texture { sample_type, view_dimension: wgpu::TextureViewDimension::D2, multisampled },
         count: None,
     }
 }
@@ -439,23 +417,12 @@ impl Pipelines {
         });
         // In the occlusion's place where there is none: one texel each.
         let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
-        let texel =
-            |label, format| crate::gpu::picture(device, label, (1, 1), format, 1, usage, &[]);
-        let no_occlusion = [
-            texel("no occlusion", crate::occlusion::OCCLUSION),
-            texel("no occlusion depth", DEPTH),
-        ];
+        let texel = |label, format| crate::gpu::picture(device, label, (1, 1), format, 1, usage, &[]);
+        let no_occlusion = [texel("no occlusion", crate::occlusion::OCCLUSION), texel("no occlusion depth", DEPTH)];
         let side = Pipelines::shadow_side(graphics);
-        let (shadow_view, shadow_group) =
-            shadow_map(device, &shadow_layout, &shadow_sampler, side, &no_occlusion);
+        let (shadow_view, shadow_group) = shadow_map(device, &shadow_layout, &shadow_sampler, side, &no_occlusion);
         let occlusion = graphics.occlusion.then(|| {
-            crate::occlusion::Occlusion::new(
-                device,
-                faces.clone(),
-                &ground_shader,
-                &globals_layout,
-                &tile_layout,
-            )
+            crate::occlusion::Occlusion::new(device, faces.clone(), &ground_shader, &globals_layout, &tile_layout)
         });
         let reflections = if samples > 1 { REFLECTIONS_SAMPLES } else { REFLECTIONS_ONE };
         let ssr = crate::ssr::Ssr::new(
@@ -502,13 +469,8 @@ impl Pipelines {
     /// `Renderer::rest`), and the full side makes it again.
     pub fn make_shadow_map(&mut self, device: &wgpu::Device, side: u32) {
         if side != self.shadow_made {
-            (self.shadow_view, self.shadow_group) = shadow_map(
-                device,
-                &self.shadow_layout,
-                &self.shadow_sampler,
-                side,
-                &self.no_occlusion,
-            );
+            (self.shadow_view, self.shadow_group) =
+                shadow_map(device, &self.shadow_layout, &self.shadow_sampler, side, &self.no_occlusion);
             self.shadow_made = side;
         }
     }
@@ -517,11 +479,7 @@ impl Pipelines {
     /// has ambient occlusion: the shadow map, and `maps`' occlusion. Made
     /// again with the maps, which are let go whenever the shadow map is
     /// made again (see `Renderer::rest` and `Renderer::set_graphics`).
-    pub fn lighting_group(
-        &self,
-        device: &wgpu::Device,
-        maps: &crate::occlusion::Maps,
-    ) -> wgpu::BindGroup {
+    pub fn lighting_group(&self, device: &wgpu::Device, maps: &crate::occlusion::Maps) -> wgpu::BindGroup {
         let views = [&self.shadow_view, &maps.occlusion, &maps.depth];
         lighting_group(device, &self.shadow_layout, views, &self.shadow_sampler)
     }
@@ -550,10 +508,7 @@ fn lighting_group(
     [shadow, occlusion, depth]: [&wgpu::TextureView; 3],
     sampler: &wgpu::Sampler,
 ) -> wgpu::BindGroup {
-    let view = |binding, view| wgpu::BindGroupEntry {
-        binding,
-        resource: wgpu::BindingResource::TextureView(view),
-    };
+    let view = |binding, view| wgpu::BindGroupEntry { binding, resource: wgpu::BindingResource::TextureView(view) };
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("lighting"),
         layout,

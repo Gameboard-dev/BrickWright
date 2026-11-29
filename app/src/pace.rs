@@ -72,7 +72,7 @@ impl Pace {
             Way::Screen => {
                 let refreshes = ((at - self.last).as_secs_f64() / period).round().max(1.0);
                 self.time + refreshes * period
-            }
+            },
             Way::Timer => self.tick(at) as f64 * period,
         }
         .rem_euclid(MOVES_EVERY as f64);
@@ -96,7 +96,7 @@ impl Pace {
                 let since = (now - self.opened).as_secs_f64() / self.period;
                 let next = (since.floor() + 1.0) * self.period;
                 Duration::from_secs_f64(next).saturating_sub(now - self.opened)
-            }
+            },
         }
     }
 }
@@ -166,10 +166,7 @@ mod tests {
                 let ((before, from), (after, to)) = (pair[0], pair[1]);
                 let shown = (after - before) as f64 / hz;
                 let moved = step(from, to);
-                assert!(
-                    (moved - shown).abs() < 1e-4,
-                    "{hz} Hz at {from} s: shown {shown} s, moved {moved} s"
-                );
+                assert!((moved - shown).abs() < 1e-4, "{hz} Hz at {from} s: shown {shown} s, moved {moved} s");
             }
         }
     }

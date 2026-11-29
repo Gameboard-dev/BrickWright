@@ -47,10 +47,9 @@ impl Package {
     pub fn files(self, version: &str) -> Vec<String> {
         match self {
             Package::Windows => vec![format!("Brickwright-{version}-windows-x86_64.zip")],
-            Package::Linux => vec![
-                format!("{}.tar.gz", linux::folder(version)),
-                format!("brickwright_{version}_amd64.deb"),
-            ],
+            Package::Linux => {
+                vec![format!("{}.tar.gz", linux::folder(version)), format!("brickwright_{version}_amd64.deb")]
+            },
             Package::Macos => vec![format!("Brickwright-{version}-macos-universal.dmg")],
             Package::Web => vec![format!("Brickwright-{version}-web.html")],
         }
@@ -145,14 +144,9 @@ struct Job<'a> {
 /// on where none is named. Gives the program's path.
 fn build(job: &Job, target: Option<&str>) -> Result<PathBuf, String> {
     let mut command = Command::new(programs::cargo()?);
-    command.current_dir(workspace::root()).args([
-        "build",
-        "--locked",
-        "--profile",
-        "dist",
-        "-p",
-        "brickwright-app",
-    ]);
+    command
+        .current_dir(workspace::root())
+        .args(["build", "--locked", "--profile", "dist", "-p", "brickwright-app"]);
     let mut built = job.target.to_path_buf();
     if let Some(target) = target {
         command.args(["--target", target]);
@@ -174,9 +168,7 @@ fn place(table: &[Placed], program: &Path, into: &Path) -> Result<(), String> {
         let to = into.join(placed.to);
         std::fs::create_dir_all(to.parent().expect("a placed file is in a folder"))
             .and_then(|()| std::fs::copy(&from, &to))
-            .map_err(|e| {
-                words("uncopied", &[("from", &from.display()), ("to", &to.display()), ("why", &e)])
-            })?;
+            .map_err(|e| words("uncopied", &[("from", &from.display()), ("to", &to.display()), ("why", &e)]))?;
         set_mode(&to, placed.mode)?;
     }
     Ok(())
@@ -187,8 +179,7 @@ fn place(table: &[Placed], program: &Path, into: &Path) -> Result<(), String> {
 #[cfg(unix)]
 fn set_mode(file: &Path, mode: u32) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(file, std::fs::Permissions::from_mode(mode))
-        .map_err(|e| unwritten(file, &e))
+    std::fs::set_permissions(file, std::fs::Permissions::from_mode(mode)).map_err(|e| unwritten(file, &e))
 }
 
 #[cfg(not(unix))]
@@ -207,11 +198,7 @@ fn fresh(folder: &Path) -> Result<(), String> {
 
 /// A file made from a template in `packaging/`, with each `{name}` in it
 /// put in for its value.
-fn from_template(
-    template: &str,
-    values: &[(&str, &dyn std::fmt::Display)],
-    to: &Path,
-) -> Result<(), String> {
+fn from_template(template: &str, values: &[(&str, &dyn std::fmt::Display)], to: &Path) -> Result<(), String> {
     let file = workspace::root().join(template);
     // A checkout on Windows may end its lines with CR LF; Debian's control
     // file must end them with LF alone, and the others take either.
@@ -244,8 +231,7 @@ mod tests {
 
     #[test]
     fn the_files_are_named_for_the_version() {
-        let names: Vec<String> =
-            Package::ALL.into_iter().flat_map(|package| package.files("1.2.3")).collect();
+        let names: Vec<String> = Package::ALL.into_iter().flat_map(|package| package.files("1.2.3")).collect();
         assert_eq!(
             names,
             [
@@ -262,9 +248,7 @@ mod tests {
     /// given, for this workspace's version.
     #[test]
     fn the_release_lists_every_file() {
-        let release =
-            std::fs::read_to_string(workspace::root().join(".github/workflows/release.yml"))
-                .unwrap();
+        let release = std::fs::read_to_string(workspace::root().join(".github/workflows/release.yml")).unwrap();
         for package in Package::ALL {
             for name in package.files("<version>") {
                 assert!(release.contains(&format!("#   {name} ")), "release.yml: {name}");
@@ -278,8 +262,7 @@ mod tests {
     #[test]
     fn each_package_holds_the_program_and_its_licences() {
         for (name, table) in tables() {
-            let programs: Vec<&Placed> =
-                table.iter().filter(|p| matches!(p.from, Source::Program)).collect();
+            let programs: Vec<&Placed> = table.iter().filter(|p| matches!(p.from, Source::Program)).collect();
             assert!(programs.len() == 1 && programs[0].mode == 0o755, "{name}");
             for needed in ["LICENSE", NOTICES] {
                 let has = table.iter().any(|p| matches!(p.from, Source::File(f) if f == needed));
@@ -310,10 +293,7 @@ mod tests {
     #[test]
     fn each_package_holds_these_files() {
         let to = |table: &[Placed]| table.iter().map(|p| p.to).collect::<Vec<_>>();
-        assert_eq!(
-            to(windows::ZIP),
-            ["brickwright.exe", "README.md", "LICENSE", "THIRD-PARTY-NOTICES.txt"]
-        );
+        assert_eq!(to(windows::ZIP), ["brickwright.exe", "README.md", "LICENSE", "THIRD-PARTY-NOTICES.txt"]);
         assert_eq!(
             to(linux::TAR),
             [
@@ -351,8 +331,7 @@ mod tests {
     fn the_control_file_is_filled_in() {
         let dir = std::env::temp_dir().join(format!("xtask-control-{}", std::process::id()));
         let to = dir.join("control");
-        let values: [(&str, &dyn std::fmt::Display); 2] =
-            [("version", &"1.2.3"), ("installed_size", &4321)];
+        let values: [(&str, &dyn std::fmt::Display); 2] = [("version", &"1.2.3"), ("installed_size", &4321)];
         from_template(linux::CONTROL, &values, &to).unwrap();
         let control = std::fs::read_to_string(&to).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();

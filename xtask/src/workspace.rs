@@ -15,8 +15,7 @@ pub fn root() -> PathBuf {
 /// the workflows upload from.
 pub fn out() -> Result<PathBuf, String> {
     let out = root().join("out");
-    std::fs::create_dir_all(&out)
-        .map_err(|e| words("unwritten", &[("file", &out.display()), ("why", &e)]))?;
+    std::fs::create_dir_all(&out).map_err(|e| words("unwritten", &[("file", &out.display()), ("why", &e)]))?;
     Ok(out)
 }
 
@@ -45,8 +44,7 @@ pub fn workspace() -> Result<Workspace, String> {
         "--no-deps",
         "--offline",
     ]))?;
-    let said: serde_json::Value =
-        serde_json::from_str(&said).map_err(|e| words("no_metadata", &[("why", &e)]))?;
+    let said: serde_json::Value = serde_json::from_str(&said).map_err(|e| words("no_metadata", &[("why", &e)]))?;
     let missing = |what: &str| {
         let why = format!("no {what}");
         words("no_metadata", &[("why", &why)])
@@ -84,10 +82,7 @@ pub fn checked_version(workspace: &Workspace) -> Result<&str, String> {
         let tag = variable("GITHUB_REF_NAME").unwrap_or_default();
         let tag = tag.to_string_lossy();
         if !is_tag_of(&tag, version) {
-            return Err(words(
-                "tag_not_version",
-                &[("tag", &format!("{tag:?}")), ("version", &version)],
-            ));
+            return Err(words("tag_not_version", &[("tag", &format!("{tag:?}")), ("version", &version)]));
         }
     }
     Ok(version)

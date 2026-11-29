@@ -73,16 +73,12 @@ pub enum Outcome {
 /// guarded by the secret (see [`secret`]), or `open` with none. Returns the
 /// port it took and where tool calls arrive. `wake` is called from the
 /// server thread whenever a call is waiting.
-pub fn serve(
-    port: u16,
-    open: bool,
-    wake: impl Fn() + Send + 'static,
-) -> Result<(u16, Receiver<Call>), String> {
+pub fn serve(port: u16, open: bool, wake: impl Fn() + Send + 'static) -> Result<(u16, Receiver<Call>), String> {
     let secret = match open {
         true => {
             crate::log("warn", &text::words!("mcp", "open"));
             None
-        }
+        },
         false => Some(secret().map_err(|why| text::words!("mcp", "not_started", why = why))?),
     };
     serve_with(port, secret, wake)
@@ -98,13 +94,7 @@ pub fn serve(
 pub fn secret() -> Result<String, String> {
     crate::secret::kept().or_else(|why| match std::env::var(SECRET_VARIABLE).ok() {
         Some(value) => from_variable(value),
-        None => Err(text::words!(
-            "mcp",
-            "no_secret",
-            why = why,
-            variable = SECRET_VARIABLE,
-            fewest = FEWEST
-        )),
+        None => Err(text::words!("mcp", "no_secret", why = why, variable = SECRET_VARIABLE, fewest = FEWEST)),
     })
 }
 
@@ -120,9 +110,7 @@ fn from_variable(value: String) -> Result<String, String> {
     let fit = value.chars().count() >= FEWEST && value.bytes().all(|b| b.is_ascii_graphic());
     match fit {
         true => Ok(value),
-        false => {
-            Err(text::words!("mcp", "short_secret", variable = SECRET_VARIABLE, fewest = FEWEST))
-        }
+        false => Err(text::words!("mcp", "short_secret", variable = SECRET_VARIABLE, fewest = FEWEST)),
     }
 }
 
@@ -154,22 +142,15 @@ fn serve_with(
                     None => (202, String::new()),
                 },
             };
-            let json = tiny_http::Header::from_bytes("Content-Type", "application/json")
-                .expect("a fixed header");
-            let _ = request.respond(
-                tiny_http::Response::from_string(body).with_status_code(status).with_header(json),
-            );
+            let json = tiny_http::Header::from_bytes("Content-Type", "application/json").expect("a fixed header");
+            let _ = request.respond(tiny_http::Response::from_string(body).with_status_code(status).with_header(json));
         }
     });
     Ok((port, arriving))
 }
 
 /// A request's JSON, or the HTTP status and reason it is refused with.
-fn received(
-    request: &mut tiny_http::Request,
-    port: u16,
-    secret: Option<&str>,
-) -> Result<Value, (u16, String)> {
+fn received(request: &mut tiny_http::Request, port: u16, secret: Option<&str>) -> Result<Value, (u16, String)> {
     // The secret as it was sent: its case matters, so it is not lowered.
     let bearer = request
         .headers()
@@ -243,20 +224,18 @@ fn reply(message: &Value, calls: &Sender<Call>, wake: &impl Fn()) -> Option<Valu
             Ok(match answer {
                 Answer::Text(text) => {
                     json!({ "content": [{ "type": "text", "text": text }], "isError": false })
-                }
+                },
                 Answer::Refused(why) => {
                     json!({ "content": [{ "type": "text", "text": why }], "isError": true })
-                }
+                },
                 Answer::Picture(png) => {
                     use base64::Engine;
                     let data = base64::engine::general_purpose::STANDARD.encode(png);
                     json!({ "content": [{ "type": "image", "data": data, "mimeType": "image/png" }], "isError": false })
-                }
+                },
             })
-        }
-        other => Err(
-            json!({ "code": -32601, "message": text::words!("mcp", "no_method", method = other) }),
-        ),
+        },
+        other => Err(json!({ "code": -32601, "message": text::words!("mcp", "no_method", method = other) })),
     };
     Some(match result {
         Ok(result) => json!({ "jsonrpc": "2.0", "id": id, "result": result }),
@@ -268,8 +247,7 @@ fn reply(message: &Value, calls: &Sender<Call>, wake: &impl Fn()) -> Option<Valu
 /// written into the descriptions from the settings tables: a new form or
 /// setting is listed here with no change to the JSON.
 pub fn tools() -> Value {
-    let mut tools: Value =
-        serde_json::from_str(include_str!("../mcp/tools.json")).expect("tools.json parses");
+    let mut tools: Value = serde_json::from_str(include_str!("../mcp/tools.json")).expect("tools.json parses");
     let mut forms = format!(" {}", text::words!("mcp", "forms"));
     for key in Form::KEYS {
         let form = Form::new(key).expect("a listed form");
@@ -278,10 +256,8 @@ pub fn tools() -> Value {
             // As JSON writes it: a number, a choice's word in quotes, or
             // true and false.
             let usual = saves::value_out(setting.kind, setting.usual);
-            let range =
-                text::words!("mcp", "usually", kind = saves::wanted(setting.kind), usual = usual);
-            forms +=
-                &format!(" {} ({range}): {}", setting.key, text::setting(key, setting.key, "help"));
+            let range = text::words!("mcp", "usually", kind = saves::wanted(setting.kind), usual = usual);
+            forms += &format!(" {} ({range}): {}", setting.key, text::setting(key, setting.key, "help"));
         }
     }
     for tool in tools.as_array_mut().into_iter().flatten() {
@@ -308,11 +284,8 @@ pub fn call(editor: &mut Editor, tool: &str, arguments: &Value) -> Outcome {
             Ok(text::words!("mcp", "removed", id = id))
         }),
         "undo" | "redo" => keys(arguments, &[]).and_then(|_| {
-            let (command, able) = if tool == "undo" {
-                (Command::Undo, editor.can_undo())
-            } else {
-                (Command::Redo, editor.can_redo())
-            };
+            let (command, able) =
+                if tool == "undo" { (Command::Undo, editor.can_undo()) } else { (Command::Redo, editor.can_redo()) };
             editor.apply(command)?;
             Ok(match able {
                 true => text::words!("mcp", "done", tool = tool),
@@ -320,9 +293,7 @@ pub fn call(editor: &mut Editor, tool: &str, arguments: &Value) -> Outcome {
             })
         }),
         "screenshot" => match keys(arguments, &["panel"]) {
-            Ok(_) => {
-                return Outcome::Screenshot { panel: arguments["panel"].as_bool().unwrap_or(false) }
-            }
+            Ok(_) => return Outcome::Screenshot { panel: arguments["panel"].as_bool().unwrap_or(false) },
             Err(why) => Err(why),
         },
         "quit" => return Outcome::Quit,
@@ -365,9 +336,7 @@ fn add(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
     // Adding the form and setting it up are one step of undo, and a call
     // does all it was asked or nothing.
     let (id, before) = editor.all_or_nothing(|editor| {
-        let id = editor
-            .apply(Command::Add { form: form.into(), grid, at })?
-            .expect("an added form has an id");
+        let id = editor.apply(Command::Add { form: form.into(), grid, at })?.expect("an added form has an id");
         let before = editor.document.get(id).expect("just added").form;
         for command in changes(editor, id, arguments)? {
             editor.apply_more(command)?;
@@ -378,10 +347,7 @@ fn add(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
 }
 
 fn update(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
-    keys(
-        arguments,
-        &["id", "at", "quarter", "flip", "own_grid", "colour", "material", "settings"],
-    )?;
+    keys(arguments, &["id", "at", "quarter", "flip", "own_grid", "colour", "material", "settings"])?;
     let id = id(arguments)?;
     let mut commands = changes(editor, id, arguments)?;
     let before = editor.document.get(id).expect("found by changes").form;
@@ -390,7 +356,7 @@ fn update(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
         commands.push(Command::Move { id, at });
     }
     match arguments.get("own_grid").map(Value::as_bool) {
-        None | Some(Some(false)) => {}
+        None | Some(Some(false)) => {},
         Some(Some(true)) => commands.push(Command::OwnGrid { id }),
         Some(None) => return Err(text::words!("mcp", "own_grid")),
     }
@@ -435,10 +401,7 @@ fn one_step(editor: &mut Editor, commands: Vec<Command>) -> Result<(), String> {
 }
 
 fn grid_id(value: &Value) -> Result<u32, String> {
-    value
-        .as_u64()
-        .and_then(|grid| u32::try_from(grid).ok())
-        .ok_or_else(|| text::words!("mcp", "grid"))
+    value.as_u64().and_then(|grid| u32::try_from(grid).ok()).ok_or_else(|| text::words!("mcp", "grid"))
 }
 
 /// The commands that set a form's settings, colour and orientation from a
@@ -459,21 +422,15 @@ fn changes(editor: &Editor, id: u32, arguments: &Value) -> Result<Vec<Command>, 
         commands.push(Command::Shape { id, form: shaped });
     }
     if let Some(colour) = arguments.get("colour") {
-        let colour = colour
-            .as_str()
-            .and_then(saves::colour_in)
-            .ok_or_else(|| text::words!("mcp", "colour"))?;
+        let colour = colour.as_str().and_then(saves::colour_in).ok_or_else(|| text::words!("mcp", "colour"))?;
         commands.push(Command::Paint { id, colour });
     }
     if let Some(material) = arguments.get("material") {
         use crate::export::{material_name, MATERIALS};
         let known = |material: &u64| (*material as usize) < MATERIALS.len();
         let material = material.as_u64().filter(known).ok_or_else(|| {
-            let list: Vec<String> = MATERIALS
-                .iter()
-                .enumerate()
-                .map(|(i, m)| format!("{i} {}", material_name(m.0)))
-                .collect();
+            let list: Vec<String> =
+                MATERIALS.iter().enumerate().map(|(i, m)| format!("{i} {}", material_name(m.0))).collect();
             text::words!("mcp", "material", materials = list.join(", "))
         })?;
         commands.push(Command::Material { id, material: material as u8 });
@@ -504,8 +461,7 @@ fn settled(editor: &Editor, id: u32, before: Form, arguments: &Value) -> String 
     let form = placed.form;
     let said = |(index, setting): (usize, &Setting)| {
         let value = |form: &Form| saves::value_out(setting.kind, form.get(index));
-        let asked =
-            arguments["settings"].get(setting.key).cloned().unwrap_or_else(|| value(&before));
+        let asked = arguments["settings"].get(setting.key).cloned().unwrap_or_else(|| value(&before));
         let built = value(&form);
         let words = text::words!(
             "mcp",
@@ -540,10 +496,14 @@ mod tests {
     #[test]
     fn forms_are_added_changed_and_removed_through_the_tools() {
         let mut editor = Editor::default();
-        let said = tool(&mut editor, "add_form", json!({"form": "circle", "at": [5, 0, 0], "colour": "#ff0000", "settings": {"radius": 40, "depth": 4}})).unwrap();
+        let said = tool(
+            &mut editor,
+            "add_form",
+            json!({"form": "circle", "at": [5, 0, 0], "colour": "#ff0000", "settings": {"radius": 40, "depth": 4}}),
+        )
+        .unwrap();
         assert_eq!(said, text::words!("mcp", "added", id = 0));
-        let workspace: Value =
-            serde_json::from_str(&tool(&mut editor, "get_workspace", json!({})).unwrap()).unwrap();
+        let workspace: Value = serde_json::from_str(&tool(&mut editor, "get_workspace", json!({})).unwrap()).unwrap();
         let form = &workspace["forms"][0];
         // With no grid named, the form has a level grid of its own at `at`.
         assert_eq!(
@@ -551,18 +511,10 @@ mod tests {
             (&json!("circle"), &json!([0, 0, 0]), &json!("#ff0000ff"))
         );
         assert_eq!(workspace["grids"][0]["at"], json!([5.0, 0.0, 0.0]));
-        assert_eq!(
-            (&form["settings"]["radius"], &form["settings"]["depth"]),
-            (&json!(40), &json!(4))
-        );
+        assert_eq!((&form["settings"]["radius"], &form["settings"]["depth"]), (&json!(40), &json!(4)));
         assert!(workspace["bricks"].as_u64().unwrap() > 50);
 
-        tool(
-            &mut editor,
-            "update_form",
-            json!({"id": 0, "settings": {"depth": 9}, "at": [0, 0, 3]}),
-        )
-        .unwrap();
+        tool(&mut editor, "update_form", json!({"id": 0, "settings": {"depth": 9}, "at": [0, 0, 3]})).unwrap();
         let placed = editor.document.get(0).unwrap();
         assert_eq!((placed.at, placed.form.get(2)), ([0, 0, 3], 9));
         // One call is one step of undo, and adding with settings is too.
@@ -582,27 +534,18 @@ mod tests {
     fn grids_are_turned_freely_and_forms_by_quarters() {
         let mut editor = Editor::default();
         tool(&mut editor, "add_form", json!({"form": "cube"})).unwrap();
-        let said =
-            tool(&mut editor, "add_form", json!({"form": "circle", "grid": 0, "quarter": 2}))
-                .unwrap();
+        let said = tool(&mut editor, "add_form", json!({"form": "circle", "grid": 0, "quarter": 2})).unwrap();
         assert_eq!(said, text::words!("mcp", "added", id = 1));
         let (cube, circle) = (*editor.document.get(0).unwrap(), *editor.document.get(1).unwrap());
         assert_eq!((circle.grid, circle.quarter), (0, 2));
         tool(&mut editor, "update_form", json!({"id": 1, "flip": [false, false, true]})).unwrap();
         let circle = *editor.document.get(1).unwrap();
         assert_eq!(circle.flip, 0b100);
-        assert!(
-            circle.at[0] + circle.bounds().0[0] > cube.bounds().1[0],
-            "set down clear of the cube"
-        );
+        assert!(circle.at[0] + circle.bounds().0[0] > cube.bounds().1[0], "set down clear of the cube");
 
         // A grid takes any turn and any place, and both in one step of undo.
-        tool(
-            &mut editor,
-            "update_grid",
-            json!({"grid": 0, "turn": [0, 0, 0.3, 0.9539], "at": [1.5, 2.25, 10]}),
-        )
-        .unwrap();
+        tool(&mut editor, "update_grid", json!({"grid": 0, "turn": [0, 0, 0.3, 0.9539], "at": [1.5, 2.25, 10]}))
+            .unwrap();
         let grid = *editor.document.grid(0).unwrap();
         assert!(!grid.is_level() && grid.at == [1.5, 2.25, 10.0], "{grid:?}");
         assert!(workspace_of(&mut editor)["bricks"].as_u64().unwrap() > 50, "turned grids count");
@@ -636,27 +579,18 @@ mod tests {
         // What was built as asked is not said; the rise is, with why.
         let rise = |asked: i64, built: i64| {
             let why = text::setting("arch", "rise", "limit");
-            let words = text::words!(
-                "mcp",
-                "settled",
-                why = why,
-                setting = "rise",
-                asked = asked,
-                built = built
-            );
+            let words = text::words!("mcp", "settled", why = why, setting = "rise", asked = asked, built = built);
             format!(" {words}")
         };
         assert_eq!(said, text::words!("mcp", "added", id = 0) + &rise(12, 20));
-        let workspace: Value =
-            serde_json::from_str(&tool(&mut editor, "get_workspace", json!({})).unwrap()).unwrap();
+        let workspace: Value = serde_json::from_str(&tool(&mut editor, "get_workspace", json!({})).unwrap()).unwrap();
         let settings = &workspace["forms"][0]["settings"];
         assert_eq!(settings["rise"], json!(20), "the setting is what was built");
         assert_eq!(settings["kind"], json!("pointed"), "a choice is given as its word");
 
         // A setting that was not named is said too: here the span is
         // changed, and the rise moves.
-        let said =
-            tool(&mut editor, "update_form", json!({"id": 0, "settings": {"span": 60}})).unwrap();
+        let said = tool(&mut editor, "update_form", json!({"id": 0, "settings": {"span": 60}})).unwrap();
         assert_eq!(said, text::words!("mcp", "changed", id = 0) + &rise(20, 30));
     }
 
@@ -692,8 +626,7 @@ mod tests {
             ("format_disk", json!({})),
         ];
         for (name, arguments) in wrong {
-            let said = tool(&mut editor, name, arguments.clone())
-                .expect_err(&format!("{name} {arguments}"));
+            let said = tool(&mut editor, name, arguments.clone()).expect_err(&format!("{name} {arguments}"));
             assert!(said.len() > 15, "{name}: {said}");
             assert_eq!(editor.document, before, "{name} {arguments} changed something");
         }
@@ -702,27 +635,17 @@ mod tests {
     #[test]
     fn the_tools_list_every_form_and_setting_from_the_tables() {
         let tools = tools();
-        let described = tools.as_array().unwrap().iter().find(|t| t["name"] == "add_form").unwrap()
-            ["description"]
+        let described = tools.as_array().unwrap().iter().find(|t| t["name"] == "add_form").unwrap()["description"]
             .as_str()
             .unwrap()
             .to_string();
         for key in Form::KEYS {
             for setting in Form::new(key).unwrap().settings() {
-                assert!(
-                    described.contains(&format!(" {} (", setting.key)),
-                    "{key}.{} is not described",
-                    setting.key
-                );
+                assert!(described.contains(&format!(" {} (", setting.key)), "{key}.{} is not described", setting.key);
             }
         }
         for tool in tools.as_array().unwrap() {
-            assert_eq!(
-                tool["inputSchema"]["additionalProperties"],
-                json!(false),
-                "{}",
-                tool["name"]
-            );
+            assert_eq!(tool["inputSchema"]["additionalProperties"], json!(false), "{}", tool["name"]);
         }
     }
 
@@ -764,8 +687,7 @@ mod tests {
         std::thread::spawn(move || {
             let mut editor = Editor::default();
             for call in calls {
-                if let Outcome::Done(answer) = super::call(&mut editor, &call.tool, &call.arguments)
-                {
+                if let Outcome::Done(answer) = super::call(&mut editor, &call.tool, &call.arguments) {
                     let _ = call.answer.send(answer);
                 }
             }
@@ -777,32 +699,16 @@ mod tests {
             json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).to_string()
         };
 
-        let started =
-            post(port, &good, &asked("initialize", json!({"protocolVersion": "2025-06-18"})));
-        assert!(
-            started.starts_with("HTTP/1.1 200") && started.contains("\"brickwright\""),
-            "{started}"
-        );
+        let started = post(port, &good, &asked("initialize", json!({"protocolVersion": "2025-06-18"})));
+        assert!(started.starts_with("HTTP/1.1 200") && started.contains("\"brickwright\""), "{started}");
         assert!(post(port, &good, &asked("tools/list", json!({}))).contains("add_form"));
-        let added = post(
-            port,
-            &good,
-            &asked("tools/call", json!({"name": "add_form", "arguments": {"form": "cube"}})),
-        );
+        let added = post(port, &good, &asked("tools/call", json!({"name": "add_form", "arguments": {"form": "cube"}})));
         let said = text::words!("mcp", "added", id = 0);
         assert!(added.contains(&said) && added.contains("\"isError\":false"), "{added}");
-        let refused = post(
-            port,
-            &good,
-            &asked("tools/call", json!({"name": "add_form", "arguments": {"form": "x"}})),
-        );
+        let refused = post(port, &good, &asked("tools/call", json!({"name": "add_form", "arguments": {"form": "x"}})));
         assert!(refused.contains("\"isError\":true"), "{refused}");
         assert!(post(port, &good, &asked("no/such", json!({}))).contains("-32601"));
-        let notified = post(
-            port,
-            &good,
-            &json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string(),
-        );
+        let notified = post(port, &good, &json!({"jsonrpc": "2.0", "method": "notifications/initialized"}).to_string());
         assert!(notified.starts_with("HTTP/1.1 202"), "{notified}");
 
         let body = asked("tools/list", json!({}));
@@ -812,10 +718,7 @@ mod tests {
         assert!(post(port, rebound, &body).starts_with("HTTP/1.1 403"));
         // Without the secret, with another, or with it in another case.
         let json = "Content-Type: application/json\r\n";
-        let others = [
-            "Authorization: Bearer nope\r\n",
-            "Authorization: Bearer 0123456789ABCDEF0123456789abcdef\r\n",
-        ];
+        let others = ["Authorization: Bearer nope\r\n", "Authorization: Bearer 0123456789ABCDEF0123456789abcdef\r\n"];
         for wrong in [""].into_iter().chain(others) {
             let headers = format!("{host}{wrong}{json}");
             assert!(post(port, &headers, &body).starts_with("HTTP/1.1 401"), "{wrong}");
@@ -832,8 +735,7 @@ mod tests {
     #[test]
     fn an_open_server_takes_requests_with_no_secret() {
         let (port, _calls) = serve_with(0, None, || ()).unwrap();
-        let body =
-            json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}).to_string();
+        let body = json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}).to_string();
         let local = format!("Host: 127.0.0.1:{port}\r\nContent-Type: application/json\r\n");
         assert!(post(port, &local, &body).starts_with("HTTP/1.1 200"));
         let rebound = "Host: evil.example\r\nContent-Type: application/json\r\n";

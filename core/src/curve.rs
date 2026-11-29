@@ -54,9 +54,7 @@ pub fn drawn(towards: &[[f64; 3]], closed: bool) -> Vec<Point> {
     let pieces: Vec<[[f64; 3]; 3]> = match (count, closed) {
         (0 | 1, _) => return points.iter().map(|point| [point[0], point[1]]).collect(),
         (2, _) => vec![[weighted(0), middle(0, 1), weighted(1)]],
-        (_, true) => (0..count)
-            .map(|at| [middle(at + count - 1, at), weighted(at), middle(at, at + 1)])
-            .collect(),
+        (_, true) => (0..count).map(|at| [middle(at + count - 1, at), weighted(at), middle(at, at + 1)]).collect(),
         (_, false) => (1..count - 1)
             .map(|at| {
                 let from = if at == 1 { weighted(0) } else { middle(at - 1, at) };
@@ -71,9 +69,9 @@ pub fn drawn(towards: &[[f64; 3]], closed: bool) -> Vec<Point> {
         for step in 1..FINE {
             let (t, s) = (step as f64 / FINE as f64, 1.0 - step as f64 / FINE as f64);
             let shares = [s * s, 2.0 * s * t, t * t];
-            curve.push(place([0, 1, 2].map(|part| {
-                shares[0] * from[part] + shares[1] * handle[part] + shares[2] * to[part]
-            })));
+            curve.push(place(
+                [0, 1, 2].map(|part| shares[0] * from[part] + shares[1] * handle[part] + shares[2] * to[part]),
+            ));
         }
         // The piece ends where it is to, to the last digit.
         curve.push(place(to));
@@ -196,8 +194,7 @@ mod tests {
             let curve = drawn(&weights, closed);
             for joint in (FINE..curve.len() - 1).step_by(FINE) {
                 let heading = |a: Point, b: Point| (b[1] - a[1]).atan2(b[0] - a[0]);
-                let turn = heading(curve[joint], curve[joint + 1])
-                    - heading(curve[joint - 1], curve[joint]);
+                let turn = heading(curve[joint], curve[joint + 1]) - heading(curve[joint - 1], curve[joint]);
                 let turn = turn.rem_euclid(std::f64::consts::TAU);
                 let turn = turn.min(std::f64::consts::TAU - turn).to_degrees();
                 assert!(turn < 25.0, "closed {closed}: {turn:.1} degrees at {joint}");
@@ -227,10 +224,7 @@ mod tests {
     fn a_place_along_it_is_found_by_its_length() {
         let run = [[0.0, 0.0], [3.0, 4.0], [3.0, 10.0]];
         assert_eq!(length(&run), 11.0);
-        assert_eq!(
-            (along(&run, 0.0), along(&run, 5.0), along(&run, 8.0)),
-            ([0.0, 0.0], [3.0, 4.0], [3.0, 7.0])
-        );
+        assert_eq!((along(&run, 0.0), along(&run, 5.0), along(&run, 8.0)), ([0.0, 0.0], [3.0, 4.0], [3.0, 7.0]));
         assert_eq!(along(&run, 99.0), [3.0, 10.0]);
     }
 }

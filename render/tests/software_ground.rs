@@ -62,23 +62,13 @@ fn the_ground_without_shadows_reads_no_shadow_map_in_software() {
     // as the mean of many: Windows counts a process's time in steps of
     // about 16 ms.
     let frame = |shadows: bool| {
-        let graphics = Graphics {
-            samples: 1,
-            shrink: 1,
-            shadows,
-            soft_shadows: false,
-            occlusion: false,
-            sheen: false,
-        };
+        let graphics = Graphics { samples: 1, shrink: 1, shadows, soft_shadows: false, occlusion: false, sheen: false };
         let mut renderer = Renderer::with(&gpu, Offscreen::FORMAT, graphics);
         let mut draw = || {
             let mut encoder = gpu.device.create_command_encoder(&Default::default());
             renderer.draw(&gpu, &mut encoder, &target.view, size, &camera);
             let sent = gpu.queue.submit([encoder.finish()]);
-            let wait = brickwright_render::wgpu::PollType::Wait {
-                submission_index: Some(sent),
-                timeout: None,
-            };
+            let wait = brickwright_render::wgpu::PollType::Wait { submission_index: Some(sent), timeout: None };
             gpu.device.poll(wait).expect("the frame is finished");
         };
         // The first frame makes the renderer's pictures and draws the

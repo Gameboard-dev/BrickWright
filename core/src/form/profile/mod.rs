@@ -68,8 +68,7 @@ pub fn band(
     if let Some(bricks) = rounded.flatten() {
         return crate::solid::Solid { bricks: crate::merge::merge(bricks), ..Default::default() };
     }
-    let slab =
-        |(from, to, width)| crate::solid::Slab { region: region(width), axis: 2, from, to, colour };
+    let slab = |(from, to, width)| crate::solid::Slab { region: region(width), axis: 2, from, to, colour };
     let slabs = layers(profile != NONE, thickness, depth).into_iter().map(slab).collect();
     crate::solid::Solid::of(slabs)
 }
@@ -90,8 +89,7 @@ mod tests {
             assert_eq!((layers[0].0, layers[layers.len() - 1].1), (0, depth as i32));
             assert!(layers.windows(2).all(|pair| pair[0].1 == pair[1].0 && pair[0].2 != pair[1].2));
             let widths: Vec<i64> = layers.iter().map(|layer| layer.2).collect();
-            let widest =
-                widths.iter().position(|width| *width == thickness).expect("as wide as asked");
+            let widest = widths.iter().position(|width| *width == thickness).expect("as wide as asked");
             assert!(widths[..=widest].windows(2).all(|pair| pair[0] < pair[1]), "{widths:?}");
             assert!(widths[widest..].windows(2).all(|pair| pair[0] > pair[1]), "{widths:?}");
             let mirrored: Vec<i64> = widths.iter().rev().copied().collect();

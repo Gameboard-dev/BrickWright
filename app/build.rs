@@ -79,7 +79,6 @@ fn main() {
     // Explorer shows the group with the lowest number.
     resource(&mut out, RT_GROUP_ICON, 1, &group);
     let path = Path::new(&var("OUT_DIR")).join("icon.res");
-    std::fs::write(&path, out)
-        .unwrap_or_else(|e| panic!("{} could not be written: {e}", path.display()));
+    std::fs::write(&path, out).unwrap_or_else(|e| panic!("{} could not be written: {e}", path.display()));
     println!("cargo:rustc-link-arg-bins={}", path.display());
 }

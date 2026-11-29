@@ -99,10 +99,10 @@ fn linked(path: &str, link: &str) -> Option<String> {
     at.pop();
     for step in link.split('/') {
         match step {
-            "." => {}
+            "." => {},
             ".." => {
                 at.pop()?;
-            }
+            },
             step => at.push(step),
         }
     }
@@ -126,11 +126,9 @@ fn pixels(png: &[u8]) -> Option<egui::ColorImage> {
     let colours: Vec<egui::Color32> = match info.color_type {
         png::ColorType::Rgba => {
             return Some(egui::ColorImage::from_rgba_unmultiplied(size, bytes));
-        }
+        },
         png::ColorType::Rgb => return Some(egui::ColorImage::from_rgb(size, bytes)),
-        png::ColorType::GrayscaleAlpha => {
-            bytes.as_chunks::<2>().0.iter().map(|&[v, a]| gray(v, a)).collect()
-        }
+        png::ColorType::GrayscaleAlpha => bytes.as_chunks::<2>().0.iter().map(|&[v, a]| gray(v, a)).collect(),
         png::ColorType::Grayscale => bytes.iter().map(|&v| gray(v, 255)).collect(),
         png::ColorType::Indexed => return None,
     };
@@ -192,8 +190,7 @@ pub struct Help {
 impl Help {
     /// Opens the window at a page, and at one of its headings.
     pub fn open_at(&mut self, path: &str, heading: Option<&str>) {
-        (self.open, self.page, self.scroll_to) =
-            (true, path.to_string(), heading.map(str::to_string));
+        (self.open, self.page, self.scroll_to) = (true, path.to_string(), heading.map(str::to_string));
     }
 
     pub fn show(&mut self, ctx: &egui::Context) {
@@ -228,22 +225,19 @@ impl Help {
             // The page takes what the outline and the line between leave.
             let page_width = (ui.available_width() - OUTLINE - 24.0).max(200.0);
             ui.horizontal_top(|ui| {
-                egui::ScrollArea::vertical()
-                    .id_salt("help outline")
-                    .max_width(OUTLINE)
-                    .max_height(height)
-                    .show(ui, |ui| {
+                egui::ScrollArea::vertical().id_salt("help outline").max_width(OUTLINE).max_height(height).show(
+                    ui,
+                    |ui| {
                         ui.vertical(|ui| {
                             ui.set_width(OUTLINE);
                             self.outline(ui, "");
                         });
-                    });
+                    },
+                );
                 ui.separator();
-                egui::ScrollArea::vertical()
-                    .id_salt("help page")
-                    .max_width(page_width)
-                    .max_height(height)
-                    .show(ui, |ui| {
+                egui::ScrollArea::vertical().id_salt("help page").max_width(page_width).max_height(height).show(
+                    ui,
+                    |ui| {
                         ui.vertical(|ui| {
                             ui.set_width(page_width);
                             let words = page(&self.page).unwrap_or_default();
@@ -254,7 +248,8 @@ impl Help {
                             let heading = self.scroll_to.take();
                             ui::written_at(ui, words, heading.as_deref(), &mut picture);
                         });
-                    });
+                    },
+                );
             });
         });
         #[cfg(test)]
@@ -267,10 +262,8 @@ impl Help {
     /// The folders and pages under `folder` ("" for all), folders first,
     /// and under the page being read, its headings.
     fn outline(&mut self, ui: &mut egui::Ui, folder: &str) {
-        let inside: Vec<&str> =
-            NOTES.iter().filter_map(|(name, _)| name.strip_prefix(folder)).collect();
-        let mut folders: Vec<&str> =
-            inside.iter().filter_map(|rest| rest.split_once('/')).map(|(f, _)| f).collect();
+        let inside: Vec<&str> = NOTES.iter().filter_map(|(name, _)| name.strip_prefix(folder)).collect();
+        let mut folders: Vec<&str> = inside.iter().filter_map(|rest| rest.split_once('/')).map(|(f, _)| f).collect();
         folders.dedup();
         for sub in folders {
             let path = format!("{folder}{sub}/");
@@ -319,16 +312,17 @@ fn show_picture(
     words: &str,
     link: &str,
 ) {
-    let found = linked(path, link)
-        .and_then(|file| PICTURES.iter().find(|(name, _)| *name == file))
-        .and_then(|&(name, png)| match textures.get(name) {
-            Some(texture) => Some(texture.clone()),
-            None => {
-                let texture = ui.ctx().load_texture(name, pixels(png)?, Default::default());
-                textures.insert(name, texture.clone());
-                Some(texture)
-            }
-        });
+    let found =
+        linked(path, link)
+            .and_then(|file| PICTURES.iter().find(|(name, _)| *name == file))
+            .and_then(|&(name, png)| match textures.get(name) {
+                Some(texture) => Some(texture.clone()),
+                None => {
+                    let texture = ui.ctx().load_texture(name, pixels(png)?, Default::default());
+                    textures.insert(name, texture.clone());
+                    Some(texture)
+                },
+            });
     match found {
         Some(texture) => {
             let picture = egui::Image::new(&texture)
@@ -337,10 +331,10 @@ fn show_picture(
                 .corner_radius(4.0)
                 .alt_text(words);
             ui.add(picture);
-        }
+        },
         None => {
             ui.label(ui::small(words).italics());
-        }
+        },
     }
 }
 
@@ -372,10 +366,7 @@ mod tests {
             for line in words.lines().map(str::trim).filter(|line| line.starts_with("![")) {
                 let link = line.rsplit_once("](").unwrap().1.trim_end_matches(')');
                 let file = linked(name, link).unwrap();
-                assert!(
-                    PICTURES.iter().any(|(p, _)| *p == file),
-                    "{name}: {link} is not in PICTURES"
-                );
+                assert!(PICTURES.iter().any(|(p, _)| *p == file), "{name}: {link} is not in PICTURES");
                 shown.insert(file);
             }
         }
@@ -384,10 +375,7 @@ mod tests {
             let picture = pixels(png).unwrap_or_else(|| panic!("{file} does not read"));
             assert!(picture.size[0] > 0 && picture.size[1] > 0, "{file}");
         }
-        assert_eq!(
-            linked("Forms/Cone", "../../../docs/images/cone.png").unwrap(),
-            "docs/images/cone.png"
-        );
+        assert_eq!(linked("Forms/Cone", "../../../docs/images/cone.png").unwrap(), "docs/images/cone.png");
         assert_eq!(linked("Start here", "../../docs/x.png").unwrap(), "docs/x.png");
         assert_eq!(linked("Start here", "../../../x.png"), None);
     }
@@ -425,8 +413,7 @@ mod tests {
     #[test]
     fn every_list_is_spaced() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let pages =
-            ["README.md", "CONTRIBUTING.md", "SECURITY.md", "ACCESSIBILITY.md", "AGENTS.md"];
+        let pages = ["README.md", "CONTRIBUTING.md", "SECURITY.md", "ACCESSIBILITY.md", "AGENTS.md"];
         let mut files: Vec<(String, String)> = pages
             .iter()
             .map(|name| (name.to_string(), std::fs::read_to_string(root.join(name)).unwrap()))
@@ -459,9 +446,8 @@ mod tests {
         }
         let item = |line: &str| {
             let line = line.trim_start();
-            let numbered = line
-                .split_once(". ")
-                .is_some_and(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+            let numbered =
+                line.split_once(". ").is_some_and(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
             line.starts_with("- ") || line.starts_with("* ") || numbered
         };
         for (name, words) in &files {

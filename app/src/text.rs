@@ -13,9 +13,7 @@ fn text() -> &'static Value {
     // Read once. It is part of the program, so it cannot be missing or
     // hostile; a test checks that it parses and is complete.
     static TEXT: OnceLock<Value> = OnceLock::new();
-    TEXT.get_or_init(|| {
-        serde_json::from_str(include_str!("../languages/en.json")).expect("en.json parses")
-    })
+    TEXT.get_or_init(|| serde_json::from_str(include_str!("../languages/en.json")).expect("en.json parses"))
 }
 
 /// Every string of the language file with its path of keys, as
@@ -24,11 +22,9 @@ fn text() -> &'static Value {
 pub(crate) fn each_string(mut each: impl FnMut(&str, &str)) {
     fn walk(value: &Value, path: &str, each: &mut dyn FnMut(&str, &str)) {
         match value {
-            Value::Object(map) => {
-                map.iter().for_each(|(key, value)| walk(value, &format!("{path}.{key}"), each))
-            }
+            Value::Object(map) => map.iter().for_each(|(key, value)| walk(value, &format!("{path}.{key}"), each)),
             Value::String(words) => each(path, words),
-            _ => {}
+            _ => {},
         }
     }
     walk(text(), "en", &mut each);
@@ -187,8 +183,7 @@ mod tests {
     /// The arguments of a macro or function call, from just after its
     /// opening bracket: split at its own commas, up to its closing bracket.
     fn arguments(code: &str) -> Vec<String> {
-        let (mut parts, mut part, mut depth, mut quoted, mut escaped) =
-            (Vec::new(), String::new(), 0, false, false);
+        let (mut parts, mut part, mut depth, mut quoted, mut escaped) = (Vec::new(), String::new(), 0, false, false);
         for c in code.chars() {
             match (quoted, c) {
                 (true, '\\') if !escaped => escaped = true,
@@ -201,8 +196,8 @@ mod tests {
                 (false, ',') if depth == 0 => {
                     parts.push(std::mem::take(&mut part).trim().to_string());
                     continue;
-                }
-                _ => {}
+                },
+                _ => {},
             }
             part.push(c);
         }
@@ -238,15 +233,13 @@ mod tests {
                 let parts = arguments(&code[at + "words!(".len()..]);
                 // A key worked out as the program runs is not checked, nor
                 // is this test's own search for the macro.
-                let (Some(section), Some(key)) = (
-                    parts.first().and_then(|p| unquoted(p)),
-                    parts.get(1).and_then(|p| unquoted(p)),
-                ) else {
+                let (Some(section), Some(key)) =
+                    (parts.first().and_then(|p| unquoted(p)), parts.get(1).and_then(|p| unquoted(p)))
+                else {
                     continue;
                 };
                 let words = found(&[&section, &key]);
-                let words =
-                    words.unwrap_or_else(|| panic!("{file}: {section}.{key} is not in en.json"));
+                let words = words.unwrap_or_else(|| panic!("{file}: {section}.{key} is not in en.json"));
                 let given: std::collections::BTreeSet<&str> =
                     parts[2..].iter().map(|part| part.split('=').next().unwrap().trim()).collect();
                 assert_eq!(placeholders(&words), given, "{file}: {section}.{key}");
@@ -264,12 +257,8 @@ mod tests {
                 for (at, _) in code.match_indices(&call) {
                     let key = code[at + call.len()..].split('"').next().unwrap();
                     let words = found(&[section, key]);
-                    let words = words
-                        .unwrap_or_else(|| panic!("{file}: {section}.{key} is not in en.json"));
-                    assert!(
-                        placeholders(&words).is_empty(),
-                        "{file}: {section}.{key} has values to put in"
-                    );
+                    let words = words.unwrap_or_else(|| panic!("{file}: {section}.{key} is not in en.json"));
+                    assert!(placeholders(&words).is_empty(), "{file}: {section}.{key} has values to put in");
                     checked += 1;
                 }
             }

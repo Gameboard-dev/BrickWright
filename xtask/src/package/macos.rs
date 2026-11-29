@@ -32,21 +32,14 @@ pub fn make(job: &Job) -> Result<(), String> {
         built.push(build(job, Some(target))?);
     }
     let universal = staging.join("brickwright");
-    run(Command::new(programs::system("lipo"))
-        .args(["-create", "-output"])
-        .arg(&universal)
-        .args(&built))?;
+    run(Command::new(programs::system("lipo")).args(["-create", "-output"]).arg(&universal).args(&built))?;
 
     // The app is laid out in the folder the .dmg is made from.
     let dmg = staging.join("dmg");
     let app = dmg.join("Brickwright.app");
     place(APP, &universal, &dmg)?;
     let contents = app.join("Contents");
-    from_template(
-        "packaging/macos/Info.plist",
-        &[("version", &version)],
-        &contents.join("Info.plist"),
-    )?;
+    from_template("packaging/macos/Info.plist", &[("version", &version)], &contents.join("Info.plist"))?;
 
     // The icon, at each size macOS asks for, from the largest picture.
     let iconset = staging.join("icon.iconset");
@@ -73,9 +66,7 @@ pub fn make(job: &Job) -> Result<(), String> {
     // refused as "damaged", which the user cannot click past. Signed last,
     // once the bundle is complete.
     run(Command::new(programs::system("codesign")).args(["--force", "--sign", "-"]).arg(&app))?;
-    run(Command::new(programs::system("codesign"))
-        .args(["--verify", "--strict", "--verbose=2"])
-        .arg(&app))?;
+    run(Command::new(programs::system("codesign")).args(["--verify", "--strict", "--verbose=2"]).arg(&app))?;
 
     // The link to the Applications folder, which the app is dragged onto.
     link("/Applications", &dmg.join("Applications"))?;

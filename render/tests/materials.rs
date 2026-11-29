@@ -87,9 +87,7 @@ fn a_white_brick_glows_as_in_the_game() {
     let gpu = gpu();
     let camera = beside();
     let white = |intensity| {
-        let bricks = shadowed(|brick| {
-            made_of(Brick { colour: [255, 255, 255, 255], ..brick }, GLOW, intensity)
-        });
+        let bricks = shadowed(|brick| made_of(Brick { colour: [255, 255, 255, 255], ..brick }, GLOW, intensity));
         let picture = draw(&gpu, &mut holding(&gpu, &bricks), &camera);
         colour_at(&picture, &camera, IN_SUN)
     };
@@ -146,8 +144,8 @@ fn plastic_facing_the_sun_keeps_its_colour() {
     let bricks: Vec<Brick> = slabs.iter().map(|(slab, _)| *slab).collect();
     let eye = brickwright_render::Sun::default().to_sun * 160.0;
     let camera = Camera { eye, target: Vec3::ZERO, up: Vec3::Z, fov: Camera::FOV };
-    let [card_picture, matt_picture] = [true, false]
-        .map(|sheen| draw(&gpu, &mut holding_as(&gpu, &bricks, graphics(&gpu, sheen)), &camera));
+    let [card_picture, matt_picture] =
+        [true, false].map(|sheen| draw(&gpu, &mut holding_as(&gpu, &bricks, graphics(&gpu, sheen)), &camera));
     for (slab, middle) in &slabs {
         let paint = [slab.colour[0], slab.colour[1], slab.colour[2]];
         let shown = colour_at(&card_picture, &camera, *middle);
@@ -336,8 +334,7 @@ fn a_hologram_is_seen_through_and_fainter_at_0_than_at_10() {
     let gpu = gpu();
     let camera = facing_the_wall();
     let red = |intensity| {
-        let rgb =
-            colour_at(&hologram_wall(intensity, 0.0, &gpu), &camera, Vec3::new(0.0, -1.0, 20.0));
+        let rgb = colour_at(&hologram_wall(intensity, 0.0, &gpu), &camera, Vec3::new(0.0, -1.0, 20.0));
         rgb[0] as i32 - (rgb[1] as i32 + rgb[2] as i32) / 2
     };
     let (faint, opaque) = (red(0), red(10));
@@ -363,8 +360,7 @@ fn a_hologram_casts_no_shadow() {
         }
         brightness(colour_at(&draw(&gpu, &mut holding(&gpu, &bricks), &camera), &camera, shadow))
     };
-    let (open, plastic, hologram) =
-        (floor_at(None), floor_at(Some(PLASTIC)), floor_at(Some(HOLOGRAM)));
+    let (open, plastic, hologram) = (floor_at(None), floor_at(Some(PLASTIC)), floor_at(Some(HOLOGRAM)));
     assert!(plastic * 100 < open * 87, "the plastic slab shadows the floor: {plastic} {open}");
     assert!(hologram.abs_diff(open) <= 3, "the hologram does not: {hologram} {open}");
 }

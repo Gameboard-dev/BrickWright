@@ -47,9 +47,8 @@ pub fn build() -> Result<PathBuf, String> {
         .arg(&built))?;
 
     let web = root.join("app").join("web");
-    let read = |path: PathBuf| {
-        std::fs::read(&path).map_err(|e| words("unread", &[("file", &path.display()), ("why", &e)]))
-    };
+    let read =
+        |path: PathBuf| std::fs::read(&path).map_err(|e| words("unread", &[("file", &path.display()), ("why", &e)]));
     let text = |path: PathBuf| read(path).map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
     let base64 = |bytes: Vec<u8>| base64::engine::general_purpose::STANDARD.encode(bytes);
     // A script's text must not hold the tag that would end it.
@@ -59,10 +58,7 @@ pub fn build() -> Result<PathBuf, String> {
     let inlined = [
         (
             r#"<link rel="icon" href="icon.svg">"#,
-            format!(
-                r#"<link rel="icon" href="data:image/svg+xml;base64,{}">"#,
-                base64(read(web.join("icon.svg"))?)
-            ),
+            format!(r#"<link rel="icon" href="data:image/svg+xml;base64,{}">"#, base64(read(web.join("icon.svg"))?)),
         ),
         (
             r#"<link rel="stylesheet" href="style.css">"#,
