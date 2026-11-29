@@ -187,18 +187,25 @@ pub struct Help {
     /// Where the page was drawn last frame, to know whether the wheel
     /// scrolls it.
     page_rect: Option<egui::Rect>,
+    /// Whether the page is to be shown from its top, as a page newly
+    /// turned to is: the page's scroll is the window's, kept from page
+    /// to page unless reset.
+    to_top: bool,
     /// The pictures shown so far, by their path, each read from its file
     /// once, as it is first shown, and kept on the card from then on.
     textures: std::collections::HashMap<&'static str, egui::TextureHandle>,
     /// Where the window was last drawn, for the tests.
     #[cfg(test)]
     rect: Option<egui::Rect>,
+    /// How far down the page was scrolled when last drawn, for the tests.
+    #[cfg(test)]
+    scrolled: f32,
 }
 
 impl Help {
     /// Opens the window at a page, and at one of its headings.
     pub fn open_at(&mut self, path: &str, heading: Option<&str>) {
-        (self.open, self.page) = (true, path.to_string());
+        (self.open, self.page, self.to_top) = (true, path.to_string(), true);
         (self.scroll_to, self.focus) = (heading.map(str::to_string), heading.map(str::to_string));
     }
 
@@ -252,30 +259,40 @@ impl Help {
                     },
                 );
                 ui.separator();
-                let shown = egui::ScrollArea::vertical()
-                    .id_salt("help page")
-                    .max_width(page_width)
-                    .max_height(height)
-                    .show(ui, |ui| {
-                        ui.vertical(|ui| {
-                            ui.set_width(page_width);
-                            let words = page(&self.page).unwrap_or_default();
-                            let (path, textures) = (&self.page, &mut self.textures);
-                            let mut picture = |ui: &mut egui::Ui, words: &str, link: &str| {
-                                show_picture(ui, textures, path, words, link);
-                            };
-                            let heading = self.scroll_to.take();
-                            let focus = self.focus.as_deref();
-                            let last = ui::written_at(ui, words, heading.as_deref(), focus, &mut picture);
-                            // Room under the page for its last section to
-                            // scroll up to the top, as any other can.
-                            if let Some(last) = last {
-                                let below = ui.min_rect().bottom() - last;
-                                ui.add_space((height - below).max(0.0));
-                            }
-                        });
-                    });
+                let mut area =
+                    egui::ScrollArea::vertical().id_salt("help page").max_width(page_width).max_height(height);
+                if std::mem::take(&mut self.to_top) {
+                    area = area.vertical_scroll_offset(0.0);
+                }
+                let shown = area.show(ui, |ui| {
+                    ui.vertical(|ui| {
+                        ui.set_width(page_width);
+                        let words = page(&self.page).unwrap_or_default();
+                        let (path, textures) = (&self.page, &mut self.textures);
+                        let mut picture = |ui: &mut egui::Ui, words: &str, link: &str| {
+                            show_picture(ui, textures, path, words, link);
+                        };
+                        let heading = self.scroll_to.take();
+                        let focus = self.focus.as_deref();
+                        let last = ui::written_at(ui, words, heading.as_deref(), focus, &mut picture);
+                        // Room under the page for its last section to
+                        // scroll up to the top, as any other can.
+                        if let Some(last) = last {
+                            let below = ui.min_rect().bottom() - last;
+                            ui.add_space((height - below).max(0.0));
+                        }
+                    })
+                    .response
+                    .rect
+                    .top()
+                });
                 self.page_rect = Some(shown.inner_rect);
+                #[cfg(test)]
+                {
+                    // The page's top, drawn above the area by as much as
+                    // it is scrolled.
+                    self.scrolled = shown.inner_rect.top() - shown.inner;
+                }
             });
         });
         #[cfg(test)]
@@ -283,6 +300,18 @@ impl Help {
             self.rect = Some(shown.response.rect);
         }
         self.open = open;
+    }
+
+    /// Shows the page at `path` from its top, as its name in the outline
+    /// does when clicked.
+    fn turn_to(&mut self, path: String) {
+        (self.page, self.scroll_to, self.focus, self.to_top) = (path, None, None, true);
+    }
+
+    /// Scrolls the page to one of its headings, as the heading in the
+    /// outline does when clicked.
+    fn go_to(&mut self, heading: String) {
+        (self.scroll_to, self.focus) = (Some(heading), None);
     }
 
     /// The folders and pages under `folder` ("" for all), folders first,
@@ -303,7 +332,7 @@ impl Help {
             let path = format!("{folder}{name}");
             let reading = self.page == path;
             if ui.add(egui::Button::selectable(reading, *name).wrap()).clicked() {
-                (self.page, self.scroll_to, self.focus) = (path, None, None);
+                self.turn_to(path);
             }
             if reading {
                 let words = page(&self.page).unwrap_or_default();
@@ -318,7 +347,7 @@ impl Help {
                         ui.add_space(14.0);
                         let mark = egui::Button::selectable(false, ui::small(&heading)).wrap();
                         if ui.add(mark).clicked() {
-                            (self.scroll_to, self.focus) = (Some(heading), None);
+                            self.go_to(heading);
                         }
                     });
                 }
@@ -429,6 +458,39 @@ mod tests {
             let now = width(&mut help);
             assert!((now - first).abs() < 1.0, "{name}: {first} wide, then {now}");
         }
+    }
+
+    /// A page turned to in the outline is shown from its top, wherever the
+    /// page before was scrolled; a heading in the outline, or a ⓘ, shows
+    /// the page scrolled to that heading, even the last.
+    #[test]
+    fn a_page_opens_at_its_top_and_a_heading_at_the_heading() {
+        let ctx = egui::Context::default();
+        let view = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 900.0));
+        let mut help = Help::default();
+        // egui scrolls to a heading over a moment: each frame is a second
+        // after the last, so that the scroll ends within the four.
+        let mut time = 0.0;
+        let mut scrolled = |help: &mut Help| {
+            for _ in 0..4 {
+                time += 1.0;
+                let input = egui::RawInput { screen_rect: Some(view), time: Some(time), ..Default::default() };
+                let mut output = ctx.run_ui(input, |ui| help.show(ui.ctx()));
+                output.textures_delta.clear();
+            }
+            help.scrolled
+        };
+        // A ⓘ at the last section of a long page.
+        help.open_at("Editor/Grids", Some("New forms go on"));
+        let last = scrolled(&mut help);
+        assert!(last > 100.0, "the ⓘ scrolls to its heading: {last}");
+        help.turn_to("Forms/Circle".into());
+        assert_eq!(scrolled(&mut help), 0.0, "another page starts at its top");
+        let heading = headings(page("Forms/Circle").unwrap()).filter(|(level, _)| *level == 2).last().unwrap().1;
+        help.go_to(heading.into());
+        assert!(scrolled(&mut help) > 100.0, "a heading of the outline scrolls to it");
+        help.turn_to("Editor/Grids".into());
+        assert_eq!(scrolled(&mut help), 0.0, "and a page turned to again starts at its top");
     }
 
     /// Every list, in the help's pages, in the repository's docs and in the
