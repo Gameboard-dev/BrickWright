@@ -1,13 +1,39 @@
 # Grids
 
-A grid holds one form or several. The forms on a grid keep to its lattice: they stand on whole microbricks and turn by quarter turns. The grid itself can stand anywhere, at any angle, and carries its forms with it. The panel lists every grid with the forms on it.
+Every form stands on a grid. A grid holds one form or several, and the panel lists every grid with the forms on it. Two rules, the game's own, decide everything else:
+
+- **A form keeps to its grid.** On its grid a form stands on whole microbricks and turns only by quarter turns, so its bricks stay in line with every other brick of that grid.
+- **A grid is free.** It can stand anywhere, at any angle, and it carries its forms with it.
+
+So there are two kinds of turning. To lean something by 30 degrees, turn its grid. To stand a form on its side within a build, give it a quarter turn.
+
+**Example:** a cube and a circle are on one grid. Choose Whole grids under Work on, hold R and drag a ring by 23.7 degrees: both forms lean together and still fit each other exactly. Then choose Within a grid, select the circle and tap R: only the circle turns, a quarter turn about the grid's upright axis.
 
 ## Level and turned grids
 
 - **Level:** the grid is the world's own. It is not turned and stands on whole microbricks, and its bricks go to the game as ordinary bricks.
 - **Turned:** the grid is turned, or stands off the world's whole microbricks. It goes to the game as a grid of its own, frozen at its place and angle.
 
-**Level the grid** takes away a grid's turn, so that its forms lie along the world's grid again, and moves it to the nearest whole microbrick. **Own grid** moves the selected form onto a new grid of its own, exactly where it stands, so that it can be moved and turned apart from the forms it shared a grid with.
+**Level the grid** takes away a grid's turn, so that its forms lie along the world's grid again. The grid is levelled about the middle of what is on it, and then moves to the nearest whole microbrick.
+
+**Own grid** moves the selected form onto a new grid of its own, exactly where it stands, so that it can be moved and turned apart from the forms it shared a grid with. It is shown only within a grid.
+
+## A grid's place and turn
+
+Where whole grids are worked on, the panel shows the selected grid's Place and Turn, which can be typed in.
+
+- **Place:** where the grid stands in the world, in microbricks, to a hundredth of a microbrick. A level grid put between whole microbricks becomes a turned grid. A turned grid's x and y are the middle of what is on it, and its z is the height of its lowest point above the ground, so z 0 rests it on the ground.
+- **Turn:** angles in degrees about x, y and z, each from -180 to 180, where 0, 0, 0 is level. The grid turns about the world's x first, then y, then z, and about the middle of what is on it, which stays where it is.
+
+## Forms on one grid do not overlap
+
+The game cannot have two bricks of one grid in one place, so the editor keeps forms on one grid apart. Forms on different grids may overlap, and so may grids.
+
+- A form dragged over another is passed over it: it stays where it last stood clear, and goes on once the pointer is past.
+- A form that grows pushes the forms it would overlap out of its way, and one undo takes back the change and the pushes.
+- A form added or pasted where others stand is set down on top of them.
+
+The opening of a ring or an arch is free, so a form can stand inside it.
 
 ## Work on
 
@@ -27,7 +53,7 @@ The keys and the mouse act on single forms.
 
 The keys and the mouse act on whole grids.
 
-- **Click** a form to select its whole grid.
+- **Click** a form to select its whole grid. The panel then shows the grid's settings alone.
 - **Drag** it to move the grid, with everything on it, anywhere over the ground.
 - **Hold the arrows key** to show arrows that move it along one axis of the world.
 - **Hold the turning key** to show the rings, which turn it by any angle.
@@ -36,5 +62,5 @@ The keys and the mouse act on whole grids.
 
 Where a form you add is put.
 
-- **The same grid:** the selected form's grid. With no form selected, the grid a form was last selected on, or the first grid there is. Forms on one grid move and turn together, and each keeps to the grid's lattice. A form added where others stand is set down on top of them.
-- **A new grid:** a grid of its own, which can be moved and turned freely, apart from every other grid. Grids may overlap each other.
+- **The same grid:** the selected form's grid. With no form selected, the grid a form was last selected on, or the first grid there is. Forms on one grid move and turn together, and each keeps to the grid's lattice.
+- **A new grid:** a grid of its own, which can be moved and turned freely, apart from every other grid.

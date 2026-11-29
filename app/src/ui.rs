@@ -91,11 +91,11 @@ fn write(ui: &mut egui::Ui, words: &str, look: Look, scroll_to: Option<&str>) {
             shown.scroll_to_me(Some(egui::Align::TOP));
         }
     };
-    for (at, block) in words.split("\n\n").map(str::trim).enumerate() {
+    for (at, block) in paragraphs(words).into_iter().enumerate() {
         if at > 0 {
             ui.add_space(gap);
         }
-        for line in block.lines().map(str::trim) {
+        for line in block {
             if let Some(words) = line.strip_prefix("### ") {
                 heading(ui, words, 0.5);
                 continue;
@@ -121,6 +121,25 @@ fn write(ui: &mut egui::Ui, words: &str, look: Look, scroll_to: Option<&str>) {
             }
         }
     }
+}
+
+/// The paragraphs of some words: the runs of lines between blank lines,
+/// each line trimmed. `lines` takes off a `\r` as well as the `\n`, so a
+/// page checked out with Windows' line endings reads as one with Unix's.
+fn paragraphs(words: &str) -> Vec<Vec<&str>> {
+    let mut out: Vec<Vec<&str>> = Vec::new();
+    let mut open = false;
+    for line in words.lines().map(str::trim) {
+        match (line.is_empty(), open) {
+            (true, _) => open = false,
+            (false, false) => {
+                out.push(vec![line]);
+                open = true;
+            }
+            (false, true) => out.last_mut().expect("a paragraph is open").push(line),
+        }
+    }
+    out
 }
 
 /// A line's words, strong between `**` and slanted between `*`, and small
@@ -165,6 +184,18 @@ fn spans(line: &str) -> Vec<(&str, bool, bool)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Paragraphs are split at blank lines whatever the line endings, so a
+    /// help page checked out on Windows reads as it was written.
+    #[test]
+    fn paragraphs_split_at_blank_lines_with_either_line_ending() {
+        let unix = "# Title\n\nOne\ntwo\n\n\n- a point\n";
+        let windows = unix.replace('\n', "\r\n");
+        let wanted = vec![vec!["# Title"], vec!["One", "two"], vec!["- a point"]];
+        assert_eq!(paragraphs(unix), wanted);
+        assert_eq!(paragraphs(&windows), wanted);
+        assert_eq!(paragraphs("\n\n  \n"), Vec::<Vec<&str>>::new());
+    }
 
     /// Strong and slanted words are found, and nothing else is read.
     #[test]

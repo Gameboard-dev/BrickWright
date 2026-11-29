@@ -1,0 +1,33 @@
+# Graphics
+
+The Graphics menu sets how the view is drawn. Open it with the Graphics button at the top of the panel. Only what this computer can do is offered, a change is seen at once, and the choices are kept for next time. None of them changes the bricks that are built.
+
+## Smoothing
+
+How many samples each pixel is drawn with: Off (one sample), 2, 4 or 8. More samples smooth the edges of bricks. A graphics card hardly notices the extra work, but a computer that draws on its processor does. Only the counts that this graphics card can draw are listed.
+
+## View size
+
+How large the scene is drawn before it is stretched over the view: Full, or 1/2, 1/3 or 1/4 of the view each way. A smaller scene is coarser and quicker to draw. The panel is drawn at full size whatever this says, so it stays sharp.
+
+The time saved matters only where the processor draws, and even there it is little.
+
+## Shadows
+
+Whether bricks cast shadows on each other and on the ground.
+
+Shadows do not come out right yet on DirectX 12, so there the box is greyed out and cannot be ticked. A Windows computer without Vulkan, as a virtual machine or a remote desktop often is, draws with DirectX 12.
+
+## Wait for the screen
+
+Draws a frame only when the screen shows one, which saves power and stops tearing. Unticked, frames are drawn as fast as they can be.
+
+## Best for this computer
+
+The button at the foot of the menu sets each setting to what suits this computer:
+
+- **On a graphics card of its own:** 8 samples, or the most the card offers below that.
+- **On graphics built into the processor:** 4 samples, or the most offered below that.
+- **Drawing on the processor:** no smoothing, so that drawing keeps up.
+
+In every case the view is drawn at full size, frames wait for the screen, and shadows are on wherever they come out right.

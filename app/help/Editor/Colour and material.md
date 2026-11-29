@@ -1,0 +1,26 @@
+# Colour and material
+
+Every form has one colour and one material, and all of its bricks share them in the game. Both are set in the panel, under the selected form's settings.
+
+## Colour
+
+The Colour button opens a picker for the form's red, green and blue. The picker stays open while you use it, and everything you change in it is one step of undo.
+
+- **Pick:** click Pick, beside the Colour button, then click any form in the view. The selected form takes that form's colour.
+
+How far a form is seen through is not part of its colour. That is set by its material, below.
+
+## Material
+
+Material is what the bricks are made of in the game, chosen from the game's own list. Plastic is the usual one.
+
+Every material but Plastic has a slider beneath it, from 0 to 10, as in the game. The slider's name says what it changes for that material:
+
+- **Glass and Translucent Plastic:** Transparency, how far it is seen through. 0 is not at all and 10 is wholly clear.
+- **Glow:** Glow, how brightly it glows. 0 is not at all and 10 is the brightest.
+- **Metallic:** Reflectivity. 0 is like a mirror and 10 does not reflect at all. The game's scale runs this way too, the other way from what the name suggests.
+- **Hologram:** Opaqueness, how opaque the hologram effect is. 0 is the faintest and 10 the most opaque.
+
+A form first given one of these materials starts at 5, the game's usual.
+
+The editor's view draws every material alike for now, so a material shows only in the game. The web page has no Material list, since it makes nothing for the game.

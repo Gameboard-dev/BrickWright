@@ -26,7 +26,28 @@ macro_rules! pages {
 
 /// Every page of the help, in the order the outline shows them within a
 /// folder.
-pub const NOTES: &[(&str, &str)] = pages!["Editor/Grids",];
+pub const NOTES: &[(&str, &str)] = pages![
+    "Editor/Colour and material",
+    "Editor/Grids",
+    "Editor/To Brickadia",
+    "Forms/Arch",
+    "Forms/Bézier Path",
+    "Forms/Circle",
+    "Forms/Cone",
+    "Forms/Cube",
+    "Forms/Pyramid",
+    "Forms/Revolve",
+    "Forms/Sphere",
+    "Forms/Spline",
+    "Forms/Torus",
+    "Menus/Controls",
+    "Menus/Graphics",
+    "Settings/Cross-Section",
+    "Start here",
+    "Tools/Box Cut",
+    "Tools/Multi-select",
+    "Tools/Ruler",
+];
 
 /// The words of the page at `path`, as `Forms/Arch`.
 pub fn page(path: &str) -> Option<&'static str> {
