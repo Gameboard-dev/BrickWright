@@ -16,7 +16,8 @@
 //! is kept in `graphics.json` in the program's own folder, read as input
 //! from outside, as `controls.json` is: only the known keys, each of its
 //! own type, in a file of bounded size, and held to what the card can do
-//! however the file was written. A web page keeps what is best.
+//! however the file was written. The web page keeps it in the browser's
+//! storage, read the same way (see [`crate::places::Place`]).
 
 use crate::{text, ui};
 use brickwright_render::{Allowed, Graphics};
@@ -31,8 +32,7 @@ pub struct GraphicsMenu {
     /// Set when the choice changed, for whoever draws to take it up.
     pub changed: bool,
     /// Where the choice is kept, if anywhere.
-    #[cfg(not(target_arch = "wasm32"))]
-    file: Option<std::path::PathBuf>,
+    file: Option<crate::places::Place>,
 }
 
 /// What the menu chooses, all of it.
@@ -112,20 +112,12 @@ const ROWS: [Row; 7] = [
 impl GraphicsMenu {
     /// What is best for a card that can do `allowed`, kept nowhere.
     pub fn new(allowed: Allowed) -> GraphicsMenu {
-        GraphicsMenu {
-            chosen: allowed.best(),
-            vsync: true,
-            allowed,
-            changed: true,
-            #[cfg(not(target_arch = "wasm32"))]
-            file: None,
-        }
+        GraphicsMenu { chosen: allowed.best(), vsync: true, allowed, changed: true, file: None }
     }
 
     /// The choice as the user left it, held to what this card can do, and
     /// kept in its file from now on. A file that cannot be read leaves
     /// what is best, and says why in the log.
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn load(allowed: Allowed) -> GraphicsMenu {
         let mut menu = GraphicsMenu::new(allowed);
         menu.file = crate::places::load(&mut menu);
@@ -219,7 +211,6 @@ impl GraphicsMenu {
 
     /// Writes the choice to its file, if it has one.
     fn keep(&self) {
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some(file) = &self.file {
             crate::places::keep(self, file);
         }
@@ -234,7 +225,6 @@ fn number(key: &str, n: u32) -> String {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl crate::places::Kept for GraphicsMenu {
     const FILE: &'static str = "graphics.json";
     /// A few short lines are all a file written here has.

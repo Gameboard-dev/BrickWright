@@ -2704,6 +2704,8 @@
     "the_file": "the file",
     "not_a_key": "its {row} should be a key such as \"{usual}\"",
     "one_key_twice": "it gives one key to two controls",
+    "unread_storage": "the browser would not read its storage for this page",
+    "unwritten_storage": "the browser's storage for this page is full or turned off",
     "controls_unwritten": "the controls file {file} could not be written ({why}), so changed controls last only until the program closes. Check that the folder can be written to.",
     "controls_unused": "the controls file {file} was not used: {why}. The usual controls are in use; change one in the Controls menu to write the file again.",
     "wrong_kind": "{key} is not of its kind",

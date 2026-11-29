@@ -130,9 +130,9 @@ impl Live {
         // A large form being resized must not hold the window still.
         #[cfg(not(target_arch = "wasm32"))]
         shell.stage.in_background();
-        // The user's own keys, from their controls file. The self-test
-        // reads no file of the user's.
-        #[cfg(not(target_arch = "wasm32"))]
+        // The user's own keys and graphics, from their files, or on the
+        // web page the browser's storage. The self-test reads none of the
+        // user's.
         if !options.smoke() {
             shell.controls = crate::controls::Controls::load();
             let allowed = brickwright_render::Allowed::of(&gpu, format);

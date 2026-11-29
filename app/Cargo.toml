@@ -51,15 +51,17 @@ serde_json = { version = "1", features = ["preserve_order"] }
 # exist. winit builds it already, so it adds nothing to compile.
 # https://docs.rs/web-time
 web-time = "1"
+# Reads the help's pictures, and on the desktop writes screenshots. Writing
+# PNG by hand would mean writing its compression. Pure Rust, so the web
+# page builds it as it is.
+# https://docs.rs/png
+png = "0.18"
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # Waits for the card to open. wgpu answers asynchronously because a browser
 # must; on the desktop there is nothing else to do meanwhile.
 # https://docs.rs/pollster
 pollster = "1"
-# Writes screenshots. Writing PNG by hand would mean writing its compression.
-# https://docs.rs/png
-png = "0.18"
 # Writes Brickadia's own files: the .brz prefab for Copy, and the .brdb
 # world for Save as World. The format is a compressed archive of tables
 # described by schemas; writing it by hand would mean deriving those from
@@ -116,4 +118,6 @@ apple-native-keyring-store = { version = "1", default-features = false, features
 # Pinned to the installed wasm-bindgen program: the two must match exactly.
 wasm-bindgen = "=0.2.129"
 wasm-bindgen-futures = "0.4"
-web-sys = { version = "0.3", features = ["console"] }
+# The browser's console for the log, and its local storage, which keeps
+# the controls and Graphics settings from one visit to the next.
+web-sys = { version = "0.3", features = ["console", "Storage", "Window"] }

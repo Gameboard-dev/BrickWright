@@ -57,27 +57,16 @@ pub const NOTES: &[(&str, &str)] = pages![
 /// compressed once (CONTRIBUTING.md says how), and a page links one as it
 /// would on GitHub, as `![A cone](../../../docs/images/cone.png)` from
 /// `app/help/Forms/Cone.md`.
-#[cfg(not(target_arch = "wasm32"))]
 macro_rules! pictures {
     ($($path:literal),* $(,)?) => {
         &[$(($path, include_bytes!(concat!("../../", $path)))),*]
     };
 }
 
-/// The web page's help has no pictures, which would make the page that
-/// much larger to download: each is shown by the words that describe it.
-#[cfg(target_arch = "wasm32")]
-pub const PICTURES: &[(&str, &[u8])] = &[];
-
-#[cfg(target_arch = "wasm32")]
-fn pixels(_: &[u8]) -> Option<egui::ColorImage> {
-    None
-}
-
 /// Every picture a page shows. The tests check that each link of a page
 /// is here, and that each picture here is shown, so none is carried in the
-/// program for nothing.
-#[cfg(not(target_arch = "wasm32"))]
+/// program for nothing. The web page carries them too, inside its one
+/// file, which they make about 3 MB larger.
 pub const PICTURES: &[(&str, &[u8])] = pictures![
     "docs/images/arch-face.png",
     "docs/images/bezier.png",
@@ -116,7 +105,6 @@ fn linked(path: &str, link: &str) -> Option<String> {
 /// a compressor may save one with fewer channels or a palette, and these
 /// are turned back into eight bits of red, green, blue and alpha.
 /// https://docs.rs/png/latest/png/struct.Transformations.html
-#[cfg(not(target_arch = "wasm32"))]
 fn pixels(png: &[u8]) -> Option<egui::ColorImage> {
     let mut decoder = png::Decoder::new(std::io::Cursor::new(png));
     decoder.set_transformations(png::Transformations::normalize_to_color8());

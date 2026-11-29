@@ -241,7 +241,7 @@ echo 'export BRICKWRIGHT_WORLDS="$HOME/Brickadia worlds"' >> ~/.zshrc
 
 ## Mouse and keys
 
-These are the usual keys. Every key can be changed in the Controls menu, opened by the button at the top of the panel: click a control's key there, then press the key you want in its place. Escape leaves it as it was. If another control has that key already, the two swap keys, so no key ever does two things. Changed keys are kept in `controls.json` in Brickwright's own folder. The web page always uses the usual keys.
+These are the usual keys. Every key can be changed in the Controls menu, opened by the button at the top of the panel: click a control's key there, then press the key you want in its place. Escape leaves it as it was. If another control has that key already, the two swap keys, so no key ever does two things. Changed keys are kept in `controls.json` in Brickwright's own folder. The web page keeps them in the browser's storage for its site, under `brickwright/controls.json`, read and checked as the file is.
 
 Some keys act differently by the panel's Work on choice. Within a grid, they act on single forms, which keep to their grid's whole microbricks and quarter turns. Whole grids, they act on a grid with everything on it, which can stand anywhere at any angle. [editor.md](editor.md) explains grids.
 

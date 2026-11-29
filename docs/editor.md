@@ -215,7 +215,7 @@ The camera flies, as in the game. W, A, S and D fly it forward, left, back and r
 
 - **Best for this computer** sets all of these to suit the computer: up to 8 samples on a graphics card of its own, up to 4 on graphics built into the processor, and none when drawing on the processor.
 
-The choices are kept in `graphics.json`, beside `controls.json`.
+The choices are kept in `graphics.json`, beside `controls.json`. The web page keeps them in the browser's storage for its site, under `brickwright/graphics.json`, so a visit starts with the choices of the last. A browser that keeps nothing for the page, such as one with its site data turned off, starts each visit with what is best.
 
 ## Colour and material
 

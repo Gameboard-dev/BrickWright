@@ -105,20 +105,14 @@ pub struct Controls {
     /// The row whose next key press is its new binding.
     waiting: Option<usize>,
     /// Where changes are kept. `None` keeps them only while the program
-    /// runs: hidden mode, tests and a web page.
-    #[cfg(not(target_arch = "wasm32"))]
-    file: Option<std::path::PathBuf>,
+    /// runs: hidden mode, tests, and a browser that keeps nothing.
+    file: Option<crate::places::Place>,
 }
 
 impl Default for Controls {
     /// The usual bindings, kept nowhere.
     fn default() -> Controls {
-        Controls {
-            binds: ROWS.map(|row| row.usual),
-            waiting: None,
-            #[cfg(not(target_arch = "wasm32"))]
-            file: None,
-        }
+        Controls { binds: ROWS.map(|row| row.usual), waiting: None, file: None }
     }
 }
 
@@ -136,7 +130,6 @@ fn written(bind: Bind) -> String {
 
 /// A binding from text written by [`written`]. Escape is no binding: it is
 /// the key that leaves the menu.
-#[cfg(not(target_arch = "wasm32"))]
 fn read(text: &str) -> Option<Bind> {
     let (ctrl, rest) = text.strip_prefix("Ctrl+").map_or((false, text), |rest| (true, rest));
     let (shift, rest) = rest.strip_prefix("Shift+").map_or((false, rest), |rest| (true, rest));
@@ -275,7 +268,6 @@ impl Controls {
 
     /// Writes the bindings to their file, if they have one.
     fn keep(&self) {
-        #[cfg(not(target_arch = "wasm32"))]
         if let Some(file) = &self.file {
             crate::places::keep(self, file);
         }
@@ -283,7 +275,6 @@ impl Controls {
 
     /// The controls as the user left them: the usual ones, changed by the
     /// controls file if there is one, and kept there from now on.
-    #[cfg(not(target_arch = "wasm32"))]
     pub fn load() -> Controls {
         let mut controls = Controls::default();
         controls.file = crate::places::load(&mut controls);
@@ -291,7 +282,6 @@ impl Controls {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl crate::places::Kept for Controls {
     const FILE: &'static str = "controls.json";
     /// Far more than the rows need.
