@@ -402,7 +402,9 @@ mod tests {
         let width = |help: &mut Help| {
             for _ in 0..4 {
                 let input = egui::RawInput { screen_rect: Some(view), ..Default::default() };
-                let _ = ctx.run_ui(input, |ui| help.show(ui.ctx()));
+                let mut output = ctx.run_ui(input, |ui| help.show(ui.ctx()));
+                // Nothing is drawn, so the fonts' textures are not sent.
+                output.textures_delta.clear();
             }
             help.rect.unwrap().width()
         };
