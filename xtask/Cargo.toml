@@ -13,7 +13,7 @@ license.workspace = true
 brickwright-core.workspace = true
 # The compiled program is carried in the page as base64 text.
 # https://docs.rs/base64
-base64 = { version = "0.22", default-features = false, features = ["std"] }
+base64 = { version = "0.23", default-features = false, features = ["std"] }
 # Reads what this program says from the editor's language file,
 # app/languages/en.json, under `xtask`, so that no message is written in the
 # code, and reads `cargo metadata`'s answer. The editor builds it already; it
