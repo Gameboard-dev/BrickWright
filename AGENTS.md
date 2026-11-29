@@ -170,6 +170,8 @@ The code is read far more often than it is written, by people and agents who don
 
 - **Before adding a crate,** look at who maintains it, how recently it was released, whether it has known security problems ([RustSec](https://rustsec.org/)), whether it runs code at build time (`build.rs`) or has unsafe code, and that its licence is compatible with MIT. The release lists every crate's licence in `THIRD-PARTY-NOTICES.txt`.
 
+- **Run `cargo audit` on every new dependency,** once it is in `Cargo.lock`, and again after `cargo update`. It checks every crate in the lock file against the [RustSec advisory database](https://rustsec.org/), including the crates that come with the new one and those built for one target only, such as the web page's. Fix every advisory it prints, by a newer version or another crate, or stop and report it; never add a crate with an open advisory. A crate that bundles C code, such as SQLite or zstd, is only as safe as the C it bundles: check which version of it the crate carries, since an advisory filed against one crate may not name another that bundles the same C. Install it once with `cargo install cargo-audit --locked`.
+
 - **A patch to a crate** goes in `[patch.crates-io]`, pinned to a commit, with a comment saying why and when it can be taken out, as `brdb`'s is in [Cargo.toml](Cargo.toml).
 
 ### One place for each thing
@@ -440,6 +442,8 @@ Read the whole diff (`git diff`) as a reviewer would, and check each of these. S
 - **Dead code.** Nothing left unused: no old function kept "in case", no commented-out code, no debugging output.
 
 - **Performance.** Nothing new on a per-frame, per-brick or per-pixel path that allocates, waits, or searches (see [Performance](#5-performance)). Numbers measured if it could matter.
+
+- **Dependencies.** Each new crate is worth its cost, has its features trimmed and its comment in `Cargo.toml`, and `cargo audit` prints no advisory (see [Languages, crates and unsafe code](#languages-crates-and-unsafe-code)).
 
 - **Input from outside.** Every new reader limits sizes and counts, takes only known keys, and is tested with hostile values (see [Security](#7-security)).
 

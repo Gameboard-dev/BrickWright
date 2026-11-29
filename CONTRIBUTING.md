@@ -45,6 +45,8 @@ These rules keep the program small, quick to build, and safe to give files from 
 
 * **Few dependencies.** A new crate must be worth its compile time and its size in the program. Turn off its default features and turn on only what is used. A proven crate is better than writing the same thing by hand, but don't add a crate of procedural macros.
 
+* **Every new dependency is audited.** After adding or updating a crate, run `cargo audit` (install it once with `cargo install cargo-audit --locked`). It checks every crate in `Cargo.lock`, those that come with the new one too, against the [RustSec advisory database](https://rustsec.org/) of known security problems. A change that adds a crate with an open advisory will be asked to change. A crate that bundles C code, such as SQLite, carries its own copy of that code, so check that the copy is a version with no known problems.
+
 * **Each language in its own file.** Shaders are `.wgsl` files, the words the program shows are in [app/languages/en.json](app/languages/en.json), the help window's pages are Markdown files in [app/help/](app/help/), and the MCP server's schemas are JSON files. Code of one language never goes in a string of another.
 
 * **One place for each thing.** A behaviour has one shared helper. A form's setting is written once, in its form's table, which the panel, saves, the MCP server and the launch arguments all read.
