@@ -42,8 +42,30 @@ pub struct Shell {
     /// view, and whether it then clicks there once.
     pub pointing: (bool, bool),
     /// A running mean of the time from one frame to the next, in
-    /// milliseconds, shown in the panel.
+    /// milliseconds.
     pub frame_ms: f64,
+    /// `frame_ms` as the panel shows it, and the seconds since it was
+    /// brought up to date. It changes twice a second, so that while the
+    /// camera moves the panel is the same from frame to frame and is not
+    /// sent to the card again (see `sent`).
+    shown_ms: (f64, f32),
+    /// The panel's triangles as last sent to the card, and the screen they
+    /// were sent for. Sending them costs a graphics card nothing, but
+    /// Windows' software renderer 100 ns a byte, 17 ms a frame for the
+    /// panel: so they are sent only when they changed.
+    sent: (Vec<egui::ClippedPrimitive>, [u32; 2], f32),
+}
+
+/// Whether two lists of the panel's triangles are the same: the same
+/// meshes in the same clips. A drawing call of egui's own is never the
+/// same, as there is none to compare.
+fn same(a: &[egui::ClippedPrimitive], b: &[egui::ClippedPrimitive]) -> bool {
+    use egui::epaint::Primitive::Mesh;
+    let alike = |a: &egui::ClippedPrimitive, b: &egui::ClippedPrimitive| {
+        a.clip_rect == b.clip_rect
+            && matches!((&a.primitive, &b.primitive), (Mesh(a), Mesh(b)) if a == b)
+    };
+    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| alike(a, b))
 }
 
 /// What a frame asks of whoever drew it.
@@ -56,6 +78,22 @@ pub struct Asked {
     /// where egui has something due, such as a tooltip that shows once the
     /// pointer has rested, or never.
     pub next: Option<Duration>,
+}
+
+/// The picture a frame is drawn into, seen two ways. The scene's colours
+/// are worked out in linear light, so it draws through an sRGB view, which
+/// turns them into sRGB as they are stored. egui gives the panel's colours
+/// in sRGB already and blends them as they are, so the panel draws through
+/// a plain view of the same picture, and egui's shader leaves its colours
+/// alone. Through an sRGB view the shader would turn each of the panel's
+/// pixels into linear light first, with a power function, for the view to
+/// turn it back: work a graphics card hardly notices, and that took
+/// Windows' software renderer 40 ms a frame for the panel alone.
+/// https://docs.rs/egui-wgpu/0.37.0/egui_wgpu/fn.preferred_framebuffer_format.html
+#[derive(Clone, Copy)]
+pub struct Views<'a> {
+    pub scene: &'a wgpu::TextureView,
+    pub panel: &'a wgpu::TextureView,
 }
 
 impl Shell {
@@ -74,10 +112,23 @@ impl Shell {
             fly: None,
             view,
             context: egui::Context::default(),
-            painter: egui_wgpu::Renderer::new(&gpu.device, format, Default::default()),
+            painter: egui_wgpu::Renderer::new(
+                &gpu.device,
+                format.remove_srgb_suffix(),
+                // egui reads its textures with `textureLoad` and blends the
+                // four texels itself, where a card's sampler would. On a
+                // card the two cost the same; Windows' software renderer
+                // took 80 ns a pixel to sample, 40 ms a frame for the panel.
+                egui_wgpu::RendererOptions {
+                    predictable_texture_filtering: true,
+                    ..Default::default()
+                },
+            ),
             held: Vec::new(),
             pointing: (false, false),
             frame_ms: 0.0,
+            shown_ms: (0.0, 0.0),
+            sent: (Vec::new(), [0, 0], 0.0),
         }
     }
 
@@ -210,7 +261,8 @@ impl Shell {
                 ..Default::default()
             };
             let mut encoder = gpu.device.create_command_encoder(&Default::default());
-            self.frame(gpu, renderer, &mut encoder, &target.view, size, input, 0.0, panel);
+            let views = Views { scene: &target.view, panel: &target.plain };
+            self.frame(gpu, renderer, &mut encoder, views, size, input, 0.0, panel);
             gpu.queue.submit([encoder.finish()]);
         }
         let pixels = target.read(gpu)?;
@@ -235,7 +287,7 @@ impl Shell {
         gpu: &Gpu,
         renderer: &mut Renderer,
         encoder: &mut wgpu::CommandEncoder,
-        target: &wgpu::TextureView,
+        target: Views,
         size: (u32, u32),
         input: egui::RawInput,
         seconds: f32,
@@ -246,12 +298,16 @@ impl Shell {
             self.frame_ms =
                 if self.frame_ms == 0.0 { ms } else { self.frame_ms * 0.95 + ms * 0.05 };
         }
+        self.shown_ms.1 += seconds;
+        if self.shown_ms.1 >= 0.5 {
+            self.shown_ms = (self.frame_ms, 0.0);
+        }
         self.camera(gpu, renderer);
         let (cell, shown) = self.panel.grid;
         renderer.grid = if shown { cell as f32 } else { 0.0 };
         let fly = self.fly.as_mut().expect("made above");
         if !panel {
-            let drawn = renderer.draw(gpu, encoder, target, size, &fly.camera());
+            let drawn = renderer.draw(gpu, encoder, target.scene, size, &fly.camera());
             return Asked { drawn, platform: Default::default(), next: None };
         }
 
@@ -266,7 +322,7 @@ impl Shell {
             (&mut self.editor, &self.stage, &mut self.panel, &mut self.viewport);
         let controls = &mut self.controls;
         let graphics = &mut self.graphics;
-        let (counts, frame_ms) = (stage.counts(), self.frame_ms);
+        let (counts, frame_ms) = (stage.counts(), self.shown_ms.0);
         let mut flying = false;
         let mut output = self.context.run_ui(input, |ui| {
             egui::Panel::left("panel").resizable(false).default_size(300.0).show(ui, |ui| {
@@ -305,7 +361,7 @@ impl Shell {
             self.fit();
         }
         renderer.marks = std::mem::take(&mut self.viewport.marks);
-        let drawn = renderer.draw(gpu, encoder, target, size, &camera);
+        let drawn = renderer.draw(gpu, encoder, target.scene, size, &camera);
 
         let shapes = self.context.tessellate(output.shapes, output.pixels_per_point);
         let screen = egui_wgpu::ScreenDescriptor {
@@ -317,12 +373,16 @@ impl Shell {
                 self.painter.update_texture(&gpu.device, &gpu.queue, *id, delta);
             }
         }
-        self.painter.update_buffers(&gpu.device, &gpu.queue, encoder, &shapes, &screen);
+        let for_screen = (screen.size_in_pixels, screen.pixels_per_point);
+        if for_screen != (self.sent.1, self.sent.2) || !same(&shapes, &self.sent.0) {
+            self.painter.update_buffers(&gpu.device, &gpu.queue, encoder, &shapes, &screen);
+            self.sent = (shapes.clone(), for_screen.0, for_screen.1);
+        }
         {
             let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("panel"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: target,
+                    view: target.panel,
                     depth_slice: None,
                     resolve_target: None,
                     ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
@@ -372,4 +432,34 @@ pub fn given_up(gpu: &Gpu, renderer: &Renderer) -> Vec<String> {
         words.push(crate::text::notice("unsmoothed"));
     }
     words
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::epaint::{Mesh, Primitive};
+
+    fn square(colour: egui::Color32) -> egui::ClippedPrimitive {
+        let mut mesh = Mesh::default();
+        mesh.add_colored_rect(
+            egui::Rect::from_min_size(egui::pos2(1.0, 2.0), egui::vec2(3.0, 4.0)),
+            colour,
+        );
+        let clip_rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(10.0, 10.0));
+        egui::ClippedPrimitive { clip_rect, primitive: Primitive::Mesh(mesh) }
+    }
+
+    /// The panel is sent to the card again whenever anything in it
+    /// changed, and only then.
+    #[test]
+    fn the_panel_is_sent_again_only_when_it_changed() {
+        let red = vec![square(egui::Color32::RED)];
+        assert!(same(&red, &red.clone()));
+        assert!(!same(&red, &[square(egui::Color32::BLUE)]), "a colour changed");
+        let mut moved = red.clone();
+        moved[0].clip_rect = moved[0].clip_rect.translate(egui::vec2(1.0, 0.0));
+        assert!(!same(&red, &moved), "a clip changed");
+        assert!(!same(&red, &[]), "a mesh went");
+        assert!(!same(&red, &[square(egui::Color32::RED), square(egui::Color32::RED)]));
+    }
 }

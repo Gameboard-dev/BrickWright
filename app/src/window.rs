@@ -93,11 +93,12 @@ impl Live {
         let mut config = surface
             .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
             .ok_or("the graphics card cannot draw to this window; update its driver.")?;
-        // Colours are worked out in linear light and stored as sRGB. A
-        // browser's canvas is not an sRGB format itself, so frames are drawn
-        // through an sRGB view of it; on the desktop the two are the same.
+        // The scene's colours are worked out in linear light and stored as
+        // sRGB, so it draws through an sRGB view; the panel draws through a
+        // plain view of the same frame (see `crate::shell::Views`). A
+        // browser's canvas is plain itself, a desktop window's is sRGB.
         let format = config.format.add_srgb_suffix();
-        config.view_formats = vec![format];
+        config.view_formats = vec![format, format.remove_srgb_suffix()];
         config.present_mode = if options.vsync() {
             wgpu::PresentMode::AutoVsync
         } else {
@@ -203,10 +204,13 @@ impl Live {
             // Nothing to draw to just now (minimised, covered, slow): skip.
             _ => return None,
         };
-        let target = texture.texture.create_view(&wgpu::TextureViewDescriptor {
-            format: Some(self.format),
-            ..Default::default()
-        });
+        let view = |format| {
+            texture.texture.create_view(&wgpu::TextureViewDescriptor {
+                format: Some(format),
+                ..Default::default()
+            })
+        };
+        let (scene, panel) = (view(self.format), view(self.format.remove_srgb_suffix()));
         let size = (self.config.width, self.config.height);
         // Copy and paste are the view's keys, for forms, unless a box is
         // being typed in: then they are that box's, for its words.
@@ -217,7 +221,7 @@ impl Live {
             &self.gpu,
             &mut self.renderer,
             &mut encoder,
-            &target,
+            crate::shell::Views { scene: &scene, panel: &panel },
             size,
             input,
             seconds,

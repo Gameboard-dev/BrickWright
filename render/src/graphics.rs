@@ -61,17 +61,17 @@ impl Allowed {
         }
     }
 
-    /// The best for this card: on a graphics card four samples a pixel
-    /// (the most there are under four if it has not four), the scene at
-    /// the picture's size, and shadows; on the processor, one sample, the
-    /// scene drawn half as large each way, and shadows where they come
-    /// out right. One cube on Windows' software renderer then takes 12 ms
-    /// a frame at 1600 by 900, where it took 50.
+    /// The best for this card: the scene at the picture's size, shadows
+    /// where they come out right, and on a graphics card four samples a
+    /// pixel (the most there are under four if it has not four), on the
+    /// processor one. One sample is what keeps the processor up: one cube
+    /// on Windows' software renderer takes 11 ms a frame at 1600 by 900,
+    /// where four took 50. Drawing the scene half as large each way would
+    /// save another 6 ms, too little for how much coarser it looks.
     pub fn best(&self) -> Graphics {
         let most = if self.software { 1 } else { 4 };
         let samples = self.samples.iter().copied().filter(|n| *n <= most).max().unwrap_or(1);
-        let shrink = if self.software { 2 } else { 1 };
-        Graphics { samples, shrink, shadows: self.shadows }
+        Graphics { samples, shrink: 1, shadows: self.shadows }
     }
 
     /// `asked`, held to what the card can do: the most samples it offers
@@ -102,7 +102,7 @@ mod tests {
         assert_eq!(card.hold(asked), Graphics { samples: 2, shrink: 1, shadows: false });
         // Windows' software renderer: no samples to spare, shadows not right.
         let warp = Allowed { samples: vec![1, 4], shadows: false, software: true };
-        assert_eq!(warp.best(), Graphics { samples: 1, shrink: 2, shadows: false });
+        assert_eq!(warp.best(), Graphics { samples: 1, shrink: 1, shadows: false });
         assert!(!warp.hold(Graphics { samples: 4, shrink: 1, shadows: true }).shadows);
     }
 }

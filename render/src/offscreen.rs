@@ -6,6 +6,9 @@ use crate::Gpu;
 pub struct Offscreen {
     texture: wgpu::Texture,
     pub view: wgpu::TextureView,
+    /// The same picture seen as plain bytes, with no sRGB conversion: for
+    /// what gives its colours in sRGB already, as egui's panel does.
+    pub plain: wgpu::TextureView,
     pub size: (u32, u32),
 }
 
@@ -28,10 +31,14 @@ impl Offscreen {
             dimension: wgpu::TextureDimension::D2,
             format,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
+            view_formats: &[format.remove_srgb_suffix()],
         });
         let view = texture.create_view(&Default::default());
-        Offscreen { texture, view, size }
+        let plain = texture.create_view(&wgpu::TextureViewDescriptor {
+            format: Some(format.remove_srgb_suffix()),
+            ..Default::default()
+        });
+        Offscreen { texture, view, plain, size }
     }
 
     /// The picture as rows of red, green, blue, alpha bytes, top row first.

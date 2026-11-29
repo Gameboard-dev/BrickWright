@@ -68,7 +68,7 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
     }
     #[cfg(feature = "dev")]
     if let Some(frames) = options.bench() {
-        bench(&gpu, &mut renderer, &mut shell, options.size, frames)?;
+        bench(&gpu, &mut renderer, &mut shell, options.size, frames, options.panel)?;
     }
     if options.claude {
         // Port 0 takes any free port, and the line printed says which.
@@ -96,8 +96,8 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
     Ok(())
 }
 
-/// Times `frames` frames of the scene alone while the camera turns once
-/// round it. Each frame is waited for: the time is the processor's work to
+/// Times `frames` frames of the scene, and with `panel` the panel over it
+/// as the window draws it, while the camera turns once round the scene. Each frame is waited for: the time is the processor's work to
 /// issue the frame plus the card's to finish it, with no screen's pace in it.
 #[cfg(feature = "dev")]
 fn bench(
@@ -106,6 +106,7 @@ fn bench(
     shell: &mut Shell,
     size: (u32, u32),
     frames: u32,
+    panel: bool,
 ) -> Result<(), String> {
     let target = Offscreen::new(gpu, size);
     let mut frame = |shell: &mut Shell| -> Result<(f64, Drawn), String> {
@@ -115,11 +116,19 @@ fn bench(
             gpu,
             renderer,
             &mut encoder,
-            &target.view,
+            crate::shell::Views { scene: &target.view, panel: &target.plain },
             size,
-            Default::default(),
+            // The window's size, as a window gives it: without it egui
+            // lays the panel out on a screen 10000 points tall.
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(size.0 as f32, size.1 as f32),
+                )),
+                ..Default::default()
+            },
             0.0,
-            false,
+            panel,
         );
         let sent = gpu.queue.submit([encoder.finish()]);
         gpu.device

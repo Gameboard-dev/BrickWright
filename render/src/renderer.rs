@@ -665,10 +665,10 @@ mod tests {
     fn the_software_renderer_draws_the_picture() {
         let gpu = warp();
         assert!(gpu.software(), "{} is the processor", gpu.name);
-        // As a computer with no card draws: one sample a pixel, the scene
-        // drawn smaller and stretched.
+        // As a computer with no card draws: one sample a pixel. The scene
+        // drawn smaller and stretched is drawn too, as the menu offers it.
         let renderer = Renderer::new(&gpu, Offscreen::FORMAT);
-        let best = Graphics { samples: 1, shrink: 2, shadows: false };
+        let best = Graphics { samples: 1, shrink: 1, shadows: false };
         assert_eq!(renderer.graphics(), best, "no shadows on DirectX 12 yet");
         assert!(red(middle(&red_cube_shrunk(&gpu, 1, 2))), "{}", gpu.name);
     }
@@ -731,12 +731,13 @@ mod tests {
     }
 
     /// How long a frame takes in Windows' software renderer, at the usual
-    /// window's size, for one cube, a large sphere and a large ring. A
-    /// measurement, run by hand: `cargo test --release -p brickwright-render
-    /// software_frames -- --ignored --nocapture`. It fails above 40 ms a
-    /// frame, far over what it takes (12 to 17 ms here), to catch a change
-    /// that makes software drawing as slow again as it was (50 ms for one
-    /// cube, and 134 ms with a filtered stretch).
+    /// window's size, for one cube, a large sphere and a large ring, with
+    /// the scene at full size and at half. A measurement, run by hand:
+    /// `cargo test --release -p brickwright-render software_frames --
+    /// --ignored --nocapture`. It fails above 40 ms a frame, far over what
+    /// it takes (7 to 11 ms at full size here, 4 to 6 at half), to catch a
+    /// change that makes software drawing as slow again as it was (50 ms
+    /// for one cube with four samples, and 134 ms with a filtered stretch).
     #[cfg(windows)]
     #[test]
     #[ignore]
@@ -750,10 +751,11 @@ mod tests {
         let mut ring = Form::new("circle").unwrap();
         ring.set(0, 200);
         let scenes = [("cube", Form::new("cube").unwrap()), ("sphere", sphere), ("ring", ring)];
-        for (name, form) in scenes {
+        for ((name, form), shrink) in scenes.iter().flat_map(|s| [(s, 1), (s, 2)]) {
             let bricks = form.bricks(UNPAINTED);
             let seen = brickwright_core::faces::seen(&bricks);
-            let mut renderer = Renderer::new(&gpu, Offscreen::FORMAT);
+            let graphics = Graphics { samples: 1, shrink, shadows: false };
+            let mut renderer = Renderer::with(&gpu, Offscreen::FORMAT, graphics);
             renderer.set_bricks(&gpu, 0, &bricks, &seen, Mat4::IDENTITY);
             let (low, high) = renderer.bounds().expect("bricks");
             let mut times: Vec<f64> = (0..40)
@@ -772,7 +774,7 @@ mod tests {
                 .collect();
             times.sort_by(f64::total_cmp);
             let median = times[times.len() / 2];
-            println!("{name}: {} bricks, median {median:.1} ms a frame", bricks.len());
+            println!("{name}, 1/{shrink}: {} bricks, median {median:.1} ms a frame", bricks.len());
             assert!(median < 40.0, "{name}: {median:.1} ms a frame in software");
         }
     }

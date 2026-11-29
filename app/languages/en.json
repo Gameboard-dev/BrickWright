@@ -2352,7 +2352,7 @@
     "graphics_title": "Graphics",
     "graphics_how": "Only what this computer can do is offered. A change is seen at once and kept for next time.",
     "graphics_best": "Best for this computer",
-    "graphics_best_help": "Sets each setting to what suits this computer: on a graphics card, smooth edges, the view at full size and shadows; drawing on the processor, the view at half size with no smoothing, so that it keeps up."
+    "graphics_best_help": "Sets each setting to what suits this computer: on a graphics card, smooth edges, the view at full size and shadows; drawing on the processor, the view at full size with no smoothing, so that it keeps up."
   },
   "controls": {
     "forward": {
@@ -2518,7 +2518,7 @@
   },
   "notices": {
     "directx": "Vulkan is not on this computer, so DirectX 12 draws instead. Everything works, though the window may open more slowly.",
-    "software": "No graphics card here can draw, so the processor draws instead: the view is drawn at half its size, with jagged edges, to keep up, and the panel stays sharp. Everything works, but large forms are slow; update the graphics driver if this computer has a card.",
+    "software": "No graphics card here can draw, so the processor draws instead, with jagged edges to keep up. Everything works, but large forms are slow; update the graphics driver if this computer has a card.",
     "unsmoothed": "This graphics card cannot smooth the edges of bricks, so they are drawn jagged. What is built is the same."
   },
   "graphics": {
@@ -2529,7 +2529,7 @@
     },
     "shrink": {
       "name": "View size",
-      "help": "How large the view is drawn before it is stretched to the window. Smaller is coarser and much quicker where the processor draws. The panel stays sharp.",
+      "help": "How large the view is drawn before it is stretched to the window. Smaller is coarser and quicker, which matters only where the processor draws, and even there saves little. The panel stays sharp.",
       "full": "Full"
     },
     "shadows": {
