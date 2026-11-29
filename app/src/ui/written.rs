@@ -44,8 +44,8 @@ pub type Picture<'a> = &'a mut dyn FnMut(&mut egui::Ui, &str, &str);
 
 /// A page of the help, as [`written`] reads it with larger headings,
 /// scrolled to `heading`, if one is given, as it is drawn. With `focus`,
-/// the section under that heading is drawn in full and the rest of the
-/// page dimmed (see [`Focus`]). A line that is all `![words](link)`,
+/// the section under its heading (see [`Focus`]) is lit from behind by as
+/// much as asked, from 0 to 1, as the help flashes it. A line that is all `![words](link)`,
 /// Markdown's picture, is drawn by `picture`; the help knows which files
 /// there are (see [`crate::help::PICTURES`]).
 ///
@@ -55,21 +55,17 @@ pub fn written_at(
     ui: &mut egui::Ui,
     words: &str,
     heading: Option<&str>,
-    focus: Option<&str>,
+    focus: Option<(&str, f32)>,
     picture: Picture,
 ) -> Option<f32> {
     write(ui, words, Look::Page, heading, focus, picture)
 }
 
-/// How opaque the words outside the section a page was opened at are
-/// drawn: dark enough that the section stands out, light enough to read.
-const DIMMED: f32 = 0.35;
-
 /// Where a line of a page lies against the section it was opened at: the
 /// section is its heading and the lines under it, up to the next heading
 /// as large or larger. A ⓘ opens the help at the heading of the setting
 /// it explains, as a heading of the help's outline does, and the section
-/// stands out until the page is scrolled.
+/// flashes.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Focus<'a> {
     /// No section was asked for: every line is drawn in full.
@@ -120,7 +116,7 @@ fn write(
     words: &str,
     look: Look,
     scroll_to: Option<&str>,
-    focus: Option<&str>,
+    focus: Option<(&str, f32)>,
     picture: Picture,
 ) -> Option<f32> {
     let small = look == Look::Small;
@@ -144,14 +140,25 @@ fn write(
         }
         last_heading = Some(shown.rect.top());
     };
-    let mut focus = Focus::new(focus);
-    let opacity = ui.opacity();
+    let lit_by = focus.map(|(_, lit_by)| lit_by);
+    let mut focus = Focus::new(focus.map(|(heading, _)| heading));
+    // The light behind the section: a shape kept a place before its first
+    // line, so that it is drawn under the words, and the section's top and
+    // how far down its lines have reached.
+    let mut section: Option<(egui::layers::ShapeIdx, f32, f32)> = None;
+    let mut in_section = false;
     for (at, block) in paragraphs(words).into_iter().enumerate() {
+        reach(ui, &mut section, in_section);
         if at > 0 {
             ui.add_space(gap);
         }
         for line in block {
-            ui.set_opacity(if focus.step(line) { opacity } else { opacity * DIMMED });
+            reach(ui, &mut section, in_section);
+            in_section = lit_by.is_some() && focus.step(line);
+            if in_section && section.is_none() {
+                let top = ui.cursor().top();
+                section = Some((ui.painter().add(egui::Shape::Noop), top, top));
+            }
             // `#` is the largest, `###` the smallest drawn larger than the
             // words; past that a line is words.
             let step = match self::heading(line) {
@@ -181,8 +188,30 @@ fn write(
             }
         }
     }
-    ui.set_opacity(opacity);
+    reach(ui, &mut section, in_section);
+    if let (Some((place, top, bottom)), Some(lit_by)) = (section, lit_by) {
+        let rect = egui::Rect::from_x_y_ranges(ui.max_rect().x_range(), top..=bottom).expand(4.0);
+        let light = Color32::from_white_alpha((LIGHT * lit_by.clamp(0.0, 1.0)).round() as u8);
+        ui.painter().set(place, egui::Shape::rect_filled(rect, 4.0, light));
+    }
     last_heading
+}
+
+/// How white the light behind a flashing section is at its brightest, of
+/// 255: a soft grey on the help's black, under which the words stay as
+/// clear. From black to this grey, the relative luminance changes by about
+/// 3%, under the 10% that the Web Content Accessibility Guidelines take as
+/// a flash at all, so that it is safe for people with photosensitive
+/// epilepsy however it is timed; a test checks it.
+/// https://www.w3.org/TR/WCAG22/#dfn-general-flash-and-red-flash-thresholds
+const LIGHT: f32 = 48.0;
+
+/// Moves the bottom of the lit section down to what has been drawn, while
+/// the lines drawn are the section's.
+fn reach(ui: &egui::Ui, section: &mut Option<(egui::layers::ShapeIdx, f32, f32)>, in_section: bool) {
+    if let Some((_, _, bottom)) = section.as_mut().filter(|_| in_section) {
+        *bottom = ui.min_rect().bottom();
+    }
 }
 
 /// A line's heading, where it is one, and its level: one `#` mark or more
@@ -309,6 +338,30 @@ mod tests {
         assert_eq!(full(Some("Part")), ["### Part", "c"]);
         assert_eq!(full(None), page, "with none asked for, the whole page");
         assert!(full(Some("Missing")).is_empty(), "a heading the page lacks dims it all");
+    }
+
+    /// The light behind a flashing section changes the relative luminance
+    /// of the help's black by less than 10% at its brightest, which the
+    /// Web Content Accessibility Guidelines do not count as a flash.
+    /// https://www.w3.org/TR/WCAG22/#dfn-relative-luminance
+    #[test]
+    fn the_flash_is_under_the_threshold_for_epilepsy() {
+        // The help's black, and that black with the light over it.
+        let black = crate::ui::window_frame().fill;
+        let lit = black.blend(Color32::from_white_alpha(LIGHT as u8));
+        let luminance = |c: Color32| {
+            let linear = |v: u8| {
+                let v = f64::from(v) / 255.0;
+                if v <= 0.04045 {
+                    v / 12.92
+                } else {
+                    ((v + 0.055) / 1.055).powf(2.4)
+                }
+            };
+            0.2126 * linear(c.r()) + 0.7152 * linear(c.g()) + 0.0722 * linear(c.b())
+        };
+        let change = luminance(lit) - luminance(black);
+        assert!((0.0..0.1).contains(&change), "a change of {change:.3} in relative luminance");
     }
 
     /// A picture is a whole line of `![words](link)`, and nothing less.

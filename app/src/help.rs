@@ -7,12 +7,12 @@
 //! and resized. Down its left side is an outline, as a notes app has one:
 //! the folders, the pages in them, and under the page being read, its
 //! headings, which scroll the page there. The page itself scrolls on the
-//! right. Opened at a heading, from a ⓘ or the outline, the page shows
-//! that heading's section in full and the rest dimmed, until the wheel
-//! scrolls the page or another page is turned to;
-//! under each page is room for its last section to scroll to the top. The pages are the program's own, compiled into it from the table
-//! [`NOTES`], and are read with the little of Markdown the tooltips read
-//! ([`crate::ui::written`]).
+//! right, and a page turned to starts at its top. Opened at a heading,
+//! from a ⓘ or the outline, the page scrolls there and that heading's
+//! section flashes twice, faintly. Under each page is room for its last section to scroll to
+//! the top. The pages are the program's own, compiled into it from the
+//! table [`NOTES`], and are read with the little of Markdown the tooltips
+//! read ([`crate::ui::written`]).
 
 use crate::ui;
 use egui::RichText;
@@ -170,10 +170,10 @@ pub struct Help {
     pub open: bool,
     page: String,
     scroll_to: Option<String>,
-    /// The heading whose section stands out, the rest of the page dimmed,
-    /// from when the page is opened at it until the page is scrolled or
-    /// another is turned to.
-    focus: Option<String>,
+    /// The heading whose section flashes as the page is opened at it (see
+    /// [`flash`]), with when it was first drawn so. Scrolling the page or
+    /// turning to another ends it at once.
+    focus: Option<(String, Option<f64>)>,
     /// Where the page was drawn last frame, to know whether the wheel
     /// scrolls it.
     page_rect: Option<egui::Rect>,
@@ -196,7 +196,8 @@ impl Help {
     /// Opens the window at a page, and at one of its headings.
     pub fn open_at(&mut self, path: &str, heading: Option<&str>) {
         (self.open, self.page, self.to_top) = (true, path.to_string(), true);
-        (self.scroll_to, self.focus) = (heading.map(str::to_string), heading.map(str::to_string));
+        self.scroll_to = heading.map(str::to_string);
+        self.focus = heading.map(|heading| (heading.to_string(), None));
     }
 
     pub fn show(&mut self, ctx: &egui::Context) {
@@ -217,6 +218,16 @@ impl Help {
         });
         if scrolled {
             self.focus = None;
+        }
+        // How brightly the section is lit while it flashes, with a frame
+        // asked for each step of it.
+        let now = ctx.input(|input| input.time);
+        let focus = self.focus.as_mut().and_then(|(heading, since)| {
+            flash(now - *since.get_or_insert(now)).map(|lit_by| (heading.clone(), lit_by))
+        });
+        match focus {
+            Some(_) => ctx.request_repaint(),
+            None => self.focus = None,
         }
         let mut open = true;
         let window = egui::Window::new("help")
@@ -263,7 +274,7 @@ impl Help {
                             show_picture(ui, textures, path, words, link);
                         };
                         let heading = self.scroll_to.take();
-                        let focus = self.focus.as_deref();
+                        let focus = focus.as_ref().map(|(heading, lit_by)| (heading.as_str(), *lit_by));
                         let last = ui::written_at(ui, words, heading.as_deref(), focus, &mut picture);
                         // Room under the page for its last section to
                         // scroll up to the top, as any other can.
@@ -298,10 +309,10 @@ impl Help {
         (self.page, self.scroll_to, self.focus, self.to_top) = (path, None, None, true);
     }
 
-    /// Scrolls the page to one of its headings, with its section standing
-    /// out as a ⓘ shows it, as the heading in the outline does when clicked.
+    /// Scrolls the page to one of its headings and flashes its section, as
+    /// a ⓘ does, as the heading in the outline does when clicked.
     fn go_to(&mut self, heading: String) {
-        (self.scroll_to, self.focus) = (Some(heading.clone()), Some(heading));
+        (self.scroll_to, self.focus) = (Some(heading.clone()), Some((heading, None)));
     }
 
     /// The folders and pages under `folder` ("" for all), folders first,
@@ -343,6 +354,29 @@ impl Help {
                 }
             }
         }
+    }
+}
+
+/// How long a section waits before it flashes, in seconds: long enough
+/// for the page to scroll there.
+const HOLD: f64 = 0.35;
+/// How long each flash takes, in seconds: a slow rise and fall.
+const PULSE: f64 = 0.5;
+/// How many times a section flashes: twice, so never more than the three
+/// flashes in any second that the Web Content Accessibility Guidelines
+/// allow, and each so faint that it is not counted as one (see `LIGHT` in
+/// `ui/written.rs`).
+/// https://www.w3.org/TR/WCAG22/#three-flashes-or-below-threshold
+const FLASHES: f64 = 2.0;
+
+/// How brightly a section is lit `elapsed` seconds after its page was
+/// opened at it, from 0 to 1: nothing for [`HOLD`], then [`FLASHES`]
+/// smooth rises and falls of [`PULSE`] each, and `None` once they are done.
+fn flash(elapsed: f64) -> Option<f32> {
+    match elapsed - HOLD {
+        t if t >= FLASHES * PULSE => None,
+        t if t < 0.0 => Some(0.0),
+        t => Some((std::f64::consts::PI * t / PULSE).sin().powi(2) as f32),
     }
 }
 
@@ -479,11 +513,32 @@ mod tests {
         assert_eq!(scrolled(&mut help), 0.0, "another page starts at its top");
         let heading = headings(page("Forms/Circle").unwrap()).filter(|(level, _)| *level == 2).last().unwrap().1;
         help.go_to(heading.into());
+        assert_eq!(help.focus, Some((heading.to_string(), None)), "its section flashes, as a ⓘ's does");
         assert!(scrolled(&mut help) > 100.0, "a heading of the outline scrolls to it");
-        assert_eq!(help.focus.as_deref(), Some(heading), "and its section stands out, as a ⓘ's does");
+        assert_eq!(help.focus, None, "and is done flashing within the four seconds");
+        help.go_to(heading.into());
         help.turn_to("Editor/Grids".into());
-        assert_eq!(scrolled(&mut help), 0.0, "and a page turned to again starts at its top");
-        assert_eq!(help.focus, None, "with nothing dimmed");
+        assert_eq!(help.focus, None, "a page turned to flashes nothing");
+        assert_eq!(scrolled(&mut help), 0.0, "and starts at its top");
+    }
+
+    /// A section waits for the page to scroll to it, then flashes twice,
+    /// smoothly from dark to lit and back, never more than twice in any
+    /// second, and is done.
+    #[test]
+    fn a_section_flashes_twice_slowly_and_is_done() {
+        assert_eq!(flash(0.0), Some(0.0), "dark while the page scrolls there");
+        let step = 0.005;
+        let lit: Vec<f32> = (0..1000).map_while(|i| flash(f64::from(i) * step)).collect();
+        let peaks: Vec<usize> = (1..lit.len() - 1)
+            .filter(|&i| lit[i] > lit[i - 1] && lit[i] >= lit[i + 1] && lit[i] > 0.9)
+            .collect();
+        assert_eq!(peaks.len(), 2, "{lit:?}");
+        // As flashes a second: the gap between the two peaks.
+        let apart = (peaks[1] - peaks[0]) as f64 * step;
+        assert!(apart >= 1.0 / 3.0, "no more than three flashes a second: {apart} s apart");
+        assert!(lit.windows(2).all(|pair| (pair[1] - pair[0]).abs() < 0.1), "smooth: {lit:?}");
+        assert_eq!(flash(HOLD + FLASHES * PULSE), None, "and done");
     }
 
     /// Every list, in the help's pages, in the repository's docs and in the
