@@ -54,26 +54,90 @@ fn sunlight(at: vec3<f32>, normal: vec3<f32>) -> f32 {
     return textureSampleCompareLevel(shadow_map, shadow_sampler, uv, p.z - 0.0005);
 }
 
-// The lights, as the old editor had them: a warm sun that casts shadows, a
-// weak blue light from the other side so that faces turned from the sun
-// still differ from one another, and a little light from everywhere so that
-// nothing is black. Each is a colour times a strength, in linear light.
+// The sun: a warm light that casts shadows, as a colour times a strength,
+// in linear light.
 const SUN = vec3<f32>(2.6, 2.44, 2.2);
-const FILL = vec3<f32>(0.33, 0.38, 0.55);
-const TO_FILL = vec3<f32>(-0.754, 0.538, 0.377);
-const AMBIENT = 0.32;
 // Pi, to the places the lights were tuned with.
 const PI = 3.14159;
 
-// The light on a matt surface facing `normal`, as a share of its colour:
-// each light's strength times the cosine of its angle, over pi, and the
-// light from everywhere. `sun` is how much of the sun reaches it.
-fn matt(normal: vec3<f32>, sun: f32) -> vec3<f32> {
-    let sunlit = max(dot(normal, globals.to_sun.xyz), 0.0) * sun;
-    let fill = max(dot(normal, TO_FILL), 0.0);
-    return (SUN * sunlit + FILL * fill) / PI + AMBIENT;
+// The world round the build as light, seen along `direction`: what lights
+// every face that the sun does not, and what a mirror shows of what is off
+// the screen. Worked out, not read from a texture: a sky pale at the
+// horizon and deep blue overhead, and below the horizon ground that
+// darkens downwards. The view's own sky is one colour, but a mirror of one
+// colour showed every face turned up alike, a clear glass ball where the
+// game's metal sphere shows each face a different brightness.
+const ZENITH = vec3<f32>(0.04, 0.12, 0.50);
+const HORIZON = vec3<f32>(0.55, 0.70, 0.95);
+const BELOW_HORIZON = vec3<f32>(0.20, 0.22, 0.27);
+const NADIR = vec3<f32>(0.05, 0.06, 0.08);
+fn environment(direction: vec3<f32>) -> vec3<f32> {
+    let up = direction.z;
+    if up >= 0.0 {
+        return mix(HORIZON, ZENITH, sqrt(up));
+    }
+    return mix(BELOW_HORIZON, NADIR, sqrt(-up));
 }
 
+// The light `environment` sheds on a matt face, from the whole half of
+// the world the face looks at. It depends only on how far the face looks
+// up, as the environment does only on how far a direction looks up. It is
+// worked out as Ravi Ramamoorthi and Pat Hanrahan do for any surroundings
+// ("An Efficient Representation for Irradiance Environment Maps",
+// SIGGRAPH 2001, https://graphics.stanford.edu/papers/envmap/): the
+// surroundings as a sum of the first three Legendre polynomials of the
+// height t of a direction (1, t, and (3t² - 1) / 2), each weighted by how
+// much of it a face's cosine lets through (1, 2/3 and 1/4). They found
+// that this is within a few percent of the exact light for any
+// surroundings; here, for a face looking straight up, it is within 3%.
+// The weights of the polynomials are worked out below from the colours
+// above, so the two cannot drift apart.
+//
+// The integrals of the sky over t from 0 to 1, of 1, t and t²: the sky is
+// HORIZON + (ZENITH - HORIZON) √t, whose integrals are those of 1, √t,
+// t, t√t, t² and t²√t, 1, 2/3, 1/2, 2/5, 1/3 and 2/7.
+const SKY_0 = HORIZON / 3.0 + ZENITH * (2.0 / 3.0);
+const SKY_1 = HORIZON * 0.1 + ZENITH * 0.4;
+const SKY_2 = HORIZON / 21.0 + ZENITH * (2.0 / 7.0);
+// The same of the ground below, over t from -1 to 0, where t^k's integral
+// takes the sign of (-1)^k.
+const GROUND_0 = BELOW_HORIZON / 3.0 + NADIR * (2.0 / 3.0);
+const GROUND_1 = -(BELOW_HORIZON * 0.1 + NADIR * 0.4);
+const GROUND_2 = BELOW_HORIZON / 21.0 + NADIR * (2.0 / 7.0);
+// The integrals of the whole of it against each polynomial, and from them
+// the light: each polynomial's weight is (2l + 1) / 2 times its integral,
+// times what a face lets through of it.
+const ROUND_0 = SKY_0 + GROUND_0;
+const ROUND_1 = SKY_1 + GROUND_1;
+const ROUND_2 = (3.0 * (SKY_2 + GROUND_2) - ROUND_0) * 0.5;
+fn irradiance(normal: vec3<f32>) -> vec3<f32> {
+    let t = normal.z;
+    return ROUND_0 * 0.5 + ROUND_1 * t + ROUND_2 * (5.0 / 16.0) * (3.0 * t * t - 1.0);
+}
+
+// The light the surroundings shed on a matt face, as `irradiance`, but
+// with less of its blue and stronger. All of the environment's blue made
+// a white sphere's shaded side and the ground in shadow deep blue: its
+// sky is that blue so that a mirror shows which way it faces. A third of
+// it keeps a face that looks up as much bluer than one that looks down as
+// the old editor's blue fill light made it (blue 1.6 times red). The
+// strength makes a face that looks sideways as bright as the old editor's
+// light from everywhere made it.
+const SKY_TINT = 0.3;
+const SKY_STRENGTH = 1.3;
+fn sky_light(normal: vec3<f32>) -> vec3<f32> {
+    let light = irradiance(normal);
+    return mix(vec3<f32>(luminance(light)), light, SKY_TINT) * SKY_STRENGTH;
+}
+
+// The light on a matt surface facing `normal`, as a share of its colour:
+// the sun's, by the cosine of its angle, over pi; and the surroundings'
+// (`sky_light`). `sun` is how much of the sun reaches it, and `open` how
+// much of the surroundings, which ambient occlusion lowers in corners.
+fn matt(normal: vec3<f32>, sun: f32, open: f32) -> vec3<f32> {
+    let sunlit = max(dot(normal, globals.to_sun.xyz), 0.0) * sun;
+    return SUN * sunlit / PI + sky_light(normal) * open;
+}
 // How bright light of colour `c` looks: the weights of the sRGB primaries
 // in luminance, ITU-R BT.709.
 // https://www.itu.int/rec/R-REC-BT.709

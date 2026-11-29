@@ -18,12 +18,14 @@ struct Shown {
 // What each function is given beside the face (see `brick.wgsl`'s
 // `lighting`): how much of the point is the dark line round the face, 0
 // away from its edges and 1 on them; how much of the sun reaches the
-// point, 0 in shadow; the light the selection's glow adds; and how much
-// height in the world one pixel spans there, to draw level bands
-// smoothed.
+// point, 0 in shadow; how much of the light round it reaches the point,
+// which ambient occlusion lowers in corners (see `matt`); the light the
+// selection's glow adds; and how much height in the world one pixel spans
+// there, to draw level bands smoothed.
 struct Lighting {
     line: f32,
     sun: f32,
+    open: f32,
     selected: f32,
     rise: f32,
 }
@@ -85,8 +87,7 @@ fn dielectric(in: Lit, given: Lighting, roughness: f32) -> Dielectric {
 
 // What a face's colour scatters of the light that falls on it.
 fn scattered(in: Lit, given: Lighting) -> vec3<f32> {
-    // A little darker underneath, as under an open sky.
-    return in.colour.rgb * matt(in.normal, given.sun) * mix(0.72, 1.0, in.normal.z * 0.5 + 0.5);
+    return in.colour.rgb * matt(in.normal, given.sun, given.open);
 }
 
 fn plastic(in: Lit, given: Lighting) -> Shown {
@@ -170,25 +171,6 @@ fn specular(normal: vec3<f32>, to_eye: vec3<f32>, roughness: f32, f0: vec3<f32>)
     return SUN * facets * shadowing * fresnel(f0, dot(to_eye, half_way));
 }
 
-// The world round the build as light, seen along `direction`, where the
-// picture has nothing to show: what a mirror shows of what is off the
-// screen. Worked out, not read from a texture: a sky pale at the horizon
-// and deep blue overhead, and below the horizon ground that darkens
-// downwards. The view's own sky is one colour, but a mirror of one colour
-// showed every face turned up alike, a clear glass ball where the game's
-// metal sphere shows each face a different brightness.
-const ZENITH = vec3<f32>(0.04, 0.12, 0.50);
-const HORIZON = vec3<f32>(0.55, 0.70, 0.95);
-const BELOW_HORIZON = vec3<f32>(0.20, 0.22, 0.27);
-const NADIR = vec3<f32>(0.05, 0.06, 0.08);
-fn environment(direction: vec3<f32>) -> vec3<f32> {
-    let up = direction.z;
-    if up >= 0.0 {
-        return mix(HORIZON, ZENITH, sqrt(up));
-    }
-    return mix(BELOW_HORIZON, NADIR, sqrt(-up));
-}
-
 // ---- Seen through: Glass and Translucent Plastic ----
 //
 // Each is drawn over what is behind it, blended by how opaque it is (see
@@ -266,7 +248,7 @@ const MILK = 0.45;
 
 fn translucent_plastic(in: Lit, given: Lighting) -> Shown {
     let lit = plastic(in, given).colour;
-    let haze = tone_map(mix(in.colour.rgb, vec3<f32>(1.0), 0.25) * (AMBIENT + 0.55));
+    let haze = tone_map(mix(in.colour.rgb, vec3<f32>(1.0), 0.25) * (luminance(sky_light(in.normal)) + 0.55));
     let colour = mix(mix(lit, haze, MILK), lit, given.line);
     let line = mix(1.0 - let_through(in, 1.0), 1.0, given.line * LINE_OPACITY);
     return Shown(colour, line);
@@ -303,10 +285,7 @@ const METAL_SUN_SPREAD = 0.08;
 // Mixed towards one bright colour, as at first, it drew a white wire
 // round every face; added in proportion, it stays faint on dark faces.
 const METAL_EDGE = 0.6;
-// The light round a face's half of the world, for a rough face: the
-// sky's and the ground's light, averaged.
-const SKY_ROUND = vec3<f32>(0.25, 0.38, 0.72);
-const GROUND_ROUND = vec3<f32>(0.11, 0.12, 0.15);
+
 
 // How much of what is round it a metal of reflectance `f0` and `roughness`
 // reflects towards an eye at `cosine` to its normal, averaged over the
@@ -336,7 +315,7 @@ fn mirrored(in: Lit) -> vec3<f32> {
 // dielectrics share it.
 fn surroundings(in: Lit, roughness: f32, mirrored_light: vec3<f32>) -> vec3<f32> {
     let leaning = normalize(mix(mirrored(in), in.normal, roughness * roughness));
-    let round = mix(GROUND_ROUND, SKY_ROUND, in.normal.z * 0.5 + 0.5);
+    let round = irradiance(in.normal);
     let sharp = mix(mirrored_light, environment(leaning), roughness);
     return mix(sharp, round, roughness * roughness);
 }

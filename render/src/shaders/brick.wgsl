@@ -252,7 +252,7 @@ fn lighting(in: Lit) -> Lighting {
     let edge_on = 1.0 - abs(dot(in.normal, towards_eye(in)));
     let selected = in.glow * (GLOW + GLOW_RIM * edge_on * edge_on);
     let rise = fwidth(in.world.z);
-    return Lighting(line_of(in.rim), sunlight(in.world, in.normal), selected, rise);
+    return Lighting(line_of(in.rim), sunlight(in.world, in.normal), 1.0, selected, rise);
 }
 
 @fragment

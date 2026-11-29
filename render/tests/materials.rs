@@ -145,6 +145,28 @@ fn plastic_facing_the_sun_keeps_its_colour() {
         assert!(off <= matt_off + 6, "paint {paint:?} shows as {shown:?}, matt as {matt:?}");
     }
 }
+/// What the sun does not light, the sky and the ground round the build do,
+/// by which way a face looks: a white cube floating in the air, seen from
+/// below on the side away from the sun, has its underside darker than its
+/// sides, which look at the sky as much as the ground, and still far from
+/// black.
+#[test]
+fn the_sky_lights_every_face_and_an_underside_is_not_black() {
+    let gpu = gpu();
+    let cube = cube([-10, -10, 20], [20, 20, 20], [255, 255, 255]);
+    let mut renderer = holding(&gpu, &[cube]);
+    renderer.ground = false;
+    let eye = Vec3::new(-60.0, 60.0, 0.0);
+    let camera = Camera { eye, target: Vec3::new(0.0, 0.0, 30.0), up: Vec3::Z, fov: Camera::FOV };
+    let picture = draw(&gpu, &mut renderer, &camera);
+    let under = colour_at(&picture, &camera, Vec3::new(0.0, 0.0, 20.0));
+    for side in [Vec3::new(-10.0, 0.0, 30.0), Vec3::new(0.0, 10.0, 30.0)] {
+        let side = colour_at(&picture, &camera, side);
+        assert!(brightness(under) + 30 < brightness(side), "under {under:?}, side {side:?}");
+    }
+    assert!(under.iter().all(|&c| c >= 60), "the underside is not black: {under:?}");
+}
+
 /// Plastic has a sheen: where a flat top mirrors the sun into the eye it is
 /// brighter than elsewhere on it, and that spot is lighter in every
 /// channel, the sun's light being near white. The line round the face

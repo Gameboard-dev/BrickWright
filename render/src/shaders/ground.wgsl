@@ -71,7 +71,7 @@ fn ground_fragment(in: Sight) -> Seen {
 
     // Lit as a matt face that looks up, or down when seen from beneath.
     let normal = vec3<f32>(0.0, 0.0, sign(globals.eye.z));
-    var lit = GROUND * matt(normal, sunlight_or_open(at, normal));
+    var lit = GROUND * matt(normal, sunlight_or_open(at, normal), 1.0);
 
     let cell = globals.grid.x;
     if (cell > 0.0) {
