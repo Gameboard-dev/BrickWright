@@ -81,20 +81,36 @@ impl Thumbs {
         // picture. So the one texture is seen both ways: drawn into as
         // sRGB, and handed to egui as plain bytes.
         // https://docs.rs/wgpu/latest/wgpu/struct.TextureDescriptor.html#structfield.view_formats
-        let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("thumb"),
-            size: wgpu::Extent3d { width: SIDE, height: SIDE, depth_or_array_layers: 1 },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: wgpu::TextureFormat::Rgba8Unorm,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-            view_formats: &[DRAWN],
-        });
-        let drawn = texture.create_view(&wgpu::TextureViewDescriptor {
-            format: Some(DRAWN),
-            ..Default::default()
-        });
+        // A card that can't see a texture both ways (OpenGL) draws into an
+        // sRGB texture of its own, whose bytes are then copied across: a
+        // copy between formats that differ only in sRGB leaves them as
+        // they are.
+        let both = gpu.views_both_ways();
+        let size = wgpu::Extent3d { width: SIDE, height: SIDE, depth_or_array_layers: 1 };
+        let make = |format, usage, view_formats: &[wgpu::TextureFormat]| {
+            gpu.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("thumb"),
+                size,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage,
+                view_formats,
+            })
+        };
+        use wgpu::TextureUsages as Usage;
+        let shown_usage = Usage::RENDER_ATTACHMENT | Usage::TEXTURE_BINDING | Usage::COPY_DST;
+        let texture =
+            make(wgpu::TextureFormat::Rgba8Unorm, shown_usage, if both { &[DRAWN] } else { &[] });
+        let apart = (!both).then(|| make(DRAWN, Usage::RENDER_ATTACHMENT | Usage::COPY_SRC, &[]));
+        let drawn = match &apart {
+            Some(apart) => apart.create_view(&Default::default()),
+            None => texture.create_view(&wgpu::TextureViewDescriptor {
+                format: Some(DRAWN),
+                ..Default::default()
+            }),
+        };
         // Framed on the corners of its bricks: on its box, a round form
         // such as a vase would leave the box's empty corners round it. The
         // way it is seen is from its box, which the renderer's bounds are
@@ -121,6 +137,9 @@ impl Thumbs {
         self.stage.sync(&self.editor, gpu, &mut self.renderer);
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         self.renderer.draw(gpu, &mut encoder, &drawn, (SIDE, SIDE), &camera);
+        if let Some(apart) = &apart {
+            encoder.copy_texture_to_texture(apart.as_image_copy(), texture.as_image_copy(), size);
+        }
         // Sent at once: the camera is written to the card when the frame
         // is, so two pictures in one go would share the last one's.
         gpu.queue.submit([encoder.finish()]);

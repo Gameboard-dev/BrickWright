@@ -7,7 +7,9 @@ pub struct Offscreen {
     texture: wgpu::Texture,
     pub view: wgpu::TextureView,
     /// The same picture seen as plain bytes, with no sRGB conversion: for
-    /// what gives its colours in sRGB already, as egui's panel does.
+    /// what gives its colours in sRGB already, as egui's panel does. Where
+    /// the card can't see a texture both ways, the picture's own view
+    /// again (see [`Gpu::panel_format`]).
     pub plain: wgpu::TextureView,
     pub size: (u32, u32),
 }
@@ -23,6 +25,7 @@ impl Offscreen {
     /// An offscreen picture of another format: a window's own, so that what
     /// draws to the window can draw a screenshot too.
     pub fn of(gpu: &Gpu, format: wgpu::TextureFormat, size: (u32, u32)) -> Offscreen {
+        let panel = gpu.panel_format(format);
         let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("offscreen"),
             size: wgpu::Extent3d { width: size.0, height: size.1, depth_or_array_layers: 1 },
@@ -31,11 +34,11 @@ impl Offscreen {
             dimension: wgpu::TextureDimension::D2,
             format,
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[format.remove_srgb_suffix()],
+            view_formats: if panel == format { &[] } else { std::slice::from_ref(&panel) },
         });
         let view = texture.create_view(&Default::default());
         let plain = texture.create_view(&wgpu::TextureViewDescriptor {
-            format: Some(format.remove_srgb_suffix()),
+            format: Some(panel),
             ..Default::default()
         });
         Offscreen { texture, view, plain, size }

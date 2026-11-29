@@ -44,7 +44,7 @@ cd Brickwright-<version>-linux-x86_64
 ./brickwright
 ```
 
-Brickwright draws with Vulkan, so the computer needs a Vulkan driver. Most desktops have one already; on Debian and Ubuntu it is the package `mesa-vulkan-drivers`.
+Brickwright draws with Vulkan, and with OpenGL where the card has no Vulkan driver. Most desktops have both already; on Debian and Ubuntu, Vulkan is the package `mesa-vulkan-drivers`.
 
 ### Building it yourself
 

@@ -2410,7 +2410,7 @@
     },
     "rings": {
       "name": "Turn",
-      "help": "Within a grid, a tap turns the selected form a quarter turn, clockwise from above or anticlockwise with Shift, and holding it shows a box whose faces choose which way its top faces. For whole grids, holding it shows three rings that turn the grid by any angle."
+      "help": "Within a grid, turns the selected form a quarter turn. For Whole Grids, displays a gyroscope for precise rotation on three axes."
     },
     "undo": {
       "name": "Undo",
@@ -2608,8 +2608,9 @@
   "card": {
     "surface": "the window could not be drawn to ({why})",
     "no_card": "no graphics card was found ({why})",
+    "only_processor": "the only device found, {card}, draws on the processor",
     "refused": "the graphics card {card} refused to start ({why})",
-    "trouble": "{why}. Brickwright needs a graphics card it can draw with: Vulkan on Windows and Linux (or DirectX 12 on Windows), Metal on macOS, or WebGPU in the browser. Update the graphics driver or the browser.",
+    "trouble": "{why}. Brickwright needs a graphics card it can draw with: Vulkan on Windows and Linux (or DirectX 12 on Windows, or OpenGL on Linux), Metal on macOS, or WebGPU in the browser. Update the graphics driver or the browser.",
     "no_config": "the graphics card cannot draw to this window; update its driver.",
     "unfinished_frame": "the card did not finish a frame ({why}); update its driver.",
     "unfinished_picture": "the card did not hand the picture back ({why})",
@@ -2762,6 +2763,7 @@
   },
   "notices": {
     "directx": "Vulkan is not on this computer, so DirectX 12 draws instead. Everything works, though the window may open more slowly.",
+    "opengl": "Vulkan found no graphics card here, so the card draws through OpenGL instead. Everything works; installing the card's Vulkan driver may make it quicker.",
     "software": "No graphics card here can draw, so the processor draws instead, with jagged edges to keep up. Everything works, but large forms are slow; update the graphics driver if this computer has a card.",
     "unsmoothed": "This graphics card cannot smooth the edges of bricks, so they are drawn jagged. What is built is the same."
   },

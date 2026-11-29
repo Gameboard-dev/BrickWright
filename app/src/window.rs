@@ -101,7 +101,13 @@ impl Live {
         // plain view of the same frame (see `crate::shell::Views`). A
         // browser's canvas is plain itself, a desktop window's is sRGB.
         let format = config.format.add_srgb_suffix();
-        config.view_formats = vec![format, format.remove_srgb_suffix()];
+        // A card that can't see one picture two ways (OpenGL) is given
+        // sRGB frames to begin with, and the panel draws through them too.
+        if !gpu.views_both_ways() {
+            config.format = format;
+        }
+        config.view_formats = vec![format, gpu.panel_format(format)];
+        config.view_formats.dedup();
         config.present_mode = if options.vsync() {
             wgpu::PresentMode::AutoVsync
         } else {
@@ -213,7 +219,7 @@ impl Live {
                 ..Default::default()
             })
         };
-        let (scene, panel) = (view(self.format), view(self.format.remove_srgb_suffix()));
+        let (scene, panel) = (view(self.format), view(self.gpu.panel_format(self.format)));
         let size = (self.config.width, self.config.height);
         // Copy and paste are the view's keys, for forms, unless a box is
         // being typed in: then they are that box's, for its words.

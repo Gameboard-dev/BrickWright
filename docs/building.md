@@ -64,7 +64,17 @@ cargo build --release
 
 That builds the program as `target/release/brickwright`, or `target\release\brickwright.exe` on Windows. `cargo run --release` builds it and starts it. Started with no arguments, it opens the editor on one cube. `brickwright --help` prints every launch argument and environment variable; the same text is [usage.md](usage.md).
 
-Brickwright draws with Vulkan on Windows and Linux, and with Metal on macOS. A Windows computer without Vulkan draws with DirectX 12 instead, and a computer with no graphics card draws on the processor. Either way the editor says so in a notice (see [renderer.md](renderer.md)).
+Brickwright draws with Vulkan on Windows and Linux, and with Metal on macOS. A Windows computer without Vulkan draws with DirectX 12 instead, a Linux computer whose card has no Vulkan driver draws with OpenGL, and a computer with no graphics card draws on the processor. In each case the editor says so in a notice (see [renderer.md](renderer.md)).
+
+### Linux in WSL
+
+WSL, Windows' Linux, has no Vulkan driver for the card, so Brickwright draws on the processor there unless Mesa is asked to draw OpenGL through DirectX 12 with its [d3d12 driver](https://docs.mesa3d.org/drivers/d3d12.html):
+
+```sh
+GALLIUM_DRIVER=d3d12 brickwright
+```
+
+The `card:` line in the terminal then names the graphics card, such as `D3D12 (NVIDIA GeForce RTX 4060 Ti) (Gl)`. Without it, it names `llvmpipe`, the processor. One fault of Mesa's d3d12 driver shows in the tests: a test process that opens the card through it twice crashes as it exits, after every test has passed. Run the tests without `GALLIUM_DRIVER` in WSL.
 
 ### The development version
 
@@ -106,7 +116,7 @@ cargo test --release -p brickwright-render software_frames -- --ignored --nocapt
 
 Hidden mode opens no window. It is for pictures, measurements and tests, and automated runs use only it.
 
-A picture of the scene, written as a PNG file:
+A picture of the scene, written as a single PNG file:
 
 ```sh
 brickwright --hidden --screenshot picture.png

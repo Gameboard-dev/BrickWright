@@ -26,13 +26,19 @@ pollster = "1"
 # Windows and Linux draw with Vulkan, macOS with Metal, a browser with WebGPU.
 # Windows also has DirectX 12, tried only where Vulkan is not there (see
 # src/gpu.rs): a virtual machine or a remote desktop, or with no card at all
-# Windows' own software renderer. It adds about 0.9 MB to the program. No
-# OpenGL or WebGL is built anywhere.
+# Windows' own software renderer. It adds about 0.9 MB to the program.
 [target.'cfg(all(not(target_os = "macos"), not(target_arch = "wasm32")))'.dependencies]
 wgpu = { version = "30", default-features = false, features = ["vulkan"] }
 
 [target.'cfg(windows)'.dependencies]
 wgpu = { version = "30", default-features = false, features = ["dx12"] }
+
+# Linux also has OpenGL, tried only where Vulkan finds no card but the
+# processor: a card whose Vulkan driver is missing or broken, or WSL, whose
+# Mesa reaches the card through OpenGL alone. The driver is the system's own
+# (libEGL, loaded when the card is opened), so the system's updates patch it.
+[target.'cfg(target_os = "linux")'.dependencies]
+wgpu = { version = "30", default-features = false, features = ["gles"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 wgpu = { version = "30", default-features = false, features = ["metal"] }

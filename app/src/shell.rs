@@ -92,6 +92,8 @@ pub struct Asked {
 /// turn it back, and blending would mix them in linear light, which egui's
 /// colours are not chosen for. It is the setup egui is written for; on
 /// Windows' software renderer it made no measurable difference to the time.
+/// OpenGL can't see one picture two ways, so there the panel draws through
+/// the sRGB view too (see rickwright_render::Gpu::panel_format).
 /// https://docs.rs/egui-wgpu/0.37.0/egui_wgpu/fn.preferred_framebuffer_format.html
 #[derive(Clone, Copy)]
 pub struct Views<'a> {
@@ -118,7 +120,7 @@ impl Shell {
             context: egui::Context::default(),
             painter: egui_wgpu::Renderer::new(
                 &gpu.device,
-                format.remove_srgb_suffix(),
+                gpu.panel_format(format),
                 // egui reads its textures with `textureLoad` and blends the
                 // four texels itself, where a card's sampler would. On a
                 // card the two cost the same; Windows' software renderer
@@ -429,6 +431,7 @@ pub fn given_up(gpu: &Gpu, renderer: &Renderer) -> Vec<String> {
         .iter()
         .map(|fallback| match fallback {
             Fallback::DirectX => crate::text::notice("directx"),
+            Fallback::OpenGl => crate::text::notice("opengl"),
             Fallback::Software => crate::text::notice("software"),
         })
         .collect();
@@ -451,6 +454,7 @@ pub fn trouble(error: &brickwright_render::GpuError) -> String {
         GpuError::Surface(e) => words!("card", "surface", why = e),
         GpuError::NoCard(e) => words!("card", "no_card", why = e),
         GpuError::Refused { card, error } => words!("card", "refused", card = card, why = error),
+        GpuError::OnlyProcessor { card } => words!("card", "only_processor", card = card),
     };
     words!("card", "trouble", why = why)
 }

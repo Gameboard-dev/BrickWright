@@ -9,17 +9,44 @@
 //! https://learn.microsoft.com/en-us/windows/win32/direct3darticles/directx-warp
 //!
 //! On Linux, Mesa's lavapipe is a Vulkan device that draws on the processor,
-//! built on its llvmpipe rasterizer: where it is the only device, it is the
-//! one opened, and `software` asks for it on purpose.
+//! built on its llvmpipe rasterizer. Where Vulkan finds only that, OpenGL is
+//! tried for a card before it: a card whose Vulkan driver is missing or
+//! broken often still has OpenGL, and in WSL Mesa reaches the card through
+//! OpenGL alone (its d3d12 driver). Lavapipe is the last way, and
+//! `software` asks for it on purpose.
 //! https://docs.mesa3d.org/drivers/llvmpipe.html
+//! https://docs.mesa3d.org/drivers/d3d12.html
 
 /// A way the card was opened that does less than the usual way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fallback {
     /// Vulkan was not there, and DirectX 12 draws instead.
     DirectX,
+    /// Vulkan found no card, and OpenGL draws on one instead.
+    OpenGl,
     /// No graphics card could draw, and the processor draws, slowly.
     Software,
+}
+
+/// A way to open a card: the backends looked in, whether only a software
+/// renderer will do (`software`) or only a real card (`card_only`), and
+/// what this way gives up next to the usual one.
+pub(crate) struct Way {
+    backends: wgpu::Backends,
+    software: bool,
+    card_only: bool,
+    fallbacks: Vec<Fallback>,
+}
+
+pub(crate) const fn way(backends: wgpu::Backends, software: bool, card_only: bool) -> Way {
+    Way { backends, software, card_only, fallbacks: Vec::new() }
+}
+
+impl Way {
+    pub(crate) fn giving_up(mut self, fallbacks: &[Fallback]) -> Way {
+        self.fallbacks = fallbacks.to_vec();
+        self
+    }
 }
 
 /// Why a card could not be opened, with the error wgpu gave. The program
@@ -33,6 +60,9 @@ pub enum GpuError {
     NoCard(wgpu::RequestAdapterError),
     /// The card, by name, was found but would not open a device.
     Refused { card: String, error: wgpu::RequestDeviceError },
+    /// A way that takes only a real card found, by name, only one that
+    /// draws on the processor.
+    OnlyProcessor { card: String },
 }
 
 /// Why a picture could not be read back from the card.
@@ -55,11 +85,10 @@ pub struct Gpu {
     pub fallbacks: Vec<Fallback>,
 }
 
-/// The ways to open a card, in the order they are tried: the backends, and
-/// whether only a software renderer will do, with what each gives up.
-/// With `software`, only the software renderer is tried: to see the
-/// program as a computer with no card sees it.
-fn ways(software: bool) -> Vec<(wgpu::Backends, bool, Vec<Fallback>)> {
+/// The ways to open a card, in the order they are tried (see the top of
+/// this file). With `software`, only the software renderer is tried: to
+/// see the program as a computer with no card sees it.
+fn ways(software: bool) -> Vec<Way> {
     #[cfg(target_arch = "wasm32")]
     let usual = wgpu::Backends::BROWSER_WEBGPU;
     #[cfg(target_os = "macos")]
@@ -69,15 +98,22 @@ fn ways(software: bool) -> Vec<(wgpu::Backends, bool, Vec<Fallback>)> {
     if software {
         #[cfg(windows)]
         let usual = wgpu::Backends::DX12;
-        return vec![(usual, true, vec![Fallback::Software])];
+        return vec![way(usual, true, false).giving_up(&[Fallback::Software])];
     }
-    #[allow(unused_mut)]
-    let mut ways = vec![(usual, false, Vec::new())];
     #[cfg(windows)]
-    ways.extend([
-        (wgpu::Backends::DX12, false, vec![Fallback::DirectX]),
-        (wgpu::Backends::DX12, true, vec![Fallback::DirectX, Fallback::Software]),
-    ]);
+    let ways = vec![
+        way(usual, false, false),
+        way(wgpu::Backends::DX12, false, false).giving_up(&[Fallback::DirectX]),
+        way(wgpu::Backends::DX12, true, false).giving_up(&[Fallback::DirectX, Fallback::Software]),
+    ];
+    #[cfg(target_os = "linux")]
+    let ways = vec![
+        way(usual, false, true),
+        way(wgpu::Backends::GL, false, true).giving_up(&[Fallback::OpenGl]),
+        way(usual, true, false).giving_up(&[Fallback::Software]),
+    ];
+    #[cfg(not(any(windows, target_os = "linux")))]
+    let ways = vec![way(usual, false, false)];
     ways
 }
 
@@ -91,12 +127,24 @@ impl Gpu {
         software: bool,
     ) -> Result<(Gpu, wgpu::Surface<'static>), GpuError>
     where
-        T: Into<wgpu::SurfaceTarget<'static>> + Clone,
+        T: Into<wgpu::SurfaceTarget<'static>>
+            + wgpu::rwh::HasDisplayHandle
+            + std::fmt::Debug
+            + Clone
+            + Send
+            + Sync
+            + 'static,
     {
         // Why the last way tried failed: the one said if none works.
-        let mut why = None;
-        for (backends, software, fallbacks) in ways(software) {
-            let instance = instance(backends);
+        let mut why: Option<GpuError> = None;
+        for way in ways(software) {
+            // OpenGL draws to a window only through the window system's own
+            // connection, which Wayland needs given as the instance is made.
+            // The other backends pass it by.
+            let mut descriptor =
+                wgpu::InstanceDescriptor::new_with_display_handle(Box::new(target.clone()));
+            descriptor.backends = way.backends;
+            let instance = wgpu::Instance::new(descriptor);
             let surface = match instance.create_surface(target.clone()) {
                 Ok(surface) => surface,
                 Err(e) => {
@@ -104,7 +152,7 @@ impl Gpu {
                     continue;
                 }
             };
-            match Gpu::open(&instance, Some(&surface), software, fallbacks).await {
+            match Gpu::open(&instance, Some(&surface), way).await {
                 Ok(gpu) => return Ok((gpu, surface)),
                 Err(e) => why = Some(e),
             }
@@ -116,8 +164,8 @@ impl Gpu {
     /// in turn.
     pub async fn hidden(software: bool) -> Result<Gpu, GpuError> {
         let mut why = None;
-        for (backends, software, fallbacks) in ways(software) {
-            match Gpu::open(&instance(backends), None, software, fallbacks).await {
+        for way in ways(software) {
+            match Gpu::open(&instance(way.backends), None, way).await {
                 Ok(gpu) => return Ok(gpu),
                 Err(e) => why = Some(e),
             }
@@ -128,19 +176,22 @@ impl Gpu {
     pub(crate) async fn open(
         instance: &wgpu::Instance,
         surface: Option<&wgpu::Surface<'_>>,
-        software: bool,
-        fallbacks: Vec<Fallback>,
+        way: Way,
     ) -> Result<Gpu, GpuError> {
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::HighPerformance,
                 compatible_surface: surface,
-                force_fallback_adapter: software,
+                force_fallback_adapter: way.software,
                 ..Default::default()
             })
             .await
             .map_err(GpuError::NoCard)?;
         let info = adapter.get_info();
+        if way.card_only && info.device_type == wgpu::DeviceType::Cpu {
+            return Err(GpuError::OnlyProcessor { card: info.name });
+        }
+        let fallbacks = way.fallbacks;
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
                 label: Some("brickwright"),
@@ -158,6 +209,13 @@ impl Gpu {
             .map_err(|error| GpuError::Refused { card: info.name.clone(), error })?;
         let name = format!("{} ({:?})", info.name, info.backend);
         let mut fallbacks = fallbacks;
+        // Who made the driver, and its version: an OpenGL driver says both
+        // in one line, as Mesa's "4.6 (Core Profile) Mesa 26.0.8" does, so a
+        // report shows how up to date the system's driver is.
+        let name = match info.driver_info.is_empty() {
+            true => name,
+            false => format!("{name}, {}", info.driver_info),
+        };
         // A card that is the processor, as a Linux computer with no card
         // but Mesa's lavapipe has, is drawing in software however it was
         // opened.
@@ -171,6 +229,27 @@ impl Gpu {
     /// lavapipe, for which each pixel drawn costs time.
     pub fn software(&self) -> bool {
         self.fallbacks.contains(&Fallback::Software)
+    }
+
+    /// Whether one texture can be seen in two formats that differ only in
+    /// sRGB, as a plain view of an sRGB picture. Every backend can but
+    /// OpenGL.
+    /// https://docs.rs/wgpu/30.0.2/wgpu/struct.DownlevelFlags.html#associatedconstant.VIEW_FORMATS
+    pub fn views_both_ways(&self) -> bool {
+        let flags = self.adapter.get_downlevel_capabilities().flags;
+        flags.contains(wgpu::DownlevelFlags::VIEW_FORMATS)
+    }
+
+    /// The format egui's panel draws through into a picture of `format`.
+    /// Its colours are sRGB already, so a plain view of the picture takes
+    /// them as they are, which is quickest; where the card cannot give one
+    /// (see [`Gpu::views_both_ways`]), the picture's own format, which
+    /// egui's shader then converts for.
+    pub fn panel_format(&self, format: wgpu::TextureFormat) -> wgpu::TextureFormat {
+        match self.views_both_ways() {
+            true => format.remove_srgb_suffix(),
+            false => format,
+        }
     }
 
     /// Whether the card can smooth edges by drawing `samples` samples a

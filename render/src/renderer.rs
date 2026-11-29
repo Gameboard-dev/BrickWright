@@ -704,7 +704,9 @@ mod tests {
     #[cfg(windows)]
     fn warp() -> Gpu {
         let instance = crate::gpu::instance(wgpu::Backends::DX12);
-        let open = crate::gpu::Gpu::open(&instance, None, true, vec![crate::Fallback::Software]);
+        let way = crate::gpu::way(wgpu::Backends::DX12, true, false);
+        let open =
+            crate::gpu::Gpu::open(&instance, None, way.giving_up(&[crate::Fallback::Software]));
         pollster::block_on(open).expect("Windows has a software renderer")
     }
 
