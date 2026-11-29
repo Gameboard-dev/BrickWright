@@ -201,7 +201,7 @@ impl Live {
                         .map_or_else(Answer::Refused, Answer::Picture)
                 },
                 Outcome::Quit => {
-                    let _ = call.answer.send(Answer::Text(text::words!("run", "closing")));
+                    call.answer_last(Answer::Text(text::words!("run", "closing")));
                     return true;
                 },
             };

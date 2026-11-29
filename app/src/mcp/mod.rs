@@ -54,6 +54,18 @@ pub struct Call {
     pub tool: String,
     pub arguments: Value,
     pub answer: Sender<Answer>,
+    /// Told once the answer has been written and the connection closed.
+    written: Receiver<()>,
+}
+
+impl Call {
+    /// Answers the last call before the program ends, and returns once the
+    /// answer has been written and the connection closed, or after
+    /// [`http::TIMELY`] at the most; whether it went out. The program can
+    /// then end at once, where a fixed wait might end it first.
+    pub fn answer_last(self, answer: Answer) -> bool {
+        self.answer.send(answer).is_ok() && self.written.recv_timeout(http::TIMELY).is_ok()
+    }
 }
 
 /// What a tool gives back.
@@ -162,9 +174,10 @@ fn serve_with(
             // algorithm would hold back until the first is acknowledged.
             let _ = stream.set_nodelay(true);
             let mut timed = http::Timed::new(&stream);
+            let (written, told) = channel();
             let (status, body) = match received(&mut timed, port, secret.as_deref()) {
                 Err((status, why)) => (status, json!({ "error": why }).to_string()),
-                Ok(message) => match reply(&message, &calls, &wake) {
+                Ok(message) => match reply(&message, &calls, &wake, told) {
                     Some(reply) => (200, reply.to_string()),
                     // A notification has no answer.
                     None => (202, String::new()),
@@ -172,6 +185,10 @@ fn serve_with(
             };
             timed.renew();
             let _ = http::answer(&mut timed, status, &body);
+            // The answer is whole: the client is told so by the connection
+            // closing, and the call by `written` (see `Call::answer_last`).
+            let _ = stream.shutdown(std::net::Shutdown::Write);
+            let _ = written.send(());
         }
     });
     Ok((port, arriving))
@@ -212,7 +229,7 @@ fn received(stream: &mut (impl Read + Write), port: u16, secret: Option<&str>) -
 }
 
 /// The answer to one JSON-RPC message, or `None` if it is a notification.
-fn reply(message: &Value, calls: &Sender<Call>, wake: &impl Fn()) -> Option<Value> {
+fn reply(message: &Value, calls: &Sender<Call>, wake: &impl Fn(), written: Receiver<()>) -> Option<Value> {
     let id = message.get("id")?.clone();
     let params = message.get("params").cloned().unwrap_or(Value::Null);
     let result = match message.get("method").and_then(Value::as_str).unwrap_or("") {
@@ -229,7 +246,7 @@ fn reply(message: &Value, calls: &Sender<Call>, wake: &impl Fn()) -> Option<Valu
             let tool = params.get("name").and_then(Value::as_str).unwrap_or("").to_string();
             let arguments = params.get("arguments").cloned().unwrap_or(json!({}));
             let (answer, waiting) = channel();
-            let sent = calls.send(Call { tool, arguments, answer }).is_ok();
+            let sent = calls.send(Call { tool, arguments, answer, written }).is_ok();
             wake();
             let answer = match waiting.recv_timeout(PATIENCE) {
                 Ok(answer) if sent => answer,
@@ -713,6 +730,28 @@ mod tests {
         assert_eq!(chosen(Err("no store".into()), Some(good.clone())).unwrap(), good);
         assert!(chosen(Err("no store".into()), Some("short".into())).is_err());
         assert!(chosen(Err("no store".into()), None).is_err());
+    }
+
+    /// The last answer before the program ends has been written when
+    /// `answer_last` returns, so the program can end at once: the client
+    /// has the whole answer, which a fixed wait did not promise.
+    #[test]
+    fn the_last_answer_has_gone_out_when_it_returns() {
+        const SECRET: &str = "0123456789abcdef0123456789abcdef";
+        let (port, calls) = serve_with(0, Some(SECRET.into()), || ()).unwrap();
+        let closing = text::words!("run", "closing");
+        let said = closing.clone();
+        // At most as long as the client waits, so that a refused request fails
+        // the test and does not hang it.
+        let editor = std::thread::spawn(move || {
+            calls.recv_timeout(Duration::from_secs(10)).is_ok_and(|call| call.answer_last(Answer::Text(said)))
+        });
+        let headers =
+            format!("Host: 127.0.0.1:{port}\r\nAuthorization: Bearer {SECRET}\r\nContent-Type: application/json\r\n");
+        let quit = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "quit"}});
+        let answer = post(port, &headers, &quit.to_string());
+        assert!(editor.join().unwrap(), "the server said the answer was written");
+        assert!(answer.starts_with("HTTP/1.1 200") && answer.contains(&closing), "{answer}");
     }
 
     #[test]

@@ -100,9 +100,7 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
                     picture.and_then(|png| heard.map(|()| png)).map_or_else(Answer::Refused, Answer::Picture)
                 },
                 Outcome::Quit => {
-                    let _ = call.answer.send(Answer::Text(text::words!("run", "closing")));
-                    // Long enough for the answer to leave before the program does.
-                    std::thread::sleep(std::time::Duration::from_millis(200));
+                    call.answer_last(Answer::Text(text::words!("run", "closing")));
                     break;
                 },
             };
