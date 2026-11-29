@@ -318,7 +318,7 @@ security delete-generic-password -s brickwright -a mcp
 
 The secret is kept by the Secret Service, the password store of the Linux desktop ([its specification](https://specifications.freedesktop.org/secret-service-spec/latest/)), which GNOME Keyring and KDE Wallet provide. It is in your login keyring, labelled `keyring:mcp@brickwright`, with the attributes `service` = `brickwright` and `username` = `mcp`. GNOME's Passwords and Keys (Seahorse) and KDE's KWalletManager show it.
 
-The `secret-tool` command shows it and removes it ([its manual](https://manpages.ubuntu.com/manpages/noble/man1/secret-tool.1.html)). On Debian and Ubuntu it is in the package `libsecret-tools`:
+The `secret-tool` command shows it and removes it ([its manual](https://manpages.ubuntu.com/manpages/noble/man1/secret-tool.1.html)). On Debian and Ubuntu it is in the package [`libsecret-tools`](https://packages.debian.org/stable/libsecret-tools), and on Fedora and Arch in `libsecret`:
 
 ```sh
 secret-tool lookup service brickwright username mcp

@@ -22,7 +22,7 @@ Each release has a package for each system on the repository's [Releases page](h
 
 ### Windows
 
-Download `Brickwright-<version>-windows-x86_64.zip`, for Windows 10 and later. Right-click it, choose **Extract All**, and open `brickwright.exe` in the folder it makes. Windows may warn that the program is from an unknown publisher, because it isn't signed; choose **More info**, then **Run anyway**.
+Download `Brickwright-<version>-windows-x86_64.zip`, for Windows 10 and later. Right-click it, choose **Extract All**, and open `brickwright.exe` in the folder it makes. The program isn't signed with a Windows code-signing certificate, so the first time Windows may stop it with "Windows protected your PC". Choose **More info**, then **Run anyway** ([Microsoft's page on SmartScreen](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)). On Windows 11 with Smart App Control turned on, an unsigned program is blocked with no **Run anyway**, and Smart App Control has no exception for one program ([Microsoft's questions and answers](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)).
 
 ### macOS
 
