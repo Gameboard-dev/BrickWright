@@ -126,7 +126,7 @@ pub struct Handle {
     /// it is, so a gain of 2 moves every side as far as the dot.
     pub even: &'static [(usize, i64)],
     /// The settings that Shift first makes the same as the dot's own: a
-    /// pyramid's base is made square before it grows.
+    /// sphere's three sizes are made the same before it grows.
     pub alike: &'static [usize],
     /// Where on its side the dot stands, if not at the middle: towards an
     /// end of the side along another axis, the high end or the low, and

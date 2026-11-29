@@ -2381,11 +2381,11 @@
     },
     "arrows": {
       "name": "Show the arrows",
-      "help": "While held, three arrows stand on the selected form's grid: red, green and blue for x, y and z. Drag one to move the grid, and every form on it, along that axis. A level grid moves by whole microbricks and a turned grid by any distance."
+      "help": "While held, three arrows show: red, green and blue for x, y and z. Within a grid they stand on the selected form, along its grid's axes: drag one to move the selected forms along that axis by whole microbricks. For whole grids they stand on the selected grid, along the world's axes: drag one to move the grid, and every form on it, along that axis. A level grid moves by whole microbricks and a turned grid by any distance."
     },
     "rings": {
       "name": "Turn",
-      "help": "Tapped, turns the selected form a quarter turn on its grid, clockwise seen from above; with Shift, anticlockwise. Held, it shows two things. A cube at the form's middle: point at one of its faces and let go, and the form is turned so that its top faces that way. And the gyroscope, three rings round the form's grid, red, green and blue for x, y and z: drag one to turn the grid, and every form on it, about that axis by any angle."
+      "help": "What it does depends on Work on. Within a grid, a tap turns the selected form a quarter turn on its grid, clockwise seen from above; with Shift, anticlockwise. Held, it shows a box round the form: point at one of its faces and let go, and the form is turned so that its top faces that way. For whole grids, a tap does nothing, and held it shows the gyroscope, three rings round the selected grid, red, green and blue for x, y and z: drag one to turn the grid, and every form on it, about that axis by any angle."
     },
     "undo": {
       "name": "Undo",

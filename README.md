@@ -2,7 +2,7 @@
 
 Brickwright is an editor that turns shapes into [Brickadia](https://brickadia.com) bricks. You add forms, shape them in a panel or by dragging their dots, and send the result to the game as a prefab on the clipboard or as a saved world.
 
-This is its rewrite, built in stages. So far it has two forms (a cube and a circle), the editor around them (undo, saves, rulers), both ways into the game, a renderer that draws millions of bricks, and a server that lets an AI model drive it. The same program runs as a web page.
+This is its rewrite, built in stages. So far it has nine forms: a cube, a circle, an arch, a spline, a Bézier path, a pyramid, a cone, a sphere and a revolve. The panel also offers an ellipse and a torus, which are the circle started stretched into an oval or with a round band. Around the forms is the editor: undo, saves, rulers, and tools to select several forms, cut a part out of a form and flip it. It has both ways into the game, a renderer that draws millions of bricks, and a server that lets an AI model drive it. The same program runs as a web page.
 
 Sizes and distances are in microbricks, the smallest step of Brickadia's grid.
 
@@ -20,7 +20,9 @@ Open the editor:
 target/release/brickwright
 ```
 
-It starts with one cube. Add a circle from the panel, drag it to move it, and press Ctrl+C. Then paste in Brickadia with Ctrl+V.
+It starts with one cube. Add a circle from the panel, drag it to move it, and press Ctrl+C to copy it. Then paste in Brickadia with Ctrl+V.
+
+Ctrl+C reaches the clipboard on Windows only. On Linux and macOS it writes the prefab file and says where it is, and that file can be copied into the game by hand.
 
 Every launch argument, environment variable, mouse action and key is in [docs/usage.md](docs/usage.md), which `brickwright --help` prints.
 
@@ -31,6 +33,8 @@ Every launch argument, environment variable, mouse action and key is in [docs/us
 | [core/](core/) | Forms, the one path from a form to its bricks, the bricks' shapes, and which of their sides can be seen. It opens no window and no file. |
 | [render/](render/) | The renderer: brick sets in, frames out, through wgpu. |
 | [app/](app/) | The program: the editor, its panel and view, saves, export to the game, the MCP server and the web page. Its words are in [app/languages/](app/languages/). |
+| [pack/](pack/) | `brickwright-pack`, the tool that makes the web page into one file. |
+| [packaging/](packaging/) | Files the release packages for Linux and macOS are made with. |
 | [docs/](docs/) | How it works, by topic. |
 
 ## Read more

@@ -12,16 +12,18 @@
 //!  "grids": [{"id": 0, "at": [0, 0, 0], "turn": [0, 0, 0, 1]}],
 //!  "forms": [
 //!   {"id": 0, "grid": 0, "form": "cube", "at": [0, 0, 0], "quarter": 16,
-//!    "flip": [false, false, false], "mirror": [false, false, false],
-//!    "colour": "#d6d0c4ff",
+//!    "flip": [false, false, false],
+//!    "colour": "#d6d0c4ff", "material": 0,
 //!    "settings": {"width": 17, "depth": 17, "height": 17}}]}
 //! ```
 //!
 //! A grid's `at` is where it stands in the world and its `turn` is a
 //! quaternion x, y, z, w. A form's `at` is its place on its grid, and its
 //! `quarter` is one of the game's 24 orientations (16 is not turned). Its
-//! `flip` and `mirror` say, for its own x, y and z, whether it is flipped
-//! along that axis and whether it is made its own mirror image along it.
+//! `flip` says, for its own x, y and z, whether it is flipped along that
+//! axis: made its mirror image about the middle of its box. Its `material`
+//! is its place in the game's list of materials (`crate::export::MATERIALS`),
+//! 0 for plastic.
 //!
 //! A save is input from outside the program. Only the keys above are
 //! accepted, each with its own type; a setting's value is held to its range;

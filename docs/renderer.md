@@ -2,7 +2,7 @@
 
 The renderer's job is to draw every brick of a build many times a second. A large landscape has over a million bricks, and most of what those bricks are made of can never be seen: a brick buried in a hill shows nothing, and a brick on a flat lawn shows only its top. The renderer is fast because it never sends the hidden parts to the graphics card.
 
-One renderer serves the desktop window, the web page and hidden mode. It is written against [wgpu](https://docs.rs/wgpu), which runs on Vulkan on the desktop and on WebGPU in a browser. It uses only what both offer.
+One renderer serves the desktop window, the web page and hidden mode. It is written against [wgpu](https://docs.rs/wgpu), which draws through Vulkan on Windows and Linux, through DirectX 12 on a Windows computer where Vulkan is missing, through Metal on macOS, and through WebGPU in a browser. It uses only what all of them offer.
 
 ## A brick is a box and a corner mask
 
@@ -55,12 +55,15 @@ Tiles stay on the card until their bricks change. A frame of a still scene uploa
 
 ## A frame
 
-A frame is at most two passes over the tiles, both made by the same code in [render/src/renderer.rs](../render/src/renderer.rs):
+A frame is up to three passes, all made by the same code in [render/src/renderer.rs](../render/src/renderer.rs):
 
-1. The shadow map: the scene's depth as the sun sees it. It is redrawn only when the scene changes.
+1. The shadow map: the scene's depth as the sun sees it. It is drawn only when the scene changes and the Graphics menu's Shadows is on.
 2. The picture: each face lit by a warm sun, a weak blue light from the other side and a little light from everywhere, and darkened where the shadow map says something stands between it and the sun. A dark line is drawn round every face, which shows where one brick ends and the next begins. The line fades out on faces too small to hold it, so a distant lawn does not turn dark.
+3. The stretch, only where the Graphics menu's View size is smaller than Full: the picture, drawn smaller, is stretched over the whole view ([render/src/shaders/upscale.wgsl](../render/src/shaders/upscale.wgsl)).
 
-The picture is drawn with four samples a pixel and averaged, which smooths the edges of bricks.
+The picture is drawn with as many samples a pixel as the Graphics menu's Smoothing says, and they are averaged, which smooths the edges of bricks. With one sample a pixel there is nothing to average, and the picture is drawn straight into its target.
+
+The View size makes the picture 2, 3 or 4 times smaller each way than the view, so it has a quarter, a ninth or a sixteenth of the pixels to draw. The stretch then fills each square of the view's pixels from one pixel of the picture, as it is. Since the picture is a whole number of times smaller, every square is the same size, and nothing is blurred. A filtered read, which blends neighbouring pixels, cost Windows' software renderer about 120 ms a frame at 1600 by 900, where the plain read costs under 2.
 
 Depth is stored reversed, with 1 at the camera and 0 far away. A depth buffer of floating-point numbers is then precise at every distance, so a landscape thousands of microbricks across needs no near and far limits to be tuned.
 
@@ -78,11 +81,29 @@ The old editor drew its 1.57 million brick landscape in about 7 ms with Vulkan m
 
 ## Not drawn yet
 
-Glass is drawn as if it were solid. There is no floor, and none of the editor's handles. These come with the milestones that need them.
+Every material is drawn alike. Glass, glow and metal look like plastic in the view, though each is written to the game as itself (see [export.md](export.md)).
 
 ## Opening the card
 
-The renderer draws through [wgpu](https://wgpu.rs/), which speaks each system's own graphics interface. The card is opened the usual way first ([render/src/gpu.rs](../render/src/gpu.rs)): [Vulkan](https://docs.vulkan.org/spec/latest/index.html) on Windows and Linux, [Metal](https://developer.apple.com/documentation/metal) on macOS, WebGPU in a browser. Where that finds no card, Windows is tried again with [DirectX 12](https://learn.microsoft.com/en-us/windows/win32/direct3d12/directx-12-programming-guide), and then with its own software renderer, [WARP](https://learn.microsoft.com/en-us/windows/win32/direct3darticles/directx-warp), which draws on the processor. On Linux, a computer with no card that has Mesa's Vulkan drivers installed draws with lavapipe, Mesa's Vulkan driver built on its [llvmpipe](https://docs.mesa3d.org/drivers/llvmpipe.html) software rasterizer: it is a Vulkan device like any other, so nothing is tried for it but Vulkan. `Gpu::fallbacks` says what was given up on the way, and the editor shows it as a warning. Only Vulkan and DirectX 12 are built on Windows: DirectX 12 adds about 0.9 MB to the program, and is never tried where Vulkan works, since a window opened through it took longer. The picture is drawn with four samples a pixel, which smooths the edges of bricks, where the card can draw that many into the picture's format and the depth's (`Gpu::samples`). Where it cannot, there is one sample a pixel and the picture is drawn into the target itself, with nothing to average. Both ways are tested by drawing a picture, and so is the software renderer.
+The renderer draws through [wgpu](https://wgpu.rs/), which speaks each system's own graphics interface. The card is opened the usual way first ([render/src/gpu.rs](../render/src/gpu.rs)): [Vulkan](https://docs.vulkan.org/spec/latest/index.html) on Windows and Linux, [Metal](https://developer.apple.com/documentation/metal) on macOS, WebGPU in a browser. Where that finds no card, Windows is tried again with [DirectX 12](https://learn.microsoft.com/en-us/windows/win32/direct3d12/directx-12-programming-guide), and then with its own software renderer, [WARP](https://learn.microsoft.com/en-us/windows/win32/direct3darticles/directx-warp), which draws on the processor. On Linux, a computer with no card that has Mesa's Vulkan drivers installed draws with lavapipe, Mesa's Vulkan driver built on its [llvmpipe](https://docs.mesa3d.org/drivers/llvmpipe.html) software rasterizer: it is a Vulkan device like any other, so nothing is tried for it but Vulkan. `Gpu::fallbacks` says what was given up on the way, and the editor shows it as a warning. Only Vulkan and DirectX 12 are built on Windows: DirectX 12 adds about 0.9 MB to the program, and is never tried where Vulkan works, since a window opened through it took longer.
+
+The Graphics menu's Smoothing offers only the sample counts that the device can draw into the picture's format and the depth's (`Gpu::samples`). What decides is the set of features the device was opened with. WebGPU promises every card 1 and 4 samples a pixel, and a device is held to that promise unless it is opened with the feature [`TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES`](https://docs.rs/wgpu/30.0.2/wgpu/struct.Features.html#associatedconstant.TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES), which lets it use what its own card can do with each format. So the device is opened with that feature wherever the card has it, and `Gpu::samples` reads the device's features to know which counts it may draw. Before the menu read the device's features, Windows' software renderer once offered 8 samples, which it can draw but the device had not been opened for, and the program stopped at the first frame. The test `every_sample_count_offered_can_be_drawn` draws with every count offered, on the card and on Windows' software renderer. What is best is 4 samples on a graphics card (or the most under 4 that it can draw), and 1 on the processor ([render/src/graphics.rs](../render/src/graphics.rs), `Allowed::best`).
+
+## Drawing on the processor
+
+A computer with no graphics card that can draw draws on the processor: with WARP on Windows, and with lavapipe on Linux. macOS has no such renderer. Every pixel drawn there costs the processor time, so what is best there is chosen to keep each frame short:
+
+- **One sample a pixel.** One cube on WARP took 50 ms a frame at 1600 by 900 with four samples, and takes 11 with one. The edges of bricks are then jagged, and the warning says so.
+- **The view at full size.** Drawing the picture half as large each way saves only about 6 ms more, which is too little for how much coarser it looks. The View size still offers 1/2, 1/3 and 1/4, for a slower processor.
+- **No shadows on DirectX 12.** WARP is a DirectX 12 device, and shadows there do not come out right yet: the ground comes out shadowed where nothing casts a shadow. So shadows are not offered on DirectX 12 at all.
+
+The panel, which egui draws, was slower on WARP than the scene. Two choices make it quick, and a third is how egui expects to be drawn. None costs a graphics card anything:
+
+- **The panel draws through a plain view of the frame.** The scene's colours are worked out in linear light, so the scene draws through an sRGB view of the frame, which turns them into sRGB as they are stored. egui gives the panel's colours in sRGB already, so the panel draws through a plain view of the same frame, which stores them as they are. Through the sRGB view, egui's shader would turn each of the panel's pixels into linear light first, with a power function, only for the view to turn it back, and blending would mix its colours in linear light, which egui's colours are not chosen for. On WARP this made no measurable difference to the time; it is the setup egui is written for. The two views are `Views` in [app/src/shell.rs](../app/src/shell.rs).
+- **egui reads its textures with `textureLoad`.** With egui's `predictable_texture_filtering`, its shader reads the four texels it needs and blends them itself, where the card's sampler would. Sampling took WARP 80 ns a pixel, which was 40 ms a frame for the panel.
+- **The panel's triangles are sent only when they changed.** Each buffer sent to the card costs WARP about 100 ns a byte, which was 17 ms a frame for the panel. So the triangles are compared with those sent last, and sent again only if they differ. The panel's "ms a frame" figure changes only twice a second, so that while the camera moves the panel stays the same from frame to frame.
+
+Measured on WARP at 1600 by 900, a frame with the panel and one cube took 71 ms with the view at half size before these changes, and takes 15 ms at full size now. On an RTX 4060 Ti the same frame takes 0.7 ms. The scene alone on WARP takes 7 to 11 ms a frame at full size and 4 to 6 ms at half size, for a cube, a sphere 160 across and a ring of radius 200. The test `software_frames_are_quick` measures this and fails above 40 ms a frame, to catch a change that makes software drawing slow again. It is run by hand (see [building.md](building.md)).
 
 ## The ground
 

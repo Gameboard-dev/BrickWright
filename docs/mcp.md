@@ -29,13 +29,15 @@ Give that address to the model's MCP client as an HTTP server. Automated runs us
 | Tool | What it does |
 |---|---|
 | `get_workspace` | The grids and forms as a save holds them, which form is selected, and how many bricks they make. |
-| `add_form` | Adds a form with settings, a place, quarter turns and a colour, and returns its id. With `grid` it joins that grid; without, it gets a level grid of its own. |
-| `update_form` | Changes a form's settings, its place on its grid, its quarter turns or its colour. `own_grid` moves it onto a grid of its own. `flip` takes true or false for each of the form's own x, y and z. |
+| `add_form` | Adds a form with settings, a place, quarter turns, flips, a colour and a material, and returns its id. With `grid` it joins that grid, beside the forms already there unless `at` is given; without, it gets a level grid of its own. A form put where others stand on its grid is set down on top of them. |
+| `update_form` | Changes a form's settings, its place on its grid, its quarter turns, its colour or its material. `own_grid` moves it onto a grid of its own. `flip` takes true or false for each of the form's own x, y and z. |
 | `update_grid` | Moves a grid to any place or turns it to any angle, with every form on it. |
 | `remove_form` | Removes a form. |
 | `undo`, `redo` | Step back and forward through the changes. |
 | `screenshot` | A PNG of the editor, with the panel or without. |
 | `quit` | Closes the editor. |
+
+A material is given as its place in the game's list of materials, as the panel's Material list orders it: 0 is plastic, the usual one. A number past the end of the list is answered with the list. The colour's alpha holds the material's intensity, from `ff` for 0 to `00` for 10.
 
 The tools are declared in [app/mcp/tools.json](../app/mcp/tools.json). The list the server gives a client also describes every form and setting, written in from the forms' settings tables, so a new form or setting needs no change here.
 

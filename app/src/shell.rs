@@ -87,8 +87,9 @@ pub struct Asked {
 /// a plain view of the same picture, and egui's shader leaves its colours
 /// alone. Through an sRGB view the shader would turn each of the panel's
 /// pixels into linear light first, with a power function, for the view to
-/// turn it back: work a graphics card hardly notices, and that took
-/// Windows' software renderer 40 ms a frame for the panel alone.
+/// turn it back, and blending would mix them in linear light, which egui's
+/// colours are not chosen for. It is the setup egui is written for; on
+/// Windows' software renderer it made no measurable difference to the time.
 /// https://docs.rs/egui-wgpu/0.37.0/egui_wgpu/fn.preferred_framebuffer_format.html
 #[derive(Clone, Copy)]
 pub struct Views<'a> {

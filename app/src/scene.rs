@@ -1,6 +1,7 @@
-//! The bricks to show: a generated landscape or a raw brick file.
-//!
-//! Both stand in for the forms until the pipeline that builds forms exists.
+//! Bricks shown beside the forms: a raw brick file, and in a build for
+//! development a generated landscape or every brick shape. They are a
+//! backdrop for measuring and testing, shown and exported with the
+//! document but not part of it.
 
 use brickwright_core::Brick;
 
@@ -94,9 +95,11 @@ fn hash(x: u32, y: u32) -> u32 {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn load(path: &std::path::Path) -> Result<Vec<Brick>, String> {
     use brickwright_core::raw;
+    // Only a build for development takes the generated landscape.
+    let or = if cfg!(feature = "dev") { ", or \"synthetic\"" } else { "" };
     let failed = |why: String| {
         format!(
-            "the scene {} could not be opened: {why}. Give --scene the path of a raw brick file, or \"synthetic\".",
+            "the scene {} could not be opened: {why}. Give --scene a form's name, such as cube, or the path of a raw brick file{or}.",
             path.display()
         )
     };

@@ -4,11 +4,13 @@
 //! forms and their handles never disagree about whose drag it is. A press
 //! takes hold of the first of these it finds under it:
 //!
-//! 1. a ring of the gyroscope, shown while the turning key is held: turns
-//!    the selected form's grid, and every form on it, by any angle;
-//! 2. an arrow, shown while its key is held: moves that grid along one of
-//!    the world's axes;
-//! 3. a white dot of the selected form: moves one side of it, or with
+//! 1. a ring of the gyroscope, shown while the turning key is held where
+//!    whole grids are worked on: turns the selected grid, and every form
+//!    on it, by any angle;
+//! 2. an arrow, shown while its key is held: within a grid, moves the
+//!    selected forms along one of the grid's axes by whole microbricks;
+//!    for whole grids, moves the grid along one of the world's axes;
+//! 3. a blue dot of the selected form: moves one side of it, or with
 //!    Shift resizes the form evenly;
 //! 4. a form: moves it on its grid, along the ground, or up and down with
 //!    Shift;
@@ -19,17 +21,20 @@
 //! slides it, and the wheel brings it nearer what the pointer is on.
 //!
 //! A grid is free: it stands at any place and any angle. A form keeps to
-//! its grid's lattice: whole microbricks and quarter turns. So the rings
-//! and arrows, which are free, act on the grid, and a drag of the form
-//! itself, which is in whole microbricks, acts on the form.
+//! its grid's lattice: whole microbricks and quarter turns. So the rings,
+//! which turn by any angle, act on whole grids alone. Within a grid, the
+//! arrows and a drag of a form move forms by whole microbricks; for whole
+//! grids, they move the grid.
 //!
-//! The arrows and rings are red, green and blue for x, y and z. They, the
-//! dots and the rulers are drawn by egui over the scene, at the screen
-//! places of points of the world. They are few, and always in front.
+//! The arrows and rings are red, green and blue for x, y and z. They are
+//! drawn by egui over the scene, at the screen places of points of the
+//! world: they are few, and always in front. The dots and the rulers'
+//! lines are marks, which the renderer draws in the scene, hidden where a
+//! brick stands in front of them (see `brickwright_render::Mark`).
 //!
-//! The turning key also turns the selected form on its grid, by quarter
-//! turns: a tap about the upright, and a hold by the face of a cube the
-//! cursor chooses (see [`crate::turning`]).
+//! Within a grid, the turning key turns the selected form on its grid, by
+//! quarter turns: a tap about the upright, and a hold by the face of a
+//! box the cursor chooses (see [`crate::turning`]).
 //!
 //! The keys are those of the controls table (see [`crate::controls`]).
 
@@ -441,7 +446,7 @@ enum Drag {
     /// A grid by a ring, about one axis of the world through `centre`.
     /// `middle` is that centre on the grid, and `from` the angle of the press.
     Ring { was: Grid, middle: Vec3, centre: Vec3, axis: usize, from: f32, begun: bool },
-    /// A side of a form by its white dot. With Shift held, the form is
+    /// A side of a form by its blue dot. With Shift held, the form is
     /// resized evenly. `from` is where along the dot's axis it was taken
     /// hold of, and where along its second axis if it has one.
     Side { handle: Handle, from: [f32; 3], was: Placed, stand: Stand, begun: bool },

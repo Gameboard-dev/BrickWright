@@ -21,14 +21,14 @@ The first builds it and runs it with the arguments after `--`; the second only b
 
 ### Drawing in software
 
-A computer with no graphics card draws on the processor, slowly, and says so in a warning. To see that on a computer that has a card, the development version takes `--software`:
+A computer with no graphics card draws on the processor, and says so in a warning. It draws the view at full size with one sample a pixel, so the edges of bricks are jagged (see [renderer.md](renderer.md)). To see that on a computer that has a card, the development version takes `--software`:
 
 ```sh
 cargo run --release --features dev -- --software
 cargo run --release --features dev -- --hidden --panel --software --screenshot software.png
 ```
 
-On Windows that is Windows' own software renderer, [WARP](https://learn.microsoft.com/en-us/windows/win32/direct3darticles/directx-warp). On Linux it is Mesa's lavapipe, its Vulkan driver built on [llvmpipe](https://docs.mesa3d.org/drivers/llvmpipe.html), from the `mesa-vulkan-drivers` package. macOS has no software renderer for Metal. The renderer's tests draw a picture with WARP on Windows (`the_software_renderer_draws_the_picture`); on a Linux computer with no card, every picture test draws with lavapipe.
+On Windows that is Windows' own software renderer, [WARP](https://learn.microsoft.com/en-us/windows/win32/direct3darticles/directx-warp). On Linux it is Mesa's lavapipe, its Vulkan driver built on [llvmpipe](https://docs.mesa3d.org/drivers/llvmpipe.html), from the `mesa-vulkan-drivers` package. macOS has no software renderer for Metal. The renderer's tests in [render/src/renderer.rs](../render/src/renderer.rs) draw a picture with WARP on Windows (`the_software_renderer_draws_the_picture`), and draw with every sample count the Graphics menu offers, on the card and on WARP (`every_sample_count_offered_can_be_drawn`). On a Linux computer with no card, every picture test draws with lavapipe.
 
 ### What is shipped
 
@@ -58,7 +58,11 @@ With `--features dev` the tests of the development parts run too. The same tests
 cargo test --profile checked --workspace --features dev
 ```
 
-The renderer's tests in [render/tests/picture.rs](../render/tests/picture.rs) draw pictures with no window and check their pixels, so they need a graphics card, or a software renderer: Mesa's lavapipe on Linux, Windows' own on Windows. One of them draws a picture with Windows' software renderer on purpose.
+The renderer's picture tests, in [render/tests/picture.rs](../render/tests/picture.rs) and among the tests of [render/src/renderer.rs](../render/src/renderer.rs), draw pictures with no window and check their pixels, so they need a graphics card, or a software renderer: Mesa's lavapipe on Linux, Windows' own on Windows. Those in `renderer.rs` include one that draws with Windows' software renderer on purpose, one that draws with every sample count the Graphics menu offers, and one that checks that a scene drawn smaller and stretched is the same picture (`a_smaller_scene_stretched_is_the_same_picture`). One more, `software_frames_are_quick`, measures how long a frame takes on Windows' software renderer. It is a measurement, so it is run by hand:
+
+```sh
+cargo test --release -p brickwright-render software_frames -- --ignored --nocapture
+```
 
 ## Hidden mode
 
@@ -107,7 +111,7 @@ cargo run --release -p brickwright-pack
 
 A page opened from disk may not fetch other files, which is why a page made of several files needs a server. [pack/src/main.rs](../pack/src/main.rs) therefore makes the page one file. It compiles the editor to WebAssembly and writes `dist/index.html` from [app/web/index.html](../app/web/index.html), with the style, the icon, the scripts and the compiled program all inside it.
 
-The page has no saves and no export: a web page can write no files and put none on the clipboard. A browser without WebGPU gets a message saying so.
+The page has no saves and no export: a web page can write no files and put none on the clipboard. Since it makes nothing for the game, it has no Material list. Since it keeps no file, its Graphics menu starts with what is best each time, and a change lasts only until the page is closed. A browser without WebGPU gets a message saying so.
 
 ## Other systems
 
@@ -120,10 +124,17 @@ rustup target add x86_64-unknown-linux-gnu aarch64-apple-darwin x86_64-apple-dar
 cargo check --workspace --all-targets --target aarch64-apple-darwin
 ```
 
-A check of the editor runs the build scripts of SQLite and zstd, which need a C compiler for the system checked for; with none, they can be given one that makes empty files, since a check links nothing. To build and run the tests on Linux and macOS for real, [.github/workflows/check.yml](../.github/workflows/check.yml) does so on GitHub's machines, Windows, Linux and macOS, when [started by hand](https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-workflow-runs/manually-running-a-workflow) from the Actions tab or with `gh workflow run check.yml`. GitHub's own machines are free for a public repository; for a private one the time is charged against the plan's monthly allowance, a macOS minute at about ten times a Linux one ([GitHub Actions billing](https://docs.github.com/en/billing/managing-billing-for-github-actions/about-billing-for-github-actions)). Linux has also been built and tested on Ubuntu in WSL, drawing with lavapipe.
+A check of the editor runs the build scripts of SQLite and zstd, which need a C compiler for the system checked for; with none, they can be given one that makes empty files, since a check links nothing. To build and run the tests on Linux and macOS for real, [.github/workflows/check.yml](../.github/workflows/check.yml) does so on GitHub's machines, Windows, Linux and macOS, when [started by hand](https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-workflow-runs/manually-running-a-workflow) from the Actions tab or with `gh workflow run check.yml`. GitHub's own machines are free for a public repository; for a private one the time is charged against the plan's monthly allowance, a macOS minute at about ten times a Linux one ([GitHub Actions billing](https://docs.github.com/en/billing/managing-billing-for-github-actions/about-billing-for-github-actions)).
 
 ### Releases
 
 [.github/workflows/release.yml](../.github/workflows/release.yml) builds what is given to users when a version tag, such as `v0.4.0`, is pushed, and makes a draft release of it to look over and publish by hand: a `.zip` for Windows, a `.dmg` with a `Brickwright.app` for both kinds of Mac, a `.deb` for Debian, Ubuntu and Mint and a `.tar.gz` for other Linux distributions, with their checksums in `SHA256SUMS` and a signed record of how each was built. The tag must be the version in `Cargo.toml`.
+
+Each package carries `LICENSE` and `THIRD-PARTY-NOTICES.txt`, the licences of everything built into the program, which the MIT and Apache licences of its crates ask to be given with it. [cargo-about](https://embarkstudios.github.io/cargo-about/) writes the notices from the crates' own licence files at the versions in `Cargo.lock`, set up in [packaging/notices/about.toml](../packaging/notices/about.toml). It stops the release if a crate's licence cannot be read or is not one listed there, so that a new dependency's licence is looked at before it ships. To write the file by hand, after `cargo install cargo-about --version 0.9.3 --locked`:
+
+```sh
+cargo fetch --locked
+cargo about generate --frozen --fail -c packaging/notices/about.toml -m app/Cargo.toml packaging/notices/notices.hbs -o THIRD-PARTY-NOTICES.txt
+```
 
 On Linux and macOS, Copy cannot put the prefab on the clipboard; it writes the prefab file and says where it is. Brickadia's worlds folder is known only on Windows, so elsewhere set `BRICKWRIGHT_WORLDS`.

@@ -12,7 +12,7 @@ All sizes and places are in microbricks.
 
 | Argument | What it does |
 |---|---|
-| `--scene <what>` | What to start with. See the table below. Default `cube`. |
+| `--scene <what>` | What to start with. See the table below. Without it, the editor starts on a cube 17 microbricks each way. |
 | `--size <w>x<h>` | The size of the window, or of hidden pictures, in pixels. Default 1600x900. |
 | `--view <turn>,<tilt>,<distance>` | Where the camera starts: degrees round the scene, degrees above the ground, and the distance, where 1 just fits the scene in. Default 35,30,1. |
 | `--copy` | Puts the scene on the clipboard as a prefab, to paste in Brickadia with Ctrl+V. In the window, Ctrl+C does the same for what is selected. |
@@ -23,17 +23,17 @@ All sizes and places are in microbricks.
 | `--hidden` | Opens no window. Needs `--screenshot`, `--copy`, `--save-world` or `--claude` (or `--bench` in a build for development). |
 | `--screenshot <file>` | With `--hidden`: draws one frame and writes it as a PNG. |
 | `--panel` | With `--screenshot`: shows the panel over the scene, as the window does. Without it the picture is the scene alone. |
-| `--help` | Prints this page. |
+| `--help`, `-h` | Prints this page. |
 
 ## Scenes
 
-A cube, a circle, an ellipse, a torus, an arch, a spline, a Bézier path, a pyramid, a cone, a sphere or a revolve is a form to edit. A form is written as its name, then its settings in the order the panel lists them: numbers joined by `x`, and a word such as `round` or `y` set off by colons. The other three are bricks shown beside the forms, for measuring and testing.
+A cube, a circle, an ellipse, a torus, an arch, a spline, a Bézier path, a pyramid, a cone, a sphere or a revolve is a form to edit. A form is written as its name, then its settings in the order of its form's table (see [editor.md](editor.md)): numbers joined by `x`, and a word such as `pointed` or `tube` set off by colons. A form named alone, or with settings left off the end, starts as the panel's Add list starts it, which for some forms differs from the table. A path to a raw brick file shows its bricks beside the forms, for measuring and testing.
 
 | `--scene` | What it is |
 |---|---|
-| `cube` | A cube 17 microbricks each way. |
+| `cube` | A cube 7 microbricks each way, as the Add list starts one. |
 | `cube:17x4x9` | A cube of that size along x, y and z. |
-| `circle` | A ring of radius 24, lying flat. |
+| `circle` | A ring of radius 17, 5 thick and 4 deep, lying flat. |
 | `circle:24x4x4` | A ring of that radius, thickness and depth. |
 | `circle:24x4x4x14x0` | The same stretched 14 further along x, and 0 along y: an oval. |
 | `circle:24x12x12x0x0:tube` | A torus: the last word is the depthwise cross-section of the band, `none`, `tube` (a round tube) or `bands` (stepped bands). |
@@ -49,12 +49,12 @@ A cube, a circle, an ellipse, a torus, an arch, a spline, a Bézier path, a pyra
 | `spline:4x4x1x1:none:3x-20x0x50x0x20x90x20x0x50` | Thickness, depth, closed (`1`) or open, filled or not, the depthwise cross-section (`none`, `tube` or `bands`), the number of points, then each point's x, y and pull (0 to 100, 50 for an even pull): here a filled loop by three points, the second pulling the curve close. |
 | `bezier` | A Bézier path 8 thick, through four anchors, round two bends. |
 | `bezier:6x2x0x0:none:2x-20x0x0x0x0x20x20x0x0x20x0x0` | Thickness, depth, closed or open, filled or not, the depthwise cross-section, the number of anchors, then for each anchor its x and y, where the handle the curve arrives by is from it (x, y), and where the handle it leaves by is. |
-| `pyramid` | A pyramid 5 by 5 at its base and 4 high. |
-| `pyramid:25x17x12` | A pyramid of that base and height. |
-| `pyramid:24x24x16x1` | A pyramid 24 by 24 and 16 high, hollow: the last number is 1 for hollow and 0 for solid. |
-| `cone` | A cone 18 across and 18 high. |
+| `pyramid` | A hollow pyramid 24 by 24 at its base and 20 high. |
+| `pyramid:square:25x17x12x0` | A solid pyramid of that base and height. The first setting is its kind, `square` or `triangle`. |
+| `pyramid:square:24x24x16x1` | A pyramid 24 by 24 and 16 high, hollow: the last number is 1 for hollow and 0 for solid. |
+| `cone` | A cone 26 across and 26 high. |
 | `cone:48x48x32x1` | A cone 48 across and 32 high, hollow: the last number is 1 for hollow and 0 for solid. |
-| `pyramid:triangle:48x42x30` | A pyramid on a triangle with sides of 48, 30 high. The middle number is set from the first. |
+| `pyramid:triangle:48x42x30` | A hollow pyramid on a triangle with sides of 48, 30 high. The middle number is set from the first. It is hollow because the Add list starts a pyramid hollow; `x0` on the end makes it solid. |
 | `sphere` | A sphere 16 across: a radius of 8. |
 | `sphere:48x32x24` | A sphere of those sizes along x and y and that height. |
 | `sphere:120x120x120x1x6` | A hollow sphere with a wall 6 thick: the last two numbers are 1 for hollow and the wall's thickness. |
@@ -84,7 +84,7 @@ What a build for development takes as well:
 | Argument | What it does |
 |---|---|
 | `--bricks <n>` | About how many bricks the `synthetic` scene has. Default 1600000. |
-| `--show <what>` | With `--screenshot`: draws what the window shows only on request over the selected form. Any of `rulers`, `arrows` (as with the arrows key held), `rings` (as with the gyroscope key held) `controls` (the Controls menu), `console` (the line commands are typed on), `grid` (the grid on the ground), `grids` (as after `/debug grids`, with the middle of the picture pointed at), `slice` (the Slice tool, with the middle of the picture pointed at: its X plane is shown there) `slice-choose` (the same, clicked there once to keep the plane, so that the part under the pointer is shown darkened) `flip` (the Flip tool's window) and `graphics` (the Graphics menu; needs `--panel`), with commas between. The Controls menu and the console need `--panel`. |
+| `--show <what>` | With `--screenshot`: draws what the window shows only on request over the selected form. Any of `rulers`, `arrows` (as with the arrows key held), `rings` (as with the key called Turn in the Controls menu held), `controls` (the Controls menu), `console` (the line commands are typed on), `grid` (the grid on the ground), `grids` (as after `/debug grids`, with the middle of the picture pointed at), `slice` (the Slice tool, with the middle of the picture pointed at: its X plane is shown there), `slice-choose` (the same, clicked there once to keep the plane, so that the part under the pointer is shown darkened), `flip` (the Flip tool's window) and `graphics` (the Graphics menu; needs `--panel`), with commas between. The Controls menu and the console need `--panel`. |
 | `--bench <frames>` | With `--hidden`: draws that many frames while turning the camera once round the scene, and prints how long a frame takes. With `--panel`, each frame draws the panel too, as the window does. |
 | `--no-vsync` | Draws as fast as the card can, not at the screen's rate. For measuring frame times in the window. |
 | `--spin` | Turns the camera steadily, so that frames are drawn without input. For measuring frame times. |
@@ -102,23 +102,31 @@ The console command `/set_preview` is in a build for development alone (see [edi
 
 | Variable | What it sets |
 |---|---|
-| `BRICKWRIGHT_WORLDS` | The folder worlds are saved in. Without it, worlds go in `%LOCALAPPDATA%\Brickadia\Saved\Worlds`. |
+| `BRICKWRIGHT_WORLDS` | The folder worlds are saved in. Without it, worlds go in Brickadia's own folder, `%LOCALAPPDATA%\Brickadia\Saved\Worlds`, which is known only on Windows. On Linux and macOS, Save as World needs this variable. |
+| `LOCALAPPDATA` | On Windows, where the program's own folder is made: `%LOCALAPPDATA%\brickwright`. Brickadia's worlds folder is found from it too. |
+| `HOME` | On macOS, where the program's own folder is made: `~/Library/Application Support/brickwright`. On Linux, the same where `XDG_DATA_HOME` is not set: `~/.local/share/brickwright`. |
+| `XDG_DATA_HOME` | On Linux, where the program's own folder is made: `$XDG_DATA_HOME/brickwright`. |
+
+The program's own folder holds the files it keeps for itself: changed keys, the graphics settings, and the prefab file that Copy writes. The code that finds it is [app/src/places.rs](../app/src/places.rs).
 
 ## In the view
 
 The keys below are the usual ones. Every key can be changed in the **Controls** menu, opened by the button at the top of the panel. The menu lists each control with what it does. Click a control's key, then press the key you want in its place. Escape leaves it as it was. If another control already has that key, the two swap keys, so no key ever does two things.
 
-Changed keys are kept in `controls.json` in the program's own folder (`%LOCALAPPDATA%\brickwright` on Windows). The web page keeps the usual keys.
+Changed keys are kept in `controls.json` in the program's own folder, and the Graphics menu's choices in `graphics.json` beside it. The web page keeps the usual keys.
+
+Some keys act differently by the panel's **Work on** choice. **Within a grid** works on the forms on a grid, which keep to its whole microbricks and quarter turns. **Whole grids** works on a grid with everything on it, which can stand anywhere at any angle.
 
 | Mouse or key | What it does |
 |---|---|
 | Click a form | Selects it. A click on nothing selects nothing. |
+| Shift + click a form | Adds it to the selection, or lets it go if it was selected. |
 | Drag a form | Moves it on its grid, along the ground, by whole microbricks, and selects it. With Shift held as the drag starts, it moves up and down. |
-| Hold M | Shows three arrows on the selected form's grid: red for x, green for y, blue for z. Drag an arrow to move the grid, and every form on it, along that axis. |
-| Tap R | Turns the selected form a quarter turn on its grid, clockwise seen from above. With Shift, the other way. |
-| Hold R | Shows a box round the form: point at a face and let go, and the form is turned so that its top faces that way. Also shows the gyroscope on the form's grid, three rings in red, green and blue: drag one to turn the grid, and every form on it, about that axis by any angle. |
+| Hold M | Shows three arrows: red for x, green for y, blue for z. Within a grid they stand on the selected form, along its grid's axes, and a drag of one moves the selected forms along that axis by whole microbricks. For whole grids they stand on the selected grid, along the world's axes, and a drag of one moves the grid, and every form on it, along that axis. |
+| Tap R | Within a grid, turns the selected form a quarter turn on its grid, clockwise seen from above. With Shift, the other way. For whole grids, a tap does nothing. |
+| Hold R | Within a grid, shows a box round the form with six faces: point at a face and let go, and the form is turned so that its top faces that way. For whole grids, shows the gyroscope on the selected grid, three rings in red, green and blue: drag one to turn the grid, and every form on it, about that axis by any angle. |
 | Drag a blue dot | Moves that side of the selected form: a cube's side, a circle's stretch, an arch's span, rise or legs. |
-| Shift + drag a blue dot | Resizes the form evenly about its middle, with no stretch: the side opposite moves out as far, the foot as far as the top. A circle's and an arch's thickness stay as they are. A pyramid's side dot makes its base square, and its apex dot changes all three sizes. Shift can be pressed or let go part-way through a drag. |
+| Shift + drag a blue dot | Resizes the form evenly about its middle, with no stretch: the side opposite moves out as far, the foot as far as the top. A circle's and an arch's thickness stay as they are. Any dot of a pyramid or a cone resizes all of it in proportion, so it keeps its shape. A sphere is first made as large every way as the dot's own size. Shift can be pressed or let go part-way through a drag. |
 | Right drag | Turns the camera where it stands. Dragged far enough up or down, it goes right over. |
 | Middle drag | Slides the camera sideways and up and down. What was under the pointer stays under it. |
 | Wheel | Moves nearer to what the pointer is on, or farther from it. |
@@ -131,5 +139,5 @@ Changed keys are kept in `controls.json` in the program's own folder (`%LOCALAPP
 | The Multi-select button, then drag or click | A drag draws a rectangle and selects every form whose middle is in it, with those already selected; the tool then goes off. While it is on, a click on a form adds it or lets it go. For whole grids, every form on each grid. Forms or grids selected together are dragged, moved by the arrows, turned by the rings and resized with Shift together. |
 | The Slice button, then move, click and the wheel | Cuts a part out of the selected form: a click keeps a plane across X, then the part under the pointer is darkened and a click cuts it out. The wheel snaps the plane more finely or more coarsely. A right click passes over a plane or a cut and goes on to Y, then Z. Escape, or a click on another form or the ground, leaves the tool. |
 | The Flip button, then X, Y or Z | Flips the selected form along that axis of its grid, about the middle of its box; pressed again, it flips back. As `/flip x` in the console. |
-| Ctrl+C | Copies the selected forms, to paste in the editor, and puts them on the clipboard as a prefab to paste in Brickadia. |
-| Ctrl+V | Adds what was copied beside where it was copied from, and selects it. |
+| Ctrl+C | Copies the selected forms, to paste in the editor, and puts them on the clipboard as a prefab to paste in Brickadia. The clipboard is reached on Windows only: elsewhere the prefab file is written, and a notice says where. |
+| Ctrl+V | Adds what was copied beside where it was copied from, and selects it. On Windows, if a prefab (`.brz`) or a world (`.brdb`) was copied in Explorer, that file is opened instead. |

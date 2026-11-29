@@ -287,7 +287,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
 }
 
 /// A form from `--scene`: its key, then its settings in the order of its
-/// table, as `cube:17x4x9:2` or `circle:24x4x4:x`. Numbers are joined by
+/// table, as `cube:17x4x9` or `circle:24x4x4x14x0:tube`. Numbers are joined by
 /// `x`; a choice is written as its word. Settings left out are as the
 /// form starts (see [`crate::previews`]).
 fn form(parts: &[&str]) -> Option<Result<Form, String>> {
