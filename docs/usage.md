@@ -323,6 +323,10 @@ A build for development also takes:
 
 - `--software`: Draws on the processor, as a computer with no graphics card does, to check that the editor still works there: with WARP on Windows and Mesa's lavapipe on Linux. macOS has no software renderer for Metal, so there it stops with a message.
 
+- `--no-halo`: Draws glowing bricks without the soft halo of light round them, to compare the view with the halo and without it. The software renderer never draws the halo.
+
+- `--material <number>:<intensity>[:<rrggbb>]`: Makes the scene of one material, and of one colour if one is given: the form given with `--scene`, or every brick of the `synthetic` or `shapes` scene or of a raw brick file. The material is given by its number in the game's list (0 is Plastic, 3 Glow, 4 Metallic, 5 Hologram), at an intensity from 0 to 10 as its slider has it. For example, `--scene synthetic --material 4:0` is a landscape of mirror metal, to measure a material's frame time over a large scene.
+
 And two more scenes:
 
 - `synthetic`: A generated landscape.

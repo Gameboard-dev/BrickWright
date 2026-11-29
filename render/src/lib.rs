@@ -15,6 +15,7 @@ pub mod graphics;
 #[cfg(not(target_arch = "wasm32"))]
 mod offscreen;
 mod pipelines;
+mod post;
 mod renderer;
 pub mod tiles;
 

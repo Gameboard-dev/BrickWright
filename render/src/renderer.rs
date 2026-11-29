@@ -15,7 +15,7 @@ use crate::pipelines::{Pipelines, DEPTH, GLOBALS, TILE_BYTES};
 use crate::tiles::{tiles, GROUPS};
 use crate::{Allowed, Graphics};
 use crate::{Camera, Gpu, Sun};
-use brickwright_core::Brick;
+use brickwright_core::{brick, Brick};
 use glam::{Mat4, Vec3};
 use std::collections::BTreeMap;
 use wgpu::util::DeviceExt;
@@ -52,11 +52,16 @@ pub struct Drawn {
     pub tiles: u32,
     pub draws: u32,
     pub faces: u64,
+    /// The materials of the tiles drawn, one bit each by the material's
+    /// number.
+    pub materials: u8,
 }
 
 struct Tile {
     faces: wgpu::Buffer,
     starts: [u32; GROUPS + 1],
+    /// Its faces' materials, one bit each (see `tiles::Tile::materials`).
+    materials: u8,
     /// The tile's low corner and the box round its bricks, on the set's grid.
     origin: Vec3,
     low: Vec3,
@@ -104,6 +109,8 @@ struct Set {
     layer: f32,
     slice: Slice,
     tiles: Vec<Tile>,
+    /// The materials of all its tiles, one bit each.
+    materials: u8,
 }
 
 /// What the picture is drawn into before it is averaged into the target:
@@ -121,7 +128,19 @@ struct Targets {
     /// size, straight into it.
     smaller: Option<(wgpu::TextureView, wgpu::BindGroup)>,
     depth: wgpu::TextureView,
+    /// What the passes drawn from the finished picture draw into and read,
+    /// made the first time one is drawn (see `post.rs`).
+    post: Option<crate::post::Pictures>,
+    /// How many frames in a row have not wanted `post`.
+    idle: u32,
 }
+
+/// How many frames in a row the pictures of the passes after the picture
+/// are kept unused before they are let go: a few seconds of turning the
+/// camera, so that a brick going in and out of view at a frame's edge does
+/// not make them again and again, and a scene with none of those materials
+/// left holds no memory for them for long.
+const KEEP_UNUSED: u32 = 240;
 
 /// A picture's size made `shrink` times smaller each way, rounded up, so
 /// that stretched back it covers the whole picture.
@@ -166,6 +185,15 @@ pub struct Renderer {
     /// What the picture is drawn with (see [`crate::graphics`]). The panel
     /// over a scene drawn smaller is drawn at the picture's own size.
     graphics: Graphics,
+    /// Whether glowing bricks are drawn with a halo round them (see
+    /// `post.rs`). On by default on a graphics card, where it costs a
+    /// fraction of a millisecond, and off on the processor, where its four
+    /// passes over the picture would cost more than they show.
+    pub halo: bool,
+    /// The time in seconds, which moves what moves: a hologram's stripes.
+    /// Only the window moves it on; pictures drawn with no window keep
+    /// what they are given, so that they are the same each time.
+    pub time: f32,
 }
 
 impl Renderer {
@@ -193,6 +221,8 @@ impl Renderer {
             grid: 0.0,
             marks: Vec::new(),
             graphics,
+            halo: !gpu.software(),
+            time: 0.0,
         }
     }
 
@@ -217,6 +247,7 @@ impl Renderer {
                     usage: wgpu::BufferUsages::VERTEX,
                 }),
                 starts: tile.starts,
+                materials: tile.materials,
                 origin: Vec3::from(tile.origin.map(|v| v as f32)),
                 low: Vec3::from(tile.low.map(|v| v as f32)),
                 high: Vec3::from(tile.high.map(|v| v as f32)),
@@ -226,7 +257,8 @@ impl Renderer {
         // A set given bricks again glows, and is cut, as it was.
         let kept = |set: &Set| (set.glow, set.layer, set.slice);
         let (glow, layer, slice) = self.sets.get(&id).map_or(Default::default(), kept);
-        self.sets.insert(id, Set { model, glow, layer, slice, tiles });
+        let materials = tiles.iter().fold(0, |bits, tile| bits | tile.materials);
+        self.sets.insert(id, Set { model, glow, layer, slice, tiles, materials });
         self.stale = true;
         faces
     }
@@ -386,6 +418,7 @@ impl Renderer {
             pass.set_bind_group(1, &slots.group, &[(slot * self.stride) as u32]);
             pass.set_vertex_buffer(0, tile.faces.slice(..));
             drawn.tiles += 1;
+            drawn.materials |= tile.materials;
             // Groups next to each other in the buffer go out as one draw.
             let mut g = 0;
             while g < GROUPS {
@@ -403,6 +436,44 @@ impl Renderer {
             }
         });
         drawn
+    }
+
+    /// The groups of a tile to draw from the camera at `eye`, as bits:
+    /// none for a tile out of view, and only the sides that can face the
+    /// camera. Every group where skipping is off.
+    fn seen_sides(&self, set: &Set, tile: &Tile, view_proj: Mat4, eye: Vec3) -> u8 {
+        if !self.skip_unseen {
+            return u8::MAX;
+        }
+        if out_of_view(view_proj * set.model, tile.low, tile.high) {
+            return 0;
+        }
+        // A side looking down an axis can be seen only from beyond it:
+        // the low sides from below the tile's high edge, the high sides
+        // from above its low edge.
+        let eye = set.model.inverse().transform_point3(eye);
+        facing([0, 1, 2].map(|a| (eye[a] < tile.high[a], eye[a] > tile.low[a])))
+    }
+
+    /// The materials with passes of their own (see `brickwright_core::brick::
+    /// Look`) among the tiles in view, one bit each: which passes the frame
+    /// needs. Each tile and each set knows its materials from when its
+    /// bricks were given, so no brick is looked at; and a scene with no
+    /// such material anywhere looks at no tile at all, so it costs a frame
+    /// nothing.
+    fn seen_materials(&self, view_proj: Mat4, eye: Vec3) -> u8 {
+        let passes = brick::having(|look| look.halo || look.reflects || look.animated);
+        let mut seen = 0;
+        for set in self.sets.values().filter(|set| set.materials & passes != 0) {
+            for tile in &set.tiles {
+                // A tile with nothing new to tell is not looked at.
+                let new = tile.materials & passes & !seen != 0;
+                if new && self.seen_sides(set, tile, view_proj, eye) != 0 {
+                    seen |= tile.materials;
+                }
+            }
+        }
+        seen & passes
     }
 
     /// Draws one frame from `camera` into `target`, a picture of `size`
@@ -436,6 +507,14 @@ impl Renderer {
         // Whether the shadow map is read: none is drawn without shadows.
         globals[59] = self.graphics.shadows as u32 as f32;
         (globals[57], globals[58]) = (inner.0 as f32, inner.1 as f32);
+        let eye = camera.eye;
+        let seen = self.seen_materials(view_proj, eye);
+        let halo = self.halo && seen & brick::having(|look| look.halo) != 0;
+        let post = halo;
+        globals[60] = self.time;
+        globals[61] = halo as u32 as f32;
+        let sky = [self.sky.r, self.sky.g, self.sky.b].map(|c| c as f32);
+        globals[64..67].copy_from_slice(&sky);
         // A mark's width is in pixels of the scene, which a smaller scene
         // stretches: it is drawn as many fewer, to be as wide as asked.
         let mut marks = std::mem::take(&mut self.marks);
@@ -504,17 +583,31 @@ impl Renderer {
                 (scene, group)
             });
             let depth = view("depth", DEPTH, samples, drawn);
-            self.targets = Some(Targets { size, colour, smaller, depth });
+            self.targets = Some(Targets { size, colour, smaller, depth, post: None, idle: 0 });
+        }
+        let targets = self.targets.as_mut().expect("made above");
+        // The pictures the passes after draw into are made the first time
+        // they are wanted, and let go once they have not been for a while.
+        targets.idle = if post { 0 } else { targets.idle.saturating_add(1) };
+        if targets.idle > KEEP_UNUSED {
+            targets.post = None;
+        }
+        if post && targets.post.is_none() {
+            targets.post = Some(self.fixed.post.pictures(&gpu.device, self.fixed.format, inner));
         }
         let targets = self.targets.as_ref().expect("made above");
         // Where the scene ends up: the picture, or the smaller scene.
         let scene = targets.smaller.as_ref().map_or(target, |(scene, _)| scene);
+        // Where the bricks are drawn: there, or first into a picture that
+        // the passes after are drawn from.
+        let pictures = targets.post.as_ref().filter(|_| post);
+        let bricks_into = pictures.map_or(scene, |pictures| &pictures.picture);
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("lit"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: targets.colour.as_ref().unwrap_or(scene),
+                view: targets.colour.as_ref().unwrap_or(bricks_into),
                 depth_slice: None,
-                resolve_target: targets.colour.as_ref().map(|_| scene),
+                resolve_target: targets.colour.as_ref().map(|_| bricks_into),
                 ops: wgpu::Operations {
                     load: wgpu::LoadOp::Clear(self.sky),
                     // Only the averaged picture is kept, where there are
@@ -530,19 +623,8 @@ impl Renderer {
         });
         pass.set_pipeline(&self.fixed.lit);
         pass.set_bind_group(2, &self.fixed.shadow_group, &[]);
-        let drawn = self.draw_tiles(&mut pass, |set, tile| {
-            if !self.skip_unseen {
-                return u8::MAX;
-            }
-            if out_of_view(view_proj * set.model, tile.low, tile.high) {
-                return 0;
-            }
-            // A side looking down an axis can be seen only from beyond it:
-            // the low sides from below the tile's high edge, the high sides
-            // from above its low edge.
-            let eye = set.model.inverse().transform_point3(camera.eye);
-            facing([0, 1, 2].map(|a| (eye[a] < tile.high[a], eye[a] > tile.low[a])))
-        });
+        let drawn =
+            self.draw_tiles(&mut pass, |set, tile| self.seen_sides(set, tile, view_proj, eye));
         if self.ground {
             // After the bricks, so that it is worked out only where no
             // brick is in front of it.
@@ -565,6 +647,28 @@ impl Renderer {
             pass.draw(0..4, 0..marks.len() as u32);
         }
         drop(pass);
+        if let Some(pictures) = pictures {
+            self.fixed.post.halo(encoder, pictures, halo);
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("post"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: targets.colour.as_ref().unwrap_or(scene),
+                    depth_slice: None,
+                    resolve_target: targets.colour.as_ref().map(|_| scene),
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(self.sky),
+                        store: match targets.colour {
+                            Some(_) => wgpu::StoreOp::Discard,
+                            None => wgpu::StoreOp::Store,
+                        },
+                    },
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(&self.fixed.post.finish);
+            pass.set_bind_group(0, &pictures.finish_group, &[]);
+            pass.draw(0..3, 0..1);
+        }
         // A smaller scene is stretched over the picture.
         if let Some((_, group)) = &targets.smaller {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

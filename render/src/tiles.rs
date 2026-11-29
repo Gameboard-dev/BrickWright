@@ -37,6 +37,9 @@ pub struct Tile {
     pub faces: Vec<Face>,
     /// Where each group starts in `faces`, and where the last ends.
     pub starts: [u32; GROUPS + 1],
+    /// The materials of its faces, one bit each by the material's number:
+    /// a frame pays for a material's passes only where its tiles are seen.
+    pub materials: u8,
 }
 
 /// Sorts the faces of `bricks` into tiles. `seen` is each brick's seen sides,
@@ -46,6 +49,7 @@ pub fn tiles(bricks: &[Brick], seen: &[u8]) -> Vec<Tile> {
         low: [i32; 3],
         high: [i32; 3],
         groups: [Vec<Face>; GROUPS],
+        materials: u8,
     }
     let mut open: HashMap<[i32; 3], Open> = HashMap::new();
     for (brick, &seen) in bricks.iter().zip(seen) {
@@ -57,7 +61,10 @@ pub fn tiles(bricks: &[Brick], seen: &[u8]) -> Vec<Tile> {
             low: [i32::MAX; 3],
             high: [i32::MIN; 3],
             groups: Default::default(),
+            materials: 0,
         });
+        // A number past the list is drawn as plastic, and has no bit.
+        tile.materials |= 1u8.checked_shl(brick.material as u32).unwrap_or(0);
         let max = brick.max();
         for a in 0..3 {
             tile.low[a] = tile.low[a].min(brick.min[a]);
@@ -84,7 +91,8 @@ pub fn tiles(bricks: &[Brick], seen: &[u8]) -> Vec<Tile> {
             for (g, group) in tile.groups.iter().enumerate() {
                 starts[g + 1] = starts[g] + group.len() as u32;
             }
-            Tile { origin, low: tile.low, high: tile.high, faces: tile.groups.concat(), starts }
+            let (low, high, materials) = (tile.low, tile.high, tile.materials);
+            Tile { origin, low, high, faces: tile.groups.concat(), starts, materials }
         })
         .collect();
     // A fixed order, so two runs give the card the same buffers.
@@ -123,9 +131,13 @@ mod tests {
         // Each material reaches the card, over a size as large as it gets.
         for material in 0..brickwright_core::brick::MATERIALS as u8 {
             let brick = Brick { material, ext: [1, 1, u16::MAX], ..ramp };
-            let face = super::tiles(&[brick], &seen(&[brick]))[0].faces[0];
+            let tile = &super::tiles(&[brick], &seen(&[brick]))[0];
+            let face = tile.faces[0];
             assert_eq!([face[2] & 0xffff, face[2] >> 16], [u16::MAX as u32, material as u32]);
+            assert_eq!(tile.materials, 1 << material, "the tile knows its materials");
         }
+        let both = [ramp, Brick { material: 4, min: [-3, 72, 129], ..ramp }];
+        assert_eq!(super::tiles(&both, &seen(&both))[0].materials, 0b1_0001);
     }
 
     #[test]

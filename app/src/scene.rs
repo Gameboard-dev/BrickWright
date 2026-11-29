@@ -78,6 +78,30 @@ pub fn shapes() -> Vec<Brick> {
     out
 }
 
+/// What `--material` asks for: a material, its intensity from 0 to 10,
+/// and a colour, or none to keep each brick's own.
+#[cfg(feature = "dev")]
+pub type Paint = (u8, u8, Option<[u8; 3]>);
+
+/// `bricks`, all of them painted as `--material` asks, or as they are.
+#[cfg(feature = "dev")]
+pub fn painted(mut bricks: Vec<Brick>, material: Option<Paint>) -> Vec<Brick> {
+    if let Some(material) = material {
+        for brick in &mut bricks {
+            (brick.material, brick.colour) = paint(material, brick.colour);
+        }
+    }
+    bricks
+}
+
+/// The material and colour of a brick of `colour` painted with `paint`:
+/// the intensity goes in the colour's alpha, as the editor keeps it.
+#[cfg(feature = "dev")]
+pub fn paint((material, intensity, rgb): Paint, colour: [u8; 4]) -> (u8, [u8; 4]) {
+    let [r, g, b] = rgb.unwrap_or([colour[0], colour[1], colour[2]]);
+    (material, [r, g, b, crate::export::alpha(intensity)])
+}
+
 /// A well-mixed number from two coordinates.
 /// https://github.com/skeeto/hash-prospector (the lowbias32 finisher)
 #[cfg(feature = "dev")]

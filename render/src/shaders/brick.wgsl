@@ -201,30 +201,51 @@ fn sliced(lit: vec3<f32>, local: vec3<f32>) -> vec3<f32> {
     return out;
 }
 
-@fragment
-fn lit_fragment(in: Lit) -> @location(0) vec4<f32> {
-    // A matt surface returns a light's strength times the cosine of its
-    // angle, over pi.
-    let sun = max(dot(in.normal, globals.to_sun.xyz), 0.0) * sunlight(in.world, in.normal);
-    let fill = max(dot(in.normal, TO_FILL), 0.0);
-    var lit = in.colour.rgb * ((SUN * sun + FILL * fill) / 3.14159 + AMBIENT);
-    // A little darker underneath, as under an open sky.
-    lit *= mix(0.72, 1.0, in.normal.z * 0.5 + 0.5);
+// How much of a point's light the dark line round its face leaves: 1 away
+// from the face's edges, LINE_SHADE on them.
+fn line_shade(rim: vec4<f32>) -> f32 {
     // The line: dark within LINE_WIDTH pixels of the nearest edge.
-    let pixel = fwidth(in.rim);
-    let inside = smoothstep(pixel * (LINE_WIDTH - 0.5), pixel * (LINE_WIDTH + 0.5), in.rim);
+    let pixel = fwidth(rim);
+    let inside = smoothstep(pixel * (LINE_WIDTH - 0.5), pixel * (LINE_WIDTH + 0.5), rim);
     let line = 1.0 - min(min(inside.x, inside.y), min(inside.z, inside.w));
     // A face only a few pixels across would be all line, and a distant
     // lawn would turn dark. The line fades out as the face shrinks: gone
     // when the face is under about three pixels across.
     let small = smoothstep(0.1, 0.35, max(max(pixel.x, pixel.y), max(pixel.z, pixel.w)));
-    lit *= mix(1.0, LINE_SHADE, line * (1.0 - small));
+    return mix(1.0, LINE_SHADE, line * (1.0 - small));
+}
+
+// What every material's function is given (see `materials.wgsl`), worked
+// out before the materials part ways. The line is measured across pixels
+// and the shadow map is read, which every pixel must do together; read
+// inside the materials' branches, they made a frame on Windows' software
+// renderer three times as long, though every pixel took the same branch.
+fn lighting(in: Lit) -> Lighting {
+    // The light the selection's glow adds (see `Renderer::set_glow`).
     let edge_on = 1.0 - abs(dot(in.normal, normalize(globals.eye.xyz - in.world)));
-    lit += in.glow * (GLOW + GLOW_RIM * edge_on * edge_on);
-    // A solid face hides what is behind it, so the picture's alpha is 1.
-    // The colour's alpha is the material's intensity, and written here it
-    // left a glowing brick half see-through in a screenshot.
-    return vec4<f32>(sliced(tone_map(lit), in.local), 1.0);
+    let selected = in.glow * (GLOW + GLOW_RIM * edge_on * edge_on);
+    return Lighting(line_shade(in.rim), sunlight(in.world, in.normal), selected);
+}
+
+@fragment
+fn lit_fragment(in: Lit) -> @location(0) vec4<f32> {
+    let given = lighting(in);
+    var shown: Shown;
+    switch in.material {
+        case MATERIAL_GLOW: {
+            shown = glow(in, given);
+        }
+        default: {
+            shown = plastic(in, given);
+        }
+    }
+    // A solid face hides what is behind it, so the picture's alpha is 1,
+    // less the share of halo where a halo is drawn (see `post.wgsl`,
+    // which leaves the alpha 1 again). The colour's alpha is the
+    // material's intensity, and written here it left a glowing brick half
+    // see-through in a screenshot.
+    let alpha = 1.0 - shown.halo * globals.look.y;
+    return vec4<f32>(sliced(shown.colour, in.local), alpha);
 }
 
 // The shadow map: the same faces seen from the sun, depth only.

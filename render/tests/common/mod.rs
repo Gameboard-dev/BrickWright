@@ -1,0 +1,64 @@
+//! What the picture tests share: a card, bricks, and pictures of them.
+
+#![allow(dead_code)]
+
+use brickwright_core::Brick;
+use brickwright_render::glam::Vec3;
+use brickwright_render::{Camera, Gpu, Offscreen, Renderer};
+
+pub const SIZE: (u32, u32) = (320, 240);
+
+pub fn gpu() -> Gpu {
+    pollster::block_on(Gpu::hidden(false)).expect("these tests need a graphics card")
+}
+
+pub fn cube(min: [i32; 3], ext: [u16; 3], colour: [u8; 3]) -> Brick {
+    let [r, g, b] = colour;
+    Brick { min, ext, shape: 0xff, material: 0, colour: [r, g, b, 255] }
+}
+
+/// A brick of `material` at `intensity`, from 0 to 10 as its slider has
+/// it, kept in the colour's alpha as the editor keeps it.
+pub fn made_of(brick: Brick, material: u8, intensity: u8) -> Brick {
+    let alpha = 255 - (intensity as u32 * 255 / 10) as u8;
+    Brick { material, colour: [brick.colour[0], brick.colour[1], brick.colour[2], alpha], ..brick }
+}
+
+/// The picture `renderer` draws of what it holds, from `camera`, as rows
+/// of RGBA.
+pub fn draw(gpu: &Gpu, renderer: &mut Renderer, camera: &Camera) -> Vec<u8> {
+    let target = Offscreen::new(gpu, SIZE);
+    let mut encoder = gpu.device.create_command_encoder(&Default::default());
+    renderer.draw(gpu, &mut encoder, &target.view, SIZE, camera);
+    gpu.queue.submit([encoder.finish()]);
+    target.read(gpu).expect("the picture is read back")
+}
+
+pub fn pixel(picture: &[u8], x: u32, y: u32) -> [u8; 3] {
+    let at = 4 * (y * SIZE.0 + x) as usize;
+    [picture[at], picture[at + 1], picture[at + 2]]
+}
+
+/// The pixel a point of the world is seen at from `camera`.
+pub fn seen_at(camera: &Camera, world: Vec3) -> (u32, u32) {
+    let clip = camera.view_proj(SIZE.0 as f32 / SIZE.1 as f32) * world.extend(1.0);
+    let (x, y) = (clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5);
+    let seen = clip.w > 0.0 && (0.0..1.0).contains(&x) && (0.0..1.0).contains(&y);
+    assert!(seen, "{world} is out of view");
+    ((x * SIZE.0 as f32) as u32, (y * SIZE.1 as f32) as u32)
+}
+
+/// The colour a point of the world is drawn in.
+pub fn colour_at(picture: &[u8], camera: &Camera, world: Vec3) -> [u8; 3] {
+    let (x, y) = seen_at(camera, world);
+    pixel(picture, x, y)
+}
+
+pub fn brightness(rgb: [u8; 3]) -> u32 {
+    rgb.iter().map(|&c| c as u32).sum()
+}
+
+/// How far apart two colours are: the most any channel differs by.
+pub fn apart(a: [u8; 3], b: [u8; 3]) -> u8 {
+    a.iter().zip(b).map(|(a, b)| a.abs_diff(b)).max().unwrap_or(0)
+}

@@ -142,6 +142,17 @@ mod tests {
         }
     }
 
+    /// A material past the list is drawn plain, and `having` gives one bit
+    /// for each material with the property.
+    #[test]
+    fn each_material_has_its_look() {
+        assert_eq!(look(MATERIALS as u8), look(PLASTIC));
+        assert!(look(GLOW).unlit && look(GLOW).halo && !look(PLASTIC).unlit);
+        assert_eq!(having(|look| look.halo), 1 << GLOW);
+        let casting = LOOKS.iter().filter(|look| look.casts_shadow).count();
+        assert_eq!(having(|look| look.casts_shadow).count_ones() as usize, casting);
+    }
+
     #[test]
     fn hostile_bytes_are_refused() {
         let good = Brick { min: [0; 3], ext: [1; 3], shape: 0xff, material: 0, colour: [0; 4] };
@@ -175,3 +186,52 @@ pub const HOLOGRAM: u8 = 5;
 /// The materials that are seen through. Their alpha is how opaque they
 /// are.
 pub const SEE_THROUGH: [u8; 2] = [GLASS, TRANSLUCENT_PLASTIC];
+
+/// What a material does to how its bricks are drawn: what the renderer asks
+/// of a material, so that it never names one. Each material's own colours
+/// are its shader's (`render/src/shaders/materials.wgsl`); this says what
+/// passes and frames it needs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Look {
+    /// Its faces show their own colour whatever light falls on them, and
+    /// with no line round them: they give light, as Glow does.
+    pub unlit: bool,
+    /// Its light spreads round it as a halo, as a bright light's does.
+    pub halo: bool,
+    /// It mirrors what is round it, which can be drawn only from the
+    /// picture of everything else: a pass after the picture.
+    pub reflects: bool,
+    /// What is behind it is seen through it, at every intensity.
+    pub sees_through: bool,
+    /// It casts a shadow.
+    pub casts_shadow: bool,
+    /// Its look moves, so frames are drawn over time while it is in view.
+    pub animated: bool,
+}
+
+/// The plain look: lit, solid, casting a shadow, still.
+const PLAIN: Look = Look {
+    unlit: false,
+    halo: false,
+    reflects: false,
+    sees_through: false,
+    casts_shadow: true,
+    animated: false,
+};
+
+/// Each material's look, by its number. Glass and Translucent Plastic are
+/// drawn as plastic here for now; how far they are seen through goes by
+/// their alpha (see [`Brick::is_glass`]).
+pub const LOOKS: [Look; MATERIALS] =
+    [PLAIN, PLAIN, PLAIN, Look { unlit: true, halo: true, ..PLAIN }, PLAIN, PLAIN];
+
+/// The look of a material by its number; one past the list is drawn plain.
+pub fn look(material: u8) -> Look {
+    LOOKS.get(material as usize).copied().unwrap_or(PLAIN)
+}
+
+/// The materials whose look has `property`, one bit each by number: to ask
+/// at once whether any of a tile's materials has it.
+pub fn having(property: impl Fn(&Look) -> bool) -> u8 {
+    (0..MATERIALS).filter(|&m| property(&LOOKS[m])).fold(0, |bits, m| bits | 1 << m)
+}

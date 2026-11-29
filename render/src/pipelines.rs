@@ -42,28 +42,41 @@ pub(crate) struct Pipelines {
     /// Draws the marks: lines and dots over the scene (see
     /// `shaders/marks.wgsl`).
     pub marks: wgpu::RenderPipeline,
+    /// What is drawn from the finished picture: the glow's halo.
+    pub post: crate::post::Post,
 }
 
 /// How many numbers the frame's globals are (see `Globals` in
 /// `shaders/common.wgsl`), and their size on the card.
-pub const GLOBALS: usize = 60;
+pub const GLOBALS: usize = 68;
 const GLOBALS_BYTES: u64 = 4 * GLOBALS as u64;
+
+/// Shader files joined into one when the program is built, after the file
+/// of what the scene's shaders share: WGSL has no way for one file to name
+/// another, and WGSL finds a function wherever in the module it is.
+macro_rules! joined {
+    ($($file:literal),+) => {
+        concat!(include_str!("shaders/common.wgsl") $(, "\n", include_str!($file))+)
+    };
+}
+
+/// The bricks' shader: each material's look, and the faces that use them.
+pub(crate) const BRICK: &str = joined!("shaders/materials.wgsl", "shaders/brick.wgsl");
+const GROUND: &str = joined!("shaders/ground.wgsl");
+const MARKS: &str = joined!("shaders/marks.wgsl");
 
 impl Pipelines {
     pub fn new(gpu: &Gpu, format: wgpu::TextureFormat, graphics: crate::Graphics) -> Pipelines {
         let samples = graphics.samples;
         let device = &gpu.device;
-        // Each shader is its own file, with the file of what they share put
-        // before it: WGSL has no way for one file to name another.
-        let module = |label, source: &str| {
-            let whole = concat!(include_str!("shaders/common.wgsl"), "\n").to_string() + source;
+        let module = |label, source: &'static str| {
             device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some(label),
-                source: wgpu::ShaderSource::Wgsl(whole.into()),
+                source: wgpu::ShaderSource::Wgsl(source.into()),
             })
         };
-        let shader = module("brick", include_str!("shaders/brick.wgsl"));
-        let ground_shader = module("ground", include_str!("shaders/ground.wgsl"));
+        let shader = module("brick", BRICK);
+        let ground_shader = module("ground", GROUND);
         let uniform = |binding, visibility, has_dynamic_offset| wgpu::BindGroupLayoutEntry {
             binding,
             visibility,
@@ -226,7 +239,7 @@ impl Pipelines {
         // The marks: lines and dots over the scene, tested against the
         // bricks' depths and writing none of their own, so that one mark
         // never hides another.
-        let marks_shader = module("marks", include_str!("shaders/marks.wgsl"));
+        let marks_shader = module("marks", MARKS);
         let marks_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("marks"),
             bind_group_layouts: &[Some(&globals_layout)],
@@ -383,6 +396,7 @@ impl Pipelines {
             tile_layout,
             shadow_view,
             shadow_group,
+            post: crate::post::Post::new(device, format, samples),
         }
     }
 }
@@ -393,7 +407,7 @@ mod tests {
     #[test]
     fn the_shader_numbers_the_materials_as_core_does() {
         use brickwright_core::brick::*;
-        let shader = include_str!("shaders/brick.wgsl");
+        let shader = super::BRICK;
         let named = [
             ("PLASTIC", PLASTIC),
             ("GLASS", GLASS),

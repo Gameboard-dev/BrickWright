@@ -39,6 +39,13 @@ pub struct Dev {
     /// lavapipe on Linux), to see the program as a computer with no card
     /// sees it.
     pub software: bool,
+    /// Whether glowing bricks have their halo, where the card draws one:
+    /// off to compare the pictures with it and without.
+    pub halo: bool,
+    /// A material, its intensity from 0 to 10, and a colour if one is
+    /// given, for the whole scene: to see a material on a form, and to
+    /// measure it over a large scene.
+    pub material: Option<(u8, u8, Option<[u8; 3]>)>,
 }
 
 #[cfg(feature = "dev")]
@@ -52,14 +59,26 @@ impl Default for Dev {
             bench: None,
             show: Vec::new(),
             software: false,
+            halo: true,
+            material: None,
         }
     }
 }
 
 /// The arguments only a build for development takes.
 #[cfg(not(feature = "dev"))]
-const DEV_ONLY: [&str; 8] =
-    ["--bricks", "--no-vsync", "--spin", "--smoke", "--bench", "--show", "--software", "synthetic"];
+const DEV_ONLY: [&str; 10] = [
+    "--material",
+    "--bricks",
+    "--no-vsync",
+    "--spin",
+    "--smoke",
+    "--bench",
+    "--show",
+    "--software",
+    "--no-halo",
+    "synthetic",
+];
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Options {
@@ -164,14 +183,31 @@ impl Options {
         false
     }
 
+    /// Whether glowing bricks may have their halo.
+    pub fn halo(&self) -> bool {
+        #[cfg(feature = "dev")]
+        return self.dev.halo;
+        #[cfg(not(feature = "dev"))]
+        true
+    }
+
     /// The editor these options start with: the scene's form as its
     /// document, and `backdrop` as bricks shown beside it.
     pub fn editor(&self, backdrop: Vec<brickwright_core::Brick>) -> crate::editor::Editor {
         use brickwright_core::document::Document;
-        let document = match &self.scene {
+        #[cfg_attr(not(feature = "dev"), allow(unused_mut))]
+        let mut document = match &self.scene {
             Scene::Form(form) => Document::of(*form),
             _ => Document::default(),
         };
+        #[cfg(feature = "dev")]
+        if let Some(material) = self.dev.material {
+            for id in document.forms().iter().map(|placed| placed.id).collect::<Vec<_>>() {
+                document.change(id, |placed| {
+                    (placed.material, placed.colour) = crate::scene::paint(material, placed.colour);
+                });
+            }
+        }
         crate::editor::Editor::new(document, backdrop)
     }
 }
@@ -196,6 +232,31 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
             "--smoke" => options.dev.smoke = true,
             #[cfg(feature = "dev")]
             "--software" => options.dev.software = true,
+            #[cfg(feature = "dev")]
+            "--no-halo" => options.dev.halo = false,
+            #[cfg(feature = "dev")]
+            "--material" => {
+                let text = value(text::words!("launch", "material_value"))?;
+                let wrong = || text::words!("launch", "material", text = text);
+                let parts: Vec<&str> = text.split(':').collect();
+                let (material, intensity, colour) = match parts[..] {
+                    [material, intensity] => (material, intensity, None),
+                    [material, intensity, colour] => (material, intensity, Some(colour)),
+                    _ => return Err(wrong()),
+                };
+                let most = brickwright_core::brick::MATERIALS - 1;
+                let material = number(material, "--material", 0.0, most as f32)?;
+                let intensity = number(intensity, "--material", 0.0, 10.0)?;
+                let colour = match colour {
+                    Some(hex) => {
+                        let [r, g, b, _] =
+                            crate::saves::colour_in(&format!("#{hex}")).ok_or_else(wrong)?;
+                        Some([r, g, b])
+                    }
+                    None => None,
+                };
+                options.dev.material = Some((material as u8, intensity as u8, colour));
+            }
             "--hidden" => options.hidden = true,
             "--panel" => options.panel = true,
             #[cfg(feature = "dev")]
@@ -423,10 +484,17 @@ mod tests {
     #[test]
     fn arguments_for_development_are_read() {
         let line =
-            "--hidden --bench 50 --no-vsync --show rulers,slice --software --scene synthetic";
-        let options = parsed(line).unwrap().unwrap();
+            "--hidden --bench 50 --no-vsync --show rulers,slice --software --no-halo --scene synthetic";
+        let options = parsed(&format!("{line} --material 4:7")).unwrap().unwrap();
+        assert_eq!(options.dev.material, Some((4, 7, None)));
+        let white = parsed(&format!("{line} --material 3:0:ffffff")).unwrap().unwrap();
+        assert_eq!(white.dev.material, Some((3, 0, Some([255; 3]))));
+        for wrong in ["4", "6:1", "4:11", "x:1", "4:1:fff", "4:1:ffffff:2"] {
+            assert!(parsed(&format!("{line} --material {wrong}")).is_err(), "{wrong}");
+        }
         assert_eq!(options.bench(), Some(50));
         assert!(!options.vsync() && options.software() && options.shows("slice"));
+        assert!(!options.halo() && parsed("--hidden --bench 5").unwrap().unwrap().halo());
         assert!(!options.shows("rings") && options.scene == Scene::Synthetic);
     }
 
@@ -435,7 +503,16 @@ mod tests {
     #[cfg(not(feature = "dev"))]
     #[test]
     fn arguments_for_development_are_refused_by_other_builds() {
-        let lines = ["--spin", "--smoke", "--no-vsync", "--bench 5", "--show rulers", "--software"];
+        let lines = [
+            "--spin",
+            "--smoke",
+            "--no-vsync",
+            "--bench 5",
+            "--show rulers",
+            "--software",
+            "--no-halo",
+            "--material 4:5",
+        ];
         for line in lines.into_iter().chain(["--bricks 9", "--scene synthetic", "--scene shapes"]) {
             // The argument refused is the first word, or for a scene the
             // scene's name.

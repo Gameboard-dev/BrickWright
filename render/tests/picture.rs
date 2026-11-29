@@ -1,22 +1,14 @@
 //! The renderer checked by its pictures, drawn with no window. These tests
 //! need a graphics card.
 
+mod common;
+
 use brickwright_core::faces::seen;
 use brickwright_core::shape::shape;
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat4, Vec3};
 use brickwright_render::{Camera, Gpu, Offscreen, Renderer, Sun};
-
-const SIZE: (u32, u32) = (320, 240);
-
-fn gpu() -> Gpu {
-    pollster::block_on(Gpu::hidden(false)).expect("these tests need a graphics card")
-}
-
-fn cube(min: [i32; 3], ext: [u16; 3], colour: [u8; 3]) -> Brick {
-    let [r, g, b] = colour;
-    Brick { min, ext, shape: 0xff, material: 0, colour: [r, g, b, 255] }
-}
+use common::*;
 
 /// The picture of `bricks` from `camera`, as rows of RGBA.
 fn picture(
@@ -29,20 +21,7 @@ fn picture(
     let mut renderer = Renderer::new(gpu, Offscreen::FORMAT);
     renderer.skip_unseen = skip_unseen;
     renderer.set_bricks(gpu, 0, bricks, seen, Mat4::IDENTITY);
-    let target = Offscreen::new(gpu, SIZE);
-    let mut encoder = gpu.device.create_command_encoder(&Default::default());
-    renderer.draw(gpu, &mut encoder, &target.view, SIZE, camera);
-    gpu.queue.submit([encoder.finish()]);
-    target.read(gpu).expect("the picture is read back")
-}
-
-fn pixel(picture: &[u8], x: u32, y: u32) -> [u8; 3] {
-    let at = 4 * (y * SIZE.0 + x) as usize;
-    [picture[at], picture[at + 1], picture[at + 2]]
-}
-
-fn brightness(rgb: [u8; 3]) -> u32 {
-    rgb.iter().map(|&c| c as u32).sum()
+    draw(gpu, &mut renderer, camera)
 }
 
 /// Every shape in every pose, stretched, beside a solid block and two large
@@ -134,11 +113,7 @@ fn a_brick_is_lit_by_the_sun_and_casts_a_shadow() {
     let sun = Sun::default().to_sun;
     let shadow = Vec3::new(0.0, 0.0, 1.0) - sun * (30.0 / sun.z) * Vec3::new(1.0, 1.0, 0.0);
     let open = Vec3::new(40.0, -40.0, 1.0);
-    let at = |world: Vec3| {
-        let clip = camera.view_proj(SIZE.0 as f32 / SIZE.1 as f32) * world.extend(1.0);
-        let (x, y) = (clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5);
-        brightness(pixel(&picture, (x * SIZE.0 as f32) as u32, (y * SIZE.1 as f32) as u32))
-    };
+    let at = |world: Vec3| brightness(colour_at(&picture, &camera, world));
     // In shadow the floor keeps the sky's light, which the screen shows as
     // about four fifths as bright.
     assert!(at(shadow) * 100 < at(open) * 87, "shadow {}, open {}", at(shadow), at(open));

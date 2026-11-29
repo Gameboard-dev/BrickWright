@@ -19,6 +19,7 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
     let gpu = pollster::block_on(Gpu::hidden(options.software()))
         .map_err(|e| crate::shell::trouble(&e))?;
     let mut renderer = Renderer::new(&gpu, Offscreen::FORMAT);
+    renderer.halo &= options.halo();
 
     let mut shell = Shell::new(&gpu, Offscreen::FORMAT, editor, options.view);
     // What was given up to draw at all is logged, and shown in pictures

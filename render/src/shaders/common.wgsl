@@ -15,6 +15,14 @@ struct Globals {
     // yz: the size of the scene in pixels.
     // w: 1 where bricks cast shadows, 0 where no shadow map is drawn.
     grid: vec4<f32>,
+    // x: the time in seconds, which moves a hologram's stripes; fixed in
+    // pictures drawn with no window, so that they are the same each time.
+    // y: 1 where glowing faces leave their share of halo in the picture's
+    // alpha for `post.wgsl` to spread, 0 where no halo is drawn.
+    look: vec4<f32>,
+    // What is behind everything, as the screen shows it: what a metal
+    // face reflects where its reflection leaves the picture.
+    sky: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> globals: Globals;
