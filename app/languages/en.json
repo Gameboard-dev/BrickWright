@@ -2727,6 +2727,7 @@
     "unread_record": "its record of forms cannot be read: {why}",
     "unread_bricks": "its bricks cannot be read ({why})",
     "many_bricks": "it holds more than {most} bricks, more than are read",
+    "many_built": "its forms build more than {most} bricks, more than the editor opens at once. Nothing was added",
     "unmade_file": "the file could not be made ({why}).",
     "unmade_prefab": "the prefab could not be made ({why}).",
     "no_game_shape": "the brick at {at} has a shape the game has no brick for",

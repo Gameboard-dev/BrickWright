@@ -16,10 +16,11 @@
 //! save is, by an allowlist of keys.
 
 use super::{asset, slider, MATERIALS, RECORD};
+use crate::places::{read_at_most, Unread};
 use crate::task::Progress;
 use crate::text::words;
 use brdb::{BrFsReader, BrReader, Brdb, BrickType, Brz, IntoReader};
-use brickwright_core::brick::alpha;
+use brickwright_core::brick::{alpha, within_reach};
 use brickwright_core::document::Document;
 use brickwright_core::shape::{shape, Mask, ORIENTATIONS};
 use brickwright_core::Brick;
@@ -29,7 +30,11 @@ use std::path::Path;
 /// The largest file opened, in bytes.
 const MOST_BYTES: u64 = 1 << 30;
 
-/// The most bricks read from a file with no record.
+/// The most bricks read from a file with no record, or built from the
+/// record in a file. The editor is measured quick with this many: the 1.6
+/// million brick landscape builds in about 0.7 s and draws in about 2 ms
+/// a frame on a graphics card (`docs/renderer.md`), and 2 million bricks
+/// take about 50 MB as the editor keeps them (24 bytes each).
 const MOST_BRICKS: usize = 2_000_000;
 
 /// The kinds of file opened, by the end of their names.
@@ -60,16 +65,22 @@ pub fn takes(path: &Path) -> bool {
 pub fn file(path: &Path, progress: &Progress) -> Result<Opened, String> {
     let name = path.display();
     let failed = |why: String| words!("export", "unopened", file = name, why = why);
-    let size = std::fs::metadata(path).map_err(|e| failed(e.to_string()))?.len();
-    if size > MOST_BYTES {
-        return Err(failed(words!("export", "large_file", size = size, most = MOST_BYTES)));
-    }
+    let unread = |unread: Unread| match unread {
+        Unread::Failed(e) => e.to_string(),
+        Unread::Large(size) => words!("export", "large_file", size = size, most = MOST_BYTES),
+    };
     let world = path.extension().is_some_and(|end| end.eq_ignore_ascii_case("brdb"));
     let opened = match world {
-        true => Brdb::open_readonly(path)
-            .map_err(|e| e.to_string())
-            .and_then(|file| read(&file.into_reader(), progress)),
-        false => std::fs::read(path).map_err(|e| e.to_string()).and_then(|bytes| prefab(&bytes, progress)),
+        // SQLite reads a world from its path, a page at a time, so its
+        // size is what is checked here.
+        true => match std::fs::metadata(path).map(|found| found.len()) {
+            Err(e) => Err(e.to_string()),
+            Ok(size) if size > MOST_BYTES => Err(unread(Unread::Large(size))),
+            Ok(_) => Brdb::open_readonly(path)
+                .map_err(|e| e.to_string())
+                .and_then(|file| read(&file.into_reader(), progress)),
+        },
+        false => read_at_most(path, MOST_BYTES).map_err(unread).and_then(|bytes| prefab(&bytes, progress)),
     };
     opened.map_err(failed)
 }
@@ -83,11 +94,7 @@ pub fn prefab(bytes: &[u8], progress: &Progress) -> Result<Opened, String> {
 fn read<T: BrFsReader>(file: &BrReader<T>, progress: &Progress) -> Result<Opened, String> {
     // Brickwright's own record, if there is one, is the whole of it.
     if let Ok(record) = file.read_file(RECORD) {
-        if record.len() as u64 > crate::saves::MOST_BYTES {
-            return Err(words!("export", "large_record"));
-        }
-        let text = String::from_utf8(record).map_err(|_| words!("export", "record_not_text"))?;
-        let document = crate::saves::from_text(&text).map_err(|why| words!("export", "unread_record", why = why))?;
+        let document = recorded(record, MOST_BRICKS, progress)?;
         return Ok(Opened { document: Some(document), ..Opened::default() });
     }
     let unread = |e: brdb::BrError| words!("export", "unread_bricks", why = e);
@@ -143,6 +150,35 @@ fn read<T: BrFsReader>(file: &BrReader<T>, progress: &Progress) -> Result<Opened
     Ok(opened)
 }
 
+/// The forms of Brickwright's own record, if they build no more than
+/// `most` bricks.
+///
+/// Each form's settings are bounded, but a record of many forms at their
+/// largest builds more than the memory holds: 10,000 of the largest
+/// spheres come to about 780 million bricks. So the forms are built here,
+/// on the task's thread, while the window goes on drawing, and counted one
+/// by one. The count stops at the form that passes `most`, so a hostile
+/// record costs at most `most` bricks and one form more, and is refused
+/// before the editor builds any of it. Counting the forms' boxes instead
+/// would be quicker, but a box says nothing of how few bricks fill it, and
+/// would refuse a single large form the editor builds easily.
+fn recorded(record: Vec<u8>, most: usize, progress: &Progress) -> Result<Document, String> {
+    if record.len() as u64 > crate::saves::MOST_BYTES {
+        return Err(words!("export", "large_record"));
+    }
+    let text = String::from_utf8(record).map_err(|_| words!("export", "record_not_text"))?;
+    let document = crate::saves::from_text(&text).map_err(|why| words!("export", "unread_record", why = why))?;
+    let (forms, mut bricks) = (document.forms(), 0usize);
+    for (done, placed) in forms.iter().enumerate() {
+        progress.set(done as f32 / forms.len() as f32);
+        bricks = bricks.saturating_add(placed.brick_count());
+        if bricks > most {
+            return Err(words!("export", "many_built", most = most));
+        }
+    }
+    Ok(document)
+}
+
 /// The mask of the game's brick of a name as it lies before it is turned,
 /// if the editor has a shape of that name.
 fn unturned(name: &str) -> Option<Mask> {
@@ -165,15 +201,20 @@ fn ours(brick: &brdb::Brick) -> Option<Brick> {
         return None;
     }
     let middle = [brick.position.x, brick.position.y, brick.position.z];
-    let twice: [i32; 3] = std::array::from_fn(|a| middle[a] - ext[a] as i32);
+    // Twice the low corner. The place is the file's word, so it is taken
+    // with checked arithmetic, and a corner out of reach is refused as a
+    // raw brick file's is: later sums of corners and sizes would wrap.
+    let twice = [0, 1, 2].map(|a| middle[a].checked_sub(i32::from(ext[a])));
+    let twice = [twice[0]?, twice[1]?, twice[2]?];
+    let min = twice.map(|v| v / 2);
     // A brick half a microbrick off the lattice has no place on it.
-    if twice.iter().any(|v| v % 2 != 0) {
+    if twice.iter().any(|v| v % 2 != 0) || !within_reach(min) {
         return None;
     }
     let material = MATERIALS.iter().position(|material| *material.0 == brick.material)? as u8;
     let clear = slider(material).map_or(255, |_| alpha(brick.material_intensity));
     Some(Brick {
-        min: twice.map(|v| v / 2),
+        min,
         ext,
         shape: turned.mask(unturned),
         material,
@@ -243,5 +284,43 @@ mod tests {
         let said = prefab(b"not a prefab; rm -rf & \"quotes\"", &Progress::default()).unwrap_err();
         let refused = words!("export", "not_prefab", why = "");
         assert!(said.starts_with(refused.split('(').next().unwrap()), "{said}");
+    }
+
+    /// A record whose forms build more bricks than the budget is refused
+    /// before the editor builds it, and one within the budget is opened.
+    /// The budget here is a few spheres', so that the test builds little;
+    /// the editor's is [`MOST_BRICKS`].
+    #[test]
+    fn a_record_that_builds_too_many_bricks_is_refused() {
+        let one = r#"{"form": "sphere", "settings": {"width": 40, "depth": 40, "height": 40}}"#;
+        let save = |n: usize| format!(r#"{{"brickwright": 2, "forms": [{}]}}"#, vec![one; n].join(", ")).into_bytes();
+        let progress = Progress::default();
+        let each = recorded(save(1), usize::MAX, &progress).unwrap().forms()[0].brick_count();
+        let most = 3 * each;
+        assert_eq!(recorded(save(3), most, &progress).map(|document| document.forms().len()), Ok(3));
+        assert_eq!(recorded(save(4), most, &progress).unwrap_err(), words!("export", "many_built", most = most));
+    }
+
+    /// A game brick placed so far out that its corner and size would wrap
+    /// past `i32` is left out, as a raw brick file's would be; one just
+    /// within reach comes in where it stands.
+    #[test]
+    fn a_brick_out_of_reach_is_left_out() {
+        use brickwright_core::brick::FARTHEST;
+        let brick = Brick { min: [0; 3], ext: [2; 3], shape: 0xff, material: 0, colour: [9, 8, 7, 255] };
+        let game = super::super::game_brick(&brick, 0).unwrap();
+        assert_eq!(ours(&game), Some(brick));
+        // The game places a brick by twice its middle: twice the corner
+        // plus the size.
+        let at = |x: i32| {
+            let mut far = game.clone();
+            far.position.x = x;
+            ours(&far).map(|brick| brick.min[0])
+        };
+        assert_eq!(at(2 * FARTHEST), Some(FARTHEST - 1));
+        assert_eq!(at(-2 * FARTHEST + 4), Some(-FARTHEST + 1));
+        for x in [2 * FARTHEST + 2, -2 * FARTHEST + 2, i32::MAX - 1, i32::MIN, i32::MIN + 1] {
+            assert_eq!(at(x), None, "{x}");
+        }
     }
 }

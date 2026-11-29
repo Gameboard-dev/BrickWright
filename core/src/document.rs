@@ -159,6 +159,15 @@ impl Placed {
         self.solid().parts.into_iter().map(built).collect()
     }
 
+    /// How many bricks the form builds: its own and its parts', as
+    /// [`Placed::bricks`] and [`Placed::parts`] give them. Its solid is
+    /// made once and nothing is turned, which a count needs no more than.
+    pub fn brick_count(&self) -> usize {
+        let solid = self.solid();
+        let parts = solid.parts.iter().map(|part| crate::solid::build(&part.solid).len());
+        parts.fold(crate::solid::build(&solid).len(), usize::saturating_add)
+    }
+
     /// The form's solid, flipped as the form is.
     ///
     /// It is flipped about the middle of its box with nothing cut out of
@@ -672,5 +681,17 @@ mod tests {
         // Bits past the three axes are dropped.
         document.change(0, |placed| placed.flip = 0xff);
         assert_eq!(document.forms()[0].flip, 0b111);
+    }
+
+    /// A form's count of bricks is the number it builds, its parts'
+    /// included, for every form, turned and flipped.
+    #[test]
+    fn a_forms_count_is_what_it_builds() {
+        for key in Form::KEYS {
+            let mut placed = Document::of(Form::new(key).unwrap()).forms()[0];
+            (placed.quarter, placed.flip) = (9, 0b101);
+            let parts: usize = placed.parts().iter().map(|(_, bricks)| bricks.len()).sum();
+            assert_eq!(placed.brick_count(), placed.bricks().len() + parts, "{key}");
+        }
     }
 }
