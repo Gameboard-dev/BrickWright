@@ -104,9 +104,12 @@ jobs:
           name: linux
           path: out/*
 
+  # On the newest macOS machine GitHub offers: an older one is retired in
+  # time (macos-14 was), and the program still runs on macOS 11 and later,
+  # which .cargo/config.toml sets for every build (MACOSX_DEPLOYMENT_TARGET).
   macos:
     needs: notices
-    runs-on: macos-14
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
