@@ -74,7 +74,7 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
     }
     if options.claude {
         // Port 0 takes any free port, and the line printed says which.
-        let (port, calls) = mcp::serve(options.port, || ())?;
+        let (port, calls) = mcp::serve(options.port, options.no_secret, || ())?;
         println!("mcp: http://127.0.0.1:{port}/mcp");
         for call in calls {
             let answer = match mcp::call(&mut shell.editor, &call.tool, &call.arguments) {

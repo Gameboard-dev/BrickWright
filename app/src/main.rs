@@ -11,7 +11,7 @@
 #![windows_subsystem = "windows"]
 
 use brickwright_app::args::{self, Scene};
-use brickwright_app::{export, hidden, log, scene, window};
+use brickwright_app::{export, hidden, log, mcp, scene, window};
 use std::process::ExitCode;
 
 /// Joins the terminal the program was started from, so that what it prints
@@ -49,6 +49,12 @@ fn run() -> Result<(), String> {
         println!("{}", args::USAGE);
         return Ok(());
     };
+    // For an AI model's client: the header carrying the MCP server's
+    // secret, as JSON, and nothing else.
+    if options.mcp_headers {
+        println!("{}", mcp::headers()?);
+        return Ok(());
+    }
     // A form is a document to edit. Anything else is a backdrop: bricks
     // shown and exported with the document, but not part of it.
     let backdrop = match &options.scene {

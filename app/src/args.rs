@@ -76,6 +76,11 @@ pub struct Options {
     /// Whether the MCP server is started, and the port it listens on.
     pub claude: bool,
     pub port: u16,
+    /// Whether the MCP server is started open, with no secret.
+    pub no_secret: bool,
+    /// Whether the program only prints the headers an AI model's client
+    /// sends to the MCP server, and stops.
+    pub mcp_headers: bool,
     pub copy: bool,
     pub save_world: Option<String>,
     pub replace: bool,
@@ -94,6 +99,8 @@ impl Default for Options {
             dev: Dev::default(),
             claude: false,
             port: 7878,
+            no_secret: false,
+            mcp_headers: false,
             copy: false,
             save_world: None,
             replace: false,
@@ -215,6 +222,8 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
             }
             "--copy" => options.copy = true,
             "--claude" => options.claude = true,
+            "--no-secret" => options.no_secret = true,
+            "--mcp-headers" => options.mcp_headers = true,
             "--port" => {
                 let text = value("a port number")?;
                 options.port = number(&text, "--port", 0.0, 65535.0)? as u16;
@@ -276,6 +285,11 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
     let exports = options.copy || options.save_world.is_some() || options.claude;
     if options.hidden && options.screenshot.is_none() && options.bench().is_none() && !exports {
         return Err("--hidden opens no window, so it needs --screenshot <file>, --bench <frames>, --copy, --save-world <name> or --claude to have something to do.".into());
+    }
+    if options.no_secret && !options.claude {
+        return Err(
+            "--no-secret goes with --claude: it starts the MCP server with no secret.".into()
+        );
     }
     if options.replace && options.save_world.is_none() {
         return Err("--replace goes with --save-world <name>: it lets that save write over a world of the same name.".into());

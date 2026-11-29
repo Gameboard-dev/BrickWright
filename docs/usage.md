@@ -18,7 +18,9 @@ All sizes and places are in microbricks.
 | `--copy` | Puts the scene on the clipboard as a prefab, to paste in Brickadia with Ctrl+V. In the window, Ctrl+C does the same for what is selected. |
 | `--save-world <name>` | Saves the scene as a Brickadia world of that name. The editor's ground is the game's ground. The panel's Save as World button does the same. |
 | `--replace` | With `--save-world`: writes over a world of that name. |
-| `--claude` | Starts the MCP server, so that an AI model such as Claude can drive the editor: add and change forms, look at pictures of it, and close it. It listens on this computer only, at `http://127.0.0.1:<port>/mcp`, and only if `BRICKWRIGHT_MCP_TOKEN` is set: every request must carry that secret (see [mcp.md](mcp.md)). Without `--claude` there is no server. |
+| `--claude` | Starts the MCP server, so that an AI model such as Claude can drive the editor: add and change forms, look at pictures of it, and close it. It listens on this computer only, at `http://127.0.0.1:<port>/mcp`, and every request must carry the secret the editor keeps in the system's store for secrets (see [mcp.md](mcp.md)). Without `--claude` there is no server. |
+| `--no-secret` | With `--claude`: starts the MCP server open, with no secret, for a computer only you use. The log warns about it each time. See [mcp.md](mcp.md) for what that lets in. |
+| `--mcp-headers` | Prints the header an AI model's client sends to the MCP server, `{"Authorization": "Bearer <secret>"}`, and stops: for Claude Code's `headersHelper`. Makes the secret the first time. |
 | `--port <n>` | The port `--claude` listens on. Default 7878. 0 takes any free port, and the port taken is printed. |
 | `--hidden` | Opens no window. Needs `--screenshot`, `--copy`, `--save-world` or `--claude` (or `--bench` in a build for development). |
 | `--screenshot <file>` | With `--hidden`: draws one frame and writes it as a PNG. |
@@ -101,7 +103,7 @@ The console command `/set_preview` is in a build for development alone (see [edi
 
 | Variable | What it sets |
 |---|---|
-| `BRICKWRIGHT_MCP_TOKEN` | The secret every request to the MCP server must carry, as `Authorization: Bearer <secret>`: at least 32 characters with no spaces. `--claude` starts no server without it. See [mcp.md](mcp.md). |
+| `BRICKWRIGHT_MCP_TOKEN` | The MCP server's secret where the system has no store for secrets, as WSL and servers often have not: at least 32 characters with no spaces. Where there is a store, the secret kept there is used and this is not read. See [mcp.md](mcp.md). |
 | `BRICKWRIGHT_WORLDS` | The folder worlds are saved in. Without it, worlds go in Brickadia's own folder, `%LOCALAPPDATA%\Brickadia\Saved\Worlds`, which is known only on Windows. On Linux and macOS, Save as World needs this variable. |
 | `LOCALAPPDATA` | On Windows, where the program's own folder is made: `%LOCALAPPDATA%\brickwright`. Brickadia's worlds folder is found from it too. |
 | `HOME` | On macOS, where the program's own folder is made: `~/Library/Application Support/brickwright`. On Linux, the same where `XDG_DATA_HOME` is not set: `~/.local/share/brickwright`. |

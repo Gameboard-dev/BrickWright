@@ -94,6 +94,10 @@ jobs:
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Rust
         run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
+      # libdbus's files, for the way to the Secret Service, where the MCP
+      # secret is kept (app/src/secret.rs).
+      - name: libdbus
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
       - name: Build
         run: cargo build --profile dist -p brickwright-app
       - uses: actions/download-artifact@v4
@@ -125,7 +129,7 @@ jobs:
             "Architecture: amd64" \
             "Maintainer: MAINTAINER (set before the first release)" \
             "Installed-Size: $size" \
-            "Depends: libc6 (>= 2.35), libvulkan1" \
+            "Depends: libc6 (>= 2.35), libvulkan1, libdbus-1-3" \
             "Recommends: mesa-vulkan-drivers" \
             "Section: graphics" \
             "Priority: optional" \

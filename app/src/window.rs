@@ -270,7 +270,7 @@ impl App {
                 #[cfg(not(target_arch = "wasm32"))]
                 if live.options.claude {
                     let ready = self.ready.clone();
-                    match crate::mcp::serve(live.options.port, move || {
+                    match crate::mcp::serve(live.options.port, live.options.no_secret, move || {
                         drop(ready.send_event(Wake::Call))
                     }) {
                         Ok((port, calls)) => {

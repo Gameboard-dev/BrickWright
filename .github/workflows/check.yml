@@ -34,11 +34,13 @@ jobs:
           rustup toolchain install 1.99.1 --profile minimal
           rustup default 1.99.1
 
-      - name: Vulkan in software (Linux)
+      # Vulkan in software for the picture tests, and libdbus's files for
+      # building the way to the Secret Service (app/src/secret.rs).
+      - name: Vulkan in software and libdbus (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 libdbus-1-dev pkg-config
 
       # The program as users get it: no code for development in it.
       - name: Release build

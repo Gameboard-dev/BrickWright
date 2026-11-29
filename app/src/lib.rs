@@ -26,6 +26,8 @@ pub mod previews;
 pub mod ruler;
 pub mod saves;
 pub mod scene;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod secret;
 pub mod shell;
 pub mod slice;
 pub mod stage;

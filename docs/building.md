@@ -6,7 +6,7 @@
 cargo build --release
 ```
 
-The program is `target/release/brickwright` (`brickwright.exe` on Windows). It draws with Vulkan on Windows and Linux and with Metal on macOS; a Windows computer without Vulkan falls back to DirectX 12, or with no graphics card to Windows' own software renderer, and says so (see [renderer.md](renderer.md)). `cargo run --release` builds and starts it. Building needs a C compiler as well as Rust, for SQLite and zstd, which the world and prefab files are written with: Visual Studio's build tools on Windows, Xcode's command line tools on macOS, and `build-essential` on Debian and Ubuntu.
+The program is `target/release/brickwright` (`brickwright.exe` on Windows). It draws with Vulkan on Windows and Linux and with Metal on macOS; a Windows computer without Vulkan falls back to DirectX 12, or with no graphics card to Windows' own software renderer, and says so (see [renderer.md](renderer.md)). `cargo run --release` builds and starts it. Building needs a C compiler as well as Rust, for SQLite and zstd, which the world and prefab files are written with: Visual Studio's build tools on Windows, Xcode's command line tools on macOS, and on Debian and Ubuntu `build-essential`, with `libdbus-1-dev` and `pkg-config` for the way to the system's store for secrets, where the MCP server's secret is kept (see [mcp.md](mcp.md)).
 
 ### The development version
 

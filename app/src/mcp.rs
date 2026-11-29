@@ -7,10 +7,13 @@
 //! **Who may call it.** It starts only when asked for, with `--claude`, and
 //! listens on 127.0.0.1 only. Any program on this computer could still
 //! reach that address, including one run by another person signed in to
-//! it, so every request must carry a secret that only the user and the AI
-//! model's client know: the value of the environment variable
-//! [`SECRET_VARIABLE`], sent as `Authorization: Bearer <secret>`. Without
-//! the variable the server does not start. A web page open in a browser on
+//! it, or one in WSL or a container, so every request must carry a secret
+//! that only the user and the AI model's client know, sent as
+//! `Authorization: Bearer <secret>`. The secret is kept in the system's own
+//! store for secrets ([`crate::secret`]), or in [`SECRET_VARIABLE`] where
+//! that is set, and the client asks for it with `--mcp-headers`. Where
+//! neither can be had the server does not start, unless `--no-secret` says
+//! to start it open, which is logged as a warning each time. A web page open in a browser on
 //! this computer could also try to post to it, so a request is refused
 //! unless it names this computer as its host, comes from no web origin but
 //! a local one, and is JSON (which a page cannot send across origins
@@ -67,24 +70,51 @@ pub enum Outcome {
 }
 
 /// Starts the server on `port` of this computer (0 for any free port),
-/// with the secret from [`SECRET_VARIABLE`]. Returns the port it took and
-/// where tool calls arrive. `wake` is called from the server thread
-/// whenever a call is waiting.
-pub fn serve(port: u16, wake: impl Fn() + Send + 'static) -> Result<(u16, Receiver<Call>), String> {
-    serve_with(port, secret(std::env::var(SECRET_VARIABLE).ok())?, wake)
+/// guarded by the secret (see [`secret`]), or `open` with none. Returns the
+/// port it took and where tool calls arrive. `wake` is called from the
+/// server thread whenever a call is waiting.
+pub fn serve(
+    port: u16,
+    open: bool,
+    wake: impl Fn() + Send + 'static,
+) -> Result<(u16, Receiver<Call>), String> {
+    let secret = match open {
+        true => {
+            crate::log("warn", "the MCP server is open, with no secret (--no-secret): any program on this computer that can reach 127.0.0.1, including another person's and one in WSL or a container, can drive the editor while it runs. Leave out --no-secret to use the secret kept for it (see docs/mcp.md).");
+            None
+        }
+        false => Some(secret().map_err(|why| format!("the MCP server was not started: {why}"))?),
+    };
+    serve_with(port, secret, wake)
 }
 
-/// The secret, from the variable's value: at least [`FEWEST`] characters,
-/// none of them a space or a control character. Or why there is none.
-fn secret(value: Option<String>) -> Result<String, String> {
-    let how = format!("Set {SECRET_VARIABLE} to a secret of at least {FEWEST} random characters, and give the same secret to the AI model's client (see docs/mcp.md). One can be made with `openssl rand -hex 32`, or in PowerShell with `[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`.");
-    let Some(value) = value else {
-        return Err(format!("the MCP server was not started: {SECRET_VARIABLE} is not set. {how}"));
-    };
+/// The secret requests must carry: the one kept in the system's store,
+/// made there the first time, or where the system has no store,
+/// [`SECRET_VARIABLE`]'s. Or why there is none.
+///
+/// The store comes first so that the editor and the client's helper agree
+/// whatever their environments hold: Claude Code takes variables that look
+/// like credentials out of a project helper's environment.
+pub fn secret() -> Result<String, String> {
+    crate::secret::kept().or_else(|why| match std::env::var(SECRET_VARIABLE).ok() {
+        Some(value) => from_variable(value),
+        None => Err(format!("{why}. Where the system has no store for secrets, as WSL and servers often have not, set {SECRET_VARIABLE} to a secret of at least {FEWEST} random characters, or on a computer only you use start with --no-secret (see docs/mcp.md)")),
+    })
+}
+
+/// The headers an AI model's client sends with every request, as JSON:
+/// what `--mcp-headers` prints, for Claude Code's `headersHelper`.
+pub fn headers() -> Result<String, String> {
+    Ok(json!({ "Authorization": format!("Bearer {}", secret()?) }).to_string())
+}
+
+/// The secret from [`SECRET_VARIABLE`]'s value: at least [`FEWEST`]
+/// characters, none of them a space or a control character. Or why not.
+fn from_variable(value: String) -> Result<String, String> {
     let fit = value.chars().count() >= FEWEST && value.bytes().all(|b| b.is_ascii_graphic());
     match fit {
         true => Ok(value),
-        false => Err(format!("the MCP server was not started: {SECRET_VARIABLE} is shorter than {FEWEST} characters, or has spaces or other characters a header cannot carry. {how}")),
+        false => Err(format!("{SECRET_VARIABLE} is shorter than {FEWEST} characters, or has spaces or other characters a header cannot carry. Make it at least {FEWEST} random characters")),
     }
 }
 
@@ -96,10 +126,10 @@ fn is_secret(given: &[u8], secret: &[u8]) -> bool {
     given.len() == secret.len() && differ == 0
 }
 
-/// Starts the server with `secret` (see [`serve`]).
+/// Starts the server with `secret`, or open with none (see [`serve`]).
 fn serve_with(
     port: u16,
-    secret: String,
+    secret: Option<String>,
     wake: impl Fn() + Send + 'static,
 ) -> Result<(u16, Receiver<Call>), String> {
     let server = tiny_http::Server::http(("127.0.0.1", port)).map_err(|e| {
@@ -109,7 +139,7 @@ fn serve_with(
     let (calls, arriving) = channel();
     std::thread::spawn(move || {
         for mut request in server.incoming_requests() {
-            let (status, body) = match received(&mut request, port, &secret) {
+            let (status, body) = match received(&mut request, port, secret.as_deref()) {
                 Err((status, why)) => (status, json!({ "error": why }).to_string()),
                 Ok(message) => match reply(&message, &calls, &wake) {
                     Some(reply) => (200, reply.to_string()),
@@ -131,7 +161,7 @@ fn serve_with(
 fn received(
     request: &mut tiny_http::Request,
     port: u16,
-    secret: &str,
+    secret: Option<&str>,
 ) -> Result<Value, (u16, String)> {
     // The secret as it was sent: its case matters, so it is not lowered.
     let bearer = request
@@ -163,7 +193,8 @@ fn received(
     if header("origin").is_some_and(|origin| !local(origin.trim_start_matches("http://"))) {
         return Err((403, "requests from web pages are refused".into()));
     }
-    if !bearer.is_some_and(|given| is_secret(&given, secret.as_bytes())) {
+    let carried = |secret: &str| bearer.is_some_and(|given| is_secret(&given, secret.as_bytes()));
+    if !secret.is_none_or(carried) {
         let why = format!(
             "the request must carry the secret in {SECRET_VARIABLE} as an Authorization: Bearer header"
         );
@@ -719,12 +750,11 @@ mod tests {
     /// only the secret itself, whole and in its own case, is taken.
     #[test]
     fn the_secret_must_be_long_and_whole() {
-        assert!(secret(None).is_err(), "not set");
-        assert!(secret(Some("short".into())).is_err());
-        assert!(secret(Some(format!("{} ", "a".repeat(40)))).is_err(), "a space");
-        assert!(secret(Some(format!("{}\r\nX: y", "a".repeat(40)))).is_err(), "a line break");
+        assert!(from_variable("short".into()).is_err());
+        assert!(from_variable(format!("{} ", "a".repeat(40))).is_err(), "a space");
+        assert!(from_variable(format!("{}\r\nX: y", "a".repeat(40))).is_err(), "a line break");
         let good = "0123456789abcdef0123456789ABCDEF";
-        assert_eq!(secret(Some(good.into())).unwrap(), good);
+        assert_eq!(from_variable(good.into()).unwrap(), good);
         assert!(is_secret(good.as_bytes(), good.as_bytes()));
         for wrong in ["", "0123456789abcdef0123456789abcdef", "0123456789abcdef0123456789ABCDE"] {
             assert!(!is_secret(wrong.as_bytes(), good.as_bytes()), "{wrong}");
@@ -735,7 +765,7 @@ mod tests {
     #[test]
     fn the_server_answers_local_json_and_refuses_the_rest() {
         const SECRET: &str = "0123456789abcdef0123456789abcdef";
-        let (port, calls) = serve_with(0, SECRET.into(), || ()).unwrap();
+        let (port, calls) = serve_with(0, Some(SECRET.into()), || ()).unwrap();
         // The editor's side: answer each call as the host would.
         std::thread::spawn(move || {
             let mut editor = Editor::default();
@@ -800,5 +830,18 @@ mod tests {
         assert!(post(port, &good, "{not json").starts_with("HTTP/1.1 400"));
         let huge = format!("\"{}\"", "x".repeat(MOST_BYTES + 10));
         assert!(post(port, &good, &huge).starts_with("HTTP/1.1 413"));
+    }
+
+    /// Started open, with --no-secret, the server takes a request with no
+    /// secret; everything else it checks still holds.
+    #[test]
+    fn an_open_server_takes_requests_with_no_secret() {
+        let (port, _calls) = serve_with(0, None, || ()).unwrap();
+        let body =
+            json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}).to_string();
+        let local = format!("Host: 127.0.0.1:{port}\r\nContent-Type: application/json\r\n");
+        assert!(post(port, &local, &body).starts_with("HTTP/1.1 200"));
+        let rebound = "Host: evil.example\r\nContent-Type: application/json\r\n";
+        assert!(post(port, rebound, &body).starts_with("HTTP/1.1 403"));
     }
 }

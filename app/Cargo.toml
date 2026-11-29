@@ -72,6 +72,15 @@ tiny_http = { version = "0.12", default-features = false }
 # Writes a screenshot into an MCP answer, which carries pictures as base64.
 # https://docs.rs/base64
 base64 = { version = "0.22", default-features = false, features = ["std"] }
+# The MCP server's secret, made from the system's own random source. egui
+# builds it already.
+# https://docs.rs/getrandom
+getrandom = { version = "0.4", default-features = false }
+# What the stores of secrets below have in common (see app/src/secret.rs).
+# keyring itself only gathers the stores of every system; its authors say
+# that a program choosing its own should name them as these lines do.
+# https://docs.rs/keyring-core
+keyring-core = { version = "1.1", default-features = false }
 
 # Puts a file on the Windows clipboard as Explorer's Copy does, which is how
 # the game takes a prefab. The alternative is the raw Win32 calls it wraps.
@@ -79,9 +88,22 @@ base64 = { version = "0.22", default-features = false, features = ["std"] }
 # Linux has two window systems, and a window must speak the one in use.
 [target.'cfg(target_os = "linux")'.dependencies]
 winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }
+# The MCP secret is kept in each system's own store for secrets (see
+# app/src/secret.rs): on Linux the Secret Service that GNOME Keyring and
+# KWallet provide, reached through the system's libdbus, which building
+# needs as libdbus-1-dev. The pure-Rust way to it (zbus) brings 129 crates
+# where this brings 50. Its session is encrypted with pure-Rust crypto.
+# https://docs.rs/dbus-secret-service-keyring-store
+dbus-secret-service-keyring-store = { version = "1", default-features = false, features = ["crypto-rust"] }
 
 [target.'cfg(windows)'.dependencies]
 clipboard-win = "5"
+# Windows' Credential Manager (see the Linux note above).
+windows-native-keyring-store = { version = "1", default-features = false }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# macOS's Keychain (see the Linux note above).
+apple-native-keyring-store = { version = "1", default-features = false, features = ["keychain"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # Pinned to the installed wasm-bindgen program: the two must match exactly.
