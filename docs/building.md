@@ -156,7 +156,11 @@ The second installs the program `wasm-bindgen` at exactly the version of the `wa
 cargo xtask web
 ```
 
-This job compiles the editor to WebAssembly and writes `dist/index.html` from [app/web/index.html](../app/web/index.html), with the style, the icon, the scripts and the compiled program all inside it ([xtask/src/web.rs](../xtask/src/web.rs)). It makes one file because a page opened from disk may not fetch other files. The Check workflow builds the page for every change, and publishes it on [GitHub Pages](https://gameboard-dev.github.io/BrickWright/) for every push to `master`.
+This job compiles the editor to WebAssembly and writes `dist/index.html` from [app/web/index.html](../app/web/index.html), with the style, the icon, the scripts and the compiled program all inside it ([xtask/src/web.rs](../xtask/src/web.rs)). It makes one file because a page opened from disk may not fetch other files.
+
+The page carries a [Content Security Policy](https://www.w3.org/TR/CSP3/), a list of what the browser may run and load for it. It may run WebAssembly and its own two scripts, take its own style, and show its icon, which it carries as data; it may fetch nothing. Each script and the style is named in the policy by the SHA-256 hash of its text, which the job works out as it puts that text in the page, in place of the words `'inline-scripts'` and `'inline-style'` in [app/web/index.html](../app/web/index.html). A browser then runs no script but those two, even one put into the page later by a fault or by someone else.
+
+The Check workflow builds the page for every change, and publishes it on [GitHub Pages](https://gameboard-dev.github.io/BrickWright/) for every push to `master`.
 
 ## The build and release jobs: xtask
 

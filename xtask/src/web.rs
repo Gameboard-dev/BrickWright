@@ -17,6 +17,22 @@ use std::process::Command;
 
 const TARGET: &str = "wasm32-unknown-unknown";
 
+/// The words in `app/web/index.html`'s Content Security Policy that stand
+/// for the hashes of the page's inline scripts and of its style, which are
+/// known only once they are built. A browser runs an inline script, or
+/// takes an inline style, only if the policy names its hash, so nothing
+/// put into the page later, by a fault or by anyone else, would run.
+/// https://www.w3.org/TR/CSP3/#grammardef-hash-source
+const SCRIPTS: &str = "'inline-scripts'";
+const STYLE: &str = "'inline-style'";
+
+/// The policy's word for an inline script or style: the SHA-256 of its
+/// text, exactly as it stands between its tags, in base64.
+fn hash(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    format!("'sha256-{}'", base64::engine::general_purpose::STANDARD.encode(Sha256::digest(text.as_bytes())))
+}
+
 /// Builds the page and gives the path of `dist/index.html`.
 pub fn build() -> Result<PathBuf, String> {
     let cargo = programs::cargo()?;
@@ -54,37 +70,35 @@ pub fn build() -> Result<PathBuf, String> {
     // A script's text must not hold the tag that would end it.
     let script = |js: String| js.replace("</script", "<\\/script");
 
+    // What goes inside each inline script and the style, as the page holds
+    // it: the page's policy names each by its hash.
+    let style = format!("\n{}", text(web.join("style.css"))?);
+    let program = format!("\n{}", script(text(bound.join("brickwright_app.js"))?));
+    let loader = format!("\n{}", script(text(web.join("loader.js"))?));
     let mut page = text(web.join("index.html"))?;
     let inlined = [
+        (SCRIPTS.to_string(), [&program, &loader].map(|script| hash(script)).join(" ")),
+        (STYLE.to_string(), hash(&style)),
         (
-            r#"<link rel="icon" href="icon.svg">"#,
+            r#"<link rel="icon" href="icon.svg">"#.to_string(),
             format!(r#"<link rel="icon" href="data:image/svg+xml;base64,{}">"#, base64(read(web.join("icon.svg"))?)),
         ),
+        (r#"<link rel="stylesheet" href="style.css">"#.to_string(), format!("<style>{style}</style>")),
         (
-            r#"<link rel="stylesheet" href="style.css">"#,
-            format!("<style>\n{}</style>", text(web.join("style.css"))?),
-        ),
-        (
-            r#"<script id="wasm" type="application/wasm-base64" src="brickwright_app_bg.wasm"></script>"#,
+            r#"<script id="wasm" type="application/wasm-base64" src="brickwright_app_bg.wasm"></script>"#.to_string(),
             format!(
                 r#"<script id="wasm" type="application/wasm-base64">{}</script>"#,
                 base64(read(bound.join("brickwright_app_bg.wasm"))?)
             ),
         ),
-        (
-            r#"<script src="brickwright_app.js"></script>"#,
-            format!("<script>\n{}</script>", script(text(bound.join("brickwright_app.js"))?)),
-        ),
-        (
-            r#"<script src="loader.js"></script>"#,
-            format!("<script>\n{}</script>", script(text(web.join("loader.js"))?)),
-        ),
+        (r#"<script src="brickwright_app.js"></script>"#.to_string(), format!("<script>{program}</script>")),
+        (r#"<script src="loader.js"></script>"#.to_string(), format!("<script>{loader}</script>")),
     ];
     for (tag, with) in inlined {
-        if !page.contains(tag) {
+        if !page.contains(&tag) {
             return Err(words("no_html_tag", &[("tag", &tag)]));
         }
-        page = page.replace(tag, &with);
+        page = page.replace(&tag, &with);
     }
     let out = root.join("dist").join("index.html");
     std::fs::create_dir_all(out.parent().expect("the page is in a folder"))
@@ -92,4 +106,33 @@ pub fn build() -> Result<PathBuf, String> {
         .map_err(|e| words("unwritten", &[("file", &out.display()), ("why", &e)]))?;
     println!("{}", words("page", &[("file", &out.display()), ("bytes", &page.len())]));
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    /// A hash is written as the policy's grammar has it: the example of
+    /// the CSP standard, whose script `alert('Hello, world.');` has this one.
+    /// https://www.w3.org/TR/CSP3/#grammardef-hash-source
+    #[test]
+    fn a_hash_is_the_standards() {
+        assert_eq!(super::hash("alert('Hello, world.');"), "'sha256-qznLcsROx4GACP2dm0UCKCzCG+HiZ1guq6ZZDob/Tng='");
+    }
+
+    /// The page's policy has a place for each kind of hash, and loads
+    /// nothing from anywhere: every other kind of source is 'none'.
+    #[test]
+    fn the_page_has_a_policy_with_places_for_its_hashes() {
+        let page =
+            std::fs::read_to_string(crate::workspace::root().join("app").join("web").join("index.html")).unwrap();
+        let policy = page
+            .split(r#"http-equiv="Content-Security-Policy" content=""#)
+            .nth(1)
+            .unwrap()
+            .split('"')
+            .next()
+            .unwrap();
+        assert!(policy.contains(&format!("script-src 'wasm-unsafe-eval' {}", super::SCRIPTS)), "{policy}");
+        assert!(policy.contains(&format!("style-src {}", super::STYLE)), "{policy}");
+        assert!(policy.starts_with("default-src 'none'") && !policy.contains("unsafe-inline"), "{policy}");
+    }
 }

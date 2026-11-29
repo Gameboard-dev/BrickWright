@@ -4,6 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Brickwright</title>
+  <!-- What the page may run and load: WebAssembly, its own two scripts and
+       its style, each named by its hash, which cargo xtask web writes in
+       place of the two words that stand for them here, and the icon,
+       carried in the page as data. Nothing is fetched. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'wasm-unsafe-eval' 'inline-scripts'; style-src 'inline-style'; img-src data:; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="icon.svg">
   <link rel="stylesheet" href="style.css">
 </head>
