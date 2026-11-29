@@ -66,7 +66,8 @@ mod tests {
         assert_eq!(fill("{a}", &[]), "{a}");
     }
 
-    /// Whatever a template, what is filled in names only what had no value.
+    /// Filled in, each of these templates still names only what had no
+    /// value.
     #[test]
     fn filling_leaves_only_the_names_without_values() {
         let templates = ["{a}{b}{c}", "}{a}{", "x{a}y{b}z", "{a b}{_9}", "{}{a}"];

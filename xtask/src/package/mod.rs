@@ -1,10 +1,12 @@
 //! `cargo xtask package <system>`: builds the program as users get it, and
 //! packs it for one system into `out/`.
 //!
-//! What each package holds is written once, in the tables here, which the
-//! packing code follows and the tests check. Each package is first laid out
-//! in a folder of its own under cargo's target folder, as it will be
-//! unpacked, and then packed whole by the system's own tool.
+//! What each package holds is written once, in its system's table of
+//! [`Placed`] files (`windows::ZIP`, `linux::TAR`, `linux::DEB`,
+//! `macos::APP`), which the packing code follows and the tests check. Each
+//! package is first laid out in a folder of its own under cargo's target
+//! folder, as it will be unpacked, and then packed whole by the system's
+//! own tool.
 
 mod linux;
 mod macos;
