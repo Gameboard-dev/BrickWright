@@ -7,6 +7,7 @@
 pub mod args;
 pub mod editor;
 pub mod export;
+pub mod language;
 // The MCP server listens on a socket, which a web page cannot.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mcp;

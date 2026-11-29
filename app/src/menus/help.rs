@@ -21,7 +21,14 @@ use egui::RichText;
 /// words. Each is `include_str!` of its file, so a page listed that is not
 /// there stops the build, and the test `every_page_file_is_listed` fails
 /// for a file that is there and not listed.
+///
+/// `pages![in "fr": "Start here", ...]` lists another language's pages,
+/// from `help/fr/`, for its row of [`crate::language::LANGUAGES`]: a
+/// constant beside [`NOTES`] here, since each file is found from this one.
 macro_rules! pages {
+    (in $code:literal: $($path:literal),* $(,)?) => {
+        &[$(($path, include_str!(concat!("../../help/", $code, "/", $path, ".md")))),*]
+    };
     ($($path:literal),* $(,)?) => {
         &[$(($path, include_str!(concat!("../../help/", $path, ".md")))),*]
     };
@@ -126,22 +133,42 @@ fn pixels(png: &[u8]) -> Option<egui::ColorImage> {
     Some(egui::ColorImage::new(size, colours))
 }
 
-/// The words of the page at `path`, as `Forms/Arch`.
+/// The words of the page at `path`, as `Forms/Arch`, in the language
+/// chosen, or in English where it has no such page.
 pub fn page(path: &str) -> Option<&'static str> {
-    NOTES.iter().find(|(name, _)| *name == path).map(|(_, words)| *words)
+    crate::language::chosen().page(path).or_else(|| crate::language::english().page(path))
 }
 
 /// The headings of a page at each level, `#`, `##` and `###` alike, in
 /// order.
-fn headings(words: &str) -> impl Iterator<Item = (usize, &str)> {
+pub(crate) fn headings(words: &str) -> impl Iterator<Item = (usize, &str)> {
     words.lines().map(str::trim).filter_map(crate::ui::heading)
 }
 
 /// Whether there is a page at `path`, and on it the heading, if one is
-/// asked for: where a ⓘ may point.
+/// asked for: where a ⓘ may point. A ⓘ names a heading as English writes
+/// it, whatever language is chosen (see [`shown_heading`]).
 pub fn has(path: &str, heading: Option<&str>) -> bool {
     let found = |words| heading.is_none_or(|h| headings(words).any(|(_, x)| x == h));
-    page(path).is_some_and(found)
+    crate::language::english().page(path).is_some_and(found)
+}
+
+/// The heading of the page at `path` as it is shown, for `heading` as
+/// English writes it: the one in the same place, since a translated page
+/// keeps English's headings in number, level and order (a test checks).
+fn shown_heading(path: &str, heading: &str) -> Option<String> {
+    let english = crate::language::english().page(path)?;
+    let place = headings(english).position(|(_, words)| words == heading)?;
+    headings(page(path)?).nth(place).map(|(_, words)| words.to_string())
+}
+
+/// A page's title, its first heading, as the outline shows it, or its
+/// file's name for a page with none.
+fn title(path: &str) -> String {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    page(path)
+        .and_then(|words| headings(words).next())
+        .map_or(name.to_string(), |(_, title)| title.to_string())
 }
 
 /// Asks for the help to open at a page, and at one of its headings, from
@@ -196,8 +223,9 @@ impl Help {
     /// Opens the window at a page, and at one of its headings.
     pub fn open_at(&mut self, path: &str, heading: Option<&str>) {
         (self.open, self.page, self.to_top) = (true, path.to_string(), true);
-        self.scroll_to = heading.map(str::to_string);
-        self.focus = heading.map(|heading| (heading.to_string(), None));
+        let heading = heading.and_then(|heading| shown_heading(path, heading));
+        self.focus = heading.clone().map(|heading| (heading, None));
+        self.scroll_to = heading;
     }
 
     pub fn show(&mut self, ctx: &egui::Context) {
@@ -324,7 +352,7 @@ impl Help {
         for sub in folders {
             let path = format!("{folder}{sub}/");
             let reading = self.page.starts_with(&path);
-            egui::CollapsingHeader::new(RichText::new(sub).strong())
+            egui::CollapsingHeader::new(RichText::new(crate::text::help_folder(sub)).strong())
                 .id_salt(&path)
                 .default_open(folder.is_empty() || reading)
                 .show(ui, |ui| self.outline(ui, &path));
@@ -332,7 +360,7 @@ impl Help {
         for name in inside.iter().filter(|rest| !rest.contains('/')) {
             let path = format!("{folder}{name}");
             let reading = self.page == path;
-            if ui.add(egui::Button::selectable(reading, *name).wrap()).clicked() {
+            if ui.add(egui::Button::selectable(reading, title(&path)).wrap()).clicked() {
                 self.turn_to(path);
             }
             if reading {
@@ -602,7 +630,14 @@ mod tests {
         for path in crate::files_under(&root) {
             let name = path.strip_prefix(&root).unwrap().with_extension("");
             let name = name.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
-            assert!(NOTES.iter().any(|(listed, _)| *listed == name), "{name} is not in NOTES");
+            // A page under `help/<code>/` is that language's; any other,
+            // English's.
+            let others = crate::language::LANGUAGES.iter().skip(1);
+            let (language, page) = others
+                .filter_map(|language| Some((language, name.strip_prefix(&format!("{}/", language.code))?)))
+                .next()
+                .unwrap_or((crate::language::english(), name.as_str()));
+            assert!(language.page(page).is_some(), "{name} is not listed in {}'s pages", language.code);
         }
     }
 }

@@ -34,6 +34,10 @@ The camera flies as it does in the game. {key:forward}, {key:left}, {key:back} a
 
 **Reset Camera**, a button at the top right of the view, puts the camera back where it takes in the selected form. With nothing selected it takes in everything. A click on a form's row in the panel's Grids list selects that form and moves the camera to it the same way. It looks down from the form's front right corner, along the diagonal that is at the same angle to x, y and z.
 
+## Language
+
+The list at the foot of the panel chooses the language the editor's words and this help are shown in. The choice is kept for the next time. Only English is offered so far; CONTRIBUTING.md, in the source code, says how to add a language.
+
 ## Finding your way in the help
 
 The outline on the left has a folder for each part of the editor:

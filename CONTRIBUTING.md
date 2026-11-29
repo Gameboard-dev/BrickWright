@@ -1,6 +1,6 @@
 # Contributing to Brickwright
 
-Bug reports, ideas and changes are all welcome. This page says what a bug report needs so that the problem can be found, how to build and test a change, the rules the code keeps, and how a change reaches a release. A change that keeps the rules can be taken in as it is.
+Bug reports, ideas and changes are all welcome, and so are corrections and translations of the words. This page says what a bug report needs so that the problem can be found, how to improve the docs and translate the program, how to build and test a change, the rules the code keeps, and how a change reaches a release. A change that keeps the rules can be taken in as it is.
 
 ## Reporting a bug
 
@@ -19,6 +19,39 @@ Brickwright names the graphics card it draws with in its log, on a line like `in
 ## Reporting a security problem
 
 Don't open a public issue for a security problem, such as a file that makes Brickwright read or write where it shouldn't. Report it privately instead, from the repository's Security tab, with **Report a vulnerability**. The report stays between you and the maintainers until a fix is out. [SECURITY.md](SECURITY.md) says what counts and which versions get fixes.
+
+## Improving the docs and the words
+
+The words are as much a part of Brickwright as the code, and a fix to them is as welcome as a fix to a bug. They live in four places:
+
+| What | Where |
+|---|---|
+| Every word the program shows: labels, tooltips, notices and messages | [app/languages/en.json](app/languages/en.json) |
+| The help window's pages, which the ⓘ buttons open | [app/help/](app/help/), one Markdown file a page |
+| How the program works and is used, for readers new to it | [README.md](README.md) and [docs/](docs/) |
+| How the code is made, for contributors and agents | this page, [AGENTS.md](AGENTS.md), and each folder's README |
+
+**A discrepancy, an inconsistency or an oversight** is worth reporting even if you don't fix it. That covers a page that says the program does something it doesn't, or no longer does; two pages, or a page and a tooltip, that disagree; one thing called by two names; a step left out of a procedure; a figure that is out of date; and a setting, launch argument or message that no page explains. Open an issue saying which page, what it says, and what the program does, or fix it in a pull request. Where the program and its words disagree and you can't tell which is wrong, say so in the issue: either may need the change.
+
+**Better wording and better explanations** are welcome too: a sentence that can be read two ways, an idea used before it is introduced, an explanation that skips a step, or a page that would be clearer with an example. The words follow one standard, in [AGENTS.md](AGENTS.md#10-docs-and-writing): plain words for readers with no background, one idea a sentence, one term for each thing, and the point before the evidence. The units are microbricks, never studs.
+
+The words in `en.json` and the help pages are built into the program, so a change to them is checked like code. Run the tests (see [Building and testing](#building-and-testing)): they check, among other things, that every list is spaced, that every page a ⓘ opens and every heading it points to exists, and that every key a sentence names, written `{key:rings}`, is a control. A heading of a help page may be what a ⓘ opens, so a change to a heading's words is a change to the code that points to it; the tests name any that no longer match.
+
+## Translations
+
+The editor speaks every language it has: the list at the foot of its panel chooses one, and the choice is kept for the next time. A translation is all of the words a user sees, in two kinds of file, and one row of code that names them ([app/src/language.rs](app/src/language.rs)):
+
+1. **The program's words.** Copy [app/languages/en.json](app/languages/en.json) to `app/languages/<code>.json`, where `<code>` is the language's code as [BCP 47](https://www.rfc-editor.org/info/bcp47) writes it, such as `fr` or `pt-BR`. Translate every value. The keys stay as they are, since the code finds each sentence by its key, and so does everything in braces: a `{name}` is filled in by the program, and `{key:rings}` is drawn as the key of a control. The marks `**words**` (strong) and `*words*` (slanted) stay round the words they mark.
+
+2. **The help pages.** Copy the pages of [app/help/](app/help/) you translate to `app/help/<code>/`, with the same file names and folders, since the program and the ⓘ buttons find a page by its path. A translated page keeps English's headings in the same number, level and order, translated: a ⓘ names a heading as English writes it, and the help finds the translated one in the same place. A page not yet translated is shown in English, so a translation can begin with a few. Pictures are shared, and a page links them as English's does, from [docs/images/](docs/images/).
+
+3. **The row.** In [app/src/menus/help.rs](app/src/menus/help.rs), list the translated pages beside English's, as `pages![in "<code>": "Start here", ...]`. In [app/src/language.rs](app/src/language.rs), add the language to `LANGUAGES`: its code, its name in itself (such as "Français"), its words file, and that list of pages.
+
+Then run the tests ([Building and testing](#building-and-testing)). They hold the translation to English and name every difference: a key missing or one English doesn't have, a sentence that doesn't keep English's braces, a page that isn't one of English's or whose headings don't line up with English's, and a page file that no list names. A word the language lacks is shown in English, but the tests ask for every one, so that the panel never mixes two languages.
+
+The editor draws its words with egui's own fonts, which have the Latin, Greek and Cyrillic alphabets. A language written in another script, such as Chinese, Japanese, Arabic or Hindi, needs a font of its own built in, which adds to the program's size, and egui doesn't yet lay out text written right to left. Open an issue before translating into such a language, so that the font can be chosen first. A translation is reviewed by someone who reads the language where one can be found.
+
+The docs in [docs/](docs/), the README and this page are for people building and changing the program, and stay in English.
 
 ## Building and testing
 

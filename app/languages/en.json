@@ -2705,6 +2705,9 @@
     "not_json": "it is not JSON ({why})",
     "not_object": "it is not an object",
     "the_file": "the file",
+    "not_a_language": "it names no language the program has ({known})",
+    "language_unused": "the language file {file} was not used: {why}. English is in use; choose a language in the panel to write the file again.",
+    "language_unwritten": "the language file {file} could not be written ({why}), so the language chosen lasts only until the program closes. Check that the folder can be written to.",
     "not_a_key": "its {row} should be a key such as \"{usual}\"",
     "one_key_twice": "it gives one key to two controls",
     "unread_storage": "the browser would not read its storage for this page",
@@ -2813,5 +2816,16 @@
       "name": "Wait for the screen",
       "help": "Draws a frame only when the screen shows one, which saves power and avoids tearing. Off draws as fast as it can."
     }
+  },
+  "help_folders": {
+    "Editor": "Editor",
+    "Forms": "Forms",
+    "Menus": "Menus",
+    "Settings": "Settings",
+    "Tools": "Tools"
+  },
+  "language": {
+    "title": "Language",
+    "help": "The language the editor's words and its help are shown in. A language that lacks a word or a help page shows English's in its place."
   }
 }

@@ -1,20 +1,13 @@
-//! The program's words: labels, help and notes, read from the language
-//! file `languages/en.json`. Another language is another file there with
-//! the same keys.
+//! The program's words: labels, help and notes, read from the chosen
+//! language's file, `languages/<code>.json`, and from English's where it
+//! lacks one (see [`crate::language`]).
 //!
 //! The settings tables in the core say what each setting is; this says what
 //! it is called. A test holds the two together: every form and setting of
 //! the tables has its words here.
 
+use crate::language::{chosen, english};
 use serde_json::Value;
-use std::sync::OnceLock;
-
-fn text() -> &'static Value {
-    // Read once. It is part of the program, so it cannot be missing or
-    // hostile; a test checks that it parses and is complete.
-    static TEXT: OnceLock<Value> = OnceLock::new();
-    TEXT.get_or_init(|| serde_json::from_str(include_str!("../languages/en.json")).expect("en.json parses"))
-}
 
 /// Every string of the language file with its path of keys, as
 /// `en.panel.close`: for the tests that check all the words.
@@ -27,19 +20,29 @@ pub(crate) fn each_string(mut each: impl FnMut(&str, &str)) {
             _ => {},
         }
     }
-    walk(text(), "en", &mut each);
+    walk(english().words(), "en", &mut each);
 }
 
 /// The words at a path of keys, if there are any.
 fn found(path: &[&str]) -> Option<String> {
-    let found = path.iter().try_fold(text(), |value, key| value.get(key));
-    found.and_then(Value::as_str).map(String::from)
+    let at = |words: &'static Value| path.iter().try_fold(words, |value, key| value.get(key)).and_then(Value::as_str);
+    at(chosen().words()).or_else(|| at(english().words())).map(String::from)
 }
 
 /// The words at a path of keys, or the path itself if there are none, so
 /// that a missing word shows in the panel and not as a blank.
 fn at(path: &[&str]) -> String {
     found(path).unwrap_or_else(|| path.join("."))
+}
+
+/// A folder of the help's pages as its outline names it, as "Editor".
+pub fn help_folder(folder: &str) -> String {
+    at(&["help_folders", folder])
+}
+
+/// The words for the panel's Language list.
+pub fn language(what: &str) -> String {
+    at(&["language", what])
 }
 
 /// A form's name, as "Cube".

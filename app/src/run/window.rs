@@ -136,6 +136,7 @@ impl Live {
         // user's.
         if !options.smoke() {
             shell.controls = crate::menus::controls::Controls::load();
+            shell.panel.language = crate::language::Choice::load();
             let allowed = brickwright_render::Allowed::of(&gpu, format);
             shell.graphics = crate::menus::graphics::GraphicsMenu::load(allowed);
         }

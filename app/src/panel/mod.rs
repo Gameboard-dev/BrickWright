@@ -49,6 +49,8 @@ pub struct Panel {
     replace: bool,
     /// Whether the selected form's sizes are drawn beside it.
     pub rulers: bool,
+    /// The language the editor speaks, chosen at the panel's foot.
+    pub language: crate::language::Choice,
     /// Whether the next click in the view takes a form's colour.
     pub picking: bool,
     /// Set when Fit view is pressed; the frame puts the camera back.
@@ -116,6 +118,7 @@ impl Default for Panel {
             #[cfg(not(target_arch = "wasm32"))]
             replace: false,
             rulers: false,
+            language: Default::default(),
             picking: false,
             fit: false,
             notices: Default::default(),
@@ -443,6 +446,26 @@ impl Panel {
         }
 
         self.files(ui, editor);
+        ui.separator();
+        self.language(ui);
+    }
+
+    /// The language the editor speaks, as a list of every language the
+    /// program has, each by its own name.
+    fn language(&mut self, ui: &mut egui::Ui) {
+        use crate::language::{chosen, LANGUAGES};
+        ui.horizontal(|ui| {
+            ui.strong(text::language("title")).tip(text::language("help"));
+            ui::info(ui, "Start here", Some("Language"));
+        });
+        let now = chosen();
+        egui::ComboBox::from_id_salt("language").selected_text(now.name).show_ui(ui, |ui| {
+            for (at, language) in LANGUAGES.iter().enumerate() {
+                if ui.selectable_label(std::ptr::eq(language, now), language.name).clicked() {
+                    self.language.choose(at);
+                }
+            }
+        });
     }
 
     /// The rows of one grid's forms, each of `(grid, name, id)`.

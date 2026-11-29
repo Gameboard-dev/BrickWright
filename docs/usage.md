@@ -212,7 +212,7 @@ An environment variable is a setting that the system hands to every program star
 
 - `XDG_DATA_HOME`: On Linux, if set, where Brickwright's own folder is made, `$XDG_DATA_HOME/brickwright`.
 
-Brickwright's own folder holds the files it keeps for itself: changed keys (`controls.json`), the Graphics menu's choices (`graphics.json`), and the prefab file that Copy writes. The code that finds it is [app/src/places.rs](../app/src/places.rs).
+Brickwright's own folder holds the files it keeps for itself: changed keys (`controls.json`), the Graphics menu's choices (`graphics.json`), the language chosen at the foot of the panel (`language.json`), and the prefab file that Copy writes. The web page keeps the first three in the browser's storage for its site, each under its name after `brickwright/`. The code that finds it is [app/src/places.rs](../app/src/places.rs).
 
 To set a variable for one run, on Windows in PowerShell:
 
