@@ -3,10 +3,18 @@
 //!
 //! A page opened from disk may not fetch other files, so a page made of
 //! several files needs a web server. This job makes it one file. It
-//! compiles the editor to WebAssembly, runs `wasm-bindgen` over it, and
-//! writes `dist/index.html` from `app/web/index.html` with every file that
-//! page names put inside it: the style, the icon, the scripts, and the
-//! compiled program as base64 text.
+//! compiles the editor to WebAssembly with the `dist` profile, as the
+//! desktop packages are built, runs `wasm-bindgen` over it, and writes
+//! `dist/index.html` from `app/web/index.html` with every file that page
+//! names put inside it: the style, the icon, the scripts, and the compiled
+//! program, compressed and then written as base64 text.
+//!
+//! Base64 takes four bytes of text for three of the program, so the
+//! program is compressed first: about 13 MB of WebAssembly goes into the
+//! page as about 8 MB, where uncompressed it took 19. The page unpacks it
+//! with the browser's own `DecompressionStream` (`app/web/loader.js`).
+//! GitHub Pages compresses what it sends anyway; the release's `.html`
+//! file, which is downloaded as it is, gains the most.
 
 use crate::programs::{self, run};
 use crate::words::words;
@@ -16,6 +24,15 @@ use std::path::PathBuf;
 use std::process::Command;
 
 const TARGET: &str = "wasm32-unknown-unknown";
+
+/// The profile the page is built with: `dist`, the shipped build, with the
+/// whole program optimised as one at link time and its symbols taken out,
+/// which makes the WebAssembly about a sixth smaller than `release`.
+const PROFILE: &str = "dist";
+
+/// How hard the program is compressed, of miniz_oxide's 0 to 10: the most,
+/// since it is done once for each build and saves every download.
+const PACKING: u8 = 10;
 
 /// The words in `app/web/index.html`'s Content Security Policy that stand
 /// for the hashes of the page's inline scripts and of its style, which are
@@ -46,7 +63,8 @@ pub fn build() -> Result<PathBuf, String> {
         .args([
             "build",
             "--locked",
-            "--release",
+            "--profile",
+            PROFILE,
             "-p",
             "brickwright-app",
             "--lib",
@@ -55,7 +73,7 @@ pub fn build() -> Result<PathBuf, String> {
             "--target-dir",
         ])
         .arg(&target))?;
-    let built = target.join(TARGET).join("release").join("brickwright_app.wasm");
+    let built = target.join(TARGET).join(PROFILE).join("brickwright_app.wasm");
     let bound = target.join("bound");
     run(Command::new(&wasm_bindgen)
         .args(["--target", "no-modules", "--no-typescript", "--out-dir"])
@@ -85,10 +103,14 @@ pub fn build() -> Result<PathBuf, String> {
         ),
         (r#"<link rel="stylesheet" href="style.css">"#.to_string(), format!("<style>{style}</style>")),
         (
-            r#"<script id="wasm" type="application/wasm-base64" src="brickwright_app_bg.wasm"></script>"#.to_string(),
+            r#"<script id="wasm" type="application/wasm-zlib-base64" src="brickwright_app_bg.wasm"></script>"#
+                .to_string(),
             format!(
-                r#"<script id="wasm" type="application/wasm-base64">{}</script>"#,
-                base64(read(bound.join("brickwright_app_bg.wasm"))?)
+                r#"<script id="wasm" type="application/wasm-zlib-base64">{}</script>"#,
+                base64(miniz_oxide::deflate::compress_to_vec_zlib(
+                    &read(bound.join("brickwright_app_bg.wasm"))?,
+                    PACKING
+                ))
             ),
         ),
         (r#"<script src="brickwright_app.js"></script>"#.to_string(), format!("<script>{program}</script>")),
@@ -116,6 +138,16 @@ mod tests {
     #[test]
     fn a_hash_is_the_standards() {
         assert_eq!(super::hash("alert('Hello, world.');"), "'sha256-qznLcsROx4GACP2dm0UCKCzCG+HiZ1guq6ZZDob/Tng='");
+    }
+
+    /// What the page carries unpacks to what went in: zlib, which the
+    /// browser's DecompressionStream("deflate") reads.
+    #[test]
+    fn the_program_unpacks_to_itself() {
+        let program: Vec<u8> = (0..100_000u32).map(|i| (i * 7 % 251) as u8).collect();
+        let packed = miniz_oxide::deflate::compress_to_vec_zlib(&program, super::PACKING);
+        assert!(packed.len() < program.len());
+        assert_eq!(miniz_oxide::inflate::decompress_to_vec_zlib(&packed).unwrap(), program);
     }
 
     /// The page's policy has a place for each kind of hash, and loads

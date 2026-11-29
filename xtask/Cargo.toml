@@ -14,6 +14,11 @@ brickwright-core.workspace = true
 # The compiled program is carried in the page as base64 text.
 # https://docs.rs/base64
 base64 = { version = "0.23", default-features = false, features = ["std"] }
+# Compresses the compiled program before it goes into the page, as zlib,
+# which the browser's own DecompressionStream unpacks (app/web/loader.js).
+# Pure Rust, and already in Cargo.lock through flate2, so it adds no crate.
+# https://docs.rs/miniz_oxide
+miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
 # Reads what this program says from the editor's language file,
 # app/languages/en.json, under `xtask`, so that no message is written in the
 # code, and reads `cargo metadata`'s answer. The editor builds it already; it
