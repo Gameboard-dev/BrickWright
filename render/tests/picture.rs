@@ -393,6 +393,28 @@ fn glass_shows_the_suns_highlight_and_translucent_plastic_does_not() {
     assert!(brightness(plastic) + 150 < brightness(glass), "translucent plastic: {plastic:?}");
 }
 
+/// The edges of a brick are dark lines whatever it is made of: Translucent
+/// Plastic is only less glossy than glass, and its lines are as dark as
+/// glass's. The darkest pixel of a pale pane's picture is on a line.
+#[test]
+fn translucent_plastic_keeps_the_dark_lines_of_glass() {
+    let gpu = gpu();
+    let camera = Camera {
+        eye: Vec3::new(-30.0, -70.0, 30.0),
+        target: Vec3::new(0.0, 0.0, 10.0),
+        up: Vec3::Z,
+        fov: Camera::FOV,
+    };
+    let darkest = |material| {
+        let pane = [made_of(cube([-15, 0, 0], [30, 2, 20], [210, 225, 240]), material, alpha(5))];
+        let picture = picture(&gpu, &pane, &seen(&pane), &camera, true);
+        let pixels = picture.chunks_exact(4).map(|p| brightness([p[0], p[1], p[2]]));
+        pixels.min().expect("a picture has pixels")
+    };
+    let (glass, translucent) = (darkest(GLASS), darkest(TRANSLUCENT_PLASTIC));
+    assert!(translucent <= glass + 60, "lines: glass {glass}, translucent plastic {translucent}");
+}
+
 /// Glass reflects more seen edge on, as glass does (Schlick's
 /// approximation of the Fresnel equations), so less of a red wall behind
 /// a pane comes through it seen at a slant than seen square on.

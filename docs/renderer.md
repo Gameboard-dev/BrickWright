@@ -101,7 +101,7 @@ The two materials also look different, as they do in the game. Each has its own 
 
   In words: a surface seen square on, where $`\theta`$ is 0, reflects $`R_0`$, which is 0.04 for glass, and seen ever more edge on it reflects ever more, all the light at a grazing angle. Seen square on, Glass is as opaque as its Transparency says; only what it reflects beyond $`R_0`$ is added, as a dim reflection of the sky.
 
-- Translucent Plastic is milky and matt. Light is scattered inside it, so it lays a pale haze of its own colour over what is behind it, shows no highlight, and the line round each face is paler than the haze where other faces have a dark line.
+- Translucent Plastic is milky and matt. Light is scattered inside it, so it lays a pale haze of its own colour over what is behind it, and shows no highlight. The haze is the face's only: the line round each face stays the dark line every brick has.
 
 Glass at any Transparency above 0 casts no shadow. The shadow map holds one depth for each of its texels, so a shadow is all or nothing: a pane that lets most of the light through would cast as dark a shadow as a wall.
 

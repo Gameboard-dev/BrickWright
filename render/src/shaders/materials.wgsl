@@ -78,13 +78,15 @@ fn glass(in: Lit, shaded: vec4<f32>, sunlit: f32, normal: vec3<f32>, to_eye: vec
 // Translucent Plastic: milky. Light is scattered inside it, so it lightens
 // what is behind it with a pale haze, its own colour lit softly from all
 // round, and shows no highlight. `MILK` is how much of its colour is the
-// haze and how much the lit face. The line round each face is paler than
-// the haze, where on other faces it is darker.
+// haze and how much the lit face. The haze is the face's only: the line
+// round each face stays the dark line every brick has, as opaque as glass's
+// (the user: "Translucent Plastic is just less sheeny. Edges of bricks
+// remain black lines").
 const MILK = 0.45;
 
 fn translucent_plastic(in: Lit, shaded: vec4<f32>) -> vec4<f32> {
     let haze = tone_map(mix(in.colour.rgb, vec3<f32>(1.0), 0.25) * (AMBIENT + 0.55));
-    let pale = mix(haze, vec3<f32>(1.0), 0.5);
-    let colour = mix(mix(shaded.rgb, haze, MILK), pale, shaded.a);
-    return vec4<f32>(colour, 1.0 - let_through(in));
+    let colour = mix(mix(shaded.rgb, haze, MILK), shaded.rgb, shaded.a);
+    let line = mix(1.0 - let_through(in), 1.0, shaded.a * LINE_OPACITY);
+    return vec4<f32>(colour, line);
 }
