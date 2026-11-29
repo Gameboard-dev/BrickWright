@@ -268,8 +268,21 @@ pub fn choice(ui: &mut egui::Ui, word: &str, on: bool) -> egui::Response {
 
 fn tool_sized(ui: &mut egui::Ui, word: &str, on: bool, size: [f32; 2]) -> egui::Response {
     let fill = if on { Color32::from_rgb(160, 205, 255) } else { Color32::WHITE };
-    let word = RichText::new(word).color(Color32::from_gray(20));
-    ui.add_sized(size, egui::Button::new(word).fill(fill).corner_radius(8))
+    button(ui, word, (fill, Color32::from_gray(20)), size, 8)
+}
+
+/// A button of the view's own, filled with the first colour and its word
+/// in the second, of a size and with corners of a radius: the tools' white
+/// ones, and the grey squares of the axes.
+fn button(
+    ui: &mut egui::Ui,
+    word: &str,
+    (fill, ink): (Color32, Color32),
+    size: [f32; 2],
+    round: u8,
+) -> egui::Response {
+    let word = RichText::new(word).color(ink);
+    ui.add_sized(size, egui::Button::new(word).fill(fill).corner_radius(round))
 }
 
 /// The frame of the console: black that the view shows through, so that
@@ -319,7 +332,8 @@ pub fn axes(ctx: &egui::Context, at: egui::Pos2) -> Option<usize> {
     dark(ctx, egui::Id::unique("axes"), egui::Align2::CENTER_CENTER, at, true, |ui| {
         ui.horizontal(|ui| {
             for (axis, name) in ["X", "Y", "Z"].into_iter().enumerate() {
-                if choice(ui, name, false).clicked() {
+                let grey = Color32::from_gray(80);
+                if button(ui, name, (grey, Color32::WHITE), [TOOL[1], TOOL[1]], 4).clicked() {
                     clicked = Some(axis);
                 }
             }

@@ -110,7 +110,7 @@ impl Notices {
             let shown = area.show(ctx, |ui| {
                 let frame =
                     egui::Frame::new().fill(Color32::from_black_alpha(235)).corner_radius(6);
-                frame.inner_margin(egui::Margin::symmetric(10, 7)).show(ui, |ui| {
+                let framed = frame.inner_margin(egui::Margin::symmetric(10, 7)).show(ui, |ui| {
                     ui.set_max_width(560.0);
                     crate::ui::on_dark(ui);
                     ui.horizontal(|ui| {
@@ -118,12 +118,21 @@ impl Notices {
                         let (bar, _) =
                             ui.allocate_exact_size(egui::vec2(4.0, 16.0), egui::Sense::hover());
                         ui.painter().rect_filled(bar, 2.0, colour);
-                        ui.add(egui::Label::new(RichText::new(&notice.words)).wrap());
+                        // Words that cannot be selected, so that a click is the
+                        // notice's own and puts it away.
+                        ui.add(
+                            egui::Label::new(RichText::new(&notice.words)).wrap().selectable(false),
+                        );
                         if notice.kind == Kind::Warning && ui.small_button("X").clicked() {
                             closed = Some(at);
                         }
                     });
                 });
+                // A click anywhere on a notice puts it away.
+                let click = framed.response.interact(egui::Sense::click());
+                if click.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    closed = Some(at);
+                }
             });
             bottom.y = shown.response.rect.top() - 6.0;
             // A notice that goes on its own is drawn again when it goes.
@@ -171,5 +180,33 @@ mod tests {
             output.textures_delta.clear();
         }
         assert_eq!(notices.words(), ["Drawing in software."]);
+    }
+
+    /// A click on a notice puts it away, whatever its kind.
+    #[test]
+    fn a_click_on_a_notice_puts_it_away() {
+        let ctx = egui::Context::default();
+        let mut notices = Notices::default();
+        notices.warning("Drawing in software.");
+        let view = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        // Just above the bottom middle of the view, where the notice stands,
+        // and away from its X.
+        let on = egui::pos2(330.0, 574.0);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: on,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Default::default(),
+        };
+        let frames =
+            [vec![], vec![egui::Event::PointerMoved(on)], vec![button(true)], vec![button(false)]];
+        for (n, events) in frames.into_iter().enumerate() {
+            let time = Some(n as f64 * 0.1);
+            let input =
+                egui::RawInput { time, screen_rect: Some(view), events, ..Default::default() };
+            let mut output = ctx.run_ui(input, |ui| notices.show(ui.ctx(), view));
+            output.textures_delta.clear();
+        }
+        assert!(notices.words().is_empty(), "{:?}", notices.words());
     }
 }

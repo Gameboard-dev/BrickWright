@@ -2,7 +2,7 @@
 
 Brickwright is an editor that turns shapes into [Brickadia](https://brickadia.com) bricks. You add forms, shape them in a panel or by dragging their dots, and send the result to the game as a prefab on the clipboard or as a saved world.
 
-This is its rewrite, built in stages. So far it has nine forms: a cube, a circle, an arch, a spline, a Bézier path, a pyramid, a cone, a sphere and a revolve. The panel also offers an ellipse and a torus, which are the circle started stretched into an oval or with a round band. Around the forms is the editor: undo, saves, rulers, and tools to select several forms, cut a part out of a form and flip it. It has both ways into the game, a renderer that draws millions of bricks, and a server that lets an AI model drive it. The same program runs as a web page.
+This is its rewrite, built in stages. So far it has nine forms: a cube, a circle, an arch, a spline, a Bézier path, a pyramid, a cone, a sphere and a revolve. The panel also offers a torus, which is the circle started with a round band. A circle stretched into an oval is called an ellipse, and a sphere longer one way than another an ellipsoid. Around the forms is the editor: undo, saves, rulers, and tools to select several forms, cut a part out of a form and flip it. It has both ways into the game, a renderer that draws millions of bricks, and a server that lets an AI model drive it. The same program runs as a web page.
 
 Sizes and distances are in microbricks, the smallest step of Brickadia's grid.
 

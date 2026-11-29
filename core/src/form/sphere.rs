@@ -95,7 +95,20 @@ fn mismatch(cuts: &[Vec<f64>; 3], count: usize, radii: [f64; 3]) -> f64 {
     off / f64::max(columns, 1.0)
 }
 
+/// What a sphere longer one way than another is called. It is a name the
+/// editor shows, not a form of its own to add.
+pub const ELLIPSOID: &str = "ellipsoid";
+
 impl Sphere {
+    /// What the sphere is now: a sphere while its three sizes are alike,
+    /// and otherwise an ellipsoid. The editor lists it by this.
+    pub fn called(&self) -> &'static str {
+        match self.width == self.depth && self.depth == self.height {
+            true => Self::KEY,
+            false => ELLIPSOID,
+        }
+    }
+
     /// Holds the settings to what can be built. A hollow one too small
     /// for a wall and a space inside is made large enough. Its wall is a
     /// whole number of the solid's numbers thick (see
@@ -359,6 +372,16 @@ mod tests {
 
     fn volume(bricks: &[Brick]) -> f64 {
         bricks.iter().map(Brick::volume6).sum::<i64>() as f64 / 6.0
+    }
+
+    /// A sphere stretched is called an ellipsoid, and made even again a
+    /// sphere, whichever way it is stretched.
+    #[test]
+    fn a_sphere_stretched_is_called_an_ellipsoid() {
+        assert_eq!(Form::Sphere(whole(16, 16, 16)).called(), "sphere");
+        for (x, y, z) in [(20, 16, 16), (16, 20, 16), (16, 16, 20)] {
+            assert_eq!(Form::Sphere(whole(x, y, z)).called(), ELLIPSOID);
+        }
     }
 
     /// A thin wall on a very large solid asks for more numbers than the

@@ -610,12 +610,15 @@ impl Panel {
             let rows = next..next + settings[next..].iter().take_while(alike).count();
             next = rows.end;
             match setting.section {
-                // The blocks cut out of the form are made by the slice tool
-                // and are not shown. Where there are any, a button takes
-                // them all away.
+                // The blocks cut out of the form are made by the Box Cut
+                // tool and are not shown. Where there are any, a button
+                // takes them all away, named as the other rows are.
                 Some("cut") if form.cuts() > 0 => {
-                    let button = ui.button(text::panel("uncut_name")).tip(text::panel("uncut"));
-                    if button.clicked() {
+                    let clicked = ui.horizontal(|ui| {
+                        ui.label("Cuts").tip(text::panel("uncut"));
+                        ui.button(text::panel("uncut_name")).tip(text::panel("uncut")).clicked()
+                    });
+                    if clicked.inner {
                         self.apply(editor, Command::Shape { id, form: form.uncut() }, true);
                     }
                 }

@@ -29,14 +29,6 @@
       "height": 7
     }
   },
-  "ellipse": {
-    "view": [0, 0, 1],
-    "settings": {
-      "radius": 12,
-      "thickness": 5,
-      "wide": 10
-    }
-  },
   "pyramid": {
     "view": [1, 0, 0],
     "settings": {

@@ -27,7 +27,7 @@ All sizes and places are in microbricks.
 
 ## Scenes
 
-A cube, a circle, an ellipse, a torus, an arch, a spline, a Bézier path, a pyramid, a cone, a sphere or a revolve is a form to edit. A form is written as its name, then its settings in the order of its form's table (see [editor.md](editor.md)): numbers joined by `x`, and a word such as `pointed` or `tube` set off by colons. A form named alone, or with settings left off the end, starts as the panel's Add list starts it, which for some forms differs from the table. A path to a raw brick file shows its bricks beside the forms, for measuring and testing.
+A cube, a circle, a torus, an arch, a spline, a Bézier path, a pyramid, a cone, a sphere or a revolve is a form to edit. A form is written as its name, then its settings in the order of its form's table (see [editor.md](editor.md)): numbers joined by `x`, and a word such as `pointed` or `tube` set off by colons. A form named alone, or with settings left off the end, starts as the panel's Add list starts it, which for some forms differs from the table. A path to a raw brick file shows its bricks beside the forms, for measuring and testing.
 
 | `--scene` | What it is |
 |---|---|
@@ -37,7 +37,6 @@ A cube, a circle, an ellipse, a torus, an arch, a spline, a Bézier path, a pyra
 | `circle:24x4x4` | A ring of that radius, thickness and depth. |
 | `circle:24x4x4x14x0` | The same stretched 14 further along x, and 0 along y: an oval. |
 | `circle:24x12x12x0x0:tube` | A torus: the last word is the depthwise cross-section of the band, `none`, `tube` (a round tube) or `bands` (stepped bands). |
-| `ellipse` | A ring that reaches 22 from its middle along x and 12 along y: a circle stretched into an oval. |
 | `torus` | A torus of radius 10 whose tube is 5 across. |
 | `torus:24x8x8x14x0` | A torus of that radius, thickness and depth, stretched 14 further along x. |
 | `arch` | A round arch 40 wide and 30 high: a half circle on legs 10 long. |
@@ -58,7 +57,7 @@ A cube, a circle, an ellipse, a torus, an arch, a spline, a Bézier path, a pyra
 | `sphere` | A sphere 16 across: a radius of 8. |
 | `sphere:48x32x24` | A sphere of those sizes along x and y and that height. |
 | `sphere:120x120x120x1x6` | A hollow sphere with a wall 6 thick: the last two numbers are 1 for hollow and the wall's thickness. |
-| `sphere:64x64x64x0x4x0x65536x0x65536x32768x65536` | A dome: after hollow and thickness come the cuts, each a block as six numbers: where it begins and ends along x, then y, then z, in 65536ths of the form's size. This one is the whole ball along x and y and its upper half along z. Every form ends with eight such blocks, and all zeros is no block. In the editor the Slice tool makes them. |
+| `sphere:64x64x64x0x4x0x65536x0x65536x0x32768` | A dome: after hollow and thickness come the cuts, each a block as six numbers: where it begins and ends along x, then y, then z, in 65536ths of the form's size. This block is the whole ball along x and y and its lower half along z, which is cut away and leaves the upper half, a dome. Every form ends with eight such blocks, and all zeros is no block. In the editor the Box Cut tool makes them. |
 | `revolve` | A vase that is a wall 8 thick, with a belly, a neck and a lip. |
 | `revolve:30x0x21x12x14x22x0x44` | A revolve through four control points in turn, each a distance from the axis and then a height. Here a bell. |
 | `revolve:0x30x16x4x30x7x36x12` | A hat: a crown on the axis, a brim that dips to 4 high and turns up to 12 at its rim. |

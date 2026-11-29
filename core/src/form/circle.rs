@@ -1,6 +1,6 @@
-//! The circle: a flat band round a circle, lying on the ground; the
-//! ellipse, which is a circle stretched into an oval; and the torus, which
-//! is a circle whose band is a round tube. Each is stood upright by
+//! The circle: a flat band round a circle, lying on the ground, which is
+//! called an ellipse while it is stretched into an oval; and the torus,
+//! which is a circle whose band is a round tube. Each is stood upright by
 //! turning it, as any form is.
 
 use super::profile::tube;
@@ -89,19 +89,18 @@ named! {
     Torus, "torus"
 }
 
-named! {
-    /// An ellipse: a circle that starts stretched into an oval.
-    Ellipse, "ellipse"
-}
+/// What a circle stretched into an oval is called. It is a name the
+/// editor shows, not a form of its own to add: any circle stretched is one.
+pub const ELLIPSE: &str = "ellipse";
 
 impl Circle {
-    /// What the circle is now, by the key of the form that starts as it:
-    /// a torus while its band is a round tube, an ellipse while it is
-    /// stretched, and otherwise a circle. The editor lists it by this.
+    /// What the circle is now: a torus while its band is a round tube, an
+    /// ellipse while it is stretched, and otherwise a circle. The editor
+    /// lists it by this.
     pub fn called(&self) -> &'static str {
         match (self.profile == TUBE, self.wide != self.long) {
             (true, _) => Torus::KEY,
-            (false, true) => Ellipse::KEY,
+            (false, true) => ELLIPSE,
             (false, false) => Self::KEY,
         }
     }
@@ -467,7 +466,7 @@ mod tests {
         assert_eq!(crate::form::Form::Circle(even).called(), "circle");
         assert_eq!(crate::form::Form::Torus(super::Torus(oval)).called(), "ellipse");
         let tube = Circle { profile: TUBE, ..oval };
-        assert_eq!(crate::form::Form::Ellipse(super::Ellipse(tube)).called(), "torus");
+        assert_eq!(crate::form::Form::Circle(tube).called(), "torus");
         // Squeezed further than it has radius, it still reaches a cell.
         let mut thin = Circle { wide: -500, ..Circle::default() };
         thin.settle();

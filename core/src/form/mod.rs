@@ -27,7 +27,7 @@ pub mod spline;
 
 pub use arch::Arch;
 pub use bezier::Bezier;
-pub use circle::{Circle, Ellipse, Torus};
+pub use circle::{Circle, Torus, ELLIPSE};
 pub use cone::Cone;
 pub use cube::Cube;
 pub use pyramid::Pyramid;
@@ -459,7 +459,7 @@ macro_rules! forms {
     };
 }
 
-forms!(Cube, Circle, Ellipse, Torus, Arch, Spline, Bezier, Pyramid, Cone, Sphere, Revolve);
+forms!(Cube, Circle, Torus, Arch, Spline, Bezier, Pyramid, Cone, Sphere, Revolve);
 
 /// How many forms' boxes are kept (see [`Form::bounds`]).
 const KEEP: usize = 8;
@@ -494,14 +494,13 @@ impl Form {
         })
     }
 
-    /// What the form is now, by the key of the form that starts as it: a
-    /// circle stretched into an oval is an ellipse, whichever it started
-    /// as. The editor names it by this; saves keep its own key.
+    /// What the form is now, which the editor names it by: a circle
+    /// stretched into an oval is an ellipse and a sphere stretched an
+    /// ellipsoid, whatever they started as. Saves keep the form's own key.
     pub fn called(&self) -> &'static str {
         match self {
-            Form::Circle(circle) | Form::Ellipse(Ellipse(circle)) | Form::Torus(Torus(circle)) => {
-                circle.called()
-            }
+            Form::Circle(circle) | Form::Torus(Torus(circle)) => circle.called(),
+            Form::Sphere(sphere) => sphere.called(),
             form => form.key(),
         }
     }

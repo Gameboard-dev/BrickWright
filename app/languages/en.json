@@ -56,8 +56,11 @@
     },
     "ellipse": {
       "name": "Ellipse",
-      "like": "circle",
-      "help": "A flat band round an oval: a circle that starts stretched. It has the circle's settings and its dots. X and Y say how far it reaches along each axis; made the same, it is round, and it is a circle again. Turn it to stand it upright."
+      "help": "A circle stretched into an oval. It is a circle, with the circle's settings and dots: made the same along X and Y, it is round again and called a circle."
+    },
+    "ellipsoid": {
+      "name": "Ellipsoid",
+      "help": "A sphere longer one way than another. It is a sphere, with the sphere's settings and dots: made the same size every way, it is called a sphere again."
     },
     "torus": {
       "name": "Torus",
