@@ -83,6 +83,9 @@ pub struct Gpu {
     pub name: String,
     /// What was given up to open it, in the order it was given up.
     pub fallbacks: Vec<Fallback>,
+    /// What has gone wrong on the card since it was opened (see
+    /// [`crate::Faults`]).
+    pub faults: std::sync::Arc<crate::Faults>,
 }
 
 /// The ways to open a card, in the order they are tried (see the top of
@@ -221,7 +224,11 @@ impl Gpu {
         if info.device_type == wgpu::DeviceType::Cpu && !fallbacks.contains(&Fallback::Software) {
             fallbacks.push(Fallback::Software);
         }
-        Ok(Gpu { adapter, device, queue, name, fallbacks })
+        // Every device has its faults kept, from the start: wgpu's own
+        // handler would panic at the first.
+        let faults = std::sync::Arc::new(crate::Faults::default());
+        faults.listen(&device);
+        Ok(Gpu { adapter, device, queue, name, fallbacks, faults })
     }
 
     /// Whether the card is the processor: a software renderer, WARP or
@@ -297,6 +304,26 @@ pub(crate) fn picture(
         view_formats: also,
     });
     texture.create_view(&Default::default())
+}
+
+/// A buffer of `usage` holding `bytes`, as wgpu's `create_buffer_init`
+/// makes it: mapped as it is made, written, and unmapped, which copies the
+/// bytes once. `create_buffer_init` panics where the mapping fails, as it
+/// does when the card has run out of memory or been lost. Here the buffer
+/// is then left empty and unusable, and the failure reaches the device's
+/// handler (see [`crate::Faults`]), so the editor goes on.
+/// https://docs.rs/wgpu/30.0.2/wgpu/util/trait.DeviceExt.html#tymethod.create_buffer_init
+pub(crate) fn filled(device: &wgpu::Device, label: &str, bytes: &[u8], usage: wgpu::BufferUsages) -> wgpu::Buffer {
+    // A buffer's size is a whole number of 4 bytes, and never 0.
+    let align = wgpu::COPY_BUFFER_ALIGNMENT;
+    let size = (bytes.len() as u64).div_ceil(align).max(1) * align;
+    let buffer =
+        device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size, usage, mapped_at_creation: true });
+    if let Ok(mut mapped) = buffer.get_mapped_range_mut(..) {
+        mapped.slice(..bytes.len()).copy_from_slice(bytes);
+    }
+    buffer.unmap();
+    buffer
 }
 
 /// An instance that looks for cards of these backends only.

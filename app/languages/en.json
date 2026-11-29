@@ -2615,7 +2615,11 @@
     "unfinished_frame": "the card did not finish a frame ({why}); update its driver.",
     "unfinished_picture": "the card did not hand the picture back ({why})",
     "unmapped": "the picture could not be read from the card ({why})",
-    "png": "the picture could not be made into a PNG ({why})."
+    "png": "the picture could not be made into a PNG ({why}).",
+    "lost": "the graphics card stopped drawing ({why}). This happens when its driver is reset or updated, or it runs out of memory.",
+    "reopened": "The graphics card stopped and was started again. The forms are as they were; the view was put back to the start.",
+    "out_of_memory": "The graphics card ran out of memory. What it could not hold is not shown, and a picture may be left out. Undo the last change, or lower Smoothing or the view's size in the Graphics menu.",
+    "refused_call": "the graphics card refused a call ({why}). Please report it as a bug, with this log, as CONTRIBUTING.md says."
   },
   "launch": {
     "needs": "{arg} needs {what} after it. See --help.",

@@ -65,9 +65,13 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
     let ms = format!("{:.0}", start.elapsed().as_secs_f64() * 1000.0);
     let built = text::words!("run", "built", bricks = bricks, faces = faces, ms = ms, card = gpu.name);
     crate::log("info", &built);
+    // What went wrong on the card is said; a lost card ends hidden mode,
+    // which has nothing else to draw with.
+    crate::shell::faults(&gpu, &mut shell.panel.notices)?;
 
     if let Some(path) = &options.screenshot {
         let png = shell.picture(&gpu, &mut renderer, Offscreen::FORMAT, options.size, options.panel)?;
+        crate::shell::faults(&gpu, &mut shell.panel.notices)?;
         let file = path.display();
         std::fs::write(path, png).map_err(|e| text::words!("run", "unwritten_screenshot", file = file, why = e))?;
         println!("{}", text::words!("run", "screenshot", file = file));
@@ -89,10 +93,12 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
                 Outcome::Done(answer) => answer,
                 // Nobody moves a hidden editor's camera, so each picture
                 // takes in everything there is.
-                Outcome::Screenshot { panel } => shell
-                    .fit()
-                    .picture(&gpu, &mut renderer, Offscreen::FORMAT, options.size, panel)
-                    .map_or_else(Answer::Refused, Answer::Picture),
+                Outcome::Screenshot { panel } => {
+                    let picture = shell.fit().picture(&gpu, &mut renderer, Offscreen::FORMAT, options.size, panel);
+                    // A picture drawn by a lost card is no picture.
+                    let heard = crate::shell::faults(&gpu, &mut shell.panel.notices);
+                    picture.and_then(|png| heard.map(|()| png)).map_or_else(Answer::Refused, Answer::Picture)
+                },
                 Outcome::Quit => {
                     let _ = call.answer.send(Answer::Text(text::words!("run", "closing")));
                     // Long enough for the answer to leave before the program does.

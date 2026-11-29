@@ -9,7 +9,7 @@ use brickwright_core::form::{Form, UNPAINTED};
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat4, Vec3};
 use brickwright_render::wgpu;
-use brickwright_render::{line, Allowed, Camera, Gpu, Graphics, Offscreen, Renderer, Slice};
+use brickwright_render::{line, Allowed, Camera, Fault, Gpu, Graphics, Offscreen, Renderer, Slice};
 use common::*;
 
 /// A picture of a red cube in the middle of the view, drawn as `graphics`
@@ -248,4 +248,40 @@ fn changing_glow_or_slice_costs() {
             bricks.len()
         );
     }
+}
+
+/// A call the card refuses, made outside any error scope, is kept among
+/// the card's faults. wgpu's own handler would panic on it, and with it
+/// the editor.
+#[test]
+fn a_refused_call_is_kept_and_does_not_panic() {
+    let gpu = gpu();
+    // A buffer that is both read back and drawn from, which WebGPU forbids.
+    let _ = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("refused"),
+        size: 4,
+        usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::VERTEX,
+        mapped_at_creation: false,
+    });
+    let faults = gpu.faults.take();
+    assert!(matches!(faults.as_slice(), [Fault::Error(_)]), "{faults:?}");
+    assert_eq!(gpu.faults.lost(), None);
+}
+
+/// A lost card is said, and stays lost, and bricks given and a frame drawn
+/// with it afterwards do not panic. Destroying the device is how a test
+/// loses one.
+#[test]
+fn a_lost_card_is_said_and_drawing_with_it_does_not_panic() {
+    let gpu = gpu();
+    let mut renderer = renderer(&gpu);
+    gpu.device.destroy();
+    let brick = cube([-5; 3], [10; 3], [220, 20, 20]);
+    renderer.set_bricks(&gpu, 0, &[brick], &Seen::every_side(&[brick]), Mat4::IDENTITY);
+    let target = Offscreen::new(&gpu, SIZE);
+    let mut encoder = gpu.device.create_command_encoder(&Default::default());
+    renderer.draw(&gpu, &mut encoder, &target.view, SIZE, &Camera::orbit(Vec3::ZERO, 0.5, 0.4, 40.0));
+    gpu.queue.submit([encoder.finish()]);
+    let _ = gpu.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+    assert!(gpu.faults.lost().is_some_and(|why| why.starts_with("Destroyed")), "{:?}", gpu.faults.lost());
 }
