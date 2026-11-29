@@ -31,9 +31,10 @@ cargo build --release
 cargo test --workspace --release --features dev
 cargo test --profile checked --workspace --features dev
 cargo fmt
+cargo clippy --workspace --all-targets --features dev
 ```
 
-The first line builds the program. The second runs every test, including those of the parts built only for development (the `dev` feature, see [docs/usage.md](docs/usage.md)). The third runs the tests again with overflow checks and debug assertions on, so that a number too large for its type fails a test where it would otherwise wrap round unseen. The last formats the code as [rustfmt.toml](rustfmt.toml) says.
+The first line builds the program. The second runs every test, including those of the parts built only for development (the `dev` feature, see [docs/usage.md](docs/usage.md)). The third runs the tests again with overflow checks and debug assertions on, so that a number too large for its type fails a test where it would otherwise wrap round unseen. The fourth formats the code as [rustfmt.toml](rustfmt.toml) says. The last runs clippy, Rust's linter, which must find nothing: fix what it finds, or, where its advice would make the code worse, say why on the item with `#[expect(clippy::<lint>, reason = "...")]`.
 
 The renderer's tests draw pictures, so they need a graphics card or a software renderer. Windows has one built in; on Linux it is Mesa's lavapipe, from the package `mesa-vulkan-drivers` on Debian and Ubuntu.
 

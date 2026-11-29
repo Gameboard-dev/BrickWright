@@ -57,11 +57,15 @@ The commands are in [CONTRIBUTING.md](CONTRIBUTING.md#building-and-testing). Bef
 cargo test --workspace --release --features dev
 cargo test --profile checked --workspace --features dev
 cargo fmt --all
-cargo check -p brickwright-app --lib --target wasm32-unknown-unknown --release
+cargo clippy --workspace --all-targets --features dev
+cargo clippy --workspace --all-targets
+cargo clippy -p brickwright-app --lib --target wasm32-unknown-unknown --release
 cargo check -p brickwright-app --lib --target wasm32-unknown-unknown --release --features dev
 ```
 
-The second runs the tests with overflow checks and debug assertions on. The last two are the web page's build, which has code of its own behind `cfg`; they must give no warnings.
+The second runs the tests with overflow checks and debug assertions on. The three runs of clippy, Rust's linter, cover the program with and without its development parts and the web page's build, each of which has code of its own behind `cfg`; together with the last line, the web page's build with the development parts, they must give no warnings at all. Fix what clippy finds. Where its advice would make the code worse, keep the code and say why with `#[expect(clippy::<lint>, reason = "...")]` on the item, never a bare `#[allow]`; `expect` warns once the lint no longer fires, so the reason can't outlive the code. The web page's build needs clang ([docs/building.md](docs/building.md#the-web-page)).
+
+When `Cargo.lock` changed, also run `cargo audit` (see [Languages, crates and unsafe code](#languages-crates-and-unsafe-code)).
 
 - **One cargo job at a time.** Two at once wait on each other's lock.
 
@@ -219,7 +223,7 @@ The code is read far more often than it is written, by people and agents who don
 
 - **No dead code.** Delete it rather than commenting it out. No `#[allow(dead_code)]` or `#[allow(unused)]` without a comment saying why. No `TODO` left in a change.
 
-- **No new warnings** from the compiler or from `cargo clippy --workspace --all-targets --features dev`.
+- **No warnings** from the compiler or from clippy, in any of the builds that [Building and checking](#3-building-and-checking) lists.
 
 ### The rest of the project's rules
 
