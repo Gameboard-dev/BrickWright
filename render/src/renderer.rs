@@ -190,11 +190,6 @@ pub struct Renderer {
     /// What the picture is drawn with (see [`crate::graphics`]). The panel
     /// over a scene drawn smaller is drawn at the picture's own size.
     graphics: Graphics,
-    /// Whether glowing bricks are drawn with a halo round them (see
-    /// `post.rs`). On by default on a graphics card, where it costs a
-    /// fraction of a millisecond, and off on the processor, where its four
-    /// passes over the picture would cost more than they show.
-    pub halo: bool,
     /// The time in seconds, which moves what moves: a hologram's stripes.
     /// Only the window moves it on; pictures drawn with no window keep
     /// what they are given, so that they are the same each time.
@@ -226,7 +221,6 @@ impl Renderer {
             grid: 0.0,
             marks: Vec::new(),
             graphics,
-            halo: !gpu.software(),
             time: 0.0,
         }
     }
@@ -467,7 +461,7 @@ impl Renderer {
     /// such material anywhere looks at no tile at all, so it costs a frame
     /// nothing.
     fn seen_materials(&self, view_proj: Mat4, eye: Vec3) -> u8 {
-        let passes = brick::having(|look| look.halo || look.reflects || look.animated);
+        let passes = brick::having(|look| look.reflects || look.animated);
         let mut seen = 0;
         for set in self.sets.values().filter(|set| set.materials & passes != 0) {
             for tile in &set.tiles {
@@ -514,11 +508,9 @@ impl Renderer {
         (globals[57], globals[58]) = (inner.0 as f32, inner.1 as f32);
         let eye = camera.eye;
         let seen = self.seen_materials(view_proj, eye);
-        let halo = self.halo && seen & brick::having(|look| look.halo) != 0;
         let reflect = seen & brick::having(|look| look.reflects) != 0;
-        let post = halo || reflect;
+        let post = reflect;
         globals[60] = self.time;
-        globals[61] = halo as u32 as f32;
         // A mark's width is in pixels of the scene, which a smaller scene
         // stretches: it is drawn as many fewer, to be as wide as asked.
         let mut marks = std::mem::take(&mut self.marks);
@@ -692,9 +684,6 @@ impl Renderer {
                 let mut pass = ssr.trace_pass(encoder, traced, &self.fixed.shadow_group);
                 self.draw_tiles(&mut pass, sides);
             }
-            if halo {
-                self.fixed.post.halo(encoder, pictures);
-            }
             // The samples are kept for the marks, where there are samples
             // and marks.
             let keep = match targets.colour.is_some() && !marks.is_empty() {
@@ -717,7 +706,7 @@ impl Renderer {
                 })],
                 ..Default::default()
             });
-            self.fixed.post.finish(&mut pass, pictures, halo);
+            self.fixed.post.copy(&mut pass, pictures);
             if let Some(traced) = traced {
                 pass.set_pipeline(&self.fixed.ssr.shade);
                 pass.set_bind_group(2, &self.fixed.shadow_group, &[]);
@@ -873,7 +862,7 @@ mod tests {
         #[cfg(windows)]
         cards.push(warp());
         // A brick of every material, so that every pass a material has is
-        // drawn: the halo, the reflections.
+        // drawn: the reflections.
         let bricks: Vec<Brick> = (0..brick::MATERIALS as u8)
             .map(|material| Brick {
                 min: [material as i32 * 4 - 12, -2, -2],

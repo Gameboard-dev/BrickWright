@@ -42,7 +42,7 @@ pub(crate) struct Pipelines {
     /// Draws the marks: lines and dots over the scene (see
     /// `shaders/marks.wgsl`).
     pub marks: wgpu::RenderPipeline,
-    /// What is drawn from the finished picture: the glow's halo.
+    /// The picture drawn into a texture, and copied back after the passes that read it.
     pub post: crate::post::Post,
     /// What metal faces mirror of the picture.
     pub ssr: crate::ssr::Ssr,

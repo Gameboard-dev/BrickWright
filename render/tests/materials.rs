@@ -52,11 +52,7 @@ fn a_glowing_face_is_its_own_colour_in_sun_and_shadow_and_on_every_side() {
     let points = [IN_SHADOW, IN_SUN, SIDES[0], SIDES[1], NEAR_EDGE];
     let colours = |material, intensity| {
         let bricks = shadowed(|brick| made_of(brick, material, intensity));
-        let mut renderer = holding(&gpu, &bricks);
-        // The halo adds light near the face's edges; without it, the
-        // face's own colour shows alone.
-        renderer.halo = false;
-        let picture = draw(&gpu, &mut renderer, &camera);
+        let picture = draw(&gpu, &mut holding(&gpu, &bricks), &camera);
         points.map(|point| colour_at(&picture, &camera, point))
     };
     let plastic = colours(PLASTIC, 0);
@@ -83,9 +79,7 @@ fn a_white_brick_glows_as_in_the_game() {
         let bricks = shadowed(|brick| {
             made_of(Brick { colour: [255, 255, 255, 255], ..brick }, GLOW, intensity)
         });
-        let mut renderer = holding(&gpu, &bricks);
-        renderer.halo = false;
-        let picture = draw(&gpu, &mut renderer, &camera);
+        let picture = draw(&gpu, &mut holding(&gpu, &bricks), &camera);
         colour_at(&picture, &camera, IN_SUN)
     };
     let (dim, bright) = (white(0), white(5));
@@ -106,35 +100,6 @@ fn a_brick_glows_brighter_the_higher_its_slider() {
         assert!(now > last, "glow {intensity}: {now}, after {last}");
         last = now;
     }
-}
-
-/// The halo spreads a glowing brick's light over the pixels round it, and
-/// over nothing else: a picture with no glowing brick is the same with it
-/// and without it, and the picture stays opaque.
-#[test]
-fn the_halo_lights_round_a_glowing_brick_and_nothing_else() {
-    let gpu = gpu();
-    let camera = beside();
-    let picture = |material, halo| {
-        let bricks = shadowed(|brick| made_of(brick, material, 10));
-        let mut renderer = holding(&gpu, &bricks);
-        renderer.halo = halo;
-        draw(&gpu, &mut renderer, &camera)
-    };
-    assert!(picture(PLASTIC, true) == picture(PLASTIC, false), "plastic has no halo");
-    let (with, without) = (picture(GLOW, true), picture(GLOW, false));
-    // On the floor just past the cube's foot, and far from it.
-    let near = Vec3::new(-7.0, 7.0, 1.0);
-    let far = Vec3::new(40.0, -40.0, 1.0);
-    let lit = |picture: &[u8], at| brightness(colour_at(picture, &camera, at));
-    assert!(
-        lit(&with, near) > lit(&without, near) + 20,
-        "{} {}",
-        lit(&with, near),
-        lit(&without, near)
-    );
-    assert!(lit(&with, far).abs_diff(lit(&without, far)) <= 3, "far off, no halo");
-    assert!(with.chunks(4).all(|pixel| pixel[3] == 255), "the picture is opaque");
 }
 
 /// A mirror floor, white, with a red cube standing on it at `at`, seen

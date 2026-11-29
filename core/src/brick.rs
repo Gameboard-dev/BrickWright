@@ -147,8 +147,8 @@ mod tests {
     #[test]
     fn each_material_has_its_look() {
         assert_eq!(look(MATERIALS as u8), look(PLASTIC));
-        assert!(look(GLOW).unlit && look(GLOW).halo && !look(PLASTIC).unlit);
-        assert_eq!(having(|look| look.halo), 1 << GLOW);
+        assert!(look(GLOW).unlit && !look(PLASTIC).unlit);
+        assert_eq!(having(|look| look.unlit), 1 << GLOW);
         let casting = LOOKS.iter().filter(|look| look.casts_shadow).count();
         assert_eq!(having(|look| look.casts_shadow).count_ones() as usize, casting);
     }
@@ -196,8 +196,6 @@ pub struct Look {
     /// Its faces show their own colour whatever light falls on them, and
     /// with no line round them: they give light, as Glow does.
     pub unlit: bool,
-    /// Its light spreads round it as a halo, as a bright light's does.
-    pub halo: bool,
     /// It mirrors what is round it, which can be drawn only from the
     /// picture of everything else: a pass after the picture.
     pub reflects: bool,
@@ -212,7 +210,6 @@ pub struct Look {
 /// The plain look: lit, solid, casting a shadow, still.
 const PLAIN: Look = Look {
     unlit: false,
-    halo: false,
     reflects: false,
     sees_through: false,
     casts_shadow: true,
@@ -230,7 +227,7 @@ pub const LOOKS: [Look; MATERIALS] = [
     // Translucent Plastic
     PLAIN,
     // Glow
-    Look { unlit: true, halo: true, ..PLAIN },
+    Look { unlit: true, ..PLAIN },
     // Metallic
     Look { reflects: true, ..PLAIN },
     // Hologram

@@ -114,8 +114,7 @@ impl Live {
             wgpu::PresentMode::AutoNoVsync
         };
         surface.configure(&gpu.device, &config);
-        let mut renderer = Renderer::new(&gpu, format);
-        renderer.halo &= options.halo();
+        let renderer = Renderer::new(&gpu, format);
         #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
         let mut shell = Shell::new(&gpu, format, editor, options.view);
         // A large form being resized must not hold the window still.

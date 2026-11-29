@@ -73,7 +73,7 @@ The old editor drew its 1.57 million brick landscape in about 7 ms with Vulkan m
 
 Each brick carries its material and the material's intensity to the card: the material rides above the face's size in the record, and the intensity in the colour's alpha byte. The shader gives each material a function of its own in [render/src/shaders/materials.wgsl](../render/src/shaders/materials.wgsl), and the bricks' fragment shader only picks the function by the face's material. A face has one material, so every pixel of it takes the same branch, and plastic pays only for the choice. What every material needs that reads a texture or compares neighbouring pixels, the shadow map and the line round a face, is worked out before the choice. Read inside the branches, they made a frame three times as long on Windows' software renderer, though no pixel took another branch.
 
-What a material needs beyond its own colours is written once, in the table `LOOKS` in [core/src/brick.rs](../core/src/brick.rs): whether it is lit, whether it spreads a halo, and so on. The renderer asks that table and never names a material. Each tile notes the materials of its faces when it is made, and each set notes those of its tiles. So a frame knows which passes it needs without looking at a brick, and a scene with none of those materials skips even that look. A material with no section of its own below is drawn as plastic for now.
+What a material needs beyond its own colours is written once, in the table `LOOKS` in [core/src/brick.rs](../core/src/brick.rs): whether it is lit, whether it mirrors what is round it, and so on. The renderer asks that table and never names a material. Each tile notes the materials of its faces when it is made, and each set notes those of its tiles. So a frame knows which passes it needs without looking at a brick, and a scene with none of those materials skips even that look. A material with no section of its own below is drawn as plastic for now.
 
 ### Glow
 
@@ -81,17 +81,7 @@ A glowing brick gives its own light, as a neon tube does. Its faces show their o
 
 The slider sets the light the face gives, as a share of its colour: 0.5 at 0, doubling every one and a half steps, so 5 at 5 and 50 at 10. White then shows as 206 of 255 at 0, as in the game. The tone curve that brings light into what a screen shows is applied to the brightest of the three channels, and the colour is scaled by it, so a colour keeps its hue as it brightens. Applied to each channel apart, as for lit faces, it turned a bright blue cyan.
 
-The game also spreads a glowing brick's light round it as a soft halo, as Unreal Engine does by default ([bloom](https://dev.epicgames.com/documentation/en-us/unreal-engine/bloom-in-unreal-engine)). The editor draws it the same way, in [render/src/post.rs](../render/src/post.rs) and [render/src/shaders/post.wgsl](../render/src/shaders/post.wgsl):
-
-1. The picture of the bricks is drawn into a texture of its own, not the window. Each glowing pixel leaves its share of halo in the picture's alpha, as one less the share: a tenth of the slider, none at 0.
-
-2. The glowing light is gathered into a picture a quarter as large each way: four filtered reads average each 4 by 4 pixels.
-
-3. That small picture is blurred across and then down, 17 pixels each way in five filtered reads ([the method](https://www.rastergrid.com/blog/2010/09/efficient-gaussian-blur-with-linear-sampling/)). At a quarter the size, 17 of its pixels reach 68 of the view's, at a sixteenth of the cost.
-
-4. The picture is copied into the window with the blurred halo added round each glowing face, though not over it. Over the face it washed a bright colour out towards white.
-
-All of this happens only in a frame with a glowing brick in view; any other frame draws straight into the window, as before, and the textures are let go after 240 frames without one. The software renderer never draws the halo: its four passes over the picture cost the processor more than they show. `--no-halo`, in the development version, leaves it out on a card too, to compare.
+The game also spreads a glowing brick's light round it as a soft halo, and casts its light on the bricks near it. Both are left out of the editor's view on purpose, as [scope.md](scope.md) explains.
 
 ### Metallic
 

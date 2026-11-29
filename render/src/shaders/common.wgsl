@@ -17,8 +17,6 @@ struct Globals {
     grid: vec4<f32>,
     // x: the time in seconds, which moves a hologram's stripes; fixed in
     // pictures drawn with no window, so that they are the same each time.
-    // y: 1 where glowing faces leave their share of halo in the picture's
-    // alpha for `post.wgsl` to spread, 0 where no halo is drawn.
     look: vec4<f32>,
 }
 

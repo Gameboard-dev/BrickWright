@@ -250,13 +250,10 @@ fn lit_fragment(in: Lit) -> @location(0) vec4<f32> {
             shown = plastic(in, given);
         }
     }
-    // A solid face hides what is behind it, so the picture's alpha is 1,
-    // less the share of halo where a halo is drawn (see `post.wgsl`,
-    // which leaves the alpha 1 again). The colour's alpha is the
-    // material's intensity, and written here it left a glowing brick half
-    // see-through in a screenshot.
-    let alpha = 1.0 - shown.halo * globals.look.y;
-    return vec4<f32>(sliced(shown.colour, in.local), alpha);
+    // A solid face hides what is behind it, so the picture's alpha is 1.
+    // The colour's alpha is the material's intensity, and written here it
+    // left a glowing brick half see-through in a screenshot.
+    return vec4<f32>(sliced(shown.colour, in.local), 1.0);
 }
 
 // The shadow map: the same faces seen from the sun, depth only.
