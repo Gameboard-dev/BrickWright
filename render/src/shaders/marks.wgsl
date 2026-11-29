@@ -7,7 +7,8 @@
 // is behind a brick, a pixel at a time, with the same arithmetic that
 // hides one brick behind another. Nothing is worked out per brick.
 //
-// `common.wgsl` is put before this file, for the globals.
+// `common.wgsl` is put before this file, for the globals and the sRGB
+// curve.
 
 // How far a mark is brought towards the eye before its depth is tested, in
 // microbricks. A mark lies on a face of its form, and must not be hidden
@@ -22,7 +23,8 @@ struct Mark {
     @location(0) start: vec4<f32>,
     // xyz: the other end. w: 1 for a ball, 0 for a flat line.
     @location(1) finish: vec4<f32>,
-    // Its colour, in linear light, and how opaque it is.
+    // Its colour as a screen shows it, in sRGB from 0 to 1, as a brick's
+    // is given, and how opaque it is.
     @location(2) colour: vec4<f32>,
 }
 
@@ -81,7 +83,10 @@ fn mark_vertex(@builtin(vertex_index) vertex: u32, mark: Mark) -> Drawn {
     let screen = (pixel / globals.grid.yz - 0.5) * vec2<f32>(2.0, -2.0);
     out.position = vec4<f32>(screen * clip.w, clip.z, clip.w);
     out.ends = vec4<f32>(start, finish);
-    out.colour = mark.colour;
+    // In linear light, as the picture is worked out, by the curve a
+    // brick's colour is read with, so a mark and a brick of one colour
+    // match.
+    out.colour = vec4<f32>(from_srgb(mark.colour.rgb), mark.colour.a);
     out.kind = vec2<f32>(mark.start.w, mark.finish.w);
     return out;
 }

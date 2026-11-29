@@ -2,6 +2,7 @@
 
 #![allow(dead_code)]
 
+use brickwright_core::brick::alpha;
 use brickwright_core::Brick;
 use brickwright_render::glam::Vec3;
 use brickwright_render::{Camera, Gpu, Offscreen, Renderer};
@@ -28,12 +29,6 @@ pub fn cube(min: [i32; 3], ext: [u16; 3], colour: [u8; 3]) -> Brick {
 pub fn made_of(brick: Brick, material: u8, intensity: u8) -> Brick {
     let [r, g, b, _] = brick.colour;
     Brick { material, colour: [r, g, b, alpha(intensity)], ..brick }
-}
-
-/// The alpha the editor keeps for an intensity from 0 to 10: 255 is 0 and
-/// 0 is 10, rounded (as `export::alpha` in the app).
-pub fn alpha(intensity: u8) -> u8 {
-    255 - ((intensity as u32 * 255 + 5) / 10) as u8
 }
 
 /// The picture `renderer` draws of what it holds, from `camera`, as rows

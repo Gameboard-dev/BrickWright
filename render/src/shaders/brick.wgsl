@@ -60,8 +60,8 @@ const LEFT_OUT = vec4<f32>(0.0, 0.0, -1.0, 1.0);
 
 // A material's intensity, from 0 to 10 as its slider in the panel has it,
 // from the colour's alpha byte, where the editor keeps it: 255 is 0 and 0
-// is 10, in tenths of the way, rounded (as `export::intensity` reads it).
-// For Glass and Translucent Plastic it is the transparency, for Glow the
+// is 10, in tenths of the way, rounded, as `brickwright_core::brick::intensity`
+// reads it. For Glass and Translucent Plastic it is the transparency, for Glow the
 // glow, for Metallic the reflectivity and for Hologram the opaqueness.
 // Plastic has none; its alpha is whatever a material it had before left.
 fn intensity_of(alpha: u32) -> f32 {
@@ -78,13 +78,6 @@ fn corner(face: vec4<u32>, vertex: u32) -> vec3<f32> {
 
 fn world(face: vec4<u32>, vertex: u32) -> vec3<f32> {
     return (tile.model * vec4<f32>(corner(face, vertex), 1.0)).xyz;
-}
-
-// The exact sRGB curve: https://www.w3.org/TR/css-color-4/#color-conversion-code
-fn from_srgb(c: vec3<f32>) -> vec3<f32> {
-    let low = c / 12.92;
-    let high = pow((c + 0.055) / 1.055, vec3<f32>(2.4));
-    return select(high, low, c <= vec3<f32>(0.04045));
 }
 
 struct Lit {

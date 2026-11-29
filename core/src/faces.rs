@@ -30,7 +30,7 @@
 //!
 //! The six directions share nothing, so each runs on its own thread.
 
-use crate::shape::{shape, CUBE, SLOPE};
+use crate::shape::{axes_of, shape, CUBE, SLOPE};
 use crate::Brick;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::sync::OnceLock;
@@ -99,8 +99,7 @@ impl Part {
     /// corner and size, and the face's corners in strip order, outward as a
     /// shape's are (see [`crate::shape::Face`]).
     pub fn face(&self) -> ([i32; 3], [u16; 3], [u8; 4]) {
-        let (axis, high) = ((self.side / 2) as usize, self.side % 2);
-        let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+        let (axis, high, u, v) = axes_of(self.side);
         let (mut min, mut ext) = ([0; 3], [1; 3]);
         min[axis] = self.plane - high as i32;
         (min[u], min[v]) = (self.rect[0], self.rect[1]);
@@ -115,7 +114,7 @@ impl Part {
         if self.half == WHOLE {
             return (min, ext, s);
         }
-        let out = high << axis | (self.half & 1) << u | (self.half >> 1) << v;
+        let out = (high as u8) << axis | (self.half & 1) << u | (self.half >> 1) << v;
         let [a, b, c] = match ring.iter().position(|&corner| corner == out) {
             Some(0) => [ring[1], ring[2], ring[3]],
             Some(1) => [ring[2], ring[3], ring[0]],
@@ -225,8 +224,7 @@ fn touched(rect: Rect, width: i32) -> impl Iterator<Item = ([i32; 2], Rect)> {
 /// For each brick, whether its `side` is not drawn whole, and the parts of
 /// glass sides drawn in its place.
 fn on_side(bricks: &[Brick], side: u8) -> Side {
-    let (axis, high) = ((side / 2) as usize, side % 2 == 1);
-    let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+    let (axis, high, u, v) = axes_of(side);
     // A brick's low or high side across the axis: its plane, and its
     // rectangle there.
     let face = |brick: &Brick, high: bool| {
@@ -348,9 +346,8 @@ fn half_on(brick: &Brick, side: u8) -> Option<u8> {
                     if face.full {
                         return Some(WHOLE);
                     }
-                    let (axis, high) = (side / 2, side as u8 % 2);
-                    let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
-                    let mut on_side = (0..8u8).filter(|c| c >> axis & 1 == high);
+                    let (axis, high, u, v) = axes_of(side as u8);
+                    let mut on_side = (0..8u8).filter(|c| c >> axis & 1 == high as u8);
                     let out = on_side.find(|c| !face.strip.contains(c))?;
                     Some(out >> u & 1 | (out >> v & 1) << 1)
                 });
@@ -384,14 +381,25 @@ fn covered(rect: Rect, rects: &[Rect]) -> bool {
         return true;
     }
     // A part that is not the whole has an edge inside it.
-    let edges =
-        within.iter().flat_map(|part| [(0, part[0]), (1, part[1]), (0, part[2]), (1, part[3])]);
-    let crossing = edges.into_iter().find(|&(a, at)| rect[a] < at && at < rect[a + 2]);
-    crossing.is_some_and(|(a, at)| {
-        let (mut low, mut high) = (rect, rect);
-        (low[a + 2], high[a]) = (at, at);
+    crossing(rect, within.iter().copied()).is_some_and(|cut| {
+        let [low, high] = split(rect, cut);
         covered(low, &within) && covered(high, &within)
     })
+}
+
+/// An edge of one of `rects` that crosses `rect`, as an axis (0 for u, 1
+/// for v) and a place: where `rect` can be cut so that each half has less
+/// of that rectangle's edge inside it.
+fn crossing(rect: Rect, rects: impl Iterator<Item = Rect>) -> Option<(usize, i32)> {
+    let edges = rects.flat_map(|r| [(0, r[0]), (1, r[1]), (0, r[2]), (1, r[3])]);
+    edges.into_iter().find(|&(a, at)| rect[a] < at && at < rect[a + 2])
+}
+
+/// `rect` cut in two across axis `a` at `at`: the low half, then the high.
+fn split(rect: Rect, (a, at): (usize, i32)) -> [Rect; 2] {
+    let (mut low, mut high) = (rect, rect);
+    (low[a + 2], high[a]) = (at, at);
+    [low, high]
 }
 
 /// What is left of a side on a rectangle once the pieces against it are
@@ -506,9 +514,7 @@ fn left(rect: Rect, side: Piece, pieces: &[Piece], remains: &mut Remains) -> Res
     if here.is_empty() {
         return Ok(Left::All);
     }
-    let edges =
-        here.iter().flat_map(|p| [(0, p.rect[0]), (1, p.rect[1]), (0, p.rect[2]), (1, p.rect[3])]);
-    if let Some(cut) = edges.into_iter().find(|&(a, at)| rect[a] < at && at < rect[a + 2]) {
+    if let Some(cut) = crossing(rect, here.iter().map(|p| p.rect)) {
         return both(rect, cut, side, &here, remains);
     }
     // Every piece now holds the whole of `rect`. Bit m of `halves` is set
@@ -569,13 +575,12 @@ fn rough(remains: &mut Remains) -> Result<Left, Rough> {
 /// together.
 fn both(
     rect: Rect,
-    (a, at): (usize, i32),
+    cut: (usize, i32),
     side: Piece,
     pieces: &[Piece],
     remains: &mut Remains,
 ) -> Result<Left, Rough> {
-    let (mut low, mut high) = (rect, rect);
-    (low[a + 2], high[a]) = (at, at);
+    let [low, high] = split(rect, cut);
     let found =
         [(low, left(low, side, pieces, remains)?), (high, left(high, side, pieces, remains)?)];
     match found.map(|(_, left)| left) {
@@ -597,9 +602,7 @@ fn whole(rect: Rect, side: Piece, remains: &mut Remains) -> Result<(), Rough> {
         On::Half(m) => add(remains, rect, m),
         On::Empty => Ok(()),
         On::Cut => {
-            let (a, at) = on_lattice(side, rect).ok_or(Rough)?;
-            let (mut low, mut high) = (rect, rect);
-            (low[a + 2], high[a]) = (at, at);
+            let [low, high] = split(rect, on_lattice(side, rect).ok_or(Rough)?);
             whole(low, side, remains)?;
             whole(high, side, remains)
         }
@@ -702,7 +705,7 @@ mod tests {
             assert!(found.parts.is_empty() && found.rough == 0, "no glass, no parts");
             for (i, (brick, bits)) in bricks.iter().zip(found.sides).enumerate() {
                 for side in 0..6u8 {
-                    let (axis, high) = ((side / 2) as usize, side % 2 == 1);
+                    let (axis, high, _, _) = axes_of(side);
                     let (mut lo, mut hi) = (brick.min, brick.max());
                     (lo[axis], hi[axis]) =
                         if high { (hi[axis], hi[axis] + 1) } else { (lo[axis] - 1, lo[axis]) };
@@ -856,9 +859,8 @@ mod tests {
         for (i, brick) in bricks.iter().enumerate().filter(|(_, b)| b.seen_through()) {
             for side in 0..6u8 {
                 let Some(half) = half_on(brick, side) else { continue };
-                let (axis, high) = ((side / 2) as usize, side % 2);
-                let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
-                let plane = if high == 1 { brick.max()[axis] } else { brick.min[axis] };
+                let (axis, high, u, v) = axes_of(side);
+                let plane = if high { brick.max()[axis] } else { brick.min[axis] };
                 let rect = [brick.min[u], brick.min[v], brick.max()[u], brick.max()[v]];
                 let cells =
                     (rect[0]..rect[2]).flat_map(|x| (rect[1]..rect[3]).map(move |y| (x, y)));
@@ -872,7 +874,7 @@ mod tests {
                         }
                         points += 1;
                         let mut p = [0; 3];
-                        p[axis] = plane as i64 * FINE * NUDGE + if high == 1 { 1 } else { -1 };
+                        p[axis] = plane as i64 * FINE * NUDGE + if high { 1 } else { -1 };
                         (p[u], p[v]) = (at.0 * NUDGE, at.1 * NUDGE);
                         let beyond = bricks.iter().enumerate().any(|(j, other)| {
                             let kind = !other.seen_through() || brick.one_kind_seen_through(other);

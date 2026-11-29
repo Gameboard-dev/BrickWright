@@ -178,6 +178,15 @@ mod tests {
         assert_eq!(bits.count_ones() as usize, through);
     }
 
+    /// Every intensity comes back from its alpha as it was set, and the
+    /// ends are where the game has them.
+    #[test]
+    fn an_intensity_survives_its_alpha() {
+        assert!((0..=MOST_INTENSE).all(|level| intensity(alpha(level)) == level));
+        assert_eq!((alpha(0), alpha(MOST_INTENSE)), (255, 0));
+        assert_eq!(intensity(128), 5);
+    }
+
     #[test]
     fn hostile_bytes_are_refused() {
         let good = Brick { min: [0; 3], ext: [1; 3], shape: 0xff, material: 0, colour: [0; 4] };
@@ -256,6 +265,24 @@ pub const LOOKS: [Look; MATERIALS] = [
     // Hologram: seen through, and its bands move.
     Look { seen_through: SeenThrough::Always, animated: true, ..PLAIN },
 ];
+
+/// A material's intensity runs from 0 to this, as its slider in the game
+/// does.
+pub const MOST_INTENSE: u8 = 10;
+
+/// A brick's intensity, kept in its colour's alpha: 255 is 0, which is
+/// glass not seen through at all, and 0 is [`MOST_INTENSE`]. So the
+/// intensity is the alpha's distance from 255 in tenths, rounded. The
+/// renderer's shader reads it the same way (`intensity_of` in
+/// `render/src/shaders/brick.wgsl`).
+pub fn intensity(alpha: u8) -> u8 {
+    (((255 - alpha as u32) * MOST_INTENSE as u32 + 127) / 255) as u8
+}
+
+/// The alpha that keeps an intensity (see [`intensity`]).
+pub fn alpha(intensity: u8) -> u8 {
+    255 - ((intensity.min(MOST_INTENSE) as u32 * 255 + 5) / MOST_INTENSE as u32) as u8
+}
 
 /// The look of a material by its place; plastic's for a place past the
 /// list, which nothing read from outside has (see [`MATERIALS`]).

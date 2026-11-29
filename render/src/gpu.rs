@@ -280,6 +280,33 @@ impl Gpu {
 /// [wgpu's documentation of it](https://docs.rs/wgpu/30.0.2/wgpu/struct.Features.html#associatedconstant.TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES).
 const ADAPTER_FORMATS: wgpu::Features = wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES;
 
+/// A picture on the card to draw into or read: a 2D texture of `size`
+/// pixels with `samples` samples a pixel and one level of detail, seen
+/// whole through the view returned (`view.texture()` is the texture).
+/// `also` is the other formats it may be seen in. Every picture the
+/// renderer makes is made here, so they differ only in what they are given.
+pub(crate) fn picture(
+    device: &wgpu::Device,
+    label: &str,
+    (width, height): (u32, u32),
+    format: wgpu::TextureFormat,
+    samples: u32,
+    usage: wgpu::TextureUsages,
+    also: &[wgpu::TextureFormat],
+) -> wgpu::TextureView {
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some(label),
+        size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: samples,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage,
+        view_formats: also,
+    });
+    texture.create_view(&Default::default())
+}
+
 /// An instance that looks for cards of these backends only.
 fn instance(backends: wgpu::Backends) -> wgpu::Instance {
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();

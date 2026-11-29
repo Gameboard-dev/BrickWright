@@ -15,7 +15,7 @@
 //! solid ones from back to front (see [`Renderer::draw_seen_through`]).
 
 use crate::camera::out_of_view;
-use crate::pipelines::{Pipelines, DEPTH, GLOBALS, TILE_BYTES};
+use crate::pipelines::{at, Pipelines, DEPTH, TILE_BYTES};
 use crate::tiles::{tiles, ALL_GROUPS, GROUPS};
 use crate::{Allowed, Graphics};
 use crate::{Camera, Gpu, Sun};
@@ -35,11 +35,10 @@ const SKY: wgpu::Color = wgpu::Color { r: 0.42, g: 0.60, b: 0.85, a: 1.0 };
 pub type Mark = [f32; 12];
 
 /// A line from `from` to `to` in the world, `width` pixels wide, of a
-/// colour as a screen shows it.
+/// colour as a screen shows it. The shader takes the colour into linear
+/// light as it takes a brick's (see `shaders/marks.wgsl`).
 pub fn line(from: Vec3, to: Vec3, width: f32, colour: [u8; 3]) -> Mark {
-    // The picture is worked out in linear light.
-    // https://en.wikipedia.org/wiki/SRGB#Transfer_function_(%22gamma%22)
-    let [r, g, b] = colour.map(|c| (c as f32 / 255.0).powf(2.2));
+    let [r, g, b] = colour.map(|c| c as f32 / 255.0);
     [from.x, from.y, from.z, width / 2.0, to.x, to.y, to.z, 0.0, r, g, b, 1.0]
 }
 
@@ -171,7 +170,7 @@ struct Targets {
     depth: wgpu::TextureView,
     /// What the passes drawn from the finished picture draw into and read,
     /// made the first time one is drawn (see `post.rs`).
-    post: Option<crate::post::Pictures>,
+    post: Option<crate::post::Picture>,
     /// Whether `depth` can be read as a texture, as reflections read it.
     readable: bool,
     /// What reflections are traced into (see `ssr.rs`), made the first
@@ -423,9 +422,10 @@ impl Renderer {
         }
         let mut bytes = vec![0u8; count * self.stride as usize];
         self.each_tile(|slot, set, tile| {
+            use at::tile::*;
+            let mut numbers = [0f32; ALL];
             let model = set.model * Mat4::from_translation(tile.origin);
-            let at = (slot * self.stride) as usize;
-            bytes[at..at + 64].copy_from_slice(bytemuck::cast_slice(&model.to_cols_array()));
+            numbers[MODEL..MODEL + 16].copy_from_slice(&model.to_cols_array());
             let slice = &set.slice;
             let planes = slice.planes.map(|plane| plane.unwrap_or(NO_PLANE));
             let (low, high, shaded) = match slice.shade {
@@ -436,13 +436,14 @@ impl Renderer {
             let rows = slice.rows.map_or([-1.0, 0.0, 1.0, 1.0], |rows| {
                 [rows.axis as f32, rows.low, rows.size, rows.parts as f32]
             });
-            let o = tile.origin;
-            let rest: [f32; 24] = [
-                set.glow, set.layer, 0.0, 0.0, o.x, o.y, o.z, 0.0, planes[0], planes[1], planes[2],
-                0.0, low.x, low.y, low.z, 0.0, high.x, high.y, high.z, shaded, rows[0], rows[1],
-                rows[2], rows[3],
-            ];
-            bytes[at + 64..at + 160].copy_from_slice(bytemuck::cast_slice(&rest));
+            numbers[GLOW..GLOW + 2].copy_from_slice(&[set.glow, set.layer]);
+            numbers[ORIGIN..ORIGIN + 3].copy_from_slice(&tile.origin.to_array());
+            numbers[PLANES..PLANES + 3].copy_from_slice(&planes);
+            numbers[SHADE_LOW..SHADE_LOW + 3].copy_from_slice(&low.to_array());
+            numbers[SHADE_HIGH..SHADE_HIGH + 4].copy_from_slice(&high.extend(shaded).to_array());
+            numbers[ROWS..ROWS + 4].copy_from_slice(&rows);
+            let at = (slot * self.stride) as usize;
+            bytes[at..at + 4 * ALL].copy_from_slice(bytemuck::cast_slice(&numbers));
         });
         gpu.queue.write_buffer(&self.slots.as_ref().expect("made above").buffer, 0, &bytes);
     }
@@ -624,20 +625,27 @@ impl Renderer {
         // The ground under the bricks is shadowed too, so the shadow map
         // takes it in.
         let low = low.min(Vec3::new(low.x, low.y, 0.0));
-        let mut globals = [0f32; GLOBALS];
-        globals[..16].copy_from_slice(&view_proj.to_cols_array());
-        globals[16..32].copy_from_slice(&self.sun.proj(low, high).to_cols_array());
-        globals[32..35].copy_from_slice(&self.sun.to_sun.to_array());
-        globals[36..52].copy_from_slice(&view_proj.inverse().to_cols_array());
-        globals[52..55].copy_from_slice(&camera.eye.to_array());
-        globals[56] = self.grid;
-        // The scene's own size: the picture's, or smaller in software.
+        // The scene's own size: the picture's, or smaller as `shrink` says.
         let inner = shrunk(size, self.graphics.shrink);
-        // Whether the shadow map is read: none is drawn without shadows.
-        globals[59] = self.graphics.shadows as u32 as f32;
-        (globals[57], globals[58]) = (inner.0 as f32, inner.1 as f32);
-        // The share of the minute the moving looks repeat in.
-        globals[60] = self.time.rem_euclid(MOVES_EVERY) / MOVES_EVERY;
+        let mut globals = [0f32; at::globals::ALL];
+        {
+            use at::globals::*;
+            globals[VIEW_PROJ..VIEW_PROJ + 16].copy_from_slice(&view_proj.to_cols_array());
+            let sun_proj = self.sun.proj(low, high).to_cols_array();
+            globals[SUN_PROJ..SUN_PROJ + 16].copy_from_slice(&sun_proj);
+            globals[TO_SUN..TO_SUN + 3].copy_from_slice(&self.sun.to_sun.to_array());
+            let from_clip = view_proj.inverse().to_cols_array();
+            globals[FROM_CLIP..FROM_CLIP + 16].copy_from_slice(&from_clip);
+            globals[EYE..EYE + 3].copy_from_slice(&camera.eye.to_array());
+            // Whether the shadow map is read: none is drawn without shadows.
+            let shadows = self.graphics.shadows as u32 as f32;
+            let grid = [self.grid, inner.0 as f32, inner.1 as f32, shadows];
+            globals[GRID..GRID + 4].copy_from_slice(&grid);
+            // The share of the minute the moving looks repeat in.
+            globals[LOOK] = self.time.rem_euclid(MOVES_EVERY) / MOVES_EVERY;
+            let sky = [self.sky.r, self.sky.g, self.sky.b, self.sky.a].map(|c| c as f32);
+            globals[SKY..SKY + 4].copy_from_slice(&sky);
+        }
         let eye = camera.eye;
         let reflecting = brick::having(|look| look.reflects);
         let reflect = self.in_view(reflecting, view_proj, eye);
@@ -686,21 +694,7 @@ impl Renderer {
             // averaged into `target`, which smooths the edges of bricks; or
             // in software, into a smaller scene that is then stretched.
             let view = |label, format, samples, usage| {
-                let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
-                    label: Some(label),
-                    size: wgpu::Extent3d {
-                        width: inner.0,
-                        height: inner.1,
-                        depth_or_array_layers: 1,
-                    },
-                    mip_level_count: 1,
-                    sample_count: samples,
-                    dimension: wgpu::TextureDimension::D2,
-                    format,
-                    usage,
-                    view_formats: &[],
-                });
-                texture.create_view(&Default::default())
+                crate::gpu::picture(&gpu.device, label, inner, format, samples, usage, &[])
             };
             let drawn = wgpu::TextureUsages::RENDER_ATTACHMENT;
             let samples = self.fixed.samples;
@@ -708,14 +702,7 @@ impl Renderer {
             let smaller = (inner != size).then(|| {
                 let usage = drawn | wgpu::TextureUsages::TEXTURE_BINDING;
                 let scene = view("smaller scene", self.fixed.format, 1, usage);
-                let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("upscale"),
-                    layout: &self.fixed.upscale_layout,
-                    entries: &[wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::TextureView(&scene),
-                    }],
-                });
+                let group = self.fixed.post.source(&gpu.device, &scene);
                 (scene, group)
             });
             let readable = reflect;
@@ -740,10 +727,10 @@ impl Renderer {
             (targets.post, targets.traced) = (None, None);
         }
         if reflect && targets.post.is_none() {
-            targets.post = Some(self.fixed.post.pictures(&gpu.device, self.fixed.format, inner));
+            targets.post = Some(self.fixed.post.picture(&gpu.device, self.fixed.format, inner));
         }
         if reflect && targets.traced.is_none() {
-            let picture = &targets.post.as_ref().expect("made above").picture;
+            let picture = &targets.post.as_ref().expect("made above").view;
             let traced = self.fixed.ssr.traced(&gpu.device, picture, &targets.depth, inner);
             targets.traced = Some(traced);
         }
@@ -752,8 +739,8 @@ impl Renderer {
         let scene = targets.smaller.as_ref().map_or(target, |(scene, _)| scene);
         // Where the solid faces are drawn: there, or first into a picture
         // that the reflections are drawn from.
-        let pictures = targets.post.as_ref().filter(|_| reflect);
-        let solid_into = pictures.map_or(scene, |pictures| &pictures.picture);
+        let picture = targets.post.as_ref().filter(|_| reflect);
+        let solid_into = picture.map_or(scene, |picture| &picture.view);
         // A pass into the scene, through the samples where there are some.
         // Only the averaged picture is kept unless `keep` says the samples
         // are drawn over afterwards.
@@ -824,11 +811,11 @@ impl Renderer {
             through
         };
         let mut through = Drawn::default();
-        if pictures.is_none() {
+        if picture.is_none() {
             through = draw_over(&mut pass);
         }
         drop(pass);
-        if let Some(pictures) = pictures {
+        if let Some(picture) = picture {
             // Only faces that reflect, in view, are drawn again.
             let sides = |set: &Set, tile: &Tile| match tile.materials & reflecting {
                 0 => 0,
@@ -844,7 +831,7 @@ impl Renderer {
                 color_attachments: &[Some(into_scene(wgpu::LoadOp::Clear(self.sky), over))],
                 ..Default::default()
             });
-            self.fixed.post.copy(&mut pass, pictures);
+            self.fixed.post.copy(&mut pass, picture);
             pass.set_pipeline(&ssr.shade);
             pass.set_bind_group(2, &self.fixed.shadow_group, &[]);
             pass.set_bind_group(3, &traced.shade_group, &[]);
@@ -882,9 +869,7 @@ impl Renderer {
                 })],
                 ..Default::default()
             });
-            pass.set_pipeline(&self.fixed.upscale);
-            pass.set_bind_group(0, group, &[]);
-            pass.draw(0..3, 0..1);
+            self.fixed.post.upscale(&mut pass, group);
         }
         solid + through
     }

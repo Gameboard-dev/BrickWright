@@ -23,7 +23,7 @@ pub fn merge(bricks: Vec<Brick>) -> Vec<Brick> {
 /// could join are next to each other, then runs are joined in one sweep:
 /// n log n for n bricks, whatever their arrangement.
 pub fn along(mut bricks: Vec<Brick>, axis: usize) -> Vec<Brick> {
-    let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
+    let (a, b) = crate::shape::across(axis);
     // Everything but the place and length along `axis`, then the place.
     let key = |k: &Brick| {
         (k.shape, k.colour, k.material, k.min[a], k.min[b], k.ext[a], k.ext[b], k.min[axis])

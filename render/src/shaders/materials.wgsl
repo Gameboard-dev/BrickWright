@@ -33,11 +33,7 @@ struct Lighting {
 // Plastic, and every material that has no look of its own yet: a matt
 // surface lit by the sun, the fill light and the sky.
 fn plastic(in: Lit, given: Lighting) -> Shown {
-    // A matt surface returns a light's strength times the cosine of its
-    // angle, over pi.
-    let sun = max(dot(in.normal, globals.to_sun.xyz), 0.0) * given.sun;
-    let fill = max(dot(in.normal, TO_FILL), 0.0);
-    var lit = in.colour.rgb * ((SUN * sun + FILL * fill) / 3.14159 + AMBIENT);
+    var lit = in.colour.rgb * matt(in.normal, given.sun);
     // A little darker underneath, as under an open sky.
     lit *= mix(0.72, 1.0, in.normal.z * 0.5 + 0.5);
     lit *= mix(1.0, LINE_SHADE, given.line);
@@ -105,7 +101,7 @@ fn specular(normal: vec3<f32>, to_eye: vec3<f32>, roughness: f32, f0: vec3<f32>)
     let nh = max(dot(normal, half_way), 0.0);
     let a = roughness * roughness;
     let a2 = a * a;
-    let facets = a2 / (3.14159 * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0));
+    let facets = a2 / (PI * pow(nh * nh * (a2 - 1.0) + 1.0, 2.0));
     let k = (roughness + 1.0) * (roughness + 1.0) / 8.0;
     // The model divides by 4 (n.l)(n.v) and takes n.l of the light; each
     // of Smith's two terms has its cosine above, so they cancel to this.

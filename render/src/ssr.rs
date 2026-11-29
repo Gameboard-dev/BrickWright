@@ -22,6 +22,8 @@
 //! On the software renderer each ray takes at most a third as many steps:
 //! each pixel there costs the processor time.
 
+use crate::pipelines::{layout, pipeline, texture_entry, Recipe};
+
 /// The format of the traced reflections: one every backend can draw into
 /// and filter, the web's and OpenGL's too.
 const TRACED_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
@@ -46,101 +48,45 @@ pub(crate) struct Traced {
     pub shade_group: wgpu::BindGroup,
 }
 
-/// The layouts the bricks' pipelines read, which these share.
-pub(crate) struct Shared<'a> {
-    pub globals: &'a wgpu::BindGroupLayout,
-    pub tile: &'a wgpu::BindGroupLayout,
-    pub shadow: &'a wgpu::BindGroupLayout,
-}
-
 impl Ssr {
-    /// The pipelines for pictures of `format` with `samples` samples a
-    /// pixel, from `source`: the bricks' shader with `ssr.wgsl` and the
-    /// depth file for that many samples.
-    pub fn new(
-        device: &wgpu::Device,
-        source: &'static str,
-        format: wgpu::TextureFormat,
-        samples: u32,
-        software: bool,
-        shared: Shared,
-    ) -> Ssr {
-        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("reflections"),
-            source: wgpu::ShaderSource::Wgsl(source.into()),
-        });
-        let entry = |binding, ty| wgpu::BindGroupLayoutEntry {
-            binding,
-            visibility: wgpu::ShaderStages::FRAGMENT,
-            ty,
-            count: None,
-        };
-        let texture = |sample_type, multisampled| wgpu::BindingType::Texture {
-            sample_type,
-            view_dimension: wgpu::TextureViewDimension::D2,
-            multisampled,
-        };
-        let depth = entry(1, texture(wgpu::TextureSampleType::Depth, samples > 1));
-        let layout = |label, entries: &[wgpu::BindGroupLayoutEntry]| {
-            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some(label),
-                entries,
-            })
-        };
+    /// The pipelines, made as `faces` makes the bricks' lit faces, from
+    /// its shader, which must be the bricks' shader with `ssr.wgsl` and the
+    /// depth file for its sample count; and from its target, its samples
+    /// and the layouts of what it reads, which these read too.
+    pub fn new(device: &wgpu::Device, faces: Recipe, software: bool) -> Ssr {
         let unfiltered = wgpu::TextureSampleType::Float { filterable: false };
+        let depth = texture_entry(1, wgpu::TextureSampleType::Depth, faces.samples > 1);
         let trace_layout =
-            layout("reflections trace", &[entry(0, texture(unfiltered, false)), depth]);
+            layout(device, "reflections trace", &[texture_entry(0, unfiltered, false), depth]);
         let shade_layout =
-            layout("reflections shade", &[depth, entry(2, texture(unfiltered, false))]);
-        let steps = if software { SOFTWARE_STEPS } else { STEPS };
-        let pipeline = |label, group: &wgpu::BindGroupLayout, fragment, target, samples| {
-            let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some(label),
-                bind_group_layouts: &[
-                    Some(shared.globals),
-                    Some(shared.tile),
-                    Some(shared.shadow),
-                    Some(group),
-                ],
-                immediate_size: 0,
-            });
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(label),
-                layout: Some(&layout),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some("reflecting_vertex"),
-                    compilation_options: Default::default(),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: 16,
-                        step_mode: wgpu::VertexStepMode::Instance,
-                        attributes: &wgpu::vertex_attr_array![0 => Uint32x4],
-                    })],
-                },
-                primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleStrip,
-                    cull_mode: Some(wgpu::Face::Back),
-                    ..Default::default()
-                },
-                depth_stencil: None,
-                multisample: wgpu::MultisampleState { count: samples, ..Default::default() },
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some(fragment),
-                    compilation_options: wgpu::PipelineCompilationOptions {
-                        constants: &[("steps", steps)],
-                        ..Default::default()
-                    },
-                    targets: &[Some(target)],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
-        };
-        let trace =
-            pipeline("reflections trace", &trace_layout, "trace_fragment", TRACED_FORMAT.into(), 1);
-        let shade =
-            pipeline("reflections shade", &shade_layout, "metal_fragment", format.into(), samples);
+            layout(device, "reflections shade", &[depth, texture_entry(2, unfiltered, false)]);
+        let steps = [("steps", if software { SOFTWARE_STEPS } else { STEPS })];
+        let target = faces.fragment.clone().expect("the faces are drawn in colour").1;
+        let groups = |own| [faces.groups[0], faces.groups[1], faces.groups[2], Some(own)];
+        let (trace_groups, shade_groups) = (groups(&trace_layout), groups(&shade_layout));
+        // Neither pass has a depth buffer: each pixel tests its own depth
+        // against the picture's (see the top of this file).
+        let reflecting =
+            Recipe { vertex: "reflecting_vertex", constants: &steps, depth: None, ..faces };
+        let trace = pipeline(
+            device,
+            Recipe {
+                label: "reflections trace",
+                groups: &trace_groups,
+                fragment: Some(("trace_fragment", TRACED_FORMAT.into())),
+                samples: 1,
+                ..reflecting.clone()
+            },
+        );
+        let shade = pipeline(
+            device,
+            Recipe {
+                label: "reflections shade",
+                groups: &shade_groups,
+                fragment: Some(("metal_fragment", target)),
+                ..reflecting
+            },
+        );
         Ssr { trace, shade, trace_layout, shade_layout }
     }
 
@@ -153,23 +99,9 @@ impl Ssr {
         depth: &wgpu::TextureView,
         size: (u32, u32),
     ) -> Traced {
-        let view = device
-            .create_texture(&wgpu::TextureDescriptor {
-                label: Some("reflections"),
-                size: wgpu::Extent3d {
-                    width: size.0.div_ceil(2),
-                    height: size.1.div_ceil(2),
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: TRACED_FORMAT,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                    | wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-            })
-            .create_view(&Default::default());
+        let half = (size.0.div_ceil(2), size.1.div_ceil(2));
+        let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
+        let view = crate::gpu::picture(device, "reflections", half, TRACED_FORMAT, 1, usage, &[]);
         let bind = |binding, resource| wgpu::BindGroupEntry { binding, resource };
         let group = |label, layout, entries: &[wgpu::BindGroupEntry]| {
             device.create_bind_group(&wgpu::BindGroupDescriptor {

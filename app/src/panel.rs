@@ -784,9 +784,8 @@ impl Panel {
     /// seen through where the material is one that is.
     #[cfg(not(target_arch = "wasm32"))]
     fn material(&mut self, ui: &mut egui::Ui, editor: &mut Editor, id: u32, colour: [u8; 4]) {
-        use crate::export::{
-            alpha, intensity, material_name, slider, MATERIALS, MOST_INTENSE, USUAL,
-        };
+        use crate::export::{material_name, slider, MATERIALS, USUAL};
+        use brickwright_core::brick::{alpha, intensity, MOST_INTENSE};
         let Some(was) = editor.document.get(id).map(|placed| placed.material) else { return };
         let name = |material: u8| {
             MATERIALS.get(material as usize).map_or(String::new(), |m| material_name(m.0))
