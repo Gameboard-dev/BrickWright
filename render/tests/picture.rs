@@ -168,3 +168,22 @@ fn moving_a_set_moves_its_picture_without_new_bricks() {
     renderer.remove(7);
     assert!(!red_at_centre(&mut renderer), "removed");
 }
+
+/// The picture is opaque wherever a brick is, of whatever material and
+/// intensity: a screenshot is a PNG with an alpha, and the colour's alpha,
+/// which is the material's intensity, once made a glowing brick half
+/// see-through there.
+#[test]
+fn every_material_leaves_the_picture_opaque() {
+    let gpu = gpu();
+    let camera = Camera::orbit(Vec3::ZERO, 0.5, 0.4, 60.0);
+    for material in 0..brickwright_core::brick::MATERIALS as u8 {
+        for alpha in [0, 127, 255] {
+            let brick = Brick { material, ..cube([-5; 3], [10; 3], [220, 20, 20]) };
+            let brick = Brick { colour: [220, 20, 20, alpha], ..brick };
+            let picture = picture(&gpu, &[brick], &seen(&[brick]), &camera, true);
+            let at = 4 * (SIZE.1 / 2 * SIZE.0 + SIZE.0 / 2) as usize;
+            assert_eq!(picture[at + 3], 255, "material {material}, alpha {alpha}");
+        }
+    }
+}

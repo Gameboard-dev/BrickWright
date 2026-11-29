@@ -67,9 +67,12 @@ impl Brick {
         }
     }
 
-    /// Whether other bricks can be seen through this one.
+    /// Whether other bricks can be seen through this one: it is of a
+    /// material that is seen through, at a transparency above 0. The alpha
+    /// alone does not say so, since the other materials keep their own
+    /// intensity there: a Glow brick at 5 has an alpha of 127, and is solid.
     pub fn is_glass(&self) -> bool {
-        self.colour[3] < 255
+        SEE_THROUGH.contains(&self.material) && self.colour[3] < 255
     }
 
     /// The brick as it is stored in a raw brick file: little-endian fields in
@@ -121,6 +124,24 @@ mod tests {
         assert_eq!(std::mem::size_of::<Brick>(), Brick::BYTES);
     }
 
+    /// Only a material that is seen through is, and only below full alpha:
+    /// the other materials keep their intensity in the alpha too.
+    #[test]
+    fn only_glass_and_translucent_plastic_are_seen_through() {
+        let brick = |material, alpha| Brick {
+            min: [0; 3],
+            ext: [1; 3],
+            shape: 0xff,
+            material,
+            colour: [9, 9, 9, alpha],
+        };
+        for material in 0..MATERIALS as u8 {
+            let through = SEE_THROUGH.contains(&material);
+            assert_eq!(brick(material, 127).is_glass(), through, "material {material}");
+            assert!(!brick(material, 255).is_glass(), "material {material} at full alpha");
+        }
+    }
+
     #[test]
     fn hostile_bytes_are_refused() {
         let good = Brick { min: [0; 3], ext: [1; 3], shape: 0xff, material: 0, colour: [0; 4] };
@@ -139,3 +160,18 @@ mod tests {
 /// the list of them that export has, which is this long, so anything read
 /// from outside, as a save is, must be under it.
 pub const MATERIALS: usize = 6;
+
+/// Each material by its place in that list (`app/src/export/mod.rs`,
+/// `MATERIALS`, whose test checks they agree). The renderer's shader has
+/// the same numbers (`render/src/shaders/brick.wgsl`, checked by a test
+/// in `render/src/pipelines.rs`).
+pub const PLASTIC: u8 = 0;
+pub const GLASS: u8 = 1;
+pub const TRANSLUCENT_PLASTIC: u8 = 2;
+pub const GLOW: u8 = 3;
+pub const METALLIC: u8 = 4;
+pub const HOLOGRAM: u8 = 5;
+
+/// The materials that are seen through. Their alpha is how opaque they
+/// are.
+pub const SEE_THROUGH: [u8; 2] = [GLASS, TRANSLUCENT_PLASTIC];

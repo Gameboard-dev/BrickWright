@@ -70,7 +70,9 @@ pub fn tiles(bricks: &[Brick], seen: &[u8]) -> Vec<Tile> {
             tile.groups[face.side as usize].push([
                 at[0] | at[1] << 6 | at[2] << 12 | corners << 18,
                 x | y << 16,
-                z,
+                // The material rides above the size: each material's look
+                // reads it, with its intensity from the colour's alpha.
+                z | (brick.material as u32) << 16,
                 u32::from_le_bytes(brick.colour),
             ]);
         }
@@ -115,8 +117,14 @@ mod tests {
         for face in &tile.faces {
             let at = [face[0] & 63, face[0] >> 6 & 63, face[0] >> 12 & 63];
             assert_eq!(at, [61, 6, 1]);
-            assert_eq!([face[1] & 0xffff, face[1] >> 16, face[2]], [100, 2, 40_000]);
+            assert_eq!([face[1] & 0xffff, face[1] >> 16, face[2] & 0xffff], [100, 2, 40_000]);
             assert_eq!(face[3].to_le_bytes(), ramp.colour);
+        }
+        // Each material reaches the card, over a size as large as it gets.
+        for material in 0..brickwright_core::brick::MATERIALS as u8 {
+            let brick = Brick { material, ext: [1, 1, u16::MAX], ..ramp };
+            let face = super::tiles(&[brick], &seen(&[brick]))[0].faces[0];
+            assert_eq!([face[2] & 0xffff, face[2] >> 16], [u16::MAX as u32, material as u32]);
         }
     }
 

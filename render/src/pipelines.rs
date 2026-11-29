@@ -386,3 +386,26 @@ impl Pipelines {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// The shader names each material by the number core gives it.
+    #[test]
+    fn the_shader_numbers_the_materials_as_core_does() {
+        use brickwright_core::brick::*;
+        let shader = include_str!("shaders/brick.wgsl");
+        let named = [
+            ("PLASTIC", PLASTIC),
+            ("GLASS", GLASS),
+            ("TRANSLUCENT_PLASTIC", TRANSLUCENT_PLASTIC),
+            ("GLOW", GLOW),
+            ("METALLIC", METALLIC),
+            ("HOLOGRAM", HOLOGRAM),
+        ];
+        assert_eq!(named.len(), MATERIALS);
+        for (name, number) in named {
+            let line = format!("const MATERIAL_{name} = {number}u;");
+            assert!(shader.contains(&line), "brick.wgsl lacks `{line}`");
+        }
+    }
+}

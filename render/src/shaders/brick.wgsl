@@ -7,8 +7,10 @@
 //   x: low corner of the box in its tile, 6 bits an axis; then the face's
 //      four corner numbers, 3 bits each, from bit 18
 //   y: size x in bits 0-15, size y in bits 16-31
-//   z: size z in bits 0-15
-//   w: colour, red in the low byte, sRGB
+//   z: size z in bits 0-15; the brick's material in bits 16-23, by its
+//      place in the game's list (the MATERIAL_ constants below)
+//   w: colour, red in the low byte, sRGB; in the alpha byte, the
+//      material's intensity (see `intensity_of`)
 //
 // `common.wgsl` is put before this file: the globals, the lights and the
 // shadow map.
@@ -33,6 +35,26 @@ struct Tile {
 }
 
 @group(1) @binding(0) var<uniform> tile: Tile;
+
+// The game's materials, by their place in its list: the numbers of
+// `brickwright_core::brick`, which a test in `pipelines.rs` checks these
+// against.
+const MATERIAL_PLASTIC = 0u;
+const MATERIAL_GLASS = 1u;
+const MATERIAL_TRANSLUCENT_PLASTIC = 2u;
+const MATERIAL_GLOW = 3u;
+const MATERIAL_METALLIC = 4u;
+const MATERIAL_HOLOGRAM = 5u;
+
+// A material's intensity, from 0 to 10 as its slider in the panel has it,
+// from the colour's alpha byte, where the editor keeps it: 255 is 0 and 0
+// is 10, in tenths of the way, rounded (as `export::intensity` reads it).
+// For Glass and Translucent Plastic it is the transparency, for Glow the
+// glow, for Metallic the reflectivity and for Hologram the opaqueness.
+// Plastic has none; its alpha is whatever a material it had before left.
+fn intensity_of(alpha: u32) -> f32 {
+    return f32(((255u - alpha) * 10u + 127u) / 255u);
+}
 
 fn corner(face: vec4<u32>, vertex: u32) -> vec3<f32> {
     let which = (face.x >> (18u + 3u * vertex)) & 7u;
@@ -66,6 +88,10 @@ struct Lit {
     @location(4) @interpolate(flat) glow: f32,
     // The point in its set's frame, for a slice.
     @location(5) local: vec3<f32>,
+    // The brick's material, one of the MATERIAL_ constants, and its
+    // intensity from 0 to 10 (see `intensity_of`).
+    @location(6) @interpolate(flat) material: u32,
+    @location(7) @interpolate(flat) intensity: f32,
 }
 
 @vertex
@@ -86,8 +112,11 @@ fn lit_vertex(@builtin(vertex_index) vertex: u32, @location(0) face: vec4<u32>) 
     // screen derivatives, which flip with the target's handedness.
     let a = world(face, 0u);
     out.normal = normalize(cross(world(face, 1u) - a, world(face, 2u) - a));
-    let rgba = vec4<f32>((vec4<u32>(face.w) >> vec4<u32>(0u, 8u, 16u, 24u)) & vec4<u32>(255u)) / 255.0;
+    let bytes = (vec4<u32>(face.w) >> vec4<u32>(0u, 8u, 16u, 24u)) & vec4<u32>(255u);
+    let rgba = vec4<f32>(bytes) / 255.0;
     out.colour = vec4<f32>(from_srgb(rgba.rgb), rgba.a);
+    out.material = (face.z >> 16u) & 255u;
+    out.intensity = intensity_of(bytes.w);
     // A triangle repeats its third corner as the strip's fourth.
     let triangle = ((face.x >> 24u) & 7u) == ((face.x >> 27u) & 7u);
     let across = f32(vertex & 1u);
@@ -192,7 +221,10 @@ fn lit_fragment(in: Lit) -> @location(0) vec4<f32> {
     lit *= mix(1.0, LINE_SHADE, line * (1.0 - small));
     let edge_on = 1.0 - abs(dot(in.normal, normalize(globals.eye.xyz - in.world)));
     lit += in.glow * (GLOW + GLOW_RIM * edge_on * edge_on);
-    return vec4<f32>(sliced(tone_map(lit), in.local), in.colour.a);
+    // A solid face hides what is behind it, so the picture's alpha is 1.
+    // The colour's alpha is the material's intensity, and written here it
+    // left a glowing brick half see-through in a screenshot.
+    return vec4<f32>(sliced(tone_map(lit), in.local), 1.0);
 }
 
 // The shadow map: the same faces seen from the sun, depth only.

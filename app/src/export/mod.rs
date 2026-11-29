@@ -356,6 +356,19 @@ mod tests {
             assert_eq!(made(material, alpha(7)).unwrap().1, 7);
         }
         assert!(made(MATERIALS.len() as u8, 255).is_err(), "no such material");
+        // Core and the renderer name each material by its place here.
+        use brickwright_core::brick as at;
+        let named = [
+            (at::PLASTIC, &PLASTIC),
+            (at::GLASS, &GLASS),
+            (at::TRANSLUCENT_PLASTIC, &TRANSLUCENT_PLASTIC),
+            (at::GLOW, &GLOW),
+            (at::METALLIC, &METALLIC),
+            (at::HOLOGRAM, &HOLOGRAM),
+        ];
+        assert!(named.iter().all(|(place, name)| MATERIALS[*place as usize].0 == *name));
+        let through = at::SEE_THROUGH.map(|m| MATERIALS[m as usize].0);
+        assert_eq!(through, [&GLASS, &TRANSLUCENT_PLASTIC]);
         // Every transparency comes back as it was set.
         assert!((0..=MOST_INTENSE).all(|level| intensity(alpha(level)) == level));
         assert!(slider(glass).is_some() && slider(0).is_none());

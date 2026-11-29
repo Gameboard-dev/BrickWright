@@ -263,9 +263,16 @@ mod tests {
         let tet = Brick { shape: 0x17, ..cube([0, 0, 1], [4, 4, 4]) };
         assert_eq!(seen(&[floor, tet])[0] >> 5 & 1, 1, "the floor's top, under a triangle");
 
-        let glass = Brick { colour: [0, 0, 255, 100], ..cube([0, 0, 1], [4, 4, 1]) };
+        let glass = Brick {
+            material: crate::brick::SEE_THROUGH[0],
+            colour: [0, 0, 255, 100],
+            ..cube([0, 0, 1], [4, 4, 1])
+        };
         let bits = seen(&[floor, glass]);
         assert_eq!(bits[0] >> 5 & 1, 1, "the floor's top, under glass");
         assert_eq!(bits[1] >> 4 & 1, 0, "the glass's underside, on the floor");
+        // A glowing brick keeps its intensity in its alpha, and is solid.
+        let glow = Brick { material: crate::brick::GLOW, ..glass };
+        assert_eq!(seen(&[floor, glow])[0] >> 5 & 1, 0, "the floor's top, under glow");
     }
 }
