@@ -68,6 +68,11 @@ pub(crate) struct Pipelines {
     pub tile_layout: wgpu::BindGroupLayout,
     pub shadow_view: wgpu::TextureView,
     pub shadow_group: wgpu::BindGroup,
+    /// What the shadow map is made with again (see
+    /// [`Pipelines::make_shadow_map`]), and its side as made.
+    shadow_layout: wgpu::BindGroupLayout,
+    shadow_sampler: wgpu::Sampler,
+    shadow_made: u32,
     /// Draw the ground plane: from above, and from beneath, where it is
     /// seen through and writes no depth.
     pub ground: [wgpu::RenderPipeline; 2],
@@ -406,33 +411,15 @@ impl Pipelines {
             layout: &globals_layout,
             entries: &[wgpu::BindGroupEntry { binding: 0, resource: globals.as_entire_binding() }],
         });
-        let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
-        // Without shadows the map is never drawn or read, but its group
-        // must still be bound: one texel, where the map would take 64 MiB.
-        let side = if graphics.shadows { SHADOW_SIZE } else { 1 };
-        let side = (side, side);
-        let shadow_view = crate::gpu::picture(device, "shadow map", side, DEPTH, 1, usage, &[]);
-        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+        let shadow_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("shadow map"),
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
             compare: Some(wgpu::CompareFunction::LessEqual),
             ..Default::default()
         });
-        let shadow_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("shadow map"),
-            layout: &shadow_layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: wgpu::BindingResource::TextureView(&shadow_view),
-                },
-                wgpu::BindGroupEntry {
-                    binding: 1,
-                    resource: wgpu::BindingResource::Sampler(&sampler),
-                },
-            ],
-        });
+        let side = Pipelines::shadow_side(graphics);
+        let (shadow_view, shadow_group) = shadow_map(device, &shadow_layout, &shadow_sampler, side);
         let reflections = if samples > 1 { REFLECTIONS_SAMPLES } else { REFLECTIONS_ONE };
         let ssr = crate::ssr::Ssr::new(
             device,
@@ -452,10 +439,58 @@ impl Pipelines {
             tile_layout,
             shadow_view,
             shadow_group,
+            shadow_layout,
+            shadow_sampler,
+            shadow_made: side,
             post: crate::post::Post::new(device, format, samples, graphics.shrink),
             ssr,
         }
     }
+
+    /// The shadow map's side, in texels, for `graphics`. Without shadows
+    /// the map is never drawn or read, but its group must still be bound:
+    /// one texel, where the map would take 64 MiB.
+    pub fn shadow_side(graphics: crate::Graphics) -> u32 {
+        if graphics.shadows {
+            SHADOW_SIZE
+        } else {
+            1
+        }
+    }
+
+    /// Makes the shadow map `side` texels square, unless it is already: one
+    /// texel lets the full map go while the window rests (see
+    /// `Renderer::rest`), and the full side makes it again.
+    pub fn make_shadow_map(&mut self, device: &wgpu::Device, side: u32) {
+        if side != self.shadow_made {
+            (self.shadow_view, self.shadow_group) =
+                shadow_map(device, &self.shadow_layout, &self.shadow_sampler, side);
+            self.shadow_made = side;
+        }
+    }
+}
+
+/// A shadow map `side` texels square and the group that binds it.
+fn shadow_map(
+    device: &wgpu::Device,
+    layout: &wgpu::BindGroupLayout,
+    sampler: &wgpu::Sampler,
+    side: u32,
+) -> (wgpu::TextureView, wgpu::BindGroup) {
+    let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
+    let view = crate::gpu::picture(device, "shadow map", (side, side), DEPTH, 1, usage, &[]);
+    let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("shadow map"),
+        layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&view),
+            },
+            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(sampler) },
+        ],
+    });
+    (view, group)
 }
 
 #[cfg(test)]

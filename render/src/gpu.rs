@@ -203,6 +203,13 @@ impl Gpu {
                 // promises every card, 1 and 4 samples a pixel, whatever the
                 // card offers (see `samples`).
                 required_features: adapter.features() & ADAPTER_FORMATS,
+                // Memory is taken from the system in blocks of 8 to 64 MiB,
+                // not 128 to 256 MiB: a block is given back only once all
+                // in it is let go, and the last block is kept, so with the
+                // larger blocks a window resting in the background (see
+                // `Renderer::rest`) gave back nothing it let go.
+                // https://docs.rs/wgpu/30.0.2/wgpu/enum.MemoryHints.html
+                memory_hints: wgpu::MemoryHints::MemoryUsage,
                 ..Default::default()
             })
             .await

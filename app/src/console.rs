@@ -24,6 +24,8 @@ enum Takes {
     Size,
     /// This word.
     Word(&'static str),
+    /// On or off, or nothing.
+    Switch,
 }
 
 /// The commands: each word, and what follows it. `/set_preview`, which
@@ -35,6 +37,7 @@ const COMMANDS: &[(&str, Takes)] = &[
     ("gridcount", Takes::Nothing),
     ("debug", Takes::Word("grids")),
     ("clear", Takes::Nothing),
+    ("rest", Takes::Switch),
     #[cfg(feature = "dev")]
     ("set_preview", Takes::Nothing),
     ("help", Takes::Nothing),
@@ -65,6 +68,9 @@ pub enum Asked {
     Clear,
     /// The list of commands.
     Help,
+    /// Whether the window rests in the background (see [`crate::rest`]):
+    /// switched on or off, or with nothing, only said.
+    Rest(Option<bool>),
     /// The selected form's box is shown, for the place its kind's picture
     /// is taken from to be chosen (see [`crate::previews`]).
     #[cfg(feature = "dev")]
@@ -92,6 +98,7 @@ pub fn parse(line: &str, selected: Option<&Placed>) -> Result<Asked, String> {
             return wrong(match takes {
                 Takes::Axis => "axis",
                 Takes::Word(_) => "word",
+                Takes::Switch => "switch",
                 _ => "size",
             })
         }
@@ -103,6 +110,10 @@ pub fn parse(line: &str, selected: Option<&Placed>) -> Result<Asked, String> {
         (Takes::Axis, Some("y")) => 1,
         (Takes::Axis, Some("z")) => 2,
         (Takes::Axis, _) => return wrong("axis"),
+        (Takes::Switch, None) => return Ok(Asked::Rest(None)),
+        (Takes::Switch, Some("on")) => return Ok(Asked::Rest(Some(true))),
+        (Takes::Switch, Some("off")) => return Ok(Asked::Rest(Some(false))),
+        (Takes::Switch, Some(_)) => return wrong("switch"),
         (Takes::Size, None) => return Ok(Asked::Grid(None)),
         (Takes::Size, Some(size)) => {
             return match size.parse::<u32>() {
@@ -146,6 +157,8 @@ pub enum Done {
     Grid(Option<u32>),
     /// Grids are to be looked into, or no longer (see [`Asked::Debug`]).
     Debug,
+    /// Resting is to be switched, or only said (see [`Asked::Rest`]).
+    Rest(Option<bool>),
     /// The place a picture is taken from is to be chosen on the selected
     /// form's box (see [`Asked::SetPreview`]).
     #[cfg(feature = "dev")]
@@ -181,6 +194,14 @@ impl Console {
             self.log.push(text::console("hint"));
         }
         (self.open, self.line, self.unfocused) = (true, String::new(), true);
+    }
+
+    /// Writes an answer under the last line entered, for a command whose
+    /// answer is known only to whoever carries it out (see [`Done`]).
+    pub fn say(&mut self, said: String) {
+        self.log.push(said);
+        let over = self.log.len().saturating_sub(KEPT);
+        self.log.drain(..over);
     }
 
     /// The console, at the top left of `view`. Enter carries the line out
@@ -286,6 +307,7 @@ impl Console {
             }
             Ok(Asked::Grid(size)) => Ok(Done::Grid(size)),
             Ok(Asked::Debug) => Ok(Done::Debug),
+            Ok(Asked::Rest(on)) => Ok(Done::Rest(on)),
             Ok(Asked::Clear) => {
                 self.log.clear();
                 Ok(Done::Said(self.line.clone()))
@@ -374,6 +396,7 @@ fn help() -> String {
             Takes::Nothing => "",
             Takes::Axis => " x|y|z",
             Takes::Size => " [size]",
+            Takes::Switch => " [on|off]",
             Takes::Word(word) => return format!("/{name} {word}: {}", text::console(name)),
         };
         format!("/{name}{after}: {}", text::console(name))
@@ -442,6 +465,12 @@ mod tests {
         // The grid: shown or hidden, or shown with cells of a size.
         assert_eq!(parse("/brickcount", None), Ok(Asked::Count(false)));
         assert_eq!(parse("/gridcount", None), Ok(Asked::Count(true)));
+        assert_eq!(parse("/rest", None), Ok(Asked::Rest(None)));
+        assert_eq!(parse("/rest ON", None), Ok(Asked::Rest(Some(true))));
+        assert_eq!(parse("/rest off", None), Ok(Asked::Rest(Some(false))));
+        for line in ["/rest maybe", "/rest on off", "/rest 1"] {
+            assert!(parse(line, None).unwrap_err().contains("on or off"), "{line}");
+        }
         assert_eq!(parse("/grid", None), Ok(Asked::Grid(None)));
         assert_eq!(parse("/grid 2", None), Ok(Asked::Grid(Some(2))));
         for line in ["/grid 0", "/grid -3", "/grid two", "/grid 2 2", "/grid 99999"] {

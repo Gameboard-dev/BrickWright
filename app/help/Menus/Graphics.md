@@ -33,3 +33,9 @@ The button at the foot of the menu sets each setting to what suits this computer
 - **Drawing on the processor:** No smoothing, so that drawing keeps up.
 
 In every case the view is drawn at full size, frames wait for the screen, and shadows are on wherever they come out right.
+
+## Resting in the background
+
+While you use another window, such as the game's, the editor rests: it frees the graphics card memory it draws with, about 160 MB in a window 1600 by 900, so that the other program has it. The window still shows its last picture, and anything that moves in it, such as a hologram's bands, stands still until you come back. While the editor is minimised it draws nothing, and after a minute it also frees its bricks on the graphics card. Coming back draws the view again at once; for a very large build the first picture can take a fifth of a second.
+
+Type **/rest off** in the console to keep everything on the graphics card while you work elsewhere, and **/rest on** to rest again. **/rest** alone says which it is.

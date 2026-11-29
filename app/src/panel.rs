@@ -94,6 +94,9 @@ pub struct Panel {
     /// The messages shown over the foot of the view: what was done, why
     /// something could not be, and what the program had to give up.
     pub notices: crate::notices::Notices,
+    /// Whether the window rests in the background (see [`crate::rest`]):
+    /// on unless `--no-rest` said otherwise, and switched by `/rest`.
+    pub rest: bool,
     /// Whether the place the selected form's picture is taken from is
     /// being chosen on its box (see [`crate::previews`]).
     #[cfg(feature = "dev")]
@@ -123,6 +126,7 @@ impl Default for Panel {
             new_grid: false,
             whole: false,
             debug: false,
+            rest: true,
             selecting: false,
             slicing: false,
             last_grid: None,
@@ -301,6 +305,14 @@ impl Panel {
             Some(Done::Grid(Some(size))) => self.grid = (size, true),
             Some(Done::Grid(None)) => self.grid = (self.grid.0.max(1), !self.grid.1),
             Some(Done::Debug) => self.debug = !self.debug,
+            // Switched if asked, and said either way.
+            Some(Done::Rest(on)) => {
+                self.rest = on.unwrap_or(self.rest);
+                self.console.say(match self.rest {
+                    true => crate::text::console("rest_on"),
+                    false => crate::text::console("rest_off"),
+                });
+            }
             None => {}
         }
         self.notices.show(ctx, view);

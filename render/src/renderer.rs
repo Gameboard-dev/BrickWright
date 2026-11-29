@@ -373,6 +373,22 @@ impl Renderer {
         }
     }
 
+    /// Lets go of what the card holds only to draw: the pictures a frame is
+    /// drawn into and the shadow map, which the next frame makes again. With
+    /// `bricks`, every set's bricks go too, and each set must be given again
+    /// ([`Renderer::set_bricks`]) to be drawn. For a window at rest in the
+    /// background (`app/src/rest.rs`).
+    pub fn rest(&mut self, gpu: &Gpu, bricks: bool) {
+        self.targets = None;
+        self.fixed.make_shadow_map(&gpu.device, 1);
+        self.shadows_stale = true;
+        if bricks {
+            self.sets.clear();
+            self.slots = None;
+            self.slots_stale = true;
+        }
+    }
+
     /// Moves or turns set `id` without giving its bricks again.
     pub fn set_model(&mut self, id: u32, model: Mat4) {
         if let Some(set) = self.sets.get_mut(&id) {
@@ -637,6 +653,8 @@ impl Renderer {
         if std::mem::take(&mut self.slots_stale) {
             self.fill_slots(gpu);
         }
+        // The shadow map at its full size again, after a rest let it go.
+        self.fixed.make_shadow_map(&gpu.device, Pipelines::shadow_side(self.graphics));
         let remake_shadows = std::mem::take(&mut self.shadows_stale);
         if remake_shadows {
             self.held_bounds = self.bounds();

@@ -13,7 +13,8 @@ use brickwright_render::{Gpu, Offscreen, Renderer};
 use std::time::Instant;
 
 pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
-    if options.screenshot.is_none() && options.bench().is_none() && !options.claude {
+    let measures = options.bench().is_some() || options.rest_test();
+    if options.screenshot.is_none() && !measures && !options.claude {
         return Ok(());
     }
     let gpu = pollster::block_on(Gpu::hidden(options.software()))
@@ -76,6 +77,10 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
     if let Some(frames) = options.bench() {
         bench(&gpu, &mut renderer, &mut shell, options.size, frames, options.panel)?;
     }
+    #[cfg(feature = "dev")]
+    if options.rest_test() {
+        rest_test(&gpu, &mut renderer, &mut shell, options.size, options.panel)?;
+    }
     if options.claude {
         // Port 0 takes any free port, and the line printed says which.
         let (port, calls) = mcp::serve(options.port, options.no_secret, || ())?;
@@ -115,42 +120,15 @@ fn bench(
     panel: bool,
 ) -> Result<(), String> {
     let target = Offscreen::new(gpu, size);
-    let mut frame = |shell: &mut Shell| -> Result<(f64, Drawn), String> {
-        let start = Instant::now();
-        let mut encoder = gpu.device.create_command_encoder(&Default::default());
-        let asked = shell.frame(
-            gpu,
-            renderer,
-            &mut encoder,
-            crate::shell::Views { scene: &target.view, panel: &target.plain },
-            size,
-            // The window's size, as a window gives it: without it egui
-            // lays the panel out on a screen 10000 points tall.
-            egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    egui::Pos2::ZERO,
-                    egui::vec2(size.0 as f32, size.1 as f32),
-                )),
-                ..Default::default()
-            },
-            0.0,
-            panel,
-        );
-        let sent = gpu.queue.submit([encoder.finish()]);
-        gpu.device
-            .poll(wgpu::PollType::Wait { submission_index: Some(sent), timeout: None })
-            .map_err(|e| text::words!("card", "unfinished_frame", why = e))?;
-        Ok((start.elapsed().as_secs_f64() * 1000.0, asked.drawn))
-    };
     // The first frames make the shadow map and warm the driver.
     for _ in 0..3 {
-        frame(shell)?;
+        timed_frame(gpu, renderer, shell, &target, panel)?;
     }
     let mut times = Vec::with_capacity(frames as usize);
     let mut most = Drawn::default();
     for _ in 0..frames {
         shell.turn(std::f32::consts::TAU / frames as f32);
-        let (ms, drawn) = frame(shell)?;
+        let (ms, drawn) = timed_frame(gpu, renderer, shell, &target, panel)?;
         times.push(ms);
         if drawn.faces > most.faces {
             most = drawn;
@@ -177,5 +155,87 @@ fn bench(
         draws = most.draws
     );
     println!("{fullest}");
+    Ok(())
+}
+
+/// Draws one frame into `target`, as the window draws it, and waits for the
+/// card to finish it: how long that took in milliseconds, and what it drew.
+#[cfg(feature = "dev")]
+fn timed_frame(
+    gpu: &Gpu,
+    renderer: &mut Renderer,
+    shell: &mut Shell,
+    target: &Offscreen,
+    panel: bool,
+) -> Result<(f64, Drawn), String> {
+    let start = Instant::now();
+    let size = target.size;
+    let mut encoder = gpu.device.create_command_encoder(&Default::default());
+    let asked = shell.frame(
+        gpu,
+        renderer,
+        &mut encoder,
+        crate::shell::Views { scene: &target.view, panel: &target.plain },
+        size,
+        // The window's size, as a window gives it: without it egui lays
+        // the panel out on a screen 10000 points tall.
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(size.0 as f32, size.1 as f32),
+            )),
+            ..Default::default()
+        },
+        0.0,
+        panel,
+    );
+    let sent = gpu.queue.submit([encoder.finish()]);
+    gpu.device
+        .poll(wgpu::PollType::Wait { submission_index: Some(sent), timeout: None })
+        .map_err(|e| text::words!("card", "unfinished_frame", why = e))?;
+    Ok((start.elapsed().as_secs_f64() * 1000.0, asked.drawn))
+}
+
+/// How long `--rest-test` holds each state, in seconds: long enough for
+/// Windows' counters of graphics memory to be read in it.
+#[cfg(feature = "dev")]
+const REST_HOLD: u64 = 5;
+
+/// Measures resting in the background (see [`crate::rest`]) with no window,
+/// through the code the window rests with: draws a frame as the window
+/// does, then holds each state for [`REST_HOLD`] seconds, saying when it
+/// begins so that the process's graphics memory can be read meanwhile, and
+/// after each rest times the first frame, which makes again what was let go.
+#[cfg(feature = "dev")]
+fn rest_test(
+    gpu: &Gpu,
+    renderer: &mut Renderer,
+    shell: &mut Shell,
+    size: (u32, u32),
+    panel: bool,
+) -> Result<(), String> {
+    let target = Offscreen::new(gpu, size);
+    for _ in 0..3 {
+        timed_frame(gpu, renderer, shell, &target, panel)?;
+    }
+    let (awake, _) = timed_frame(gpu, renderer, shell, &target, panel)?;
+    let hold = |state: &str| {
+        // What was let go is given back to the system once the card is done.
+        let _ = gpu.device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+        let (pid, seconds) = (std::process::id(), REST_HOLD);
+        println!(
+            "{}",
+            text::words!("run", "rest_state", state = state, seconds = seconds, pid = pid)
+        );
+        std::thread::sleep(std::time::Duration::from_secs(REST_HOLD));
+    };
+    hold("awake");
+    for (state, bricks) in [("inactive", false), ("minimised", true)] {
+        shell.rest(gpu, renderer, bricks);
+        hold(state);
+        let (ms, _) = timed_frame(gpu, renderer, shell, &target, panel)?;
+        let (ms, awake) = (format!("{ms:.1}"), format!("{awake:.1}"));
+        println!("{}", text::words!("run", "rest_back", state = state, ms = ms, awake = awake));
+    }
     Ok(())
 }

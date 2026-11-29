@@ -3,10 +3,14 @@
 //!
 //! A frame is drawn only in answer to an event: input, a resize, or the
 //! panel asking for another (a drag still going, or an animation of its
-//! own). A window nobody touches draws nothing.
+//! own), or something in view that moves, as a hologram's bands do (see
+//! [`crate::pace`]). A window nobody touches, with nothing moving in it,
+//! draws nothing.
 
 use crate::args::Options;
 use crate::editor::Editor;
+use crate::pace::{Pace, Way};
+use crate::rest::{Freed, Rest};
 use crate::shell::Shell;
 use crate::text;
 use brickwright_render::{wgpu, Gpu, Renderer};
@@ -81,9 +85,15 @@ pub struct Live {
     input: egui_winit::State,
     options: Options,
     last_frame: Instant,
-    /// When the window opened: what moves, as a hologram's stripes, moves
-    /// with the time since.
-    opened: Instant,
+    /// The pace of frames while something in view moves, as a hologram's
+    /// bands do, and the time they show it at.
+    pace: Pace,
+    /// How long the screen the window is on takes to refresh, in seconds.
+    refresh: f64,
+    /// When the next frame is due, if one is and is not drawn at once.
+    due: Option<Instant>,
+    /// How the window is seen, for resting in the background.
+    rest: Rest,
     frames: u32,
     /// Where MCP calls arrive, if the server was asked for.
     #[cfg(not(target_arch = "wasm32"))]
@@ -120,6 +130,7 @@ impl Live {
         let renderer = Renderer::new(&gpu, format);
         #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
         let mut shell = Shell::new(&gpu, format, editor, options.view);
+        shell.panel.rest = !options.no_rest;
         // A large form being resized must not hold the window still.
         #[cfg(not(target_arch = "wasm32"))]
         shell.stage.in_background();
@@ -141,6 +152,7 @@ impl Live {
             None,
         );
         crate::log("info", &text::words!("run", "card", card = gpu.name));
+        let refresh = refresh(&window);
         // What was given up to draw at all is said, and stays said.
         for words in crate::shell::given_up(&gpu, &renderer) {
             crate::log("warn", &words);
@@ -157,16 +169,28 @@ impl Live {
             input,
             options,
             last_frame: Instant::now(),
-            opened: Instant::now(),
+            pace: Pace::new(Instant::now()),
+            refresh,
+            due: None,
+            rest: Rest::new(Instant::now()),
             frames: 0,
             #[cfg(not(target_arch = "wasm32"))]
             calls: None,
         })
     }
 
-    fn resize(&mut self, size: PhysicalSize<u32>) {
-        (self.config.width, self.config.height) = (size.width.max(1), size.height.max(1));
-        self.surface.configure(&self.gpu.device, &self.config);
+    /// Fits the surface to the window's new size. A minimised window's size
+    /// is 0, and its surface is left as it was: it keeps the last frame
+    /// drawn, which the system shows as the window comes back until a new
+    /// one is drawn. A size that has not changed changes nothing, unless
+    /// `again` (the surface was lost).
+    fn resize(&mut self, size: PhysicalSize<u32>, again: bool) {
+        let fitted = (size.width.max(1), size.height.max(1));
+        let zero = size.width == 0 || size.height == 0;
+        if again || !zero && fitted != (self.config.width, self.config.height) {
+            (self.config.width, self.config.height) = fitted;
+            self.surface.configure(&self.gpu.device, &self.config);
+        }
     }
 
     /// Answers every MCP call that is waiting. Returns whether one of them
@@ -202,8 +226,19 @@ impl Live {
         let now = Instant::now();
         let seconds = (now - self.last_frame).as_secs_f32();
         self.last_frame = now;
-        // The renderer takes it round the minute what moves repeats in.
-        self.renderer.time = (now - self.opened).as_secs_f32();
+        // A frame at every refresh where the card waits for the screen;
+        // otherwise on a timer, at the screen's rate on a card, and slower
+        // on the processor (see `SOFTWARE_RATE`).
+        let vsync = self.shell.graphics.vsync && self.options.vsync();
+        (self.pace.way, self.pace.period) = match (self.gpu.software(), vsync) {
+            (false, true) => (Way::Screen, self.refresh),
+            (false, false) => (Way::Timer, self.refresh),
+            (true, _) => {
+                let refreshes = (SOFTWARE_RATE * self.refresh).recip().round().max(1.0);
+                (Way::Timer, self.refresh * refreshes)
+            }
+        };
+        self.renderer.time = self.pace.time_at(now);
         let spinning = self.options.spin() || self.options.smoke();
         if spinning {
             self.shell.turn(0.3 * seconds.min(0.1));
@@ -213,7 +248,7 @@ impl Live {
             Current::Success(texture) | Current::Suboptimal(texture) => texture,
             // The window changed under the surface: fit it again and retry.
             Current::Outdated | Current::Lost => {
-                self.resize(self.window.inner_size());
+                self.resize(self.window.inner_size(), true);
                 return Some(Duration::ZERO);
             }
             // Nothing to draw to just now (minimised, covered, slow): skip.
@@ -245,7 +280,7 @@ impl Live {
         self.input.handle_platform_output(&self.window, asked.platform);
         // Waiting for the screen, as the Graphics menu says, unless the
         // program was told not to.
-        let mode = match self.shell.graphics.vsync && self.options.vsync() {
+        let mode = match vsync {
             true => wgpu::PresentMode::AutoVsync,
             false => wgpu::PresentMode::AutoNoVsync,
         };
@@ -257,12 +292,51 @@ impl Live {
         self.window.pre_present_notify();
         self.gpu.queue.present(texture);
         self.frames += 1;
+        let now = Instant::now();
+        self.rest.drew(now);
         if spinning {
-            Some(Duration::ZERO)
-        } else {
-            asked.next
+            return Some(Duration::ZERO);
+        }
+        // A window at rest draws on time for nothing: only a frame wanted at
+        // once, as a build finishing in the background wants, is drawn.
+        if !self.rest.timed(self.shell.panel.rest) {
+            return asked.next.filter(|next| next.is_zero());
+        }
+        // Something in view moves: the next frame is due at the pace's
+        // next step, or sooner if the panel wants one sooner.
+        match asked.drawn.moving() {
+            true => {
+                let step = self.pace.wait(now);
+                Some(asked.next.map_or(step, |next| next.min(step)))
+            }
+            false => asked.next,
         }
     }
+
+    /// Lets go of what resting says is due by now, and says when to look
+    /// again: the earlier of that and the next frame due.
+    fn rest(&mut self, now: Instant) -> Option<Instant> {
+        let on = self.shell.panel.rest;
+        if let Some(freed) = self.rest.due(on, now) {
+            self.shell.rest(&self.gpu, &mut self.renderer, freed == Freed::Bricks);
+        }
+        [self.due, self.rest.next(on)].into_iter().flatten().min()
+    }
+}
+
+/// About how many frames a second are drawn on the processor while
+/// something moves: a whole number of the screen's refreshes apart, so that
+/// each frame is shown for as long as the one before. A frame of a hologram
+/// sphere with the panel at 1600 by 900 took WARP 16 ms, and drawing 15 a
+/// second kept 2.4 of the processor's threads busy, 15% of a 16-thread
+/// processor. Every refresh of a 60 Hz screen would take four times that.
+const SOFTWARE_RATE: f64 = 15.0;
+
+/// How long the screen the window is on takes to refresh, in seconds: 60
+/// times a second where the system doesn't say, as in a browser.
+fn refresh(window: &Window) -> f64 {
+    let millihertz = window.current_monitor().and_then(|screen| screen.refresh_rate_millihertz());
+    1000.0 / millihertz.filter(|&mhz| mhz >= 1000).unwrap_or(60_000) as f64
 }
 
 struct App {
@@ -320,6 +394,11 @@ impl App {
         if live.options.smoke() && live.frames >= SMOKE_FRAMES {
             return;
         }
+        // A minimised window at rest draws nothing.
+        live.due = None;
+        if !live.rest.draws(live.shell.panel.rest) {
+            return;
+        }
         let next = live.frame();
         if live.options.smoke() && live.frames == SMOKE_FRAMES {
             let ms = format!("{:.2}", live.shell.frame_ms);
@@ -327,14 +406,12 @@ impl App {
             return event_loop.exit();
         }
         // The loop sleeps until something happens, or until the next frame
-        // is due: a tooltip appears a moment after the pointer comes to
-        // rest, when nothing else is happening.
+        // is due (see `about_to_wait`): a tooltip appears a moment after the
+        // pointer comes to rest, when nothing else is happening.
         match next {
             Some(wait) if wait.is_zero() => live.window.request_redraw(),
-            Some(wait) => {
-                event_loop.set_control_flow(ControlFlow::WaitUntil(Instant::now() + wait))
-            }
-            None => event_loop.set_control_flow(ControlFlow::Wait),
+            Some(wait) => live.due = Some(Instant::now() + wait),
+            None => {}
         }
     }
 }
@@ -409,22 +486,32 @@ impl ApplicationHandler<Wake> for App {
         }
     }
 
-    /// The time a frame was due at has come: it is drawn.
+    /// The time a frame was due at has come: it is drawn. The loop also
+    /// wakes for resting (see `about_to_wait`), which draws nothing.
     fn new_events(&mut self, _: &ActiveEventLoop, cause: winit::event::StartCause) {
         if let (winit::event::StartCause::ResumeTimeReached { .. }, Some(live)) =
-            (cause, &self.live)
+            (cause, &mut self.live)
         {
-            live.window.request_redraw();
+            if live.due.is_some_and(|due| due <= Instant::now()) {
+                live.due = None;
+                live.window.request_redraw();
+            }
         }
     }
 
     /// The self-test's window is not shown, and a window that is not shown
     /// is never asked to redraw, so its frames are drawn from here.
+    /// Otherwise, before the loop sleeps, what resting says is due is let
+    /// go, and the loop sleeps until the next frame is due or resting has
+    /// more to let go, whichever is first.
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         if self.options.smoke() {
             event_loop.set_control_flow(ControlFlow::Poll);
-            self.draw(event_loop);
+            return self.draw(event_loop);
         }
+        let Some(live) = &mut self.live else { return };
+        let wake = live.rest(Instant::now());
+        event_loop.set_control_flow(wake.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
@@ -432,7 +519,14 @@ impl ApplicationHandler<Wake> for App {
         match &event {
             WindowEvent::CloseRequested => return event_loop.exit(),
             WindowEvent::RedrawRequested => return self.draw(event_loop),
-            WindowEvent::Resized(size) => live.resize(*size),
+            WindowEvent::Resized(size) => {
+                live.rest.sized(size.width == 0 || size.height == 0, Instant::now());
+                live.resize(*size, false);
+            }
+            WindowEvent::Focused(focused) => live.rest.focused(*focused, Instant::now()),
+            WindowEvent::Occluded(hidden) => live.rest.hidden(*hidden, Instant::now()),
+            // Taken to another screen, which may refresh at another rate.
+            WindowEvent::Moved(_) => live.refresh = refresh(&live.window),
             // A prefab or a world dropped on the window is opened.
             #[cfg(not(target_arch = "wasm32"))]
             WindowEvent::DroppedFile(file) if crate::export::open::takes(file) => {

@@ -185,6 +185,12 @@ pub struct Stage {
     shown: BTreeMap<u32, Shown>,
     /// The backdrop's bricks and faces, once it has been looked at.
     backdrop: Option<(usize, usize)>,
+    /// Which sides of the backdrop's bricks can be seen, kept so that it
+    /// is given again quickly after a rest (see [`Stage::forget`]).
+    backdrop_seen: Option<brickwright_core::faces::Seen>,
+    /// Set when the card has let go of every brick: each form, and the
+    /// backdrop, are given again at the next sync.
+    forgotten: bool,
     /// Where forms are built, if not in place.
     #[cfg(not(target_arch = "wasm32"))]
     builder: Option<Builder>,
@@ -275,8 +281,11 @@ impl Stage {
             changes.extend(grid.map(|grid| show(&mut self.shown, built, grid)));
         }
         // The backdrop is given once, and again if a file opened added to it.
+        let forgotten = std::mem::take(&mut self.forgotten);
         if self.backdrop.is_none_or(|(bricks, _)| bricks != editor.backdrop.len()) {
-            self.backdrop = Some((editor.backdrop.len(), 0));
+            (self.backdrop, self.backdrop_seen) = (Some((editor.backdrop.len(), 0)), None);
+            changes.push(Change::Backdrop);
+        } else if forgotten {
             changes.push(Change::Backdrop);
         }
         let gone: Vec<u32> =
@@ -284,6 +293,11 @@ impl Stage {
         for id in gone {
             let bodies = self.shown.remove(&id).map_or(0, |shown| 1 + shown.parts.len());
             changes.push(Change::Gone(id, bodies));
+        }
+        // Every form still shown, after the card let go of their bricks, as
+        // it is shown now: one still being built is given when it is.
+        if forgotten {
+            changes.extend(self.shown.keys().map(|&id| Change::Built(id, 0)));
         }
         for (placed, grid) in &staged {
             let grid = *grid;
@@ -316,8 +330,8 @@ impl Stage {
             match *change {
                 Change::Backdrop if !editor.backdrop.is_empty() => {
                     let bricks = &editor.backdrop;
-                    let faces =
-                        renderer.set_bricks(gpu, BACKDROP, bricks, &seen(bricks), Mat4::IDENTITY);
+                    let sides = self.backdrop_seen.get_or_insert_with(|| seen(bricks));
+                    let faces = renderer.set_bricks(gpu, BACKDROP, bricks, sides, Mat4::IDENTITY);
                     self.backdrop = Some((bricks.len(), faces));
                 }
                 Change::Backdrop => {}
@@ -356,6 +370,12 @@ impl Stage {
             renderer.set_slice(set(*id, 0), sliced.map_or(Slice::default(), |(_, slice)| slice));
         }
         !changes.is_empty()
+    }
+
+    /// The card has let go of every brick ([`Renderer::rest`]): the next
+    /// sync gives each form, and the backdrop, again.
+    pub fn forget(&mut self) {
+        self.forgotten = true;
     }
 
     /// How many bricks are shown, and how many faces the card was given.
@@ -566,6 +586,18 @@ mod tests {
         assert_eq!(kinds(stage.refresh(&editor)), ["built"]);
         editor.apply(Command::Remove { id: 0 }).unwrap();
         assert_eq!(kinds(stage.refresh(&editor)), ["gone"]);
+        // After the card lets go of every brick, all that is shown is given
+        // again, once, and nothing that is gone.
+        editor.apply(Command::Undo).unwrap();
+        assert_eq!(kinds(stage.refresh(&editor)), ["built"]);
+        editor.apply(Command::Redo).unwrap();
+        stage.forget();
+        assert_eq!(kinds(stage.refresh(&editor)), ["backdrop", "gone"]);
+        editor.apply(Command::Undo).unwrap();
+        stage.refresh(&editor);
+        stage.forget();
+        assert_eq!(kinds(stage.refresh(&editor)), ["backdrop", "built"]);
+        assert!(stage.refresh(&editor).is_empty());
     }
 
     /// A form carried in is shown with the document's forms, on the grid

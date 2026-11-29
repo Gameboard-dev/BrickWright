@@ -188,6 +188,7 @@ Some things are done too seldom to need a button, so they are typed instead. Pre
 | `/gridcount` | Says how many grids the build goes to the game as. |
 | `/debug grids` | Turns on or off a way to see grids: point at a form, and every form on its grid glows white, with a frame round the grid. |
 | `/clear` | Wipes what was typed and answered. |
+| `/rest`, `/rest on`, `/rest off` | Says whether the editor rests in the background, or switches it on or off for as long as the editor is open (see [usage.md](usage.md#resting-in-the-background)). |
 | `/help` | Lists the commands. |
 
 The development version has one more, `/set_preview`, described under [How it is put together](#how-it-is-put-together).
@@ -260,7 +261,7 @@ Each row gives a setting's key, its kind and range, its usual value, and when th
 
 **One frame for every use.** The window and hidden mode draw the same frame, in [app/src/shell.rs](../app/src/shell.rs), so a screenshot taken with no window shows exactly what the window would. The pieces the interface is drawn with are in [app/src/ui/mod.rs](../app/src/ui/mod.rs), and the small part of Markdown that tooltips and help pages use is in [app/src/ui/written.rs](../app/src/ui/written.rs). Notices go through [app/src/notices.rs](../app/src/notices.rs), and long work through [app/src/task.rs](../app/src/task.rs).
 
-**Drawing only when needed.** The window sleeps until something happens, or until egui asks for a frame, as when a tooltip is due ([app/src/window.rs](../app/src/window.rs)). A key held down sends no events of its own, so while a key that flies the camera is down, the next frame is drawn at once. The window is shown once its first frame is drawn. Opening the graphics card takes most of a second, nearly all of it in the driver, so a window shown sooner would only be blank.
+**Drawing only when needed.** The window sleeps until something happens, or until egui asks for a frame, as when a tooltip is due ([app/src/window.rs](../app/src/window.rs)). A key held down sends no events of its own, so while a key that flies the camera is down, the next frame is drawn at once. While a hologram is in view, frames are drawn at the screen's pace ([app/src/pace.rs](../app/src/pace.rs), explained in [renderer.md](renderer.md#hologram)). While another window is in use or the window is minimised, it rests ([app/src/rest.rs](../app/src/rest.rs), explained in [usage.md](usage.md#resting-in-the-background)). The window is shown once its first frame is drawn. Opening the graphics card takes most of a second, nearly all of it in the driver, so a window shown sooner would only be blank.
 
 **What a form starts as.** Each form starts with its table's usual values, except where its preview in [app/assets/previews.json](../app/assets/previews.json) says otherwise, and its picture in the Add list is drawn as the preview says ([app/src/previews.rs](../app/src/previews.rs), [app/src/thumbs.rs](../app/src/thumbs.rs)). A preview holds the settings that differ from the table, and which way the camera looks at the form for its picture: from the middle of a face, an edge or a corner of its box, written as `[x, y, z]` with each -1, 0 or 1. The torus is a circle whose preview makes it a round tube:
 
