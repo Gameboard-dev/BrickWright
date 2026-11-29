@@ -408,6 +408,43 @@ mod tests {
         }
     }
 
+    /// Every list, in the help's pages and in the repository's docs, has a
+    /// blank line before each of its items: a loose list, which GitHub and
+    /// the help window both space. Lines in fenced code are not lists.
+    #[test]
+    fn every_list_is_spaced() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        let mut files: Vec<(String, String)> = ["README.md", "CONTRIBUTING.md", "SECURITY.md"]
+            .iter()
+            .map(|name| (name.to_string(), std::fs::read_to_string(root.join(name)).unwrap()))
+            .collect();
+        for entry in std::fs::read_dir(root.join("docs")).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|e| e == "md") {
+                files.push((path.display().to_string(), std::fs::read_to_string(&path).unwrap()));
+            }
+        }
+        files.extend(NOTES.iter().map(|(name, words)| (name.to_string(), words.to_string())));
+        let item = |line: &str| {
+            let line = line.trim_start();
+            let numbered = line
+                .split_once(". ")
+                .is_some_and(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+            line.starts_with("- ") || line.starts_with("* ") || numbered
+        };
+        for (name, words) in &files {
+            let (mut fenced, mut before) = (false, "");
+            for (at, line) in words.lines().enumerate() {
+                if line.trim_start().starts_with("```") {
+                    fenced = !fenced;
+                } else if !fenced && item(line) {
+                    assert!(before.trim().is_empty(), "{name}, line {}: {line}", at + 1);
+                }
+                before = line;
+            }
+        }
+    }
+
     /// Every page file under `app/help` is in the table, so that none is
     /// written and then never shown.
     #[test]

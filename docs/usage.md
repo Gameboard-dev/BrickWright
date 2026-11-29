@@ -1,144 +1,330 @@
 # Using Brickwright
 
-```sh
-brickwright [arguments]
+This page lists everything Brickwright can be told when it starts, and every mouse action and key in its view. `brickwright --help` prints this page in the terminal.
+
+Run with nothing after its name, Brickwright opens its window on one cube. Words after its name, such as `--scene sphere`, are launch arguments: they choose what it starts with, or have it do one job without a window. All sizes and places are in microbricks, the smallest step of Brickadia's grid.
+
+## Running it from a terminal
+
+The examples on this page start with `brickwright`. Type the program's full path in its place unless the system finds it by that name.
+
+On Windows, in PowerShell, put `&` and the quoted path first. Add `| Out-String` to see what it prints: Brickwright is a windowed program, and PowerShell doesn't wait for one otherwise.
+
+```powershell
+& "C:\Users\you\Apps\Brickwright\brickwright.exe" --help | Out-String
 ```
 
-Run with no arguments, Brickwright opens its window on one cube. `brickwright --help` prints this page.
+On macOS, the program is inside the app:
 
-All sizes and places are in microbricks.
+```sh
+/Applications/Brickwright.app/Contents/MacOS/brickwright --help
+```
+
+On Linux, the `.deb` package puts it where the system finds it by name:
+
+```sh
+brickwright --help
+```
 
 ## Launch arguments
 
-| Argument | What it does |
-|---|---|
-| `--scene <what>` | What to start with. See the table below. Without it, the editor starts on a cube 17 microbricks each way. |
-| `--size <w>x<h>` | The size of the window, or of hidden pictures, in pixels. Default 1600x900. |
-| `--view <turn>,<tilt>,<distance>` | Where the camera starts: degrees round the scene, degrees above the ground, and the distance, where 1 just fits the scene in. Default 35,30,1. |
-| `--copy` | Puts the scene on the clipboard as a prefab, to paste in Brickadia with Ctrl+V. In the window, Ctrl+C does the same for what is selected. |
-| `--save-world <name>` | Saves the scene as a Brickadia world of that name. The editor's ground is the game's ground. The panel's Save as World button does the same. |
-| `--replace` | With `--save-world`: writes over a world of that name. |
-| `--claude` | Starts the MCP server, so that an AI model such as Claude can drive the editor: add and change forms, look at pictures of it, and close it. It listens on this computer only, at `http://127.0.0.1:<port>/mcp`, and every request must carry the secret the editor keeps in the system's store for secrets (see [mcp.md](mcp.md)). Without `--claude` there is no server. |
-| `--no-secret` | With `--claude`: starts the MCP server open, with no secret, for a computer only you use. The log warns about it each time. See [mcp.md](mcp.md) for what that lets in. |
-| `--mcp-headers` | Prints the header an AI model's client sends to the MCP server, `{"Authorization": "Bearer <secret>"}`, and stops: for Claude Code's `headersHelper`. Makes the secret the first time. |
-| `--port <n>` | The port `--claude` listens on. Default 7878. 0 takes any free port, and the port taken is printed. |
-| `--hidden` | Opens no window. Needs `--screenshot`, `--copy`, `--save-world` or `--claude` (or `--bench` in a build for development). |
-| `--screenshot <file>` | With `--hidden`: draws one frame and writes it as a PNG. |
-| `--panel` | With `--screenshot`: shows the panel over the scene, as the window does. Without it the picture is the scene alone. |
-| `--help`, `-h` | Prints this page. |
+### What to start with
+
+- `--scene <what>`: The form or file to start with, as the Scenes section below writes it. Without it, the editor starts on a cube 17 microbricks each way.
+
+- `--view <turn>,<tilt>,<distance>`: Where the camera starts. The turn is in degrees round the scene, the tilt in degrees above the ground, and a distance of 1 just fits the scene in. The default is `35,30,1`.
+
+- `--size <width>x<height>`: The window's size in pixels, or the picture's in hidden mode. The default is `1600x900`.
+
+### Sending a build to Brickadia
+
+- `--copy`: Puts the scene on the clipboard as a prefab, to paste in Brickadia with Ctrl+V. In the window, Ctrl+C does the same for the selected forms. The clipboard is reached on Windows only; elsewhere the prefab file is written and its path printed (see [export.md](export.md)).
+
+- `--save-world <name>`: Saves the scene as a Brickadia world of that name. The panel's Save as World button does the same.
+
+- `--replace`: With `--save-world`, lets the save write over a world of the same name. Without it, a name that is taken is refused.
+
+### Working with no window
+
+- `--hidden`: Opens no window. It needs a job: `--screenshot`, `--copy`, `--save-world` or `--claude`.
+
+- `--screenshot <file>`: With `--hidden`, draws one frame and writes it as a PNG file.
+
+- `--panel`: With `--screenshot`, draws the panel over the scene, as the window shows it. Without it, the picture is the scene alone.
+
+### Letting Claude drive the editor
+
+These are explained in [mcp.md](mcp.md).
+
+- `--claude`: Starts the MCP server, so that an AI model such as Claude can drive the editor. The server listens on this computer only, at `http://127.0.0.1:<port>/mcp`, and refuses any request without the secret that the editor keeps in the system's store for secrets. Without `--claude` there is no server.
+
+- `--port <n>`: The port `--claude` listens on. The default is 7878. `0` takes any free port, and the port taken is printed.
+
+- `--no-secret`: With `--claude`, starts the server with no secret, for a computer only you use. It warns about this each time.
+
+- `--mcp-headers`: Prints the header Claude Code sends to the server, `{"Authorization":"Bearer <secret>"}`, and stops. Claude Code runs it to get the secret. It makes the secret the first time.
+
+### Help
+
+- `--help`, `-h`: Prints this page.
+
+### Examples
+
+A picture of a sphere, with no window:
+
+```sh
+brickwright --hidden --scene sphere:48x48x48 --screenshot sphere.png
+```
+
+A ring put on the clipboard, ready to paste in the game:
+
+```sh
+brickwright --hidden --scene circle:30x5x6 --copy
+```
+
+A world named My hall, written over one of that name if there is one:
+
+```sh
+brickwright --hidden --scene cube:40x30x12 --save-world "My hall" --replace
+```
 
 ## Scenes
 
-A cube, a circle, a torus, an arch, a spline, a Bézier path, a pyramid, a cone, a sphere or a revolve is a form to edit. A form is written as its name, then its settings in the order of its form's table (see [editor.md](editor.md)): numbers joined by `x`, and a word such as `pointed` or `tube` set off by colons. A form named alone, or with settings left off the end, starts as the panel's Add list starts it, which for some forms differs from the table. A path to a raw brick file shows its bricks beside the forms, for measuring and testing.
+`--scene` takes a form's name, then its settings in the order of its form's table (see [editor.md](editor.md)). Numbers in a row are joined by `x`, and a word, such as `pointed` or `tube`, is set off by colons. A form named alone, or with settings left off the end, starts as the panel's Add list starts it. A wrong value is refused with a message that writes out the form's settings in order.
 
-| `--scene` | What it is |
-|---|---|
-| `cube` | A cube 7 microbricks each way, as the Add list starts one. |
-| `cube:17x4x9` | A cube of that size along x, y and z. |
-| `circle` | A ring of radius 17, 5 thick and 4 deep, lying flat. |
-| `circle:24x4x4` | A ring of that radius, thickness and depth. |
-| `circle:24x4x4x14x0` | The same stretched 14 further along x, and 0 along y: an oval. |
-| `circle:24x12x12x0x0:tube` | A torus: the last word is the cross-section of the band, `none`, `tube` (a round tube) or `bands` (stepped bands). |
-| `torus` | A torus of radius 10 whose tube is 5 across. |
-| `torus:24x8x8x14x0` | A torus of that radius, thickness and depth, stretched 14 further along x. |
-| `arch` | A round arch 40 wide and 30 high: a half circle on legs 10 long. |
-| `arch:pointed:40x40x0x4x6` | An arch of that kind, span, rise, length of legs, thickness and depth. The kinds are `curved` and `pointed`. |
-| `arch:curved:40x20x10x4x6:1` | A half circle on legs 10 long, filled (`1`) or open (`0`). |
-| `arch:curved:40x30x0x4x6x0x80` | A curved arch with full shoulders: the last number is its fullness, from 0 (a parabola) through 50 (the round arch) to 100 (upright sides under a flatter head). The 0 before it is for not filled. |
-| `arch:curved:40x30x0x10x12x0x50:bands` | The same arch with a thicker band in stepped bands: the last word is the cross-section, `none`, `tube` or `bands`. |
-| `spline` | A band 8 thick and 1 deep, as a footpath is, along a curve drawn towards six control points, round two bends. |
-| `spline:4x4x1x1:none:3x-20x0x50x0x20x90x20x0x50` | Thickness, depth, closed (`1`) or open, filled or not, the cross-section (`none`, `tube` or `bands`), the number of points, then each point's x, y and pull (0 to 100, 50 for an even pull): here a filled loop by three points, the second pulling the curve close. |
-| `bezier` | A Bézier path 8 thick, through four anchors, round two bends. |
-| `bezier:6x2x0x0:none:2x-20x0x0x0x0x20x20x0x0x20x0x0` | Thickness, depth, closed or open, filled or not, the cross-section, the number of anchors, then for each anchor its x and y, where the handle the curve arrives by is from it (x, y), and where the handle it leaves by is. |
-| `pyramid` | A hollow pyramid 24 by 24 at its base and 20 high. |
-| `pyramid:square:25x17x12x0` | A solid pyramid of that base and height. The first setting is its kind, `square` or `triangle`. |
-| `pyramid:square:24x24x16x1` | A pyramid 24 by 24 and 16 high, hollow: the last number is 1 for hollow and 0 for solid. |
-| `cone` | A cone 26 across and 26 high. |
-| `cone:48x48x32x1` | A cone 48 across and 32 high, hollow: the last number is 1 for hollow and 0 for solid. |
-| `pyramid:triangle:48x42x30` | A hollow pyramid on a triangle with sides of 48, 30 high. The middle number is set from the first. It is hollow because the Add list starts a pyramid hollow; `x0` on the end makes it solid. |
-| `sphere` | A sphere 16 across: a radius of 8. |
-| `sphere:48x32x24` | A sphere of those sizes along x and y and that height. |
-| `sphere:120x120x120x1x6` | A hollow sphere with a wall 6 thick: the last two numbers are 1 for hollow and the wall's thickness. |
-| `sphere:64x64x64x0x4x0x65536x0x65536x0x32768` | A dome: after hollow and thickness come the cuts, each a block as six numbers: where it begins and ends along x, then y, then z, in 65536ths of the form's size. This block is the whole ball along x and y and its lower half along z, which is cut away and leaves the upper half, a dome. Every form ends with eight such blocks, and all zeros is no block. In the editor the Box Cut tool makes them. |
-| `revolve` | A vase that is a wall 8 thick, with a belly, a neck and a lip. |
-| `revolve:30x0x21x12x14x22x0x44` | A revolve through four control points in turn, each a distance from the axis and then a height. Here a bell. |
-| `revolve:0x30x16x4x30x7x36x12` | A hat: a crown on the axis, a brim that dips to 4 high and turns up to 12 at its rim. |
-| `revolve:8x2x22x32x13x48x21x60x0` | A solid vase, with a belly, a neck and a lip: the 0 after the points is for not hollow. With `1` and a number after it, a wall of that thickness. |
-| `<path>` | A raw brick file (`.bwraw`). |
+A cube:
+
+- `cube`: A cube 7 microbricks each way, as the Add list starts one.
+
+- `cube:17x4x9`: A cube 17 along x, 4 along y and 9 high.
+
+A circle, an ellipse and a torus. A circle's settings are its radius, its band's thickness and depth, how much further it stretches along x and along y, and its cross-section: `none`, `tube` (a round tube) or `bands` (stepped bands).
+
+- `circle`: A ring of radius 17, 5 thick and 4 deep, lying flat.
+
+- `circle:24x4x4`: A ring of radius 24, 4 thick and 4 deep.
+
+- `circle:24x4x4x14x0`: The same ring stretched 14 further along x, which makes an oval.
+
+- `circle:24x12x12x0x0:tube`: A torus, a ring whose band is a round tube.
+
+- `torus`: A torus of radius 10 whose tube is 5 across.
+
+- `torus:24x8x8x14x0`: A torus of radius 24, 8 thick and 8 deep, stretched 14 further along x.
+
+An arch. Its settings are its kind (`curved` or `pointed`), span, rise, length of legs, thickness, depth, filled (`1`) or open (`0`), and for a curved arch its fullness, then its cross-section.
+
+- `arch`: A round arch 40 wide and 30 high.
+
+- `arch:pointed:40x40x0x4x6`: A pointed arch 40 wide and 40 high, 4 thick and 6 deep.
+
+- `arch:curved:40x20x10x4x6:1`: A half circle on legs 10 long, filled.
+
+- `arch:curved:40x30x0x4x6x0x80`: A curved arch with full shoulders. Fullness runs from 0, a parabola, through 50, the round arch, to 100, upright sides under a flatter head.
+
+- `arch:curved:40x30x0x10x12x0x50:bands`: A round arch whose thicker band is built in stepped bands.
+
+A spline and a Bézier path, which are bands along a curve:
+
+- `spline`: A band 8 thick and 1 deep, like a footpath, along a curve drawn towards six control points.
+
+- `spline:4x4x1x1:none:3x-20x0x50x0x20x90x20x0x50`: Thickness 4, depth 4, closed (`1`), filled (`1`), no cross-section, then 3 points, each written as its x, its y and its pull (0 to 100, where 50 is an even pull). This is a filled loop, the second point pulling the curve close.
+
+- `bezier`: A Bézier path 8 thick, through four anchors, round two bends.
+
+- `bezier:6x2x0x0:none:2x-20x0x0x0x0x20x20x0x0x20x0x0`: Thickness 6, depth 2, open, not filled, no cross-section, then 2 anchors. Each anchor is written as its x and y, then where the handle the curve arrives by is from it (x, y), then where the handle it leaves by is (x, y).
+
+A pyramid and a cone. The last number is 1 for hollow and 0 for solid.
+
+- `pyramid`: A hollow pyramid 24 by 24 at its base and 20 high.
+
+- `pyramid:square:25x17x12x0`: A solid pyramid on a base 25 by 17, 12 high. Its kind is `square` or `triangle`.
+
+- `pyramid:square:24x24x16x1`: A hollow pyramid 24 by 24 and 16 high.
+
+- `pyramid:triangle:48x42x30`: A hollow pyramid on a triangle with sides of 48, 30 high. The middle number is set from the first. It is hollow because the Add list starts a pyramid hollow; `x0` on the end makes it solid.
+
+- `cone`: A cone 26 across and 26 high.
+
+- `cone:48x48x32x1`: A hollow cone 48 across and 32 high.
+
+A sphere. Its settings are its sizes along x and y and its height, hollow (`1`) or not, the wall's thickness, and then its cuts.
+
+- `sphere`: A sphere 16 across.
+
+- `sphere:48x32x24`: An ellipsoid 48 by 32 and 24 high.
+
+- `sphere:120x120x120x1x6`: A hollow sphere with a wall 6 thick.
+
+- `sphere:64x64x64x0x4x0x65536x0x65536x0x32768`: A dome. After hollow and thickness come the cuts, which the editor's Box Cut tool makes. Each cut is a block of six numbers: where it begins and ends along x, then y, then z, in 65536ths of the form's size. This block takes in the whole ball along x and y and its lower half along z, so the lower half is cut away and the upper half is left. Every form can have eight cuts, and a block of zeros is no cut.
+
+A revolve, which is an outline turned round an upright axis. Its settings are four control points, each a distance from the axis and then a height, then hollow (`1`) or solid (`0`), and for a hollow one the wall's thickness.
+
+- `revolve`: A vase, a wall 8 thick, with a belly, a neck and a lip.
+
+- `revolve:30x0x21x12x14x22x0x44`: A bell.
+
+- `revolve:0x30x16x4x30x7x36x12`: A hat, with its crown on the axis and a brim that dips to 4 high and turns up to 12 at its rim.
+
+- `revolve:8x2x22x32x13x48x21x60x0`: A solid vase.
+
+A file:
+
+- `<path>`: A raw brick file (`.bwraw`), whose bricks are shown beside the forms, for measuring and testing (see [building.md](building.md)).
+
+## Environment variables
+
+An environment variable is a setting that the system hands to every program started from where it is set. Brickwright reads these:
+
+- `BRICKWRIGHT_WORLDS`: The folder Save as World writes worlds to. Without it, worlds go in Brickadia's own folder, `%LOCALAPPDATA%\Brickadia\Saved\Worlds`, which Brickwright knows on Windows only. On macOS and Linux, Save as World needs this variable.
+
+- `BRICKWRIGHT_MCP_TOKEN`: The MCP server's secret, where the system has no store for secrets, as in WSL and on servers. It must be at least 32 characters with no spaces. Where there is a store, the secret kept there is used and this variable is not read. See [mcp.md](mcp.md).
+
+- `LOCALAPPDATA`: On Windows, the folder Brickwright's own folder is made in, `%LOCALAPPDATA%\brickwright`. Brickadia's worlds folder is found from it too. Windows sets it.
+
+- `HOME`: On macOS, where Brickwright's own folder is made, `~/Library/Application Support/brickwright`. On Linux, the same where `XDG_DATA_HOME` is not set, `~/.local/share/brickwright`. The system sets it.
+
+- `XDG_DATA_HOME`: On Linux, if set, where Brickwright's own folder is made, `$XDG_DATA_HOME/brickwright`.
+
+Brickwright's own folder holds the files it keeps for itself: changed keys (`controls.json`), the Graphics menu's choices (`graphics.json`), and the prefab file that Copy writes. The code that finds it is [app/src/places.rs](../app/src/places.rs).
+
+To set a variable for one run, on Windows in PowerShell:
+
+```powershell
+$env:BRICKWRIGHT_WORLDS = "D:\Brickadia worlds"
+& "C:\Users\you\Apps\Brickwright\brickwright.exe"
+```
+
+On macOS and Linux:
+
+```sh
+BRICKWRIGHT_WORLDS="$HOME/Brickadia worlds" brickwright
+```
+
+To keep it set on Windows, for every program started from then on ([Microsoft's page on environment variables](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_environment_variables)):
+
+```powershell
+[Environment]::SetEnvironmentVariable("BRICKWRIGHT_WORLDS", "D:\Brickadia worlds", "User")
+```
+
+On macOS and Linux, add an `export` line to the file your shell reads when it starts, `~/.zshrc` for zsh (macOS's usual shell) or `~/.bashrc` for bash, and start Brickwright from a terminal:
+
+```sh
+echo 'export BRICKWRIGHT_WORLDS="$HOME/Brickadia worlds"' >> ~/.zshrc
+```
+
+## Mouse and keys
+
+These are the usual keys. Every key can be changed in the Controls menu, opened by the button at the top of the panel: click a control's key there, then press the key you want in its place. Escape leaves it as it was. If another control has that key already, the two swap keys, so no key ever does two things. Changed keys are kept in `controls.json` in Brickwright's own folder. The web page always uses the usual keys.
+
+Some keys act differently by the panel's Work on choice. Within a grid, they act on single forms, which keep to their grid's whole microbricks and quarter turns. Whole grids, they act on a grid with everything on it, which can stand anywhere at any angle. [editor.md](editor.md) explains grids.
+
+Selecting:
+
+- Click a form: Selects it. A click on nothing selects nothing.
+
+- Shift and click a form: Adds it to the selection, or takes it out if it was in.
+
+- The Multi-select button, then drag: Selects every form whose middle is in the rectangle drawn. While the tool is on, a click on a form adds it or takes it out.
+
+- Delete: Removes every selected form.
+
+Moving, turning and resizing:
+
+- Drag a form: Moves it along the ground, by whole microbricks. Hold Shift as the drag starts to move it up and down.
+
+- Hold M: Shows three arrows, red for x, green for y and blue for z. Drag one to move along that axis.
+
+- Tap R: Within a grid, turns the selected form a quarter turn, clockwise seen from above. With Shift, the other way.
+
+- Hold R: Within a grid, shows a box round the form; point at a face and let go, and the form's top faces that way. For whole grids, shows three rings; drag one to turn the grid about that axis by any angle.
+
+- Drag a blue dot: Moves that side of the selected form, which resizes it.
+
+- Shift and drag a blue dot: Resizes the form evenly about its middle, so the opposite side moves out as far. A pyramid, a cone and a round tube keep their shape, and a sphere is first made round. Shift can be pressed or let go part-way through a drag.
+
+- Hold F, then click X, Y or Z, or let go of F over one: Flips the selected forms along that axis of their grid.
+
+- The Box Cut button: Cuts a part out of the selected form (see [editor.md](editor.md)).
+
+The camera:
+
+- Right drag: Turns the camera where it stands.
+
+- Middle drag: Slides the camera sideways and up and down.
+
+- Wheel: Moves nearer to what the pointer is on, or farther from it.
+
+- W, A, S, D: Fly forward, left, back and right. Forward is the way the camera looks.
+
+- E, Q: Fly up and down.
+
+- Shift with a fly key: Flies four times as fast.
+
+- The Reset Camera button: Puts the camera back where it takes in the selected form.
+
+Editing:
+
+- Ctrl+Z, Ctrl+Y: Undo and redo.
+
+- Ctrl+C: Copies the selected forms, to paste in the editor, and puts them on the clipboard as a prefab to paste in Brickadia. The clipboard is reached on Windows only; elsewhere the prefab file is written, and a notice says where.
+
+- Ctrl+V: Adds a copy of what was copied beside where it was, and selects it. On Windows, if a prefab (`.brz`) or a world (`.brdb`) was copied in File Explorer, that file is opened instead.
+
+- `` ` `` (the key under Escape): Opens and closes the console, where commands such as `/flip x` and `/grid 2` are typed. `/help` lists them.
 
 ## For development
 
-Some of Brickwright is there only for developing it: measuring frame times, scenes for testing the renderer, pictures of what the window shows on request, and the `/set_preview` console command, which writes the forms' starting settings and pictures into the source folder (`app/assets/previews.json`). A release build leaves all of it out, and refuses its arguments with a note saying so. It is built with the `dev` feature:
+Some of Brickwright exists only for developing it: measuring frame times, scenes for testing the renderer, pictures of what the window shows only on request, and the console command `/set_preview`, which writes the forms' starting settings and pictures into the source folder. A release build leaves all of it out, and refuses its arguments with a message saying so. It is built with the `dev` feature, from the source folder:
 
 ```sh
 cargo run --release --features dev -- [arguments]
 ```
 
-That builds the editor with the development parts in and runs it with the arguments after `--`, from the source folder. `cargo build --release --features dev` builds it without running it, to `target/release/brickwright` (or the folder `CARGO_TARGET_DIR` names). The tests of the development parts run with `cargo test --release --features dev`. To run every test with overflow checks and debug assertions on, at release speed:
+That builds Brickwright with the development parts in, and runs it with the arguments after `--`. [building.md](building.md) says more.
 
-```sh
-cargo test --profile checked --workspace --features dev
-```
+A build for development also takes:
 
-What a build for development takes as well:
+- `--bricks <n>`: About how many bricks the `synthetic` scene has. The default is 1600000.
 
-| Argument | What it does |
-|---|---|
-| `--bricks <n>` | About how many bricks the `synthetic` scene has. Default 1600000. |
-| `--show <what>` | With `--screenshot`: draws what the window shows only on request over the selected form. Any of `rulers`, `arrows` (as with the arrows key held), `rings` (as with the key called Turn in the Controls menu held), `controls` (the Controls menu), `console` (the line commands are typed on), `grid` (the grid on the ground), `grids` (as after `/debug grids`, with the middle of the picture pointed at), `slice` (the Box Cut tool, with the middle of the picture pointed at: its X plane is shown there), `slice-choose` (the same, clicked there once to keep the plane, so that the part under the pointer is shown darkened), `flip` (the X, Y and Z buttons that holding F shows, in the middle of the view) `graphics` (the Graphics menu; needs `--panel`) and `help` (the help window, at the page on grids), with commas between. The Controls menu and the console need `--panel`. |
-| `--bench <frames>` | With `--hidden`: draws that many frames while turning the camera once round the scene, and prints how long a frame takes. With `--panel`, each frame draws the panel too, as the window does. |
-| `--no-vsync` | Draws as fast as the card can, not at the screen's rate. For measuring frame times in the window. |
-| `--spin` | Turns the camera steadily, so that frames are drawn without input. For measuring frame times. |
-| `--smoke` | A self-test of the window: opens it without showing it, draws 60 frames while turning the camera, prints the frame time and closes. |
-| `--software` | Draws on the processor, as a computer with no graphics card does, to check that the editor still works there and says so: with WARP on Windows and Mesa's lavapipe on Linux. Metal has no software renderer, so on macOS it stops with a message. |
+- `--show <what>`: With `--screenshot`, also draws what the window shows only on request, over the selected form. Give any of these, with commas between:
 
-| `--scene` | What it is |
-|---|---|
-| `synthetic` | A generated landscape. |
-| `shapes` | Every brick shape in every pose, to compare with the game. |
+  - `rulers`: The rulers.
 
-The console command `/set_preview` is in a build for development alone (see [editor.md](editor.md)).
+  - `arrows`: The arrows, as with M held.
 
-## Environment variables
+  - `rings`: As with R held.
 
-| Variable | What it sets |
-|---|---|
-| `BRICKWRIGHT_MCP_TOKEN` | The MCP server's secret where the system has no store for secrets, as WSL and servers often have not: at least 32 characters with no spaces. Where there is a store, the secret kept there is used and this is not read. See [mcp.md](mcp.md). |
-| `BRICKWRIGHT_WORLDS` | The folder worlds are saved in. Without it, worlds go in Brickadia's own folder, `%LOCALAPPDATA%\Brickadia\Saved\Worlds`, which is known only on Windows. On Linux and macOS, Save as World needs this variable. |
-| `LOCALAPPDATA` | On Windows, where the program's own folder is made: `%LOCALAPPDATA%\brickwright`. Brickadia's worlds folder is found from it too. |
-| `HOME` | On macOS, where the program's own folder is made: `~/Library/Application Support/brickwright`. On Linux, the same where `XDG_DATA_HOME` is not set: `~/.local/share/brickwright`. |
-| `XDG_DATA_HOME` | On Linux, where the program's own folder is made: `$XDG_DATA_HOME/brickwright`. |
+  - `controls`: The Controls menu (needs `--panel`).
 
-The program's own folder holds the files it keeps for itself: changed keys, the graphics settings, and the prefab file that Copy writes. The code that finds it is [app/src/places.rs](../app/src/places.rs).
+  - `console`: The console (needs `--panel`).
 
-## In the view
+  - `graphics`: The Graphics menu (needs `--panel`).
 
-The keys below are the usual ones. Every key can be changed in the **Controls** menu, opened by the button at the top of the panel. The menu lists each control with what it does. Click a control's key, then press the key you want in its place. Escape leaves it as it was. If another control already has that key, the two swap keys, so no key ever does two things.
+  - `help`: The help window, at the page on grids.
 
-Changed keys are kept in `controls.json` in the program's own folder, and the Graphics menu's choices in `graphics.json` beside it. The web page keeps the usual keys.
+  - `grid`: The grid on the ground.
 
-Some keys act differently by the panel's **Work on** choice. **Within a grid** works on the forms on a grid, which keep to its whole microbricks and quarter turns. **Whole grids** works on a grid with everything on it, which can stand anywhere at any angle.
+  - `grids`: As after `/debug grids`, with the middle of the picture pointed at.
 
-| Mouse or key | What it does |
-|---|---|
-| Click a form | Selects it. A click on nothing selects nothing. |
-| Shift + click a form | Adds it to the selection, or lets it go if it was selected. |
-| Drag a form | Moves it on its grid, along the ground, by whole microbricks, and selects it. With Shift held as the drag starts, it moves up and down. |
-| Hold M | Shows three arrows: red for x, green for y, blue for z. Within a grid they stand on the selected form, along its grid's axes, and a drag of one moves the selected forms along that axis by whole microbricks. For whole grids they stand on the selected grid, along the world's axes, and a drag of one moves the grid, and every form on it, along that axis. |
-| Tap R | Within a grid, turns the selected form a quarter turn on its grid, clockwise seen from above. With Shift, the other way. For whole grids, a tap does nothing. |
-| Hold R | Within a grid, shows a box round the form with six faces: point at a face and let go, and the form is turned so that its top faces that way. For whole grids, shows the gyroscope on the selected grid, three rings in red, green and blue: drag one to turn the grid, and every form on it, about that axis by any angle. |
-| Drag a blue dot | Moves that side of the selected form: a cube's side, a circle's stretch, an arch's span, rise or legs. |
-| Shift + drag a blue dot | Resizes the form evenly about its middle, with no stretch: the side opposite moves out as far, the foot as far as the top. A circle's and an arch's thickness stay as they are. Any dot of a pyramid or a cone resizes all of it in proportion, so it keeps its shape. A sphere is first made as large every way as the dot's own size. Shift can be pressed or let go part-way through a drag. |
-| Right drag | Turns the camera where it stands. Dragged far enough up or down, it goes right over. |
-| Middle drag | Slides the camera sideways and up and down. What was under the pointer stays under it. |
-| Wheel | Moves nearer to what the pointer is on, or farther from it. |
-| W A S D, Q E | Fly: forward, left, back, right, down, up. Forward is the way the camera looks. |
-| Shift, with a fly key | Flies four times as fast. |
-| Hold F, then click X, Y or Z, or let go of F over one | Flips the selected forms along that axis of their grid, each about the middle of its box; done again, it flips back. The buttons show where the pointer is as soon as F goes down, and go when F is let go. Letting go over a button flips along it, unless a click already flipped during that hold. As `/flip x` in the console. The Reset Camera button puts the camera back. |
-| ` (the key under Escape) | Opens the console at the top left of the view, and closes it. Commands are typed in it: `/flip x`, `/grid 2`, `/help` for the list. |
-| Ctrl+Z, Ctrl+Y | Undo and redo. |
-| Delete | Removes every selected form. |
-| The Multi-select button, then drag or click | A drag draws a rectangle and selects every form whose middle is in it, with those already selected; the tool then goes off. While it is on, a click on a form adds it or lets it go. For whole grids, every form on each grid. Forms or grids selected together are dragged, moved by the arrows, turned by the rings and resized with Shift together. |
-| The Box Cut button, then move, click and the wheel | Cuts a part out of the selected form: a click keeps a plane across X, then the part under the pointer is darkened and a click cuts it out. The wheel snaps the plane more finely or more coarsely. A right click passes over a plane or a cut and goes on to Y, then Z. Escape, or a click on another form or the ground, leaves the tool. |
-| Ctrl+C | Copies the selected forms, to paste in the editor, and puts them on the clipboard as a prefab to paste in Brickadia. The clipboard is reached on Windows only: elsewhere the prefab file is written, and a notice says where. |
-| Ctrl+V | Adds what was copied beside where it was copied from, and selects it. On Windows, if a prefab (`.brz`) or a world (`.brdb`) was copied in Explorer, that file is opened instead. |
+  - `slice`: The Box Cut tool, with the middle of the picture pointed at, which shows its X plane there.
+
+  - `slice-choose`: The same, clicked there once to keep the plane, so that the part under the pointer is darkened.
+
+  - `flip`: The X, Y and Z buttons that holding F shows, in the middle of the view.
+
+- `--bench <frames>`: With `--hidden`, draws that many frames while the camera turns once round the scene, and prints how long a frame takes. With `--panel`, each frame draws the panel too.
+
+- `--no-vsync`: Draws frames as fast as the graphics card can, not at the screen's rate, for measuring frame times in the window.
+
+- `--spin`: Turns the camera steadily, so that frames are drawn with no input, for measuring frame times.
+
+- `--smoke`: A self-test of the window. It opens the window without showing it, draws 60 frames while the camera turns, prints the frame time and closes.
+
+- `--software`: Draws on the processor, as a computer with no graphics card does, to check that the editor still works there: with WARP on Windows and Mesa's lavapipe on Linux. macOS has no software renderer for Metal, so there it stops with a message.
+
+And two more scenes:
+
+- `synthetic`: A generated landscape.
+
+- `shapes`: Every brick shape in every pose, to compare with the game.
