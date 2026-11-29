@@ -13,8 +13,8 @@
 //! up, a view straight up or down would have no way to tell left from
 //! right.
 
-use brickwright_render::Camera;
 use brickwright_render::glam::Vec3;
+use brickwright_render::Camera;
 
 /// Its usual speed, in microbricks a second, and how many times faster it
 /// goes with Shift held: across a large build in a few seconds.

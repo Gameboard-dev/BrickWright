@@ -42,8 +42,11 @@ egui-wgpu = { version = "0.37", default-features = false }
 # Reads the panel's words (languages/en.json), saves and MCP messages. Hostile JSON
 # is its job; a hand-written reader would have to get string escapes and
 # nesting limits right again. The desktop program builds it already, for brdb.
+# `preserve_order` keeps an object's keys in the order written, so a file the
+# editor writes (assets/previews.json) lists a form's settings in its table's
+# order; its map, indexmap, is built already for wgpu.
 # https://docs.rs/serde_json
-serde_json = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
 # A clock that also works in a browser, where the standard one does not
 # exist. winit builds it already, so it adds nothing to compile.
 # https://docs.rs/web-time

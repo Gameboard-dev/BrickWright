@@ -7,7 +7,9 @@
 
 use crate::editor::Build;
 use crate::text::words;
-use std::path::{Path, PathBuf};
+#[cfg(windows)]
+use std::path::Path;
+use std::path::PathBuf;
 
 /// Where the prefab file is written: `clipboard/brickwright-build.brz` in
 /// the program's own folder (see [`crate::places::data`]).
@@ -28,9 +30,13 @@ pub fn copy(build: &Build) -> Result<String, String> {
     let failed = |e: std::io::Error| words!("export", "unwritten_prefab", file = file, why = e);
     std::fs::create_dir_all(path.parent().expect("the path has a folder")).map_err(failed)?;
     std::fs::write(&path, &bytes).map_err(failed)?;
+    // Only Windows' clipboard is reached; elsewhere the file is the copy,
+    // and the user is told where it is.
+    #[cfg(windows)]
     file_on_clipboard(&path)
         .map_err(|why| words!("export", "not_on_clipboard", file = file, why = why))?;
-    Ok(words!("export", "copied", bricks = build.len(), file = file, bytes = bytes.len()))
+    let copied = if cfg!(windows) { "copied" } else { "saved_to_paste" };
+    Ok(words!("export", copied, bricks = build.len(), file = file, bytes = bytes.len()))
 }
 
 /// The first file on the clipboard that the editor opens, if files were
@@ -60,9 +66,4 @@ fn file_on_clipboard(path: &Path) -> Result<(), String> {
     // tried a few times.
     let _open = Clipboard::new_attempts(10).map_err(|e| e.to_string())?;
     raw::set_file_list_with(&[name], DoClear).map_err(|e| e.to_string())
-}
-
-#[cfg(not(windows))]
-fn file_on_clipboard(_: &Path) -> Result<(), String> {
-    Err(words!("export", "windows_only"))
 }

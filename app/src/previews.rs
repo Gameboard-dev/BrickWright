@@ -245,35 +245,33 @@ impl Previews {
         self.0.insert(key, Preview { settings, view });
     }
 
-    /// The file's text: a form a block, its settings a line each in the
-    /// order of its table.
+    /// The file's text: a form an entry, with its view and its settings in
+    /// the order of its table, written by serde_json (whose
+    /// `preserve_order` keeps that order). A form that starts as its table
+    /// says has no settings.
     #[cfg(feature = "dev")]
     pub fn text(&self) -> String {
+        use serde_json::{Map, Value};
         let entry = |(key, preview): (&&str, &Preview)| {
             let table = Form::new(key).expect("a form's own key").settings();
             let written = |at: usize, value: i64| match table[at].kind {
-                Kind::Choice(words) => format!("\"{}\"", words[value as usize]),
-                _ => value.to_string(),
+                Kind::Choice(words) => Value::from(words[value as usize]),
+                _ => Value::from(value),
             };
-            let lines: Vec<String> = runs(table, &preview.settings)
+            let settings: Map<String, Value> = runs(table, &preview.settings)
                 .into_iter()
-                .map(|(name, at, value)| format!("      \"{name}\": {}", written(at, value)))
+                .map(|(name, at, value)| (name, written(at, value)))
                 .collect();
-            let view = preview.view.map(|way| way.to_string()).join(", ");
-            // A form that starts as its table says has no settings.
-            match lines.is_empty() {
-                true => format!("  \"{key}\": {{ \"view\": [{view}] }}"),
-                false => format!(
-                    "  \"{key}\": {{\n    \"view\": [{view}],\n    \"settings\": {{\n{}\n    }}\n  }}",
-                    lines.join(",\n")
-                ),
+            let mut entry = Map::new();
+            entry.insert("view".into(), Value::from(preview.view.to_vec()));
+            if !settings.is_empty() {
+                entry.insert("settings".into(), Value::Object(settings));
             }
+            (key.to_string(), Value::Object(entry))
         };
-        let entries: Vec<String> = self.0.iter().map(entry).collect();
-        match entries.is_empty() {
-            true => "{}\n".to_string(),
-            false => format!("{{\n{}\n}}\n", entries.join(",\n")),
-        }
+        let file = Value::Object(self.0.iter().map(entry).collect());
+        let text = serde_json::to_string_pretty(&file).expect("a map of strings writes");
+        text + "\n"
     }
 }
 
@@ -443,7 +441,8 @@ mod tests {
         assert!((tilt - 35.26).abs() < 0.01, "a path's corner from {tilt} degrees up");
         // A form's settings as its table has them are not written.
         previews.set(&Form::new("cube").unwrap(), [1, -1, 1]);
-        assert!(previews.text().contains("\"cube\": { \"view\": [1, -1, 1] }"));
+        let file: serde_json::Value = serde_json::from_str(&previews.text()).unwrap();
+        assert_eq!(file["cube"], serde_json::json!({ "view": [1, -1, 1] }));
     }
 
     /// A run of numbered settings set alike is one line, and reads back

@@ -52,7 +52,12 @@ fn run() -> Result<(), String> {
     // For an AI model's client: the header carrying the MCP server's
     // secret, as JSON, and nothing else.
     if options.mcp_headers {
-        println!("{}", mcp::headers()?);
+        // Written without `println!`, which panics when no one reads the
+        // line: PowerShell closes the pipe early on a windowed program whose
+        // output it does not pass on. Then there is no one to tell, so the
+        // program just ends.
+        use std::io::Write;
+        let _ = writeln!(std::io::stdout(), "{}", mcp::headers()?);
         return Ok(());
     }
     // A form is a document to edit. Anything else is a backdrop: bricks

@@ -199,7 +199,7 @@ fn received(
     }
     let carried = |secret: &str| bearer.is_some_and(|given| is_secret(&given, secret.as_bytes()));
     if !secret.is_none_or(carried) {
-        return Err((401, text::words!("mcp", "unauthorised", variable = SECRET_VARIABLE)));
+        return Err((401, text::words!("mcp", "unauthorised")));
     }
     if !header("content-type").is_some_and(|kind| kind.starts_with("application/json")) {
         return Err((415, text::words!("mcp", "json_body")));
