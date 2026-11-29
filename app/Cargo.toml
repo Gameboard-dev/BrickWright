@@ -78,7 +78,7 @@ brdb = { version = "1.0.5", default-features = false, features = ["brz", "brdb"]
 httparse = { version = "1.10", default-features = false }
 # Writes a screenshot into an MCP answer, which carries pictures as base64.
 # https://docs.rs/base64
-base64 = { version = "0.22", default-features = false, features = ["std"] }
+base64 = { version = "0.23", default-features = false, features = ["std"] }
 # The MCP server's secret, made from the system's own random source. egui
 # builds it already.
 # https://docs.rs/getrandom
