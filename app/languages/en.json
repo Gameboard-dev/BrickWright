@@ -2476,11 +2476,6 @@
       "how": "Click",
       "help": "A click on a form selects it. A click on nothing selects nothing."
     },
-    "select_more": {
-      "name": "Select more forms",
-      "how": "The Multi-select button, then drag or click",
-      "help": "Selects several forms: turn it on, then drag a rectangle round the forms' middles, or click forms to add them or let them go. A drag turns the tool off again, and for whole grids a form stands for its whole grid."
-    },
     "console": {
       "name": "Open or close the console",
       "help": "Opens a console at the top left of the view to type commands in, such as **/flip x** or **/grid 2**, and closes it again. **/help** lists the commands."

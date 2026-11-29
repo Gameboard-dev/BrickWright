@@ -18,7 +18,7 @@ pub(crate) const TILE_BYTES: u64 = 160;
 pub(crate) struct Pipelines {
     /// The format of the pictures drawn.
     pub format: wgpu::TextureFormat,
-    /// How many samples a pixel has: [`SAMPLES`], or one.
+    /// How many samples a pixel has, as [`crate::Graphics::samples`] says.
     pub samples: u32,
     /// Stretches a scene drawn `shrink` times smaller than the picture
     /// over it (see `shaders/upscale.wgsl`), and the layout of the scene it

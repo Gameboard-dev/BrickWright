@@ -613,25 +613,20 @@ pub fn window(
     open: &mut bool,
     body: impl FnOnce(&mut egui::Ui),
 ) {
-    window_at(ctx, title, size, (egui::Align2::CENTER_CENTER, egui::Vec2::ZERO), open, body)
-}
-
-/// A window as [`window`] makes it, beside the column of tools at the top
-/// right of the view, `down` points below its top: for a tool's own
-/// window, which leaves the form in the middle of the view in sight.
-pub fn tool_window(
-    ctx: &egui::Context,
-    title: &str,
-    size: [f32; 2],
-    down: f32,
-    open: &mut bool,
-    body: impl FnOnce(&mut egui::Ui),
-) {
-    let beside = egui::vec2(-(TOOL[0] + 24.0), 12.0 + down);
-    window_at(ctx, title, size, (egui::Align2::RIGHT_TOP, beside), open, |ui| {
-        on_dark(ui);
-        body(ui)
-    })
+    let window = egui::Window::new(title)
+        .title_bar(false)
+        .resizable(false)
+        .collapsible(false)
+        // Open at once and gone at once.
+        .fade_in(false)
+        .fade_out(false)
+        .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+        .fixed_size(size)
+        .frame(window_frame());
+    window.show(ctx, |ui| {
+        window_title(ui, title, open);
+        body(ui);
+    });
 }
 
 /// Light grey words, with headings and strong words in white, for words
@@ -640,30 +635,6 @@ pub fn on_dark(ui: &mut egui::Ui) {
     let widgets = &mut ui.visuals_mut().widgets;
     widgets.noninteractive.fg_stroke.color = Color32::from_gray(205);
     widgets.active.fg_stroke.color = Color32::WHITE;
-}
-
-fn window_at(
-    ctx: &egui::Context,
-    title: &str,
-    size: [f32; 2],
-    anchor: (egui::Align2, egui::Vec2),
-    open: &mut bool,
-    body: impl FnOnce(&mut egui::Ui),
-) {
-    let window = egui::Window::new(title)
-        .title_bar(false)
-        .resizable(false)
-        .collapsible(false)
-        // Open at once and gone at once.
-        .fade_in(false)
-        .fade_out(false)
-        .anchor(anchor.0, anchor.1)
-        .fixed_size(size)
-        .frame(window_frame());
-    window.show(ctx, |ui| {
-        window_title(ui, title, open);
-        body(ui);
-    });
 }
 
 /// The ground of the program's windows: black the view shows a little

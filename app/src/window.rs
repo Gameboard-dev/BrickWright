@@ -202,7 +202,8 @@ impl Live {
         let now = Instant::now();
         let seconds = (now - self.last_frame).as_secs_f32();
         self.last_frame = now;
-        self.renderer.time = (now - self.opened).as_secs_f32() % brickwright_render::MOVES_EVERY;
+        // The renderer takes it round the minute what moves repeats in.
+        self.renderer.time = (now - self.opened).as_secs_f32();
         let spinning = self.options.spin() || self.options.smoke();
         if spinning {
             self.shell.turn(0.3 * seconds.min(0.1));

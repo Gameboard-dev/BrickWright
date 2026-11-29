@@ -119,10 +119,6 @@ fn before_the_mirror() -> Camera {
 /// as far under the floor's top as the middle is over it.
 const MIRRORED: Vec3 = Vec3::new(0.0, 0.0, -3.0);
 
-fn reddish(rgb: [u8; 3]) -> bool {
-    rgb[0] as u32 > rgb[1] as u32 + 60 && rgb[0] as u32 > rgb[2] as u32 + 60
-}
-
 /// A metal floor at 0 mirrors a red cube where its reflection falls, and
 /// not once the cube is moved away; at 10 it reflects no picture at all.
 /// The same on Windows' software renderer, which takes fewer steps.

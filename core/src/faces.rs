@@ -42,7 +42,7 @@ type Rect = [i32; 4];
 const NARROWEST: i64 = 16;
 
 /// A [`Part`]'s `half` for the whole of its rectangle.
-pub const WHOLE: u8 = 4;
+pub(crate) const WHOLE: u8 = 4;
 
 /// The most parts one side is drawn as. A side that would need more, such
 /// as a large pane under a scatter of small bricks, is drawn whole: the
@@ -87,8 +87,9 @@ pub struct Part {
     /// own (y and z for a side across x, z and x across y, x and y across
     /// z): low u, low v, high u, high v.
     pub rect: Rect,
-    /// [`WHOLE`], or the corner of the rectangle a right triangle leaves
-    /// out: bit 0 for its high u end, bit 1 for its high v end.
+    /// 4 (`WHOLE`) for the whole rectangle, or the corner of it a right
+    /// triangle leaves out: bit 0 for its high u end, bit 1 for its high v
+    /// end.
     pub half: u8,
 }
 

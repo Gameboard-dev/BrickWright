@@ -70,6 +70,16 @@ pub fn brightness(rgb: [u8; 3]) -> u32 {
     rgb.iter().map(|&c| c as u32).sum()
 }
 
+/// How much redder than its other two channels a colour is.
+pub fn redness(rgb: [u8; 3]) -> i32 {
+    rgb[0] as i32 - (rgb[1] as i32 + rgb[2] as i32) / 2
+}
+
+/// Whether a colour is plainly red: its red well over each of the others.
+pub fn reddish(rgb: [u8; 3]) -> bool {
+    rgb[0] as u32 > rgb[1] as u32 + 60 && rgb[0] as u32 > rgb[2] as u32 + 60
+}
+
 /// How far apart two colours are: the most any channel differs by.
 pub fn apart(a: [u8; 3], b: [u8; 3]) -> u8 {
     a.iter().zip(b).map(|(a, b)| a.abs_diff(b)).max().unwrap_or(0)

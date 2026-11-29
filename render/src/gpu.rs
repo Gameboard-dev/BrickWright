@@ -31,19 +31,19 @@ pub enum Fallback {
 /// A way to open a card: the backends looked in, whether only a software
 /// renderer will do (`software`) or only a real card (`card_only`), and
 /// what this way gives up next to the usual one.
-pub(crate) struct Way {
+struct Way {
     backends: wgpu::Backends,
     software: bool,
     card_only: bool,
     fallbacks: Vec<Fallback>,
 }
 
-pub(crate) const fn way(backends: wgpu::Backends, software: bool, card_only: bool) -> Way {
+const fn way(backends: wgpu::Backends, software: bool, card_only: bool) -> Way {
     Way { backends, software, card_only, fallbacks: Vec::new() }
 }
 
 impl Way {
-    pub(crate) fn giving_up(mut self, fallbacks: &[Fallback]) -> Way {
+    fn giving_up(mut self, fallbacks: &[Fallback]) -> Way {
         self.fallbacks = fallbacks.to_vec();
         self
     }
@@ -173,7 +173,7 @@ impl Gpu {
         Err(why.expect("one way is always tried"))
     }
 
-    pub(crate) async fn open(
+    async fn open(
         instance: &wgpu::Instance,
         surface: Option<&wgpu::Surface<'_>>,
         way: Way,
@@ -281,7 +281,7 @@ impl Gpu {
 const ADAPTER_FORMATS: wgpu::Features = wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES;
 
 /// An instance that looks for cards of these backends only.
-pub(crate) fn instance(backends: wgpu::Backends) -> wgpu::Instance {
+fn instance(backends: wgpu::Backends) -> wgpu::Instance {
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
     descriptor.backends = backends;
     wgpu::Instance::new(descriptor)
