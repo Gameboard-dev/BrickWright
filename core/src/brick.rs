@@ -18,7 +18,7 @@ pub struct Brick {
     /// Which corners of the box the shape keeps (see [`crate::shape`]).
     pub shape: Mask,
     /// The game's material, as its place in the list export has of them.
-    /// 0 is plastic.
+    /// 0 is plastic, and it is less than [`MATERIALS`].
     pub material: u8,
     /// Red, green, blue, alpha. The alpha is how far a material that is
     /// seen through is: 255 is not at all.
@@ -134,3 +134,8 @@ mod tests {
         }
     }
 }
+
+/// How many materials the game has. A brick's material is its place in
+/// the list of them that export has, which is this long, so anything read
+/// from outside, as a save is, must be under it.
+pub const MATERIALS: usize = 6;

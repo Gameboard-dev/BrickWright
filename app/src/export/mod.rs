@@ -78,7 +78,7 @@ fn asset(kind: Kind) -> &'static str {
 /// `languages/en.json` under `materials`. Plastic has no intensity. A
 /// brick's material is its place here, so plastic is first: what a brick
 /// is unless told otherwise.
-pub const MATERIALS: [(&BString, Option<&str>); 6] = [
+pub const MATERIALS: [(&BString, Option<&str>); brickwright_core::brick::MATERIALS] = [
     (&PLASTIC, None),
     (&GLASS, Some("transparency")),
     (&TRANSLUCENT_PLASTIC, Some("transparency")),

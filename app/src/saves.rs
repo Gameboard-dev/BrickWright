@@ -239,10 +239,16 @@ pub fn from_text(text: &str) -> Result<Document, String> {
         };
         let material = match entry.get("material") {
             None => 0,
+            // One the game has: a save may come from someone else, inside a
+            // world or a prefab.
             Some(value) => value
                 .as_u64()
-                .and_then(|material| u8::try_from(material).ok())
-                .ok_or_else(|| format!("{what}'s material should be a whole number from 0"))?,
+                .filter(|material| *material < brickwright_core::brick::MATERIALS as u64)
+                .map(|material| material as u8)
+                .ok_or_else(|| {
+                    let most = brickwright_core::brick::MATERIALS - 1;
+                    format!("{what}'s material should be a whole number from 0 to {most}")
+                })?,
         };
         document.change(id, |placed| {
             (placed.quarter, placed.flip, placed.material) = (quarter, flip, material)
@@ -377,6 +383,8 @@ mod tests {
             form(r##"{"form": "cube", "colour": "#12345"}"##),
             form(r##"{"form": "cube", "quarter": 24}"##),
             form(r##"{"form": "cube", "flip": [true, false]}"##),
+            form(r##"{"form": "cube", "material": 6}"##),
+            form(r##"{"form": "cube", "material": -1}"##),
             form(r##"{"form": "cube", "mirror": "x"}"##),
             form(r##"{"form": "cube", "grid": 3}"##),
             form(r##"{"form": "cube", "turn": [0, 0, 0, 1]}"##),
