@@ -37,6 +37,7 @@ fn join_terminal() {
 fn main() -> ExitCode {
     #[cfg(windows)]
     join_terminal();
+    brickwright_app::log_panics();
     match run() {
         Ok(()) => ExitCode::SUCCESS,
         Err(why) => {

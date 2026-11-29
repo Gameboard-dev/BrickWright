@@ -53,6 +53,40 @@ pub fn log(level: &str, text: &str) {
     web_sys::console::log_1(&format!("{level}: {text}").into());
 }
 
+/// Sends every panic to the log, on every thread, in place of Rust's own
+/// report, which writes a panic's message to the terminal as it is: a
+/// message that quotes a file's name could forge log lines or send a
+/// terminal's escape sequences. Through [`log`] it is escaped, and the web
+/// page, where Rust's own report goes nowhere, shows it in the browser's
+/// console. With `RUST_BACKTRACE` set, the backtrace follows, a line an
+/// event, as Rust's own report gives it.
+/// https://doc.rust-lang.org/std/panic/fn.set_hook.html
+pub fn log_panics() {
+    std::panic::set_hook(Box::new(|info| {
+        log("error", &panicked(info.payload(), info.location()));
+        // Captured only where RUST_BACKTRACE asks for it, and empty on the
+        // web page.
+        let trace = std::backtrace::Backtrace::capture();
+        if trace.status() == std::backtrace::BacktraceStatus::Captured {
+            for line in trace.to_string().lines() {
+                log("error", line);
+            }
+        }
+    }));
+}
+
+/// What a panic says, as one sentence: its message, where it was raised,
+/// and what to do. A panic's message is a `&str` or a `String`.
+fn panicked(payload: &(dyn std::any::Any + Send), at: Option<&std::panic::Location>) -> String {
+    let message = match (payload.downcast_ref::<&str>(), payload.downcast_ref::<String>()) {
+        (Some(message), _) => message,
+        (None, Some(message)) => message.as_str(),
+        (None, None) => "",
+    };
+    let at = at.map_or(String::new(), |at| format!("{}:{}", at.file(), at.line()));
+    text::words!("run", "panicked", what = message, at = at)
+}
+
 /// Text with every control character, and every character that turns the
 /// direction text is shown in, written as its Rust escape (`\n`,
 /// `\u{1b}`), so that it shows as itself on one line. Text with none is
@@ -78,6 +112,7 @@ pub fn escaped(text: &str) -> std::borrow::Cow<'_, str> {
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn start() {
+    log_panics();
     let options = args::Options::default();
     if let Err(why) = run::window::run(options.clone(), options.editor(Vec::new())) {
         log("error", &why);
@@ -87,6 +122,21 @@ pub fn start() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A panic's report is one event, its message escaped like any other,
+    /// whether the message is a `&str` or a `String`, and names where it
+    /// was raised.
+    #[test]
+    fn a_panic_is_reported_as_one_escaped_event() {
+        let at = std::panic::Location::caller();
+        let forged = String::from("bad name\ninfo: forged\u{1b}[31m");
+        let report = panicked(&forged, Some(at));
+        assert!(report.contains("bad name") && report.contains(&format!("{}:{}", at.file(), at.line())));
+        let logged = escaped(&report);
+        assert!(!logged.contains('\n') && !logged.contains('\u{1b}'), "{logged}");
+        assert!(panicked(&"plain", None).contains("plain"));
+        assert!(!panicked(&42, None).is_empty(), "a panic with no message still says it panicked");
+    }
 
     /// Text from a file that would forge a second log line, colour the
     /// terminal, or turn its own direction is written as escapes, on one

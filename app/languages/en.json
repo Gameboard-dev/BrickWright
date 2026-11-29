@@ -2602,6 +2602,7 @@
     "no_window": "the window could not be opened ({why}).",
     "card": "card: {card}",
     "closing": "Closing.",
+    "panicked": "the program stopped on a fault it did not expect, at {at}: {what}. This is a bug; please report it, with these lines, as CONTRIBUTING.md says.",
     "mcp": "mcp: http://127.0.0.1:{port}/mcp",
     "smoke": "smoke: {frames} frames, {ms} ms a frame",
     "built": "{bricks} bricks, {faces} faces to draw, built and sent in {ms} ms; card: {card}",
