@@ -1,0 +1,26 @@
+Third-party notices for Brickwright
+
+Brickwright is under the MIT licence, in LICENSE. It is built with the code
+below, written by others, and each part is used under its own licence. Each
+licence is given once, in full, after the list of the crates under it.
+
+SQLite, which libsqlite3-sys builds into the program to write Brickadia's
+world files, is in the public domain and asks for no notice:
+https://sqlite.org/copyright.html
+
+{{#each overview}}
+  {{{name}}}: {{count}} crates
+{{/each}}
+
+{{#each licenses}}
+================================================================================
+{{{name}}}
+
+Used by:
+{{#each used_by}}
+  {{{crate.name}}} {{{crate.version}}}{{#if crate.repository}} ({{{crate.repository}}}){{/if}}
+{{/each}}
+
+{{{text}}}
+
+{{/each}}
