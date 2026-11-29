@@ -15,11 +15,13 @@
 //!    three or four of its sides are in, or two opposite ones (a band through
 //!    it). It is a wedge where two sides that meet at a corner are in (the
 //!    edge cuts the opposite corner off). Otherwise it is empty.
+//!
 //! 2. **Square corners.** A cell whose sides say "wedge" may instead be the
 //!    square corner of the region: the edge comes in level and leaves
 //!    upright. Cutting it would bevel a corner that is square. It is left
 //!    whole or empty, whichever the two edges give once they are on the
 //!    lattice.
+//!
 //! 3. **Ramps.** An edge nearer level than 45 degrees crosses a row of cells
 //!    from a lattice point on one of the row's lines to a lattice point on
 //!    the other. Step 1 would lay it level, a wedge, and level again. It is

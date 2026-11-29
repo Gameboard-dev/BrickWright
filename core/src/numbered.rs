@@ -13,6 +13,7 @@
 //!
 //! - `k <= min(i, j)`, with numbers that count inward from the edges of a
 //!   rectangle: a pyramid. Its boxes hold ramps, and hips along the ridges.
+//!
 //! - `i + j + k <= K`, with numbers that count outward from the middle and
 //!   cuts evenly spaced: half an octahedron. Its boxes hold a corner of a
 //!   box, or a box less a corner.

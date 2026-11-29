@@ -6,7 +6,9 @@
 //! from there is the same for all of them:
 //!
 //! 1. each slab's region is laid on the lattice once ([`crate::quantise`]);
+//!
 //! 2. each cell and ramp of it is given the slab's depth, which makes a brick;
+//!
 //! 3. bricks that are one above another through the depth are joined
 //!    ([`crate::merge`]). Across a slab's plane nothing is joined here:
 //!    step 1 has already laid the plane in the fewest, largest pieces, and

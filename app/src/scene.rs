@@ -100,28 +100,39 @@ pub const GLASS_SCENES: [&str; 12] = [
 ];
 
 /// A scene of bricks seen through (see [`GLASS_SCENES`]):
+///
 /// - `panes`: a red, a green and a blue cube, each behind a pane of Glass,
 ///   at transparency 0, 5 and 10 from left to right as the default view
 ///   sees them, with panes of Translucent Plastic at the same three
 ///   transparencies over the cubes' tops;
+///
 /// - `cross`: two panes of Glass crossing, tinted red and blue, at 5, with
 ///   a yellow cube behind each corner they make;
+///
 /// - `sphere`: a sphere of green Glass at 5, with an orange cube inside;
+///
 /// - `mixed`: a plastic wall with a window of Glass at 6, a red cube seen
 ///   through it, and a cube of orange Translucent Plastic at 4 before it;
+///
 /// - `landscape`: the synthetic landscape of about `bricks` bricks, with its
 ///   turf Glass at 5, for timing a frame full of glass;
+///
 /// - `white`: a sphere of white Glass at 5, 40 across, floating 30 over the
 ///   ground so that the sky is behind it seen from a little below, to set
 ///   beside a picture of the game's;
+///
 /// - `frosted`: the same sphere of Translucent Plastic;
+///
 /// - `cone`, `torus`: a cone 40 across and high, and the usual torus, of
 ///   blue Glass at 5;
+///
 /// - `pair`: two blocks of Glass at 5 that touch, one red and one blue, so
 ///   that each keeps its pane where they meet;
+///
 /// - `layers`: a block of Hologram at 5 behind a pane of red Glass at 5, and
 ///   beside it a block of blue Glass at 5 behind a pane of Hologram at 5, to
 ///   see that both are drawn from the farthest to the nearest;
+///
 /// - `materials`: a white block of each of the six materials in a row, at 5,
 ///   on a floor of Metallic at 2, behind a pane of Glass at 7.
 #[cfg(feature = "dev")]

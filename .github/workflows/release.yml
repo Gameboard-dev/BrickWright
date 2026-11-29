@@ -133,7 +133,7 @@ jobs:
             "Recommends: mesa-vulkan-drivers" \
             "Section: graphics" \
             "Priority: optional" \
-            "Homepage: https://github.com/Gameboard-dev/brickwright" \
+            "Homepage: https://github.com/Gameboard-dev/BrickWright" \
             "Description: Turns shapes into Brickadia bricks" \
             " An editor for arches, spheres, revolves and other forms, built as" \
             " Brickadia's own bricks and saved as prefabs and worlds." > "$root/DEBIAN/control"

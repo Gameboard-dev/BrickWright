@@ -66,10 +66,12 @@ type Shape = (f64, Box<dyn Fn(f64) -> f64>);
 ///
 /// - with no fullness, a parabola, which a low catenary (a hanging chain
 ///   upside down) is close to;
+///
 /// - with half of it, the round arch: an arc of a circle through both feet
 ///   and the crown. As high as half its span, that is a half circle. No
 ///   arc of a circle is higher than that, so a higher arch is a half
 ///   circle on straight legs;
+///
 /// - with all of it, upright sides under a flatter head.
 ///
 /// Between two of them, each point of the curve is that far along the

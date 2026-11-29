@@ -69,7 +69,7 @@ A change comes with tests. A test that checks a property, such as "every copy is
 
 ### Docs
 
-A change updates the docs it touches, in [docs/](docs/), and the help pages in [app/help/](app/help/) if it changes what a player sees. The docs are written for readers who don't know the code. Introduce each idea in plain words before using it, give a small example, and link the real files. Instructions that differ between systems get a part for each of Windows, macOS and Linux, with commands that can be pasted as they stand. Every list has an empty line between its items, nested items too, so that all lists are spaced alike on GitHub and in the help window. Maths is written inline as ``$`x`$`` and displayed in a fenced `math` block, which is how GitHub shows it.
+A change updates the docs it touches, in [docs/](docs/), and the help pages in [app/help/](app/help/) if it changes what a player sees. The docs are written for readers who don't know the code. Introduce each idea in plain words before using it, give a small example, and link the real files. Instructions that differ between systems get a part for each of Windows, macOS and Linux, with commands that can be pasted as they stand. Every list has an empty line between its items, nested items too, so that all lists are spaced alike on GitHub and in the help window. The same goes for lists in the code's doc comments (`///` and `//!`), which are Markdown too; a test checks every one. Maths is written inline as ``$`x`$`` and displayed in a fenced `math` block, which is how GitHub shows it.
 
 ### Pictures in the docs and the help
 
@@ -113,7 +113,7 @@ Every release is built by GitHub, from the code in this repository, by the relea
 4. **Anyone can check a download** with the GitHub CLI, which confirms that the file was built by that workflow from this repository ([GitHub's page on it](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations/using-artifact-attestations-to-establish-provenance-for-builds)):
 
    ```sh
-   gh attestation verify Brickwright-0.5.0-windows-x86_64.zip --repo Gameboard-dev/brickwright
+   gh attestation verify Brickwright-0.5.0-windows-x86_64.zip --repo Gameboard-dev/BrickWright
    ```
 
 ## Licence

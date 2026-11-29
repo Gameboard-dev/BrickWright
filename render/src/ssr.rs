@@ -10,6 +10,7 @@
 //!
 //! 1. The rays are followed at half the picture's size each way, a quarter
 //!    of its pixels, into the traced picture.
+//!
 //! 2. The picture is copied into the target, and the metal faces are drawn
 //!    over it at full size, each pixel reading the four traced pixels
 //!    nearest it, blended.

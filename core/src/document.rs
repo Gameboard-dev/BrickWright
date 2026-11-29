@@ -6,9 +6,11 @@
 //! free. The document follows the game:
 //!
 //! - every form is on a numbered **grid**;
+//!
 //! - a grid has a place and a turn. A grid that is not turned is **level**:
 //!   it is the world's own grid, so its place is in whole microbricks. A
 //!   turned grid can stand anywhere;
+//!
 //! - a form has a place **within its grid**, in whole microbricks, and one
 //!   of the 24 quarter-turn orientations.
 //!

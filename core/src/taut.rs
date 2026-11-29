@@ -11,12 +11,14 @@
 //!
 //! 1. The outline of the pieces is traced as loops of lattice points, with
 //!    the region on the left.
+//!
 //! 2. A corner that bends the other way from the corners either side of
 //!    it, or a short run of such corners, is removed, and the corners
 //!    either side joined by a straight edge, provided every corner the new
 //!    edge passes over stays less than one cell from it. A right angle
 //!    between two edges along the axes is a square corner of the region
 //!    and is never removed. This repeats until no corner qualifies.
+//!
 //! 3. A new edge that rises more than one cell over more than one cell is
 //!    cut into ramps that each rise one cell, where the region's own edge
 //!    bows as the ramps would. The longer ramps go at the end that keeps
@@ -26,6 +28,7 @@
 //!    side and all round a large circle, the edge is left whole. Two
 //!    edges left out of order of slope, as at the foot of a curve that
 //!    meets the ground at a slant, then change places.
+//!
 //! 4. Wedges are joined. Equal ramps that lie end to end on one line are
 //!    one larger wedge with the same sloped side: three ramps 2 by 1 are
 //!    one wedge 6 by 3. They are joined wherever the region is all of the
@@ -35,6 +38,7 @@
 //!    hold those, the edge is made of the two nearest gentler slopes, one
 //!    after the other, bowed the way the outline bends there, and edges
 //!    that leaves out of order of slope change places.
+//!
 //! 5. The loops are filled again: the wedges, and the whole cells between
 //!    them as rectangles, the largest first. Where the region is its own
 //!    mirror image, the rectangles are laid out as their own mirror image.

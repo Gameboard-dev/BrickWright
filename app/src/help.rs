@@ -415,9 +415,11 @@ mod tests {
         }
     }
 
-    /// Every list, in the help's pages and in the repository's docs, has a
-    /// blank line before each of its items: a loose list, which GitHub and
-    /// the help window both space. Lines in fenced code are not lists.
+    /// Every list, in the help's pages, in the repository's docs and in the
+    /// code's doc comments (`///` and `//!`, which are Markdown too), has a
+    /// blank line before each of its items: a loose list, which GitHub, the
+    /// help window and rustdoc all space. Lines in fenced code are not
+    /// lists.
     #[test]
     fn every_list_is_spaced() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
@@ -432,6 +434,25 @@ mod tests {
             }
         }
         files.extend(NOTES.iter().map(|(name, words)| (name.to_string(), words.to_string())));
+        // Each source file as its doc comments' words, line for line, with
+        // every other line blank, so that line numbers stay true.
+        for folder in ["app", "core", "render", "pack"] {
+            for path in crate::files_under(&root.join(folder)) {
+                if path.extension().is_some_and(|e| e == "rs") {
+                    let source = std::fs::read_to_string(&path).unwrap();
+                    let words: Vec<&str> = source
+                        .lines()
+                        .map(|line| {
+                            let line = line.trim_start();
+                            let words = line.strip_prefix("///").or(line.strip_prefix("//!"));
+                            let words = words.unwrap_or("");
+                            words.strip_prefix(' ').unwrap_or(words)
+                        })
+                        .collect();
+                    files.push((path.display().to_string(), words.join("\n")));
+                }
+            }
+        }
         let item = |line: &str| {
             let line = line.trim_start();
             let numbered = line

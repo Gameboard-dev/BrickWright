@@ -7,13 +7,17 @@
 //! 1. a ring of the gyroscope, shown while the turning key is held where
 //!    whole grids are worked on: turns the selected grid, and every form
 //!    on it, by any angle;
+//!
 //! 2. an arrow, shown while its key is held: within a grid, moves the
 //!    selected forms along one of the grid's axes by whole microbricks;
 //!    for whole grids, moves the grid along one of the world's axes;
+//!
 //! 3. a blue dot of the selected form: moves one side of it, or with
 //!    Shift resizes the form evenly;
+//!
 //! 4. a form: moves it on its grid, along the ground, or up and down with
 //!    Shift;
+//!
 //! 5. nothing.
 //!
 //! A press that lets go without moving is a click, which selects. The

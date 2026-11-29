@@ -18,7 +18,7 @@ Round the forms is the editor: undo, rulers, and tools to select several forms a
 
 ## Getting it
 
-Each release has a package for each system on the repository's [Releases page](https://github.com/Gameboard-dev/brickwright/releases), with a file `SHA256SUMS` that lists the checksum of each package.
+Each release has a package for each system on the repository's [Releases page](https://github.com/Gameboard-dev/BrickWright/releases), with a file `SHA256SUMS` that lists the checksum of each package.
 
 ### Windows
 

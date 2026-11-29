@@ -13,7 +13,9 @@
 //!    depth only. The picture's own depth is drawn later and at full size,
 //!    with its samples, so this costs a second pass over the faces'
 //!    corners, and a quarter of the pixels.
+//!
 //! 2. The occlusion is worked out from that depth and those normals.
+//!
 //! 3. Each pixel is averaged with its neighbours on the same surface.
 //!
 //! The picture's pass then reads it (`open_at` in `shaders/common.wgsl`),
@@ -26,6 +28,7 @@ use crate::pipelines::{layout, module, pipeline, texture_entry, Recipe, DEPTH, F
 /// exactly. In eight bits a level normal leaned by a 256th, and a level
 /// floor came out shaded by a level of 255 everywhere.
 const NORMALS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+
 /// The format of the occlusion: one channel, 256 levels, which every
 /// backend can draw into.
 pub(crate) const OCCLUSION: wgpu::TextureFormat = wgpu::TextureFormat::R8Unorm;

@@ -6,6 +6,7 @@
 //!   `ssr.rs`), is copied into the target. A frame with nothing of the kind
 //!   in view draws its picture straight into the target and pays for none
 //!   of this.
+//!
 //! - A scene drawn smaller than the picture, as a renderer that draws on
 //!   the processor does, is stretched over the picture.
 

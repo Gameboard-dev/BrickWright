@@ -1,8 +1,37 @@
+# What cargo and the web page's build make.
 /target/
 /app/web/pkg/
 /dist/
+
+# Pictures, apart from those the program and the docs carry. Pictures drawn
+# while working on the editor stay out of the repository.
 *.png
 !/app/assets/*.png
 # The docs' pictures, drawn by the editor itself.
 !/docs/images/*.png
+
+# Bricks saved by the development version, and builds exported for the game
+# while testing: prefabs and worlds.
 *.bwraw
+*.brz
+*.brdb
+
+# Secrets and local settings, which never belong in a public repository.
+.env
+.env.*
+*.pem
+*.key
+.claude/settings.local.json
+
+# Files that systems and editors leave behind.
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*~
+
+# Leftovers of a merge or a patch.
+*.orig
+*.rej
