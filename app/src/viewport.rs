@@ -49,6 +49,7 @@ use crate::view::View;
 use brickwright_core::document::{kept, Document, Grid, Placed, UPRIGHT};
 use brickwright_core::form::{Form, Handle, Kind};
 use brickwright_core::overlap::raised;
+use brickwright_core::shape::{across, axes_of};
 use brickwright_render::glam::{Quat, Vec2, Vec3};
 use brickwright_render::{ball, line, Mark};
 
@@ -699,7 +700,8 @@ fn choose_preview(
 /// The points of a ring about `axis` round `centre`, for drawing and for
 /// finding whether the pointer is on it.
 fn ring(centre: Vec3, axis: usize, radius: f32) -> impl Iterator<Item = Vec3> {
-    let (u, w) = (AXES[(axis + 1) % 3], AXES[(axis + 2) % 3]);
+    let (u, w) = across(axis);
+    let (u, w) = (AXES[u], AXES[w]);
     (0..=48).map(move |k| {
         let (sin, cos) = (k as f32 * std::f32::consts::TAU / 48.0).sin_cos();
         centre + (u * cos + w * sin) * radius
@@ -710,7 +712,8 @@ fn ring(centre: Vec3, axis: usize, radius: f32) -> impl Iterator<Item = Vec3> {
 /// through it meets the ring's plane.
 fn angle(view: &View, at: Vec2, centre: Vec3, axis: usize) -> Option<f32> {
     let hit = view.on_plane(at, centre, AXES[axis])? - centre;
-    Some(hit.dot(AXES[(axis + 2) % 3]).atan2(hit.dot(AXES[(axis + 1) % 3])))
+    let (u, w) = across(axis);
+    Some(hit.dot(AXES[w]).atan2(hit.dot(AXES[u])))
 }
 
 /// How far a point of the screen is from a line between two others.
@@ -1115,26 +1118,23 @@ impl Viewport {
             faces(&painter, &view, editor, ray);
         }
         // While the slice tool is on, what to do next.
+        let corner = rect.right_bottom() - egui::vec2(14.0, 14.0);
+        let hint = |words: String| {
+            let words = egui::RichText::new(words).color(egui::Color32::WHITE);
+            crate::ui::hint(ctx, egui::Align2::RIGHT_BOTTOM, corner, words);
+        };
         if let Some(slicing) = &self.slicing {
-            let corner = rect.right_bottom() - egui::vec2(14.0, 14.0);
             crate::ui::note(ctx, egui::Align2::RIGHT_BOTTOM, corner, &slicing.words(editor));
             if on_form {
                 ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
             }
         } else if let Drag::Form { upright, moved, .. } = self.drag {
             if moved >= CLICK {
-                let key = if upright { "drag_level" } else { "drag_upright" };
-                let corner = rect.right_bottom() - egui::vec2(14.0, 14.0);
-                let words =
-                    egui::RichText::new(crate::text::panel(key)).color(egui::Color32::WHITE);
-                crate::ui::hint(ctx, egui::Align2::RIGHT_BOTTOM, corner, words);
+                hint(crate::text::panel(if upright { "drag_level" } else { "drag_upright" }));
             }
         } else if chosen.is_some() && !whole {
             // With a control point chosen, what the wheel does to it.
-            let corner = rect.right_bottom() - egui::vec2(14.0, 14.0);
-            let words =
-                egui::RichText::new(crate::text::panel("pull_hint")).color(egui::Color32::WHITE);
-            crate::ui::hint(ctx, egui::Align2::RIGHT_BOTTOM, corner, words);
+            hint(crate::text::panel("pull_hint"));
         }
         flying
     }
@@ -1716,7 +1716,8 @@ fn faces_of(
     let chosen = ray.map_or(now, |ray| stand.face(&placed, view, ray));
     // A face's middle and its four corners, in the world.
     let face = |f: usize| {
-        let (n, u, v) = (along(f), Vec3::AXES[(f / 2 + 1) % 3], Vec3::AXES[(f / 2 + 2) % 3]);
+        let (_, _, u, v) = axes_of(f as u8);
+        let (n, u, v) = (along(f), Vec3::AXES[u], Vec3::AXES[v]);
         let at = |a: f32, b: f32| middle + stand.turn * ((n + u * a + v * b) * half);
         (at(0.0, 0.0), [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)].map(|(a, b)| at(a, b)))
     };

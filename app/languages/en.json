@@ -2353,14 +2353,12 @@
     "slice_middle": "to the middle of the form",
     "slice_parts": "to {parts} equal parts of the form",
     "slice_microbricks": "to whole microbricks",
-    "shrink_part": "1/{n} each way",
     "count_line": "{bricks} bricks, {faces} faces, {ms} ms a frame",
     "not_done": "Not done: {why}",
     "opened_forms": "Opened {name}: {forms} forms.",
     "opened_bricks": "Opened {name}: {bricks} bricks. It was not made here, so they are bricks and not forms.",
     "saving": "Saving the world {name}",
     "opening": "Opening {name}",
-    "samples": "{n} samples",
     "hour": "{count} hr",
     "hours": "{count} hrs",
     "minute": "{count} min",
@@ -2770,12 +2768,14 @@
     "samples": {
       "name": "Smoothing",
       "help": "How many samples each pixel is drawn with. More smooths the edges of bricks: a graphics card hardly notices, a processor does.",
-      "off": "Off"
+      "one": "Off",
+      "many": "{n} samples"
     },
     "shrink": {
       "name": "View size",
       "help": "How large the view is drawn before it is stretched to the window, while the panel stays sharp. Smaller is coarser and a little quicker, which matters only where the processor draws.",
-      "full": "Full"
+      "one": "Full",
+      "many": "1/{n} each way"
     },
     "shadows": {
       "name": "Shadows",

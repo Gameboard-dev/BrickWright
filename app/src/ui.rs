@@ -9,9 +9,18 @@ use egui::{Color32, RichText};
 /// The size of small text, in points.
 const SMALL: f32 = 11.5;
 
+/// The ground of the program's windows and notes: black the view shows a
+/// little through.
+pub const DARK: Color32 = Color32::from_black_alpha(235);
+
 /// Small, quiet text: help beneath a name, a line of explanation.
 pub fn small(words: impl Into<String>) -> RichText {
-    RichText::new(words).size(SMALL).color(Color32::from_gray(190))
+    quiet(RichText::new(words))
+}
+
+/// Words made small and quiet, as [`small`] makes them.
+fn quiet(words: RichText) -> RichText {
+    words.size(SMALL).color(Color32::from_gray(190))
 }
 
 /// How wide a tooltip is at the most, in points.
@@ -114,16 +123,16 @@ fn write(ui: &mut egui::Ui, words: &str, look: Look, scroll_to: Option<&str>, pi
             ui.add_space(gap);
         }
         for line in block {
-            if let Some(words) = line.strip_prefix("### ") {
-                heading(ui, words, 0.5);
-                continue;
-            }
-            if let Some(words) = line.strip_prefix("## ") {
-                heading(ui, words, 1.0);
-                continue;
-            }
-            if let Some(words) = line.strip_prefix("# ") {
-                heading(ui, words, 2.0);
+            // `#` is the largest, `###` the smallest drawn larger than the
+            // words; past that a line is words.
+            let step = match self::heading(line) {
+                Some((1, words)) => Some((words, 2.0)),
+                Some((2, words)) => Some((words, 1.0)),
+                Some((3, words)) => Some((words, 0.5)),
+                _ => None,
+            };
+            if let Some((words, step)) = step {
+                heading(ui, words, step);
                 continue;
             }
             if let Some((words, link)) = picture_line(line).filter(|_| look == Look::Page) {
@@ -143,6 +152,14 @@ fn write(ui: &mut egui::Ui, words: &str, look: Look, scroll_to: Option<&str>, pi
             }
         }
     }
+}
+
+/// A line's heading, where it is one, and its level: one `#` mark or more
+/// for the level, a space, then the words.
+pub fn heading(line: &str) -> Option<(usize, &str)> {
+    let words = line.trim_start_matches('#');
+    let level = line.len() - words.len();
+    words.strip_prefix(' ').filter(|_| level > 0).map(|words| (level, words))
 }
 
 /// The paragraphs of some words: the runs of lines between blank lines,
@@ -181,7 +198,7 @@ fn styled(ui: &egui::Ui, line: &str, small: bool) -> egui::text::LayoutJob {
             false => RichText::new(words),
         };
         if small {
-            part = part.size(SMALL).color(Color32::from_gray(190));
+            part = quiet(part);
         }
         if strong {
             part = part.strong();
@@ -293,18 +310,7 @@ mod tests {
                 );
             }
         }
-        fn walk(value: &serde_json::Value, path: &str) {
-            match value {
-                serde_json::Value::Object(map) => {
-                    map.iter().for_each(|(key, value)| walk(value, &format!("{path}.{key}")))
-                }
-                serde_json::Value::String(words) => keys(words, path),
-                _ => {}
-            }
-        }
-        let words: serde_json::Value =
-            serde_json::from_str(include_str!("../languages/en.json")).unwrap();
-        walk(&words, "en");
+        crate::text::each_string(|path, words| keys(words, path));
         for (name, words) in crate::help::NOTES {
             keys(words, name);
         }
@@ -317,24 +323,13 @@ mod tests {
     /// left strong or slanted to its end.
     #[test]
     fn every_text_has_its_marks_in_pairs() {
-        fn walk(value: &serde_json::Value, path: &str) {
-            match value {
-                serde_json::Value::Object(map) => {
-                    map.iter().for_each(|(key, value)| walk(value, &format!("{path}.{key}")))
-                }
-                serde_json::Value::String(words) => {
-                    for line in words.lines() {
-                        let strong = line.matches("**").count();
-                        let slanted = line.replace("**", "").matches('*').count();
-                        assert!(strong % 2 == 0 && slanted % 2 == 0, "{path}: {line}");
-                    }
-                }
-                _ => {}
+        crate::text::each_string(|path, words| {
+            for line in words.lines() {
+                let strong = line.matches("**").count();
+                let slanted = line.replace("**", "").matches('*').count();
+                assert!(strong % 2 == 0 && slanted % 2 == 0, "{path}: {line}");
             }
-        }
-        let words: serde_json::Value =
-            serde_json::from_str(include_str!("../languages/en.json")).unwrap();
-        walk(&words, "en");
+        });
     }
 }
 
@@ -566,7 +561,7 @@ fn dark(
         .fixed_pos(corner)
         .interactable(clicks)
         .show(ctx, |ui| {
-            let frame = egui::Frame::new().fill(Color32::from_black_alpha(235)).corner_radius(6);
+            let frame = egui::Frame::new().fill(DARK).corner_radius(6);
             frame.inner_margin(8).show(ui, |ui| {
                 ui.set_max_width(520.0);
                 body(ui)
@@ -637,10 +632,9 @@ pub fn on_dark(ui: &mut egui::Ui) {
     widgets.active.fg_stroke.color = Color32::WHITE;
 }
 
-/// The ground of the program's windows: black the view shows a little
-/// through, with round corners.
+/// The ground of the program's windows: [`DARK`], with round corners.
 pub fn window_frame() -> egui::Frame {
-    egui::Frame::new().fill(Color32::from_black_alpha(235)).corner_radius(14).inner_margin(16)
+    egui::Frame::new().fill(DARK).corner_radius(14).inner_margin(16)
 }
 
 /// A window's title, large, with an X at the right that sets `open` false.

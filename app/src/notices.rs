@@ -108,8 +108,7 @@ impl Notices {
                 .pivot(egui::Align2::CENTER_BOTTOM)
                 .fixed_pos(bottom);
             let shown = area.show(ctx, |ui| {
-                let frame =
-                    egui::Frame::new().fill(Color32::from_black_alpha(235)).corner_radius(6);
+                let frame = egui::Frame::new().fill(crate::ui::DARK).corner_radius(6);
                 let framed = frame.inner_margin(egui::Margin::symmetric(10, 7)).show(ui, |ui| {
                     ui.set_max_width(560.0);
                     crate::ui::on_dark(ui);

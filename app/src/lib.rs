@@ -43,6 +43,23 @@ pub mod viewport;
 pub mod window;
 
 /// One event for the log: a level and a sentence, on one line.
+/// Every file under `folder`, in its folders too: for the tests that check
+/// each source file, or each help page, against a table.
+#[cfg(test)]
+pub(crate) fn files_under(folder: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let (mut folders, mut files) = (vec![folder.to_path_buf()], Vec::new());
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            match path.is_dir() {
+                true => folders.push(path),
+                false => files.push(path),
+            }
+        }
+    }
+    files
+}
+
 pub fn log(level: &str, text: &str) {
     #[cfg(not(target_arch = "wasm32"))]
     eprintln!("{level}: {text}");

@@ -142,20 +142,17 @@ pub fn page(path: &str) -> Option<&'static str> {
     NOTES.iter().find(|(name, _)| *name == path).map(|(_, words)| *words)
 }
 
-/// The headings of a page, `#`, `##` and `###` alike, in order.
-fn headings(words: &str) -> impl Iterator<Item = &str> {
-    words.lines().map(str::trim).filter_map(heading)
-}
-
-/// A line's heading, where it is one: `#` marks, a space, then the words.
-fn heading(line: &str) -> Option<&str> {
-    line.trim_start_matches('#').strip_prefix(' ').filter(|_| line.starts_with('#'))
+/// The headings of a page at each level, `#`, `##` and `###` alike, in
+/// order.
+fn headings(words: &str) -> impl Iterator<Item = (usize, &str)> {
+    words.lines().map(str::trim).filter_map(crate::ui::heading)
 }
 
 /// Whether there is a page at `path`, and on it the heading, if one is
 /// asked for: where a ⓘ may point.
 pub fn has(path: &str, heading: Option<&str>) -> bool {
-    page(path).is_some_and(|words| heading.is_none_or(|h| headings(words).any(|x| x == h)))
+    let found = |words| heading.is_none_or(|h| headings(words).any(|(_, x)| x == h));
+    page(path).is_some_and(found)
 }
 
 /// Asks for the help to open at a page, and at one of its headings, from
@@ -292,11 +289,8 @@ impl Help {
             if reading {
                 let words = page(&self.page).unwrap_or_default();
                 // The page's sections: its `##` headings.
-                let marks: Vec<String> = words
-                    .lines()
-                    .filter_map(|line| line.trim().strip_prefix("## "))
-                    .map(str::to_string)
-                    .collect();
+                let sections = headings(words).filter(|(level, _)| *level == 2);
+                let marks: Vec<String> = sections.map(|(_, words)| words.to_string()).collect();
                 // Each wraps within the outline: a heading wider than it
                 // would widen the window, and the page with it, frame
                 // after frame, out to the edge of the editor.
@@ -362,7 +356,7 @@ mod tests {
         for (name, words) in NOTES {
             assert!(words.trim_start().starts_with("# "), "{name} starts with its title");
             assert!(has(name, None), "{name}");
-            for heading in headings(words) {
+            for (_, heading) in headings(words) {
                 assert!(has(name, Some(heading)), "{name}: {heading}");
             }
         }
@@ -463,18 +457,10 @@ mod tests {
     #[test]
     fn every_page_file_is_listed() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("help");
-        let mut folders = vec![root.clone()];
-        while let Some(folder) = folders.pop() {
-            for entry in std::fs::read_dir(folder).unwrap() {
-                let path = entry.unwrap().path();
-                if path.is_dir() {
-                    folders.push(path);
-                    continue;
-                }
-                let name = path.strip_prefix(&root).unwrap().with_extension("");
-                let name = name.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
-                assert!(NOTES.iter().any(|(listed, _)| *listed == name), "{name} is not in NOTES");
-            }
+        for path in crate::files_under(&root) {
+            let name = path.strip_prefix(&root).unwrap().with_extension("");
+            let name = name.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
+            assert!(NOTES.iter().any(|(listed, _)| *listed == name), "{name} is not in NOTES");
         }
     }
 }

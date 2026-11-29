@@ -18,6 +18,22 @@ fn text() -> &'static Value {
     })
 }
 
+/// Every string of the language file with its path of keys, as
+/// `en.panel.close`: for the tests that check all the words.
+#[cfg(test)]
+pub(crate) fn each_string(mut each: impl FnMut(&str, &str)) {
+    fn walk(value: &Value, path: &str, each: &mut dyn FnMut(&str, &str)) {
+        match value {
+            Value::Object(map) => {
+                map.iter().for_each(|(key, value)| walk(value, &format!("{path}.{key}"), each))
+            }
+            Value::String(words) => each(path, words),
+            _ => {}
+        }
+    }
+    walk(text(), "en", &mut each);
+}
+
 /// The words at a path of keys, if there are any.
 fn found(path: &[&str]) -> Option<String> {
     let found = path.iter().try_fold(text(), |value, key| value.get(key));
@@ -235,17 +251,15 @@ mod tests {
 
     /// The code of every `.rs` file under a folder, without its comment
     /// lines, by its path.
-    fn sources(folder: &std::path::Path, out: &mut Vec<(String, String)>) {
-        for entry in std::fs::read_dir(folder).unwrap() {
-            let path = entry.unwrap().path();
-            if path.is_dir() {
-                sources(&path, out);
-            } else if path.extension().is_some_and(|e| e == "rs") {
-                let code = std::fs::read_to_string(&path).unwrap();
-                let lines = code.lines().filter(|line| !line.trim_start().starts_with("//"));
-                out.push((path.display().to_string(), lines.collect::<Vec<_>>().join("\n")));
-            }
-        }
+    fn sources(folder: &std::path::Path) -> Vec<(String, String)> {
+        let files = crate::files_under(folder).into_iter();
+        let rust = files.filter(|path| path.extension().is_some_and(|e| e == "rs"));
+        rust.map(|path| {
+            let code = std::fs::read_to_string(&path).unwrap();
+            let lines = code.lines().filter(|line| !line.trim_start().starts_with("//"));
+            (path.display().to_string(), lines.collect::<Vec<_>>().join("\n"))
+        })
+        .collect()
     }
 
     /// Every message the code asks for by name is in the language file, and
@@ -254,8 +268,7 @@ mod tests {
     /// value would show as it is.
     #[test]
     fn every_message_the_code_names_is_there_with_its_values() {
-        let mut files = Vec::new();
-        sources(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
+        let files = sources(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"));
         let unquoted = |part: &str| part.strip_prefix('"')?.strip_suffix('"').map(String::from);
         let mut checked = 0;
         for (file, code) in &files {
