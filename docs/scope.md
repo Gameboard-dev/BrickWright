@@ -12,6 +12,8 @@ The editor's view shows each material well enough to see what a build will look 
 
 - **Real mirrors.** A metallic brick in the editor reflects only what is on the screen, by tracing its reflection across the picture already drawn (screen-space reflection), and a simple sky where that finds nothing. Things behind the camera or off the edge of the picture don't appear in it, as they would in a true mirror. Showing them would mean drawing the scene again from each mirror, or tracing rays.
 
+- **Rounded edges.** Real plastic bricks have slightly rounded edges that catch the light, and a shader could fake them cheaply. Brickadia's microbricks are sharp-edged wedges of every shape and size, and rounding their edges would make them look wrong; each brick's edge is drawn as the dark line the game shows.
+
 - **The halo round glowing bricks** (bloom). The game blurs a soft glow over the picture round anything bright. In the editor it would cost an extra pass of blurring each frame, for a look that tells the builder nothing about their build.
 
 A glowing brick is drawn flat and bright, as the game draws its surface. [renderer.md](renderer.md) says how each material is drawn.
