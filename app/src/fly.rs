@@ -77,8 +77,7 @@ impl Fly {
     pub fn fitting(points: &[Vec3], view: [f32; 2]) -> Fly {
         const MARGIN: f32 = 1.06;
         let (heading, tilt) = (view[0].to_radians() + std::f32::consts::PI, -view[1].to_radians());
-        let mut fly =
-            Fly { eye: Vec3::ZERO, heading, tilt, velocity: Vec3::ZERO, pivot: Vec3::ZERO };
+        let mut fly = Fly { eye: Vec3::ZERO, heading, tilt, velocity: Vec3::ZERO, pivot: Vec3::ZERO };
         let (ahead, up) = fly.facing();
         let right = ahead.cross(up);
         // Each point across, up and along the way it looks.
@@ -197,8 +196,7 @@ impl Fly {
     pub fn swing(&mut self, by: f32) {
         let (sin, cos) = by.sin_cos();
         let from = self.eye - self.pivot;
-        self.eye = self.pivot
-            + Vec3::new(from.x * cos - from.y * sin, from.x * sin + from.y * cos, from.z);
+        self.eye = self.pivot + Vec3::new(from.x * cos - from.y * sin, from.x * sin + from.y * cos, from.z);
         self.heading += by;
     }
 }
@@ -214,29 +212,18 @@ mod tests {
     #[test]
     fn a_fitted_picture_is_full_and_centred() {
         let corners: Vec<Vec3> = (0..8)
-            .map(|c| {
-                Vec3::new([-24.0, 24.0][c & 1], [-3.0, 3.0][c >> 1 & 1], [0.0, 34.0][c >> 2 & 1])
-            })
+            .map(|c| Vec3::new([-24.0, 24.0][c & 1], [-3.0, 3.0][c >> 1 & 1], [0.0, 34.0][c >> 2 & 1]))
             .collect();
         for view in [[-70.0, 35.0], [-45.0, 35.0], [0.0, 0.0], [30.0, 80.0]] {
             let fly = Fly::fitting(&corners, view);
             let seen = crate::view::View::new(&fly.camera(), Vec2::splat(200.0));
-            let at: Vec<_> =
-                corners.iter().map(|c| seen.on_screen(*c).expect("in front")).collect();
+            let at: Vec<_> = corners.iter().map(|c| seen.on_screen(*c).expect("in front")).collect();
             let (low, high) =
-                at.iter().fold((Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)), |(l, h), p| {
-                    (l.min(*p), h.max(*p))
-                });
-            assert!(
-                low.min_element() >= 0.0 && high.max_element() <= 200.0,
-                "{view:?}: {low} {high}"
-            );
+                at.iter().fold((Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)), |(l, h), p| (l.min(*p), h.max(*p)));
+            assert!(low.min_element() >= 0.0 && high.max_element() <= 200.0, "{view:?}: {low} {high}");
             let middle = (low + high) / 2.0;
             assert!((middle.x - 100.0).abs() < 2.0, "{view:?}: across {middle}");
-            assert!(
-                (middle.y - 100.0).abs() < 2.0 || (high.y - low.y) < (high.x - low.x),
-                "{view:?}: up {middle}"
-            );
+            assert!((middle.y - 100.0).abs() < 2.0 || (high.y - low.y) < (high.x - low.x), "{view:?}: up {middle}");
         }
     }
 
@@ -278,10 +265,7 @@ mod tests {
             camera.fly([0.0, 1.0, 0.0], false, 0.01);
             steps.push((camera.eye - before).length());
         }
-        assert!(
-            steps.windows(2).all(|pair| pair[1] >= pair[0]),
-            "never slower while a key is held"
-        );
+        assert!(steps.windows(2).all(|pair| pair[1] >= pair[0]), "never slower while a key is held");
         assert!(steps[1] < 0.2 * steps[119], "it starts gently: {} of {}", steps[1], steps[119]);
         assert!((steps[119] / 0.01 - SPEED).abs() < 0.5, "and reaches its speed");
         // A long frame after rest is not a long stride.
@@ -295,10 +279,7 @@ mod tests {
             assert!(frames < 100, "it never came to rest");
         }
         assert!(frames > 3, "it does not stop dead");
-        assert!(
-            !camera.fly([0.0; 3], false, 0.01),
-            "at rest, nothing moves and no frame is asked for"
-        );
+        assert!(!camera.fly([0.0; 3], false, 0.01), "at rest, nothing moves and no frame is asked for");
 
         let mut fast = fly();
         for _ in 0..120 {

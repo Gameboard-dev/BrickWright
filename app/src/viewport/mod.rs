@@ -131,8 +131,7 @@ const FLY: [(Action, [f32; 3]); 6] = [
 
 /// The grids of the forms selected, each once, by id.
 fn chosen_grids(editor: &Editor) -> Vec<Grid> {
-    let mut grids: Vec<u32> =
-        editor.chosen().iter().filter_map(|id| Some(editor.document.get(*id)?.grid)).collect();
+    let mut grids: Vec<u32> = editor.chosen().iter().filter_map(|id| Some(editor.document.get(*id)?.grid)).collect();
     grids.sort_unstable();
     grids.dedup();
     grids.into_iter().filter_map(|grid| editor.document.grid(grid).copied()).collect()
@@ -208,8 +207,7 @@ fn landing(onto: Option<&Grid>, view: &View, form: Form, at: Vec2) -> Option<(Pl
     let met = view.on_plane(at, Vec3::from(grid.at), turn * Vec3::Z)?;
     let on_grid = turn.inverse() * (met - Vec3::from(grid.at));
     let middle = (vec3(low) + vec3(high)) / 2.0;
-    let place =
-        [(on_grid.x - middle.x).round() as i32, (on_grid.y - middle.y).round() as i32, -low[2]];
+    let place = [(on_grid.x - middle.x).round() as i32, (on_grid.y - middle.y).round() as i32, -low[2]];
     Some((Placed { id: CARRIED, at: place, ..placed }, grid))
 }
 
@@ -241,8 +239,7 @@ impl Viewport {
         let view = View::new(&fly.camera(), Vec2::new(screen.width(), screen.height()));
         let pointer = ctx.input(|input| input.pointer.clone());
         let at = pointer.latest_pos().map(|p| Vec2::new(p.x, p.y));
-        let over_view = pointer.latest_pos().is_some_and(|p| rect.contains(p))
-            && !ctx.egui_wants_pointer_input();
+        let over_view = pointer.latest_pos().is_some_and(|p| rect.contains(p)) && !ctx.egui_wants_pointer_input();
 
         // Keys typed into a box of the panel are not the view's.
         let keys = keys && !ctx.egui_wants_keyboard_input();
@@ -293,9 +290,7 @@ impl Viewport {
                         // A tap: clockwise seen from above, or the other
                         // way with Shift.
                         (true, _) => about_upright(!shift),
-                        (false, Some(ray)) => {
-                            standing(up_of(placed.quarter), stand.face(&placed, &view, ray))
-                        }
+                        (false, Some(ray)) => standing(up_of(placed.quarter), stand.face(&placed, &view, ray)),
                         (false, None) => return None,
                     };
                     Some(Command::Turn { id: placed.id, by })
@@ -304,14 +299,10 @@ impl Viewport {
                 for turn in turns.collect::<Vec<_>>() {
                     // Not refused: the form is there, and any turn is one.
                     // One step of undo for them all.
-                    let _ = if std::mem::take(&mut first) {
-                        editor.apply(turn)
-                    } else {
-                        editor.apply_more(turn)
-                    };
+                    let _ = if std::mem::take(&mut first) { editor.apply(turn) } else { editor.apply_more(turn) };
                 }
                 now
-            }
+            },
             (false, None) => now,
         };
         // Held, the key shows the rings that turn a whole grid, or the box
@@ -327,14 +318,12 @@ impl Viewport {
         // letting go over X is one flip, not two that undo each other.
         let mut flip = None;
         match (held(Action::Flip), self.flipping) {
-            (true, None) => {
-                self.flipping = Some(Flipping { at: pointer.latest_pos(), ..Flipping::default() })
-            }
+            (true, None) => self.flipping = Some(Flipping { at: pointer.latest_pos(), ..Flipping::default() }),
             (false, Some(flipping)) => {
                 self.flipping = None;
                 flip = flipping.over.filter(|_| !flipping.clicked);
-            }
-            _ => {}
+            },
+            _ => {},
         }
         let chosen = !editor.chosen().is_empty();
         if let Some(flipping) = self.flipping.as_mut().filter(|_| chosen) {
@@ -360,7 +349,7 @@ impl Viewport {
         match (panel.slicing, &self.slicing) {
             (true, None) => self.slicing = editor.selected.map(Slicing::new),
             (false, Some(_)) => self.slicing = None,
-            _ => {}
+            _ => {},
         }
         let scroll = ctx.input(|input| input.smooth_scroll_delta.y);
         // A press the tool used is not used again below; one that left the
@@ -377,14 +366,14 @@ impl Viewport {
                 Step::Going(slice) => {
                     self.sliced = Some((slicing.id(), slice));
                     used = pressed;
-                }
+                },
                 Step::Done(cut) => {
                     if let Some(cut) = cut {
                         let _ = editor.apply(*cut);
                     }
                     self.slicing = None;
                     used = pressed;
-                }
+                },
                 Step::Left => self.slicing = None,
             }
         }
@@ -408,14 +397,14 @@ impl Viewport {
                         Drag::Side { was, .. } => was.form.set(setting, form.get(setting)),
                         _ => {
                             let _ = editor.apply(Command::Shape { id: placed.id, form });
-                        }
+                        },
                     }
-                }
+                },
                 None if scroll != 0.0 && slicing != Some(true) => {
                     let (ray, depth) = under(at);
                     fly.zoom_by(scroll / NOTCH, ray, depth);
-                }
-                _ => {}
+                },
+                _ => {},
             }
             if pointer.button_pressed(egui::PointerButton::Middle) {
                 self.depth = under(at).1;
@@ -434,8 +423,7 @@ impl Viewport {
         // While a form's picture is being placed (`/set_preview`, in a
         // build for development), a press is the chooser's.
         #[cfg(feature = "dev")]
-        let previewing =
-            choose_preview(ctx, rect, &mut self.marks, editor, panel, &view, at, pressed);
+        let previewing = choose_preview(ctx, rect, &mut self.marks, editor, panel, &view, at, pressed);
         #[cfg(not(feature = "dev"))]
         let previewing = false;
         if let (true, Some(at)) = (pressed && !previewing, at) {
@@ -461,12 +449,8 @@ impl Viewport {
             // anything else lets the point go: its handles are put away,
             // and the wheel moves the view again.
             (self.chosen, self.turned) = match self.drag {
-                Drag::Side { handle, was, .. } if handle.folded => {
-                    (handle.tied.map(|anchor| (was.id, anchor)), 0.0)
-                }
-                Drag::Side { handle, was, .. } if handle.also.is_some() => {
-                    (Some((was.id, handle.setting)), 0.0)
-                }
+                Drag::Side { handle, was, .. } if handle.folded => (handle.tied.map(|anchor| (was.id, anchor)), 0.0),
+                Drag::Side { handle, was, .. } if handle.also.is_some() => (Some((was.id, handle.setting)), 0.0),
                 _ => (None, 0.0),
             };
         }
@@ -477,11 +461,9 @@ impl Viewport {
         if pointer.primary_released() {
             if let Some(at) = at {
                 match self.drag {
-                    Drag::Empty { moved } | Drag::Form { moved, .. } | Drag::Box { moved, .. }
-                        if moved < CLICK =>
-                    {
+                    Drag::Empty { moved } | Drag::Form { moved, .. } | Drag::Box { moved, .. } if moved < CLICK => {
                         click(editor, stage, &view, panel, at, shift)
-                    }
+                    },
                     // The forms whose middles are in the rectangle, or
                     // for whole grids every form of theirs.
                     Drag::Box { from, .. } => {
@@ -496,13 +478,12 @@ impl Viewport {
                             seen.is_some_and(|p| p.cmpge(low).all() && p.cmple(high).all())
                         };
                         let inside = editor.document.forms().iter().filter(within);
-                        let ids =
-                            inside.flat_map(|placed| editor.group(placed.id, whole)).collect();
+                        let ids = inside.flat_map(|placed| editor.group(placed.id, whole)).collect();
                         let _ = editor.apply(Command::Choose { ids, toggle: false });
                         // The tool is for the one rectangle.
                         panel.selecting = false;
-                    }
-                    _ => {}
+                    },
+                    _ => {},
                 }
             }
             self.drag = Drag::Nothing;
@@ -516,8 +497,7 @@ impl Viewport {
             let over = at.filter(|at| rect.contains(egui::pos2(at.x, at.y)));
             let onto = panel.onto(editor).and_then(|id| editor.document.grid(id));
             let started = editor.previews.form(form);
-            let landed =
-                over.zip(started).and_then(|(at, started)| landing(onto, &view, started, at));
+            let landed = over.zip(started).and_then(|(at, started)| landing(onto, &view, started, at));
             // On a grid with forms, it is shown set down clear of them, as
             // it will be added.
             let clear = |(placed, grid): (Placed, Grid)| match onto {
@@ -527,9 +507,7 @@ impl Viewport {
             match landed.map(clear) {
                 Some((placed, _)) if dropped => panel.add(editor, form, Some(placed.at)),
                 Some(landed) => self.carried = Some(landed),
-                None => {
-                    panel.thumb(form).into_iter().for_each(|form| crate::ui::carried(ctx, form))
-                }
+                None => panel.thumb(form).into_iter().for_each(|form| crate::ui::carried(ctx, form)),
             }
             if dropped || !pointer.primary_down() {
                 panel.carried = None;
@@ -539,8 +517,7 @@ impl Viewport {
         // Over the view and not over the panel.
         let painter = ctx.layer_painter(egui::LayerId::background()).with_clip_rect(rect);
         if let (Drag::Box { from, .. }, Some(at)) = (self.drag, at) {
-            let drawn =
-                egui::Rect::from_two_pos(egui::pos2(from.x, from.y), egui::pos2(at.x, at.y));
+            let drawn = egui::Rect::from_two_pos(egui::pos2(from.x, from.y), egui::pos2(at.x, at.y));
             let stroke = egui::Stroke::new(1.5, egui::Color32::WHITE);
             painter.rect_stroke(drawn, 0.0, stroke, egui::StrokeKind::Middle);
         }
@@ -552,12 +529,9 @@ impl Viewport {
         // and a dot is lit.
         let held = match (self.drag, at) {
             (Drag::Nothing, Some(at)) if over_view => {
-                grip(editor, stage, &view, self.chosen, at, whole, arrows, rings)
-                    .map(|grip| (grip, false))
-            }
-            (Drag::Side { .. } | Drag::Arrow { .. } | Drag::Ring { .. }, _) => {
-                Some((self.drag, true))
-            }
+                grip(editor, stage, &view, self.chosen, at, whole, arrows, rings).map(|grip| (grip, false))
+            },
+            (Drag::Side { .. } | Drag::Arrow { .. } | Drag::Ring { .. }, _) => Some((self.drag, true)),
             _ => None,
         };
         // Over a form, or dragging one, the pointer is the move arrows:
@@ -639,14 +613,7 @@ impl Viewport {
             let wish = held.fold([0.0; 3], |sum, (_, way)| [0, 1, 2].map(|a| sum[a] + way[a]));
             // Shift is the faster of its two speeds, as in the game.
             flying = fly.fly(wish, input.modifiers.shift, seconds);
-            let once = [
-                Action::Undo,
-                Action::Redo,
-                Action::Remove,
-                Action::Copy,
-                Action::Paste,
-                Action::Console,
-            ];
+            let once = [Action::Undo, Action::Redo, Action::Remove, Action::Copy, Action::Paste, Action::Console];
             once.into_iter().filter(|action| controls.pressed(input, *action)).collect()
         });
         for action in pressed {
@@ -660,19 +627,18 @@ impl Viewport {
                         let _ = editor.change_as(Command::Remove { id }, n == 0);
                     }
                     continue;
-                }
+                },
                 (Action::Copy, _) => {
                     let _ = editor.apply(Command::Copy { whole: panel.whole });
                     // And to the clipboard as a prefab, for the game.
                     #[cfg(not(target_arch = "wasm32"))]
                     if !editor.chosen().is_empty() {
                         let copied = crate::export::clipboard::copy(&editor.build_chosen());
-                        let refused =
-                            |why: String| crate::text::words!("panel", "not_done", why = why);
+                        let refused = |why: String| crate::text::words!("panel", "not_done", why = why);
                         panel.notices.result(copied.map_err(refused));
                     }
                     continue;
-                }
+                },
                 // A prefab or a world copied in Explorer is opened. With
                 // none there, what was copied here is pasted.
                 (Action::Paste, _) => {
@@ -682,11 +648,11 @@ impl Viewport {
                         continue;
                     }
                     Command::Paste
-                }
+                },
                 (Action::Console, _) => {
                     panel.console.open();
                     continue;
-                }
+                },
                 _ => continue,
             };
             // None of these is refused: each acts on what is there, or

@@ -85,14 +85,7 @@ impl Open {
     /// Adds a face of a box, `min` to `min + ext`, with its corners in
     /// strip order, in the group of `side`, coloured as `brick`. The box's
     /// low corner must be in this tile, whose low corner is `origin`.
-    fn add(
-        &mut self,
-        origin: [i32; 3],
-        (min, ext): ([i32; 3], [u16; 3]),
-        corners: [u8; 4],
-        side: u8,
-        brick: &Brick,
-    ) {
+    fn add(&mut self, origin: [i32; 3], (min, ext): ([i32; 3], [u16; 3]), corners: [u8; 4], side: u8, brick: &Brick) {
         let through = brick.seen_through();
         let at = [0, 1, 2].map(|a| (min[a] - origin[a]) as u32);
         let [x, y, z] = ext.map(u32::from);
@@ -185,13 +178,8 @@ mod tests {
     #[test]
     fn faces_keep_their_brick_and_their_group() {
         // A ramp at a negative place, large enough to cross its tile.
-        let ramp = Brick {
-            min: [-3, 70, 129],
-            ext: [100, 2, 40_000],
-            shape: 0x77,
-            material: 0,
-            colour: [10, 20, 30, 255],
-        };
+        let ramp =
+            Brick { min: [-3, 70, 129], ext: [100, 2, 40_000], shape: 0x77, material: 0, colour: [10, 20, 30, 255] };
         let tiles = tiles(&[ramp], &seen(&[ramp]));
         assert_eq!(tiles.len(), 1);
         let tile = &tiles[0];
@@ -222,8 +210,7 @@ mod tests {
     /// ones, by the same sides, and the box it is sorted by is its own.
     #[test]
     fn faces_seen_through_are_kept_apart() {
-        let solid =
-            Brick { min: [0; 3], ext: [4; 3], shape: 0xff, material: 0, colour: [9, 9, 9, 255] };
+        let solid = Brick { min: [0; 3], ext: [4; 3], shape: 0xff, material: 0, colour: [9, 9, 9, 255] };
         let glass = Brick { min: [10, 0, 0], material: 1, colour: [9, 9, 9, 100], ..solid };
         let seen = Seen { sides: vec![0x3f, 0x21], ..Seen::default() };
         let tiles = tiles(&[solid, glass], &seen);
@@ -264,13 +251,7 @@ mod tests {
 
     #[test]
     fn buried_bricks_give_no_faces() {
-        let cube = |min: [i32; 3]| Brick {
-            min,
-            ext: [1; 3],
-            shape: 0xff,
-            material: 0,
-            colour: [0, 0, 0, 255],
-        };
+        let cube = |min: [i32; 3]| Brick { min, ext: [1; 3], shape: 0xff, material: 0, colour: [0, 0, 0, 255] };
         let mut bricks = Vec::new();
         for i in 0..27 {
             bricks.push(cube([i % 3, i / 3 % 3, i / 9]));

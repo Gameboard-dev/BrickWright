@@ -48,9 +48,7 @@ impl Brick {
         let mut min = self.min;
         min[axis] = twice - self.min[axis] - self.ext[axis] as i32;
         // Each corner changes places with the one across the brick from it.
-        let shape = (0..8u8)
-            .filter(|c| self.shape >> c & 1 == 1)
-            .fold(0, |mask, c| mask | 1 << (c ^ 1 << axis));
+        let shape = (0..8u8).filter(|c| self.shape >> c & 1 == 1).fold(0, |mask, c| mask | 1 << (c ^ 1 << axis));
         Brick { min, shape, ..*self }
     }
 
@@ -231,13 +229,8 @@ mod tests {
 
     #[test]
     fn a_brick_survives_its_bytes() {
-        let brick = Brick {
-            min: [-5, 70_000, 3],
-            ext: [1, 300, 65_535],
-            shape: 0x77,
-            material: 2,
-            colour: [1, 2, 3, 128],
-        };
+        let brick =
+            Brick { min: [-5, 70_000, 3], ext: [1, 300, 65_535], shape: 0x77, material: 2, colour: [1, 2, 3, 128] };
         assert_eq!(Brick::from_bytes(&brick.to_bytes()), Some(brick));
         assert_eq!(std::mem::size_of::<Brick>(), Brick::BYTES);
     }
@@ -247,13 +240,8 @@ mod tests {
     /// materials keep their intensity in the alpha too.
     #[test]
     fn only_glass_translucent_plastic_and_hologram_are_seen_through() {
-        let brick = |material, alpha| Brick {
-            min: [0; 3],
-            ext: [1; 3],
-            shape: 0xff,
-            material,
-            colour: [9, 9, 9, alpha],
-        };
+        let brick =
+            |material, alpha| Brick { min: [0; 3], ext: [1; 3], shape: 0xff, material, colour: [9, 9, 9, alpha] };
         for material in 0..MATERIALS as u8 {
             let through = [GLASS, TRANSLUCENT_PLASTIC, HOLOGRAM].contains(&material);
             assert_eq!(brick(material, 127).seen_through(), through, "material {material}");

@@ -98,7 +98,7 @@ pub fn face_at(origin: Vec3, direction: Vec3, half: Vec3) -> usize {
             // as easy to choose as its ends.
             let nearest = -origin.dot(direction) / direction.length_squared().max(1e-12);
             face_of((origin + direction * nearest) / half)
-        }
+        },
     }
 }
 
@@ -135,11 +135,7 @@ mod tests {
     fn the_cursor_chooses_the_face_it_enters_or_the_side_it_passes() {
         // Straight at the cube along x, from the low side: its -x face.
         assert_eq!(face_at(Vec3::new(-10.0, 0.2, 0.1), Vec3::X, Vec3::ONE), 1);
-        assert_eq!(
-            face_at(Vec3::new(0.3, 0.2, 10.0), -Vec3::Z, Vec3::ONE),
-            4,
-            "from above, its top"
-        );
+        assert_eq!(face_at(Vec3::new(0.3, 0.2, 10.0), -Vec3::Z, Vec3::ONE), 4, "from above, its top");
         // Passing beside it on the +y side: +y, though it is never entered.
         assert_eq!(face_at(Vec3::new(-10.0, 5.0, 0.0), Vec3::X, Vec3::ONE), 2);
         assert_eq!(face_at(Vec3::new(-10.0, 0.0, -5.0), Vec3::X, Vec3::ONE), 5, "below it: down");

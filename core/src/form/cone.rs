@@ -95,8 +95,7 @@ impl Cone {
             let step = (radii[0] - above[0]).max(radii[1] - above[1]);
             let wall = WALL.max(step + 1.0);
             // The topmost circle is whole: it is the cone's lid.
-            let ring =
-                self.hollow != 0 && level + 1 < count && radii[0].min(radii[1]) - wall >= 1.0;
+            let ring = self.hollow != 0 && level + 1 < count && radii[0].min(radii[1]) - wall >= 1.0;
             let region = match ring {
                 true => Region::Less(Box::new(disc(0.0)), Box::new(disc(wall))),
                 // The rule for circles lays one this small as a square.
@@ -104,8 +103,7 @@ impl Cone {
                 // so it is given its corners here: its box with a
                 // microbrick cut off each.
                 false if radii[0].min(radii[1]) < SMALL => {
-                    let [[x, y], [u, v]] =
-                        [-1.0, 1.0].map(|way| [0, 1].map(|a| (centre[a] + way * radii[a]) as i32));
+                    let [[x, y], [u, v]] = [-1.0, 1.0].map(|way| [0, 1].map(|a| (centre[a] + way * radii[a]) as i32));
                     let mut corners = vec![
                         [x + 1, y],
                         [u - 1, y],
@@ -118,7 +116,7 @@ impl Cone {
                     ];
                     corners.dedup();
                     Region::Polygon(corners)
-                }
+                },
                 false => disc(0.0),
             };
             Slab { region, axis: 2, from: from as i32, to: to as i32, colour }
@@ -197,8 +195,7 @@ mod tests {
             hollow.settle();
             let built = bricks(hollow);
             let covered = |x: i32| {
-                let over =
-                    |b: &&Brick| b.min[0] <= x && x < b.max()[0] && b.min[1] <= 0 && 0 < b.max()[1];
+                let over = |b: &&Brick| b.min[0] <= x && x < b.max()[0] && b.min[1] <= 0 && 0 < b.max()[1];
                 built.iter().any(|b| over(&b))
             };
             let reach = hollow.width as i32 / 2;

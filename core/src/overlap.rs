@@ -56,12 +56,9 @@ fn taken(placed: &Placed) -> Rc<Vec<Span>> {
         static KEPT: RefCell<Vec<(Key, Rc<Vec<Span>>)>> = const { RefCell::new(Vec::new()) };
     }
     let key = (placed.form, placed.quarter, placed.flip);
-    let known = KEPT.with_borrow(|kept| {
-        kept.iter().find(|(kept, _)| *kept == key).map(|(_, spans)| spans.clone())
-    });
+    let known = KEPT.with_borrow(|kept| kept.iter().find(|(kept, _)| *kept == key).map(|(_, spans)| spans.clone()));
     known.unwrap_or_else(|| {
-        let spans: Rc<Vec<Span>> =
-            Rc::new(placed.bricks().iter().map(|brick| (brick.min, brick.max())).collect());
+        let spans: Rc<Vec<Span>> = Rc::new(placed.bricks().iter().map(|brick| (brick.min, brick.max())).collect());
         KEPT.with_borrow_mut(|kept| {
             kept.truncate(KEEP - 1);
             kept.insert(0, (key, spans.clone()));
@@ -78,10 +75,7 @@ fn meet(a: &Span, b: &Span) -> bool {
 /// The box round a form, where it stands on its grid.
 fn standing(placed: &Placed) -> Span {
     let (low, high) = placed.bounds();
-    (
-        std::array::from_fn(|k| low[k] + placed.at[k]),
-        std::array::from_fn(|k| high[k] + placed.at[k]),
-    )
+    (std::array::from_fn(|k| low[k] + placed.at[k]), std::array::from_fn(|k| high[k] + placed.at[k]))
 }
 
 /// Whether two forms take up any of the same space, as if they were on

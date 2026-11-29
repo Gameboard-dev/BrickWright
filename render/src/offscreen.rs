@@ -28,10 +28,9 @@ impl Offscreen {
         let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC;
         let also = if panel == format { &[][..] } else { std::slice::from_ref(&panel) };
         let view = crate::gpu::picture(&gpu.device, "offscreen", size, format, 1, usage, also);
-        let plain = view.texture().create_view(&wgpu::TextureViewDescriptor {
-            format: Some(panel),
-            ..Default::default()
-        });
+        let plain = view
+            .texture()
+            .create_view(&wgpu::TextureViewDescriptor { format: Some(panel), ..Default::default() });
         Offscreen { view, plain, size }
     }
 
@@ -54,11 +53,7 @@ impl Offscreen {
             texture.as_image_copy(),
             wgpu::TexelCopyBufferInfo {
                 buffer: &buffer,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(stride),
-                    rows_per_image: None,
-                },
+                layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(stride), rows_per_image: None },
             },
             texture.size(),
         );

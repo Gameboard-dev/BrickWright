@@ -57,10 +57,8 @@ impl Ssr {
     pub fn new(device: &wgpu::Device, faces: Recipe, software: bool) -> Ssr {
         let unfiltered = wgpu::TextureSampleType::Float { filterable: false };
         let depth = texture_entry(1, wgpu::TextureSampleType::Depth, faces.samples > 1);
-        let trace_layout =
-            layout(device, "reflections trace", &[texture_entry(0, unfiltered, false), depth]);
-        let shade_layout =
-            layout(device, "reflections shade", &[depth, texture_entry(2, unfiltered, false)]);
+        let trace_layout = layout(device, "reflections trace", &[texture_entry(0, unfiltered, false), depth]);
+        let shade_layout = layout(device, "reflections shade", &[depth, texture_entry(2, unfiltered, false)]);
         // The faces' own constants (whether shadows are read), and the
         // steps a ray takes.
         let steps = if software { SOFTWARE_STEPS } else { STEPS };
@@ -70,8 +68,7 @@ impl Ssr {
         let (trace_groups, shade_groups) = (groups(&trace_layout), groups(&shade_layout));
         // Neither pass has a depth buffer: each pixel tests its own depth
         // against the picture's (see the top of this file).
-        let reflecting =
-            Recipe { vertex: "reflecting_vertex", constants: &constants, depth: None, ..faces };
+        let reflecting = Recipe { vertex: "reflecting_vertex", constants: &constants, depth: None, ..faces };
         let trace = pipeline(
             device,
             Recipe {
@@ -108,11 +105,7 @@ impl Ssr {
         let view = crate::gpu::picture(device, "reflections", half, TRACED_FORMAT, 1, usage, &[]);
         let bind = |binding, resource| wgpu::BindGroupEntry { binding, resource };
         let group = |label, layout, entries: &[wgpu::BindGroupEntry]| {
-            device.create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some(label),
-                layout,
-                entries,
-            })
+            device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some(label), layout, entries })
         };
         let depth = || bind(1, wgpu::BindingResource::TextureView(depth));
         let trace_group = group(

@@ -56,11 +56,10 @@ pub fn value_in(kind: Kind, value: &Value) -> Result<i64, String> {
     let found = match kind {
         Kind::Whole { min, max } | Kind::Unseen { min, max } | Kind::Plus { min, max, .. } => {
             value.as_i64().filter(|v| (min..=max).contains(v))
-        }
-        Kind::Choice(words) => value
-            .as_str()
-            .and_then(|word| words.iter().position(|w| *w == word))
-            .map(|at| at as i64),
+        },
+        Kind::Choice(words) => {
+            value.as_str().and_then(|word| words.iter().position(|w| *w == word)).map(|at| at as i64)
+        },
         Kind::Flag => value.as_bool().map(i64::from),
     };
     found.ok_or_else(|| wanted(kind))
@@ -72,10 +71,10 @@ pub fn wanted(kind: Kind) -> String {
     match kind {
         Kind::Whole { min, max } | Kind::Unseen { min, max } | Kind::Plus { min, max, .. } => {
             text::words!("saves", "whole", min = min, max = max)
-        }
+        },
         Kind::Choice(words) => {
             text::words!("saves", "choice", words = format!("\"{}\"", words.join("\", \"")))
-        }
+        },
         Kind::Flag => text::words!("saves", "flag"),
     }
 }
@@ -87,9 +86,7 @@ pub fn colour_out(colour: [u8; 4]) -> String {
 
 /// A colour from `#rrggbb` or `#rrggbbaa`.
 pub fn colour_in(text: &str) -> Option<[u8; 4]> {
-    let hex = text
-        .strip_prefix('#')
-        .filter(|hex| hex.is_ascii() && (hex.len() == 6 || hex.len() == 8))?;
+    let hex = text.strip_prefix('#').filter(|hex| hex.is_ascii() && (hex.len() == 6 || hex.len() == 8))?;
     let byte = |i: usize| u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok();
     Some([byte(0)?, byte(1)?, byte(2)?, if hex.len() == 8 { byte(3)? } else { 255 }])
 }
@@ -112,9 +109,7 @@ pub fn to_json(document: &Document) -> Value {
                 .settings()
                 .iter()
                 .enumerate()
-                .map(|(i, setting)| {
-                    (setting.key.into(), value_out(setting.kind, placed.form.get(i)))
-                })
+                .map(|(i, setting)| (setting.key.into(), value_out(setting.kind, placed.form.get(i))))
                 .collect();
             json!({
                 "id": placed.id,
@@ -132,9 +127,7 @@ pub fn to_json(document: &Document) -> Value {
     let grids: Vec<Value> = document
         .grids()
         .iter()
-        .map(
-            |grid| json!({ "id": grid.id, "at": grid.at.map(short), "turn": grid.turn.map(short) }),
-        )
+        .map(|grid| json!({ "id": grid.id, "at": grid.at.map(short), "turn": grid.turn.map(short) }))
         .collect();
     json!({ "brickwright": FORMAT, "grids": grids, "forms": forms })
 }
@@ -143,16 +136,12 @@ pub fn to_json(document: &Document) -> Value {
 /// grids are given new ids in order; a save's own ids only say which form
 /// is on which grid.
 pub fn from_text(text: &str) -> Result<Document, String> {
-    let value: Value =
-        serde_json::from_str(text).map_err(|e| text::words!("saves", "not_json", why = e))?;
+    let value: Value = serde_json::from_str(text).map_err(|e| text::words!("saves", "not_json", why = e))?;
     let top = keys(&value, &text::words!("saves", "the_save"), &["brickwright", "grids", "forms"])?;
     if top.get("brickwright").and_then(Value::as_i64) != Some(FORMAT) {
         return Err(text::words!("saves", "format", format = FORMAT));
     }
-    let forms = top
-        .get("forms")
-        .and_then(Value::as_array)
-        .ok_or_else(|| text::words!("saves", "no_forms"))?;
+    let forms = top.get("forms").and_then(Value::as_array).ok_or_else(|| text::words!("saves", "no_forms"))?;
     let mut document = Document::default();
     // The save's grid ids, each with the grid made for it.
     let mut grids: BTreeMap<u64, u32> = BTreeMap::new();
@@ -166,15 +155,10 @@ pub fn from_text(text: &str) -> Result<Document, String> {
     {
         let what = text::words!("saves", "grid", n = n);
         let entry = keys(entry, &what, &["id", "at", "turn"])?;
-        let id = entry
-            .get("id")
-            .and_then(Value::as_u64)
-            .ok_or_else(|| text::words!("saves", "no_id", what = what))?;
+        let id = entry.get("id").and_then(Value::as_u64).ok_or_else(|| text::words!("saves", "no_id", what = what))?;
         let at = match entry.get("at") {
             None => [0.0; 3],
-            Some(at) => {
-                grid_place(at).ok_or_else(|| text::words!("saves", "grid_place", what = what))?
-            }
+            Some(at) => grid_place(at).ok_or_else(|| text::words!("saves", "grid_place", what = what))?,
         };
         let turned = match entry.get("turn") {
             None => brickwright_core::document::UPRIGHT,
@@ -192,27 +176,21 @@ pub fn from_text(text: &str) -> Result<Document, String> {
     let mut used = std::collections::BTreeSet::new();
     for (n, entry) in forms.iter().enumerate() {
         let what = text::words!("saves", "form", n = n);
-        let entry = keys(
-            entry,
-            &what,
-            &["id", "grid", "form", "at", "quarter", "flip", "colour", "material", "settings"],
-        )?;
+        let entry =
+            keys(entry, &what, &["id", "grid", "form", "at", "quarter", "flip", "colour", "material", "settings"])?;
         let key = entry.get("form").and_then(Value::as_str).unwrap_or("");
         let mut form = Form::new(key).ok_or_else(|| {
             let forms = Form::KEYS.join(", ");
             text::words!("saves", "not_a_form", what = what, key = key, forms = forms)
         })?;
         if let Some(settings) = entry.get("settings") {
-            let settings = settings
-                .as_object()
-                .ok_or_else(|| text::words!("saves", "settings", what = what))?;
+            let settings = settings.as_object().ok_or_else(|| text::words!("saves", "settings", what = what))?;
             for (name, value) in settings {
-                let index = form.index(name).ok_or_else(|| {
-                    text::words!("saves", "no_setting", what = what, key = key, name = name)
-                })?;
-                let value = value_in(form.settings()[index].kind, value).map_err(|wanted| {
-                    text::words!("saves", "should_be", what = what, name = name, wanted = wanted)
-                })?;
+                let index = form
+                    .index(name)
+                    .ok_or_else(|| text::words!("saves", "no_setting", what = what, key = key, name = name))?;
+                let value = value_in(form.settings()[index].kind, value)
+                    .map_err(|wanted| text::words!("saves", "should_be", what = what, name = name, wanted = wanted))?;
                 form.set(index, value);
             }
         }
@@ -222,16 +200,13 @@ pub fn from_text(text: &str) -> Result<Document, String> {
         };
         let colour = match entry.get("colour") {
             None => brickwright_core::form::UNPAINTED,
-            Some(colour) => colour
-                .as_str()
-                .and_then(colour_in)
-                .ok_or_else(|| text::words!("saves", "colour", what = what))?,
+            Some(colour) => {
+                colour.as_str().and_then(colour_in).ok_or_else(|| text::words!("saves", "colour", what = what))?
+            },
         };
         let quarter = match entry.get("quarter") {
             None => brickwright_core::shape::UPRIGHT,
-            Some(value) => {
-                quarter(value).ok_or_else(|| text::words!("saves", "quarter", what = what))?
-            }
+            Some(value) => quarter(value).ok_or_else(|| text::words!("saves", "quarter", what = what))?,
         };
         // A form that names no grid stands on a level one of its own.
         let grid = match entry.get("grid") {
@@ -242,14 +217,10 @@ pub fn from_text(text: &str) -> Result<Document, String> {
                 .ok_or_else(|| text::words!("saves", "grid_id", what = what))?,
         };
         used.insert(grid);
-        let id = document
-            .add(form, grid, at, colour)
-            .ok_or_else(|| text::words!("saves", "many_forms"))?;
+        let id = document.add(form, grid, at, colour).ok_or_else(|| text::words!("saves", "many_forms"))?;
         let flip = match entry.get("flip") {
             None => 0,
-            Some(value) => {
-                axes_in(value).ok_or_else(|| text::words!("saves", "flip", what = what))?
-            }
+            Some(value) => axes_in(value).ok_or_else(|| text::words!("saves", "flip", what = what))?,
         };
         let material = match entry.get("material") {
             None => 0,
@@ -264,9 +235,7 @@ pub fn from_text(text: &str) -> Result<Document, String> {
                     text::words!("saves", "material", what = what, most = most)
                 })?,
         };
-        document.change(id, |placed| {
-            (placed.quarter, placed.flip, placed.material) = (quarter, flip, material)
-        });
+        document.change(id, |placed| (placed.quarter, placed.flip, placed.material) = (quarter, flip, material));
     }
     if let Some((id, _)) = grids.iter().find(|(_, made)| !used.contains(made)) {
         return Err(text::words!("saves", "empty_grid", id = id));
@@ -282,9 +251,7 @@ fn axes_out(bits: u8) -> [bool; 3] {
 /// Axes from JSON, as bits: 1 for x, 2 for y, 4 for z.
 pub fn axes_in(value: &Value) -> Option<u8> {
     let list = value.as_array().filter(|list| list.len() == 3)?;
-    list.iter()
-        .enumerate()
-        .try_fold(0, |bits, (axis, on)| Some(bits | (on.as_bool()? as u8) << axis))
+    list.iter().enumerate().try_fold(0, |bits, (axis, on)| Some(bits | (on.as_bool()? as u8) << axis))
 }
 
 /// One of the game's 24 orientations.
@@ -315,18 +282,13 @@ pub fn place(value: &Value) -> Option<[i32; 3]> {
 }
 
 /// The value as an object with no key but those allowed.
-pub fn keys<'a>(
-    value: &'a Value,
-    what: &str,
-    allowed: &[&str],
-) -> Result<&'a Map<String, Value>, String> {
-    let object =
-        value.as_object().ok_or_else(|| text::words!("saves", "not_object", what = what))?;
+pub fn keys<'a>(value: &'a Value, what: &str, allowed: &[&str]) -> Result<&'a Map<String, Value>, String> {
+    let object = value.as_object().ok_or_else(|| text::words!("saves", "not_object", what = what))?;
     match object.keys().find(|key| !allowed.contains(&key.as_str())) {
         Some(key) => {
             let allowed = allowed.join(", ");
             Err(text::words!("saves", "unknown_key", what = what, key = key, allowed = allowed))
-        }
+        },
         None => Ok(object),
     }
 }
@@ -341,14 +303,8 @@ mod tests {
         let level = document.add_grid([3.0, 4.0, 5.0], brickwright_core::document::UPRIGHT);
         let leaning = document.add_grid([0.5, -7.25, 90.0], [0.0, 0.6, 0.0, 0.8]);
         let cube = Form::Cube(Cube { width: 40, depth: 30, height: 12, ..Default::default() });
-        let circle = Form::Circle(Circle {
-            radius: 30,
-            thickness: 5,
-            depth: 6,
-            wide: 9,
-            long: -4,
-            ..Default::default()
-        });
+        let circle =
+            Form::Circle(Circle { radius: 30, thickness: 5, depth: 6, wide: 9, long: -4, ..Default::default() });
         let arch = Form::Arch(brickwright_core::form::Arch { kind: 1, ..Default::default() });
         document.add(cube, level, [5, -6, 7], [1, 2, 3, 128]);
         let turned = document.add(circle, leaning, [0, 0, 0], [9, 9, 9, 255]).unwrap();
@@ -369,10 +325,8 @@ mod tests {
 
     #[test]
     fn settings_left_out_keep_their_usual_values() {
-        let document = from_text(
-            r##"{"brickwright": 2, "forms": [{"form": "cube", "settings": {"height": 3}}]}"##,
-        )
-        .unwrap();
+        let document =
+            from_text(r##"{"brickwright": 2, "forms": [{"form": "cube", "settings": {"height": 3}}]}"##).unwrap();
         assert_eq!(document.forms()[0].form, Form::Cube(Cube { height: 3, ..Cube::default() }));
         let grid = document.grid(document.forms()[0].grid).expect("a level grid of its own");
         assert!(grid.is_level() && grid.at == [0.0; 3]);

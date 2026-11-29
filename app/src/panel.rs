@@ -233,17 +233,10 @@ impl Panel {
 
     /// The console, at the top left of the view, and what its commands ask
     /// of the panel.
-    pub fn commands(
-        &mut self,
-        ctx: &egui::Context,
-        view: egui::Rect,
-        editor: &mut Editor,
-        controls: &Controls,
-    ) {
+    pub fn commands(&mut self, ctx: &egui::Context, view: egui::Rect, editor: &mut Editor, controls: &Controls) {
         // While grids are looked into, how to, at the foot of the view.
         if self.debug {
-            let words =
-                egui::RichText::new(text::console("debug_hint")).color(egui::Color32::WHITE);
+            let words = egui::RichText::new(text::console("debug_hint")).color(egui::Color32::WHITE);
             let corner = view.left_bottom() + egui::vec2(14.0, -14.0);
             ui::hint(ctx, egui::Align2::LEFT_BOTTOM, corner, words);
         }
@@ -254,7 +247,7 @@ impl Panel {
                 Some(worked) => {
                     self.task = None;
                     self.finish(editor, worked);
-                }
+                },
                 None => task.show(ctx, view),
             }
         }
@@ -264,15 +257,12 @@ impl Panel {
             self.rulers ^= ruler.clicked();
             let fit = ui::tool(ui, "Reset Camera", false).tip(text::panel("fit"));
             self.fit |= fit.clicked();
-            let multi =
-                ui::tool_noted(ui, "Multi-select", self.selecting).tip(text::panel("multi_select"));
+            let multi = ui::tool_noted(ui, "Multi-select", self.selecting).tip(text::panel("multi_select"));
             self.selecting ^= multi.clicked();
             // The slice tool cuts the selected form, which must have room
             // for another cut. On, it can always be turned off.
             let room = editor.selected().is_some_and(|placed| placed.form.cuts() < BLOCKS);
-            let slice = ui.add_enabled_ui(room || self.slicing, |ui| {
-                ui::tool_noted(ui, "Box Cut", self.slicing)
-            });
+            let slice = ui.add_enabled_ui(room || self.slicing, |ui| ui::tool_noted(ui, "Box Cut", self.slicing));
             self.slicing ^= slice.inner.tip(text::panel("slice")).clicked();
         });
         // What a file opened had that the editor could not take.
@@ -312,8 +302,8 @@ impl Panel {
                     true => crate::text::console("rest_on"),
                     false => crate::text::console("rest_off"),
                 });
-            }
-            None => {}
+            },
+            None => {},
         }
         self.notices.show(ctx, view);
     }
@@ -334,13 +324,7 @@ impl Panel {
         }
     }
 
-    pub fn show(
-        &mut self,
-        ui: &mut egui::Ui,
-        editor: &mut Editor,
-        counts: (usize, usize),
-        frame_ms: f64,
-    ) {
+    pub fn show(&mut self, ui: &mut egui::Ui, editor: &mut Editor, counts: (usize, usize), frame_ms: f64) {
         if let Some(placed) = editor.selected() {
             self.last_grid = Some(placed.grid);
         }
@@ -369,8 +353,7 @@ impl Panel {
                 .selected_text(words(self.new_grid))
                 .show_ui(ui, |ui| {
                     for (new_grid, tip) in [(false, "this_grid"), (true, "new_grid")] {
-                        ui.selectable_value(&mut self.new_grid, new_grid, words(new_grid))
-                            .tip(text::panel(tip));
+                        ui.selectable_value(&mut self.new_grid, new_grid, words(new_grid)).tip(text::panel(tip));
                     }
                 })
                 .response
@@ -384,8 +367,7 @@ impl Panel {
                 .selected_text(words(self.whole))
                 .show_ui(ui, |ui| {
                     for (whole, tip) in [(false, "work_within"), (true, "work_whole")] {
-                        ui.selectable_value(&mut self.whole, whole, words(whole))
-                            .tip(text::panel(tip));
+                        ui.selectable_value(&mut self.whole, whole, words(whole)).tip(text::panel(tip));
                     }
                 })
                 .response
@@ -401,8 +383,7 @@ impl Panel {
             .map(|placed| (placed.grid, text::form_name(placed.form.called()), placed.id))
             .collect();
         forms.sort();
-        let grids: Vec<(u32, bool)> =
-            editor.document.grids().iter().map(|grid| (grid.id, grid.is_level())).collect();
+        let grids: Vec<(u32, bool)> = editor.document.grids().iter().map(|grid| (grid.id, grid.is_level())).collect();
         // The button at the right folds every grid's list away: for the one
         // frame it is pressed, every list is told so.
         let all = ui
@@ -410,9 +391,7 @@ impl Panel {
                 ui.label("Grids").tip(text::panel("grid"));
                 ui::info(ui, "Editor/Grids", None);
                 let right = egui::Layout::right_to_left(egui::Align::Center);
-                let pressed = ui
-                    .with_layout(right, |ui| ui::collapse(ui).tip(text::panel("fold")).clicked())
-                    .inner;
+                let pressed = ui.with_layout(right, |ui| ui::collapse(ui).tip(text::panel("fold")).clicked()).inner;
                 pressed.then_some(false)
             })
             .inner;
@@ -525,12 +504,11 @@ impl Panel {
         ui.horizontal(|ui| {
             ui.label("Place").tip(text::panel("grid_place"));
             let turned = grid.turn != brickwright_core::document::UPRIGHT;
-            let rests =
-                editor.document.grid_bounds(grid.id).filter(|_| turned).map(|(low, high)| {
-                    let middle: [f32; 3] = std::array::from_fn(|a| (low[a] + high[a]) as f32 / 2.0);
-                    let [x, y, _] = grid.in_world(middle);
-                    [x, y, editor.document.grid_foot(grid).unwrap_or(grid.at[2])]
-                });
+            let rests = editor.document.grid_bounds(grid.id).filter(|_| turned).map(|(low, high)| {
+                let middle: [f32; 3] = std::array::from_fn(|a| (low[a] + high[a]) as f32 / 2.0);
+                let [x, y, _] = grid.in_world(middle);
+                [x, y, editor.document.grid_foot(grid).unwrap_or(grid.at[2])]
+            });
             let shown = rests.unwrap_or(grid.at);
             let mut moved = shown;
             let (mut changed, mut dragging) = (false, false);
@@ -563,8 +541,7 @@ impl Panel {
             let (mut changed, mut dragging) = (false, false);
             for (axis, value) in ["x ", "y ", "z "].into_iter().zip(&mut turned) {
                 let drag = ui::number(value).prefix(axis).suffix("°").range(-180.0..=180.0);
-                let response =
-                    ui.add(drag.max_decimals(2).speed(0.5)).tip(text::panel("grid_turn"));
+                let response = ui.add(drag.max_decimals(2).speed(0.5)).tip(text::panel("grid_turn"));
                 changed |= response.changed();
                 dragging |= response.dragged() && !response.drag_started();
             }
@@ -578,11 +555,7 @@ impl Panel {
             });
             let centre = Vec3::from(grid.in_world(middle.to_array()));
             let at = (centre - now * middle).to_array();
-            self.apply(
-                editor,
-                Command::TurnGrid { grid: grid.id, turn: now.to_array() },
-                !dragging,
-            );
+            self.apply(editor, Command::TurnGrid { grid: grid.id, turn: now.to_array() }, !dragging);
             self.apply(editor, Command::MoveGrid { grid: grid.id, at }, false);
         });
     }
@@ -620,22 +593,15 @@ impl Panel {
         if let Form::Revolve(revolve) = form {
             ui.horizontal(|ui| {
                 ui.label("Preset").tip(text::panel("preset"));
-                egui::ComboBox::from_id_salt((id, "preset")).selected_text("Choose").show_ui(
-                    ui,
-                    |ui| {
-                        for (preset, points, thickness) in brickwright_core::form::revolve::PRESETS
-                        {
-                            if ui
-                                .selectable_label(false, text::panel(&format!("preset_{preset}")))
-                                .clicked()
-                            {
-                                let shaped = Revolve { thickness, ..revolve.preset(points) };
-                                let form = Form::Revolve(shaped);
-                                self.apply(editor, Command::Shape { id, form }, true);
-                            }
+                egui::ComboBox::from_id_salt((id, "preset")).selected_text("Choose").show_ui(ui, |ui| {
+                    for (preset, points, thickness) in brickwright_core::form::revolve::PRESETS {
+                        if ui.selectable_label(false, text::panel(&format!("preset_{preset}"))).clicked() {
+                            let shaped = Revolve { thickness, ..revolve.preset(points) };
+                            let form = Form::Revolve(shaped);
+                            self.apply(editor, Command::Shape { id, form }, true);
                         }
-                    },
-                );
+                    }
+                });
             });
         }
         // Settings of one section, which come together in the table, are
@@ -658,14 +624,14 @@ impl Panel {
                     if clicked.inner {
                         self.apply(editor, Command::Shape { id, form: form.uncut() }, true);
                     }
-                }
-                Some("cut") => {}
+                },
+                Some("cut") => {},
                 Some(section) => {
                     let name = text::panel(&format!("section_{section}"));
                     egui::CollapsingHeader::new(name)
                         .id_salt((id, section))
                         .show(ui, |ui| rows.for_each(|i| self.row(ui, editor, id, form, i)));
-                }
+                },
                 None => {
                     // A row that is shown added to another is shown just
                     // after it: a circle's X and Y in its radius's place.
@@ -674,13 +640,10 @@ impl Panel {
                         let to = move |i: &usize| matches!(settings[*i].kind, Kind::Plus { of: o, .. } if o == of);
                         rows.clone().filter(to)
                     };
-                    let order: Vec<usize> = rows
-                        .clone()
-                        .filter(|i| !plus(i))
-                        .flat_map(|i| std::iter::once(i).chain(after(i)))
-                        .collect();
+                    let order: Vec<usize> =
+                        rows.clone().filter(|i| !plus(i)).flat_map(|i| std::iter::once(i).chain(after(i))).collect();
                     order.into_iter().for_each(|i| self.row(ui, editor, id, form, i))
-                }
+                },
             }
         }
     }
@@ -723,7 +686,7 @@ impl Panel {
                     let drag = ui::number(&mut value).range(min..=max).suffix(unit);
                     let response = ui.add(drag).tip(words("help"));
                     (response.changed(), response.dragged() && !response.drag_started())
-                }
+                },
                 Kind::Choice(choices) => {
                     let before = value;
                     let named = |choice: &str| text::choice(key, setting.key, choice);
@@ -735,7 +698,7 @@ impl Panel {
                             }
                         });
                     (value != before, false)
-                }
+                },
                 // Shown as itself and its other setting, and set by what is
                 // typed less that one.
                 Kind::Plus { of, min, max } => {
@@ -746,14 +709,14 @@ impl Panel {
                     let response = ui.add(drag).tip(words("help"));
                     value = shown - base;
                     (response.changed(), response.dragged() && !response.drag_started())
-                }
+                },
                 Kind::Unseen { .. } => return,
                 Kind::Flag => {
                     let mut on = value != 0;
                     let changed = ui.checkbox(&mut on, "").tip(words("help")).changed();
                     value = on as i64;
                     (changed, false)
-                }
+                },
             };
             if changed {
                 let command = Command::Set { id, key: setting.key.to_string(), value };
@@ -763,14 +726,7 @@ impl Panel {
         }
     }
 
-    fn place_and_colour(
-        &mut self,
-        ui: &mut egui::Ui,
-        editor: &mut Editor,
-        id: u32,
-        at: [i32; 3],
-        colour: [u8; 4],
-    ) {
+    fn place_and_colour(&mut self, ui: &mut egui::Ui, editor: &mut Editor, id: u32, at: [i32; 3], colour: [u8; 4]) {
         ui.horizontal(|ui| {
             ui.label("Place").tip(text::panel("place"));
             let mut moved = at;
@@ -812,9 +768,7 @@ impl Panel {
         use crate::export::{material_name, slider, MATERIALS, USUAL};
         use brickwright_core::brick::{alpha, intensity, MOST_INTENSE};
         let Some(was) = editor.document.get(id).map(|placed| placed.material) else { return };
-        let name = |material: u8| {
-            MATERIALS.get(material as usize).map_or(String::new(), |m| material_name(m.0))
-        };
+        let name = |material: u8| MATERIALS.get(material as usize).map_or(String::new(), |m| material_name(m.0));
         ui.horizontal(|ui| {
             ui.label("Material").tip(text::panel("material"));
             ui::info(ui, "Editor/Colour and material", Some("Material"));
@@ -859,8 +813,7 @@ impl Panel {
     /// show how far it is. One at a time.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn open(&mut self, path: &std::path::Path) {
-        let (path, name) =
-            (path.to_owned(), path.file_name().unwrap_or_default().to_string_lossy().into_owned());
+        let (path, name) = (path.to_owned(), path.file_name().unwrap_or_default().to_string_lossy().into_owned());
         self.start(text::words!("panel", "opening", name = name), move |progress| {
             Worked::Opened(name, crate::export::open::file(&path, progress))
         });
@@ -868,11 +821,7 @@ impl Panel {
 
     /// Starts a task, unless one is under way.
     #[cfg(not(target_arch = "wasm32"))]
-    fn start(
-        &mut self,
-        what: String,
-        work: impl FnOnce(&crate::task::Progress) -> Worked + Send + 'static,
-    ) {
+    fn start(&mut self, what: String, work: impl FnOnce(&crate::task::Progress) -> Worked + Send + 'static) {
         match self.task {
             Some(_) => self.notices.refused(text::panel("working")),
             None => self.task = Some(crate::task::Task::start(what, work)),
@@ -887,9 +836,7 @@ impl Panel {
     fn finish(&mut self, editor: &mut Editor, worked: Worked) {
         let (name, opened) = match worked {
             Worked::Said(said) => return self.notices.done(said),
-            Worked::Opened(_, Err(why)) => {
-                return self.notices.refused(text::words!("panel", "not_done", why = why))
-            }
+            Worked::Opened(_, Err(why)) => return self.notices.refused(text::words!("panel", "not_done", why = why)),
             Worked::Opened(name, Ok(opened)) => (name, opened),
         };
         let said = match opened.document {
@@ -897,12 +844,12 @@ impl Panel {
                 let forms = document.forms().len();
                 self.apply(editor, Command::Insert(document), true);
                 text::words!("panel", "opened_forms", name = name, forms = forms)
-            }
+            },
             None => {
                 let bricks = opened.bricks.len();
                 editor.backdrop.extend(opened.bricks);
                 text::words!("panel", "opened_bricks", name = name, bricks = bricks)
-            }
+            },
         };
         self.notices.done(said);
         if !opened.left_out.is_empty() || opened.apart > 0 {
@@ -914,29 +861,24 @@ impl Panel {
     #[cfg(not(target_arch = "wasm32"))]
     fn files(&mut self, ui: &mut egui::Ui, editor: &mut Editor) {
         use crate::export;
-        let said = |done: Result<String, String>| {
-            done.unwrap_or_else(|why| text::words!("panel", "not_done", why = why))
-        };
+        let said =
+            |done: Result<String, String>| done.unwrap_or_else(|why| text::words!("panel", "not_done", why = why));
         ui.horizontal(|ui| {
             ui.strong("To Brickadia").tip(text::panel("to_brickadia"));
             ui::info(ui, "Editor/To Brickadia", None);
         });
         ui.horizontal(|ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut self.world_name)
-                    .hint_text("world name")
-                    .desired_width(120.0),
-            )
-            .tip(text::panel("world_name"));
+            ui.add(egui::TextEdit::singleline(&mut self.world_name).hint_text("world name").desired_width(120.0))
+                .tip(text::panel("world_name"));
             ui.checkbox(&mut self.replace, "Replace").tip(text::panel("replace"));
         });
         if ui.button("Save as World").tip(text::panel("world")).clicked() {
             let (build, name, replace) = (editor.build(), self.world_name.clone(), self.replace);
             self.start(text::words!("panel", "saving", name = name), move |progress| {
                 let folder = export::save::folder();
-                Worked::Said(said(folder.and_then(|folder| {
-                    export::save::save(&build, &folder, &name, replace, progress)
-                })))
+                Worked::Said(said(
+                    folder.and_then(|folder| export::save::save(&build, &folder, &name, replace, progress)),
+                ))
             });
         }
     }
@@ -997,7 +939,7 @@ mod tests {
                     egui::Shape::Vec(shapes) => shapes.iter().find_map(|s| find(s, name)),
                     egui::Shape::Text(text) if text.galley.text() == name => {
                         Some(shape.visual_bounding_rect().center())
-                    }
+                    },
                     _ => None,
                 }
             }

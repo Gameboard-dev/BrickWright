@@ -76,10 +76,8 @@ pub fn draw(
     // The direction that runs more nearly across the screen is the level
     // one: its ruler is on the lower of the two edges along it, and the
     // other's on the one further left.
-    let across =
-        |from: egui::Pos2, to: egui::Pos2| (to.x - from.x).abs() / from.distance(to).max(1e-6);
-    let (level, upright) =
-        if across(u_low, u_high) >= across(v_low, v_high) { (u, v) } else { (v, u) };
+    let across = |from: egui::Pos2, to: egui::Pos2| (to.x - from.x).abs() / from.distance(to).max(1e-6);
+    let (level, upright) = if across(u_low, u_high) >= across(v_low, v_high) { (u, v) } else { (v, u) };
     let ends = |a: usize| if a == u { (u_low, u_high) } else { (v_low, v_high) };
     // A ruler along `axis`, on the side of `other` whose edge is lower on
     // the screen, or further left: where it begins, which way it runs,

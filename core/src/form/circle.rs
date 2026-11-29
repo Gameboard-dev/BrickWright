@@ -118,9 +118,7 @@ impl Circle {
         let (thick, deep) = (self.thickness as i32, self.depth as i32);
         let low = [-outer[0], -outer[1], 0];
         let holes = crate::solid::holes(low, [outer[0], outer[1], deep], &self.blocks());
-        let tube = (self.profile == TUBE)
-            .then(|| tube::ring(outer, thick, deep, &holes, colour))
-            .flatten();
+        let tube = (self.profile == TUBE).then(|| tube::ring(outer, thick, deep, &holes, colour)).flatten();
         tube.unwrap_or_else(|| crate::solid::cut(Solid::of(self.slabs(colour)), &self.blocks()))
     }
 
@@ -152,13 +150,7 @@ impl Circle {
         let radius = self.radius + self.wide.max(self.long);
         let tube = self.profile == TUBE;
         let depth = if tube { self.thickness } else { self.depth };
-        (self.wide != self.long || depth != self.depth).then_some(Circle {
-            radius,
-            wide: 0,
-            long: 0,
-            depth,
-            ..*self
-        })
+        (self.wide != self.long || depth != self.depth).then_some(Circle { radius, wide: 0, long: 0, depth, ..*self })
     }
 
     /// A dot on each of its four sides, which stretches it along that
@@ -211,8 +203,7 @@ impl Circle {
         };
         let slab = |(from, to, width): (i32, i32, i64)| {
             // A layer narrower than the band is in from both its edges.
-            let inner =
-                reach.map(|r| (r - self.thickness / 2 + (self.thickness - width) / 2) as f64);
+            let inner = reach.map(|r| (r - self.thickness / 2 + (self.thickness - width) / 2) as f64);
             let outer = inner.map(|r| r + width as f64);
             let region = if inner[0] > 0.0 && inner[1] > 0.0 {
                 Region::Less(Box::new(oval(outer)), Box::new(oval(inner)))
@@ -221,10 +212,7 @@ impl Circle {
             };
             Slab { region, axis: 2, from, to, colour }
         };
-        layers(self.profile != profile::NONE, self.thickness, self.depth)
-            .into_iter()
-            .map(slab)
-            .collect()
+        layers(self.profile != profile::NONE, self.thickness, self.depth).into_iter().map(slab).collect()
     }
 }
 
@@ -248,8 +236,7 @@ mod tests {
             bricks.iter().any(|b| {
                 let at: [i64; 3] = std::array::from_fn(|a| p[a] - 2 * b.min[a] as i64);
                 let ext: [i64; 3] = std::array::from_fn(|a| 2 * b.ext[a] as i64);
-                (0..3).all(|a| (0..=ext[a]).contains(&at[a]))
-                    && crate::shape::shape(b.shape).unwrap().holds(ext, at)
+                (0..3).all(|a| (0..=ext[a]).contains(&at[a])) && crate::shape::shape(b.shape).unwrap().holds(ext, at)
             })
         };
         (0..4000).find(|far| held(*far)).expect("a brick on the axis")
@@ -270,8 +257,7 @@ mod tests {
         let exact = |b: &[Brick]| b.iter().map(Brick::volume6).sum::<i64>() as f64 / 6.0;
         for profile in [TUBE, 2] {
             for (radius, thickness) in [(60, 20), (24, 12), (24, 4), (100, 4), (40, 9)] {
-                let circle =
-                    Circle { radius, thickness, depth: thickness, profile, ..Circle::default() };
+                let circle = Circle { radius, thickness, depth: thickness, profile, ..Circle::default() };
                 let made = bricks(circle);
                 let half = thickness as f64 / 2.0;
                 let middle = (radius - thickness / 2) as f64 + half;
@@ -322,8 +308,7 @@ mod tests {
     /// can be.
     #[test]
     fn a_tube_is_stretched_as_a_circle_is() {
-        let mut oval =
-            Circle { thickness: 8, depth: 8, wide: 14, profile: TUBE, ..Circle::default() };
+        let mut oval = Circle { thickness: 8, depth: 8, wide: 14, profile: TUBE, ..Circle::default() };
         oval.settle();
         assert_eq!((oval.wide, oval.long, oval.thickness), (14, 0, 8));
         let plain = Circle { profile: profile::NONE, ..oval };
@@ -420,8 +405,7 @@ mod tests {
     /// quarter turn.
     #[test]
     fn a_circle_stretched_is_an_oval_laid_out_with_two_mirrors() {
-        let mut oval =
-            Circle { radius: 20, thickness: 4, depth: 2, wide: 12, long: 0, ..Default::default() };
+        let mut oval = Circle { radius: 20, thickness: 4, depth: 2, wide: 12, long: 0, ..Default::default() };
         oval.settle();
         let made = bricks(oval);
         let ends = |axis: usize| {
@@ -429,11 +413,7 @@ mod tests {
             let high = made.iter().map(|b| b.min[axis] + b.ext[axis] as i32).max().unwrap();
             (low, high)
         };
-        assert_eq!(
-            (ends(0), ends(1)),
-            ((-34, 34), (-22, 22)),
-            "18 to 22 round, and 12 more along x"
-        );
+        assert_eq!((ends(0), ends(1)), ((-34, 34), (-22, 22)), "18 to 22 round, and 12 more along x");
         let area = std::f64::consts::PI * (34.0 * 22.0 - 30.0 * 18.0) * 2.0;
         assert!((volume(&made) / area - 1.0).abs() < 0.06, "{} against {area}", volume(&made));
         let set: std::collections::HashSet<Brick> = made.iter().copied().collect();

@@ -253,9 +253,7 @@ impl Spline {
     /// Every control point there is room for, in turn: its x, its y and
     /// its pull.
     fn all(&self) -> [[i64; EACH]; MOST] {
-        std::array::from_fn(|point| {
-            std::array::from_fn(|part| self.get(FIRST + EACH * point + part))
-        })
+        std::array::from_fn(|point| std::array::from_fn(|part| self.get(FIRST + EACH * point + part)))
     }
 
     /// Sets the control points, the last of them for every place past it.
@@ -289,11 +287,7 @@ impl Spline {
 
     /// The band where it is this wide, as a region of the curve's plane.
     fn region(&self, width: i64) -> Region {
-        Region::Along {
-            path: self.curve(),
-            half: width as f64 / 2.0,
-            filled: self.closed != 0 && self.filled != 0,
-        }
+        Region::Along { path: self.curve(), half: width as f64 / 2.0, filled: self.closed != 0 && self.filled != 0 }
     }
 
     /// Whether the band can be built with a smooth outline. Where the
@@ -375,22 +369,16 @@ impl Spline {
                 0 => closed.then_some(FIRST + EACH * (self.points as usize - 1)),
                 at => Some(FIRST + EACH * (at - 1)),
             };
-            Handle {
-                wheel: Some((first + 2, NOTCH)),
-                tied: before,
-                ..Handle::over(first, [x, y], low, high)
-            }
+            Handle { wheel: Some((first + 2, NOTCH)), tied: before, ..Handle::over(first, [x, y], low, high) }
         };
         let depth = Handle { sizing: true, ..Handle::new(1, 2, true) };
-        let thickness =
-            Handle { sizing: true, gain: 2, anchored: false, ..Handle::new(0, 1, true) };
+        let thickness = Handle { sizing: true, gain: 2, anchored: false, ..Handle::new(0, 1, true) };
         (0..self.points as usize).map(point).chain([depth, thickness]).collect()
     }
 
     /// Its solid: its band (see [`band`]), less the blocks cut out of it.
     pub fn solid(&self, colour: [u8; 4]) -> Solid {
-        let band =
-            band(self.profile, self.thickness, self.depth, colour, |width| self.region(width));
+        let band = band(self.profile, self.thickness, self.depth, colour, |width| self.region(width));
         crate::solid::cut(band, &self.blocks())
     }
 }
@@ -442,18 +430,11 @@ mod tests {
     /// and narrower at its top and its foot, by as much either side.
     #[test]
     fn stepped_bands_narrow_towards_the_top_and_the_foot() {
-        let band = Spline {
-            thickness: 12,
-            depth: 12,
-            profile: profile::BANDS,
-            ..made(&[[-30, 0], [30, 0]])
-        };
+        let band = Spline { thickness: 12, depth: 12, profile: profile::BANDS, ..made(&[[-30, 0], [30, 0]]) };
         let bricks = build(&band.solid([0; 4]));
         let wide = |z: i32| {
             let at = bricks.iter().filter(|b| b.min[2] <= z && z < b.max()[2]);
-            let (low, high) = at.fold((i32::MAX, i32::MIN), |(low, high), b| {
-                (low.min(b.min[1]), high.max(b.max()[1]))
-            });
+            let (low, high) = at.fold((i32::MAX, i32::MIN), |(low, high), b| (low.min(b.min[1]), high.max(b.max()[1])));
             (low, high)
         };
         assert_eq!(wide(6), (-6, 6));
@@ -470,9 +451,7 @@ mod tests {
         let ring = Spline { closed: 1, ..made(&corners) };
         let disc = Spline { filled: 1, ..ring };
         let holds = |spline: Spline, p: [i32; 3]| {
-            build(&spline.solid([0; 4]))
-                .iter()
-                .any(|b| (0..3).all(|a| b.min[a] <= p[a] && p[a] < b.max()[a]))
+            build(&spline.solid([0; 4])).iter().any(|b| (0..3).all(|a| b.min[a] <= p[a] && p[a] < b.max()[a]))
         };
         assert!(!holds(ring, [0, 0, 0]) && holds(disc, [0, 0, 0]));
         // The curve touches the middle of each line between two points.
@@ -547,10 +526,7 @@ mod tests {
         let mut moved = spline;
         moved.set(FIRST + EACH * 2, 77);
         moved.settle();
-        assert_eq!(
-            (towards(&moved)[..2].to_vec(), towards(&moved)[2][0]),
-            (after[..2].to_vec(), 77)
-        );
+        assert_eq!((towards(&moved)[..2].to_vec(), towards(&moved)[2][0]), (after[..2].to_vec(), 77));
         // The points past the last are where it is.
         assert!(spline.all()[3..].iter().all(|point| *point == spline.all()[2]));
         let mut two = Spline { closed: 1, ..made(&[[0, 0], [20, 0]]) };
@@ -572,9 +548,7 @@ mod tests {
     /// is passed over. The same curve with its legs well apart can.
     #[test]
     fn a_narrow_slot_between_two_legs_is_not_built() {
-        let apart = |gap: i64| {
-            made(&[[-60, -20], [60, 20], [72, 26 + gap / 2], [60, 20 + gap], [-60, gap - 20]])
-        };
+        let apart = |gap: i64| made(&[[-60, -20], [60, 20], [72, 26 + gap / 2], [60, 20 + gap], [-60, gap - 20]]);
         assert!(!apart(10).builds(), "slanting legs with a slot a microbrick or two wide");
         assert!(apart(40).builds() && Spline::default().builds());
     }

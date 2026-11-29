@@ -62,11 +62,7 @@ const MOST_STEPS: i64 = 16;
 /// its middle: all three sizes grow as many times over as the dot's own,
 /// so the form keeps its shape.
 pub(super) fn dots(sizes: &'static [(usize, i64); 3]) -> [Handle; 5] {
-    let side = |axis: usize, high| Handle {
-        even: sizes,
-        scaled: true,
-        ..Handle::new(sizes[axis].0, axis, high)
-    };
+    let side = |axis: usize, high| Handle { even: sizes, scaled: true, ..Handle::new(sizes[axis].0, axis, high) };
     let apex = Handle { even: sizes, scaled: true, ..Handle::new(sizes[2].0, 2, true) };
     [side(0, false), side(0, true), side(1, false), side(1, true), apex]
 }
@@ -120,7 +116,7 @@ impl Pyramid {
                 self.width += self.width % 2;
                 // Three equal sides: as far along y as that makes it.
                 self.depth = ((self.width as f64 * 3f64.sqrt() / 2.0).round() as i64).max(2);
-            }
+            },
             (_, true) if self.steps() == 1 => {
                 // The nearest lengths that share a divisor, within what
                 // the settings allow. An odd size is a microbrick more
@@ -128,18 +124,15 @@ impl Pyramid {
                 let (stepped, most) = (self.stepped(), LONGEST as i64);
                 let room = [(most - self.width % 2) / 2, (most - self.depth % 2) / 2, most];
                 let near = |by: i64| -> [i64; 3] {
-                    std::array::from_fn(|k| {
-                        ((stepped[k] + by / 2) / by).clamp(1, room[k] / by) * by
-                    })
+                    std::array::from_fn(|k| ((stepped[k] + by / 2) / by).clamp(1, room[k] / by) * by)
                 };
-                let changed =
-                    |to: &[i64; 3]| (0..3).map(|k| (to[k] - stepped[k]).abs()).sum::<i64>();
+                let changed = |to: &[i64; 3]| (0..3).map(|k| (to[k] - stepped[k]).abs()).sum::<i64>();
                 let to = [2, 3, 5, 7].map(near).into_iter().min_by_key(changed).expect("four");
                 self.width = 2 * to[0] + self.width % 2;
                 self.depth = 2 * to[1] + self.depth % 2;
                 self.height = to[2];
-            }
-            _ => {}
+            },
+            _ => {},
         }
     }
 
@@ -208,13 +201,8 @@ impl Pyramid {
         // corners of its triangle on the outside, and the corner under
         // the foot of the middle line.
         let ext = [half as u16, slant as u16, 1];
-        let halves = [(-half, 0xb2), (0, 0x71)].map(|(x, shape)| Brick {
-            min: [x, 0, -1],
-            ext,
-            shape,
-            material: 0,
-            colour,
-        });
+        let halves =
+            [(-half, 0xb2), (0, 0x71)].map(|(x, shape)| Brick { min: [x, 0, -1], ext, shape, material: 0, colour });
         let face = Solid { bricks: halves.to_vec(), ..Solid::default() };
         // A side's triangle of the floor, in a frame as level as the
         // pyramid's: x along the side, y inward, under the face's foot.
@@ -279,14 +267,7 @@ mod tests {
     /// neighbour's, and all three have the one apex.
     #[test]
     fn a_triangle_pyramid_is_faces_whose_edges_meet() {
-        let mut three = Pyramid {
-            kind: TRIANGLE,
-            width: 47,
-            depth: 2,
-            height: 30,
-            hollow: 0,
-            ..Default::default()
-        };
+        let mut three = Pyramid { kind: TRIANGLE, width: 47, depth: 2, height: 30, hollow: 0, ..Default::default() };
         three.settle();
         assert_eq!((three.width, three.depth), (48, 42));
         let solid = three.solid([9; 4]);
@@ -317,9 +298,7 @@ mod tests {
         let apex = faces[0][2];
         assert!((apex[2] - 31.0).abs() < 1.0, "{apex:?}");
         let (low, high) = solid.bounds();
-        let within = |p: [f32; 3]| {
-            (0..3).all(|a| p[a] >= low[a] as f32 - 1e-3 && p[a] <= high[a] as f32 + 1e-3)
-        };
+        let within = |p: [f32; 3]| (0..3).all(|a| p[a] >= low[a] as f32 - 1e-3 && p[a] <= high[a] as f32 + 1e-3);
         assert!(faces.iter().flatten().all(|p| within(*p)), "{low:?} {high:?}");
         // Each face is two corners that between them have the whole
         // triangle on the outside: a sixth of their box each.
@@ -390,10 +369,7 @@ mod tests {
         use Shape::{Cube, Hip, Ramp};
         assert_eq!(kinds(&bricks(square(24, 16, 10))), [Hip; 4]);
         assert_eq!(kinds(&bricks(square(25, 16, 10))), [Ramp, Ramp, Hip, Hip, Hip, Hip]);
-        assert_eq!(
-            kinds(&bricks(square(25, 17, 10))),
-            [Cube, Ramp, Ramp, Ramp, Ramp, Hip, Hip, Hip, Hip]
-        );
+        assert_eq!(kinds(&bricks(square(25, 17, 10))), [Cube, Ramp, Ramp, Ramp, Ramp, Hip, Hip, Hip, Hip]);
         // Its base is as large as asked, and it is as high.
         for (width, depth, height) in [(24, 16, 10), (25, 17, 7), (2, 3, 1)] {
             {
@@ -450,9 +426,7 @@ mod tests {
         let hollow = bricks(made);
         assert!(volume(&hollow) < volume(&bricks(Pyramid { hollow: 0, ..made })));
         // Whatever is asked, what is built is hollow and within the limits.
-        for (width, depth, height) in
-            [(2, 2, 1), (3, 2, 1), (4000, 3999, 3989), (26, 24, 16), (14, 22, 9)]
-        {
+        for (width, depth, height) in [(2, 2, 1), (3, 2, 1), (4000, 3999, 3989), (26, 24, 16), (14, 22, 9)] {
             let mut made = Pyramid { hollow: 1, ..square(width, depth, height) };
             made.settle();
             assert!(made.hollow == 1 && made.steps() > 1, "{width} by {depth} by {height}");
@@ -463,10 +437,7 @@ mod tests {
         for (size, high) in [(150, 75), (402, 201), (4000, 2000)] {
             let made = Pyramid { hollow: 1, ..square(size, size, high) };
             let steps = made.steps();
-            assert!(
-                (2..=MOST_STEPS).contains(&steps) && (size / 2) % steps == 0,
-                "{size}: {steps}"
-            );
+            assert!((2..=MOST_STEPS).contains(&steps) && (size / 2) % steps == 0, "{size}: {steps}");
             assert!(bricks(made).len() < 4000, "{size}: {} bricks", bricks(made).len());
         }
     }

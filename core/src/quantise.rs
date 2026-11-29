@@ -125,16 +125,10 @@ pub(crate) fn lay(low: [i32; 2], high: [i32; 2], inside: impl Fn([f64; 2]) -> bo
 
 /// Steps 1 to 3: the region as whole cells, wedges and ramps, each crossing
 /// of its edge moved to the nearest lattice point.
-fn laid(
-    low: [i32; 2],
-    high: [i32; 2],
-    inside: &impl Fn([f64; 2]) -> bool,
-    far: impl Fn([f64; 2]) -> f64,
-) -> Laid {
+fn laid(low: [i32; 2], high: [i32; 2], inside: &impl Fn([f64; 2]) -> bool, far: impl Fn([f64; 2]) -> f64) -> Laid {
     let (nu, nv) = ((high[0] - low[0]).max(0) as usize, (high[1] - low[1]).max(0) as usize);
     let at = |x: f64, y: f64| [low[0] as f64 + x, low[1] as f64 + y];
-    let mut sides =
-        Sides { nu, nv, along_u: Vec::with_capacity(nu * (nv + 1)), along_v: Vec::new() };
+    let mut sides = Sides { nu, nv, along_u: Vec::with_capacity(nu * (nv + 1)), along_v: Vec::new() };
     sides.along_v.reserve(nv * (nu + 1));
     for j in 0..=nv {
         sample(nu, |k| at(k as f64 + 0.5, j as f64), inside, &far, &mut sides.along_u);
@@ -313,14 +307,11 @@ impl Sides {
         // still level one cell further along from its level end, and still
         // upright one cell further from its upright end. The cell further
         // along is the one away from the other end.
-        let (level_end, upright_end) =
-            if at == ends[0] { (ends[0], ends[1]) } else { (ends[1], ends[0]) };
+        let (level_end, upright_end) = if at == ends[0] { (ends[0], ends[1]) } else { (ends[1], ends[0]) };
         let point = |e: u8| (x as i32 + (e & 1) as i32, y as i32 + (e >> 1) as i32);
         let (lx, ly) = point(level_end);
         let (ux, uy) = point(upright_end);
-        let further = |x: i32, y: i32| {
-            (x >= 0 && y >= 0).then(|| self.through(x as usize, y as usize)).flatten()
-        };
+        let further = |x: i32, y: i32| (x >= 0 && y >= 0).then(|| self.through(x as usize, y as usize)).flatten();
         let still_level = further(lx + (lx - ux).signum(), ly).is_some_and(level);
         let still_upright = further(ux, uy + (uy - ly).signum()).is_some_and(upright);
         if !(still_level && still_upright) {
@@ -406,10 +397,7 @@ impl Sides {
                     true => na - line[line.len() - 1 - n] as usize,
                     false => line[n] as usize,
                 };
-                let starts = a >= next
-                    && a + 1 < na
-                    && self.row_side(t, a, j)
-                    && !self.row_side(t, a, j + 1);
+                let starts = a >= next && a + 1 < na && self.row_side(t, a, j) && !self.row_side(t, a, j + 1);
                 if !starts {
                     continue;
                 }
@@ -437,8 +425,7 @@ impl Sides {
     fn placed(&self, t: Turn, a: usize, b: usize, j: usize) -> Piece {
         let (na, nb) = self.dims(t);
         let place = |ka: usize, kb: usize| {
-            let (ka, kb) =
-                (if t.flip_a { na - 1 - ka } else { ka }, if t.flip_b { nb - 1 - kb } else { kb });
+            let (ka, kb) = (if t.flip_a { na - 1 - ka } else { ka }, if t.flip_b { nb - 1 - kb } else { kb });
             if t.across {
                 [kb, ka]
             } else {
@@ -451,8 +438,7 @@ impl Sides {
         let corners = [(0u8, 0u8), (1, 0), (1, 1)]
             .iter()
             .map(|&(ca, cb)| {
-                let (ca, cb) =
-                    (if t.flip_a { 1 - ca } else { ca }, if t.flip_b { 1 - cb } else { cb });
+                let (ca, cb) = (if t.flip_a { 1 - ca } else { ca }, if t.flip_b { 1 - cb } else { cb });
                 if t.across {
                     (cb, ca)
                 } else {
@@ -481,7 +467,7 @@ pub(crate) fn shape_of(pieces: &[Piece]) -> std::collections::BTreeMap<[i32; 2],
             Some(c) => {
                 let (u, v) = ((c & 1) as i32 * wide, (c >> 1) as i32 * high);
                 (x - u).abs() * high + (y - v).abs() * wide - wide * high
-            }
+            },
         };
         for x in 0..wide {
             for y in 0..high {
@@ -504,13 +490,7 @@ mod tests {
 
     fn laid(region: &Region) -> Vec<Piece> {
         let (low, high) = region.bounds();
-        quantise(
-            [low[0] - 2, low[1] - 2],
-            [high[0] + 2, high[1] + 2],
-            |p| region.holds(p),
-            |p| region.far(p),
-        )
-        .0
+        quantise([low[0] - 2, low[1] - 2], [high[0] + 2, high[1] + 2], |p| region.holds(p), |p| region.far(p)).0
     }
 
     /// Skipping the cells far from the edge changes nothing: the same
@@ -520,10 +500,8 @@ mod tests {
         let disc = |radius: f64| Region::Disc { centre: [0.5, 0.0], radius };
         let oval = Region::Oval { centre: [0.0, 0.5], radii: [41.5, 17.0] };
         let ring = Region::Less(Box::new(disc(60.0)), Box::new(disc(57.0)));
-        let frame = Region::Less(
-            Box::new(Region::Rect { low: [-30.0, -9.0], high: [31.0, 20.0] }),
-            Box::new(oval.clone()),
-        );
+        let frame =
+            Region::Less(Box::new(Region::Rect { low: [-30.0, -9.0], high: [31.0, 20.0] }), Box::new(oval.clone()));
         let folded = Region::Across { region: Box::new(ring.clone()), axis: 0, twice: 7 };
         for region in [disc(3.0), disc(90.5), oval, ring, frame, folded] {
             let (low, high) = region.bounds();
@@ -537,18 +515,12 @@ mod tests {
     #[test]
     #[ignore = "a measurement, not a check: run with --ignored --nocapture"]
     fn how_long_large_circles_take() {
-        for (radius, thickness) in
-            [(1000.0, 200.0), (2000.0, 4.0), (2000.0, 400.0), (2000.0, 2000.0)]
-        {
+        for (radius, thickness) in [(1000.0, 200.0), (2000.0, 4.0), (2000.0, 400.0), (2000.0, 2000.0)] {
             let disc = |radius: f64| Box::new(Region::Disc { centre: [0.0, 0.0], radius });
             let region = Region::Less(disc(radius), disc(radius - thickness));
             let begun = std::time::Instant::now();
             let pieces = laid(&region);
-            eprintln!(
-                "radius {radius} thickness {thickness}: {} pieces in {:?}",
-                pieces.len(),
-                begun.elapsed()
-            );
+            eprintln!("radius {radius} thickness {thickness}: {} pieces in {:?}", pieces.len(), begun.elapsed());
         }
     }
 
@@ -684,8 +656,7 @@ mod tests {
             (1500.0, 2000.0),
         ];
         for (inner, outer) in rings {
-            let ring =
-                Region::Less(Box::new(disc([0.0, 0.0], outer)), Box::new(disc([0.0, 0.0], inner)));
+            let ring = Region::Less(Box::new(disc([0.0, 0.0], outer)), Box::new(disc([0.0, 0.0], inner)));
             let mut loops = outlines(&laid(&ring));
             assert_eq!(loops.len(), 2, "ring {inner} to {outer}");
             loops.sort_by_key(|ring| ring.len());
@@ -761,9 +732,7 @@ mod tests {
     fn a_straight_edge_of_any_slope_is_laid_straight() {
         // A roof: up to `rise` at the middle, down to the ground `half`
         // either side.
-        let roof = |half: f64, rise: f64| Region::Under {
-            curve: vec![[-half, 0.0], [0.0, rise], [half, 0.0]],
-        };
+        let roof = |half: f64, rise: f64| Region::Under { curve: vec![[-half, 0.0], [0.0, rise], [half, 0.0]] };
         let off = |rise: f64, slope: f64| {
             move |x: f64, y: f64| {
                 if y > 0.0 {
@@ -779,11 +748,7 @@ mod tests {
         assert!(furthest(&pieces, off(30.0, 1.5)) <= 0.5);
         let sloped: Vec<&Piece> = pieces.iter().filter(|p| p.corners != WHOLE).collect();
         let longest = sloped.iter().map(|p| p.ext[1]).max().unwrap();
-        assert!(
-            sloped.len() <= 8 && longest >= 24,
-            "{} wedges, the longest {longest} high",
-            sloped.len()
-        );
+        assert!(sloped.len() <= 8 && longest >= 24, "{} wedges, the longest {longest} high", sloped.len());
         // 29 up over 20 along has no lattice point between its ends.
         assert!(furthest(&laid(&roof(20.0, 29.0)), off(29.0, 1.45)) <= 0.5);
         // The same edges on a band too thin to hold a deep wedge.
@@ -800,8 +765,7 @@ mod tests {
     #[test]
     fn fewer_pieces_fill_the_same_region() {
         for (inner, outer) in [(20.0, 24.0), (57.0, 64.0), (0.0, 30.0)] {
-            let ring =
-                Region::Less(Box::new(disc([0.0, 0.0], outer)), Box::new(disc([0.0, 0.0], inner)));
+            let ring = Region::Less(Box::new(disc([0.0, 0.0], outer)), Box::new(disc([0.0, 0.0], inner)));
             let pieces = laid(&ring);
             let shape = shape_of(&pieces);
             // Every cell well inside the ring is whole, and every cell
@@ -818,15 +782,9 @@ mod tests {
                     }
                 }
             }
-            assert!(
-                pieces.len() * 6 < shape.len(),
-                "{} pieces for {} cells",
-                pieces.len(),
-                shape.len()
-            );
+            assert!(pieces.len() * 6 < shape.len(), "{} pieces for {} cells", pieces.len(), shape.len());
             // The largest rectangle is a large one.
-            let largest =
-                pieces.iter().filter(|p| p.corners == WHOLE).map(|p| p.ext[0] * p.ext[1]).max();
+            let largest = pieces.iter().filter(|p| p.corners == WHOLE).map(|p| p.ext[0] * p.ext[1]).max();
             assert!(largest.unwrap() as f64 >= (outer - inner) * (outer - inner), "{largest:?}");
         }
     }

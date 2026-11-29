@@ -253,9 +253,8 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
     let mut options = Options::default();
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
-        let mut value = |what: String| {
-            args.next().ok_or_else(|| text::words!("launch", "needs", arg = arg, what = what))
-        };
+        let mut value =
+            |what: String| args.next().ok_or_else(|| text::words!("launch", "needs", arg = arg, what = what));
         match arg.as_str() {
             "--help" | "-h" => return Ok(None),
             #[cfg(feature = "dev")]
@@ -272,11 +271,11 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
             "--time" => {
                 let text = value(text::words!("launch", "time_value"))?;
                 options.dev.time = number(&text, "--time", 0.0, 1e6)?;
-            }
+            },
             #[cfg(feature = "dev")]
             "--graphics" => {
                 options.dev.graphics = Some(value(text::words!("launch", "graphics_value"))?);
-            }
+            },
             #[cfg(feature = "dev")]
             "--material" => {
                 let text = value(text::words!("launch", "material_value"))?;
@@ -292,14 +291,13 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
                 let intensity = number(intensity, "--material", 0.0, 10.0)?;
                 let colour = match colour {
                     Some(hex) => {
-                        let [r, g, b, _] =
-                            crate::saves::colour_in(&format!("#{hex}")).ok_or_else(wrong)?;
+                        let [r, g, b, _] = crate::saves::colour_in(&format!("#{hex}")).ok_or_else(wrong)?;
                         Some([r, g, b])
-                    }
+                    },
                     None => None,
                 };
                 options.dev.material = Some((material as u8, intensity as u8, colour));
-            }
+            },
             "--hidden" => options.hidden = true,
             "--panel" => options.panel = true,
             #[cfg(feature = "dev")]
@@ -326,7 +324,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
                     }
                     options.dev.show.push(what.to_string());
                 }
-            }
+            },
             "--copy" => options.copy = true,
             "--claude" => options.claude = true,
             "--no-secret" => options.no_secret = true,
@@ -335,11 +333,9 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
             "--port" => {
                 let text = value(text::words!("launch", "port_value"))?;
                 options.port = number(&text, "--port", 0.0, 65535.0)? as u16;
-            }
+            },
             "--replace" => options.replace = true,
-            "--save-world" => {
-                options.save_world = Some(value(text::words!("launch", "world_value"))?)
-            }
+            "--save-world" => options.save_world = Some(value(text::words!("launch", "world_value"))?),
             "--scene" => {
                 let text = value(text::words!("launch", "scene_value"))?;
                 let parts: Vec<&str> = text.split(':').collect();
@@ -351,39 +347,35 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
                     #[cfg(feature = "dev")]
                     (["glass", subject], _) if crate::scene::GLASS_SCENES.contains(subject) => {
                         Scene::Glass(subject.to_string())
-                    }
+                    },
                     #[cfg(feature = "dev")]
                     (["glass", ..], _) => {
                         let scenes = crate::scene::GLASS_SCENES.join(", ");
                         return Err(text::words!("launch", "glass", text = text, scenes = scenes));
-                    }
+                    },
                     #[cfg(not(feature = "dev"))]
                     (["synthetic" | "shapes"] | ["glass", ..], _) => return Err(dev_only(&text)),
                     (_, Some(form)) => Scene::Form(form?),
                     _ => Scene::File(text.into()),
                 }
-            }
+            },
             #[cfg(feature = "dev")]
             "--bricks" => {
                 let text = value(text::words!("launch", "bricks_value"))?;
                 options.dev.bricks = number(&text, "--bricks", 1.0, 16e6)? as usize;
-            }
+            },
             #[cfg(feature = "dev")]
             "--bench" => {
                 let text = value(text::words!("launch", "bench_value"))?;
                 options.dev.bench = Some(number(&text, "--bench", 1.0, 1e6)? as u32);
-            }
-            "--screenshot" => {
-                options.screenshot = Some(value(text::words!("launch", "screenshot_value"))?.into())
-            }
+            },
+            "--screenshot" => options.screenshot = Some(value(text::words!("launch", "screenshot_value"))?.into()),
             "--size" => {
                 let text = value(text::words!("launch", "size_value"))?;
-                let (w, h) = text
-                    .split_once('x')
-                    .ok_or_else(|| text::words!("launch", "size", text = text))?;
+                let (w, h) = text.split_once('x').ok_or_else(|| text::words!("launch", "size", text = text))?;
                 let side = |text| number(text, "--size", 16.0, 8192.0).map(|n| n as u32);
                 options.size = (side(w)?, side(h)?);
-            }
+            },
             "--view" => {
                 let text = value(text::words!("launch", "view_value"))?;
                 let parts: Vec<&str> = text.split(',').collect();
@@ -395,7 +387,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
                     number(tilt, "--view", -89.0, 89.0)?,
                     number(distance, "--view", 0.01, 100.0)?,
                 ];
-            }
+            },
             #[cfg(not(feature = "dev"))]
             other if DEV_ONLY.contains(&other) => return Err(dev_only(other)),
             other => return Err(text::words!("launch", "unknown", arg = other)),
@@ -450,7 +442,7 @@ fn form(parts: &[&str]) -> Option<Result<Form, String>> {
                 let allowed = match setting.kind {
                     Kind::Choice(words) => {
                         text::words!("launch", "choice", words = words.join(", "))
-                    }
+                    },
                     Kind::Flag => text::words!("launch", "flag"),
                     kind => crate::saves::wanted(kind),
                 };
@@ -463,7 +455,7 @@ fn form(parts: &[&str]) -> Option<Result<Form, String>> {
                     allowed = allowed,
                     example = example
                 )));
-            }
+            },
         }
     }
     Some(Ok(form))
@@ -497,14 +489,7 @@ fn dev_only(what: &str) -> String {
 fn number(text: &str, arg: &str, least: f32, most: f32) -> Result<f32, String> {
     match text.trim().parse::<f32>() {
         Ok(n) if (least..=most).contains(&n) => Ok(n),
-        _ => Err(text::words!(
-            "launch",
-            "number",
-            arg = arg,
-            text = text,
-            least = least,
-            most = most
-        )),
+        _ => Err(text::words!("launch", "number", arg = arg, text = text, least = least, most = most)),
     }
 }
 
@@ -518,8 +503,7 @@ mod tests {
 
     #[test]
     fn arguments_are_read() {
-        let options =
-            parsed("--hidden --screenshot a.png --size 800x600 --view 10,20,2 --scene a.bwraw");
+        let options = parsed("--hidden --screenshot a.png --size 800x600 --view 10,20,2 --scene a.bwraw");
         let expected = Options {
             hidden: true,
             screenshot: Some("a.png".into()),
@@ -537,8 +521,7 @@ mod tests {
     #[cfg(feature = "dev")]
     #[test]
     fn arguments_for_development_are_read() {
-        let line =
-            "--hidden --bench 50 --no-vsync --show rulers,slice --software --scene synthetic";
+        let line = "--hidden --bench 50 --no-vsync --show rulers,slice --software --scene synthetic";
         let options = parsed(&format!("{line} --material 4:7")).unwrap().unwrap();
         assert_eq!(options.dev.material, Some((4, 7, None)));
         assert_eq!(parsed(&format!("{line} --time 2.5")).unwrap().unwrap().time(), 2.5);
@@ -580,9 +563,7 @@ mod tests {
             assert!(words.iter().any(|word| said == dev_only(word)), "{line}: {said}");
         }
         let options = parsed("").unwrap().unwrap();
-        assert!(
-            options.vsync() && !options.spin() && !options.smoke() && options.bench().is_none()
-        );
+        assert!(options.vsync() && !options.spin() && !options.smoke() && options.bench().is_none());
     }
 
     /// Every launch argument and environment variable is documented: the
@@ -590,9 +571,8 @@ mod tests {
     #[test]
     fn every_argument_is_in_the_usage_page() {
         let source = include_str!("args.rs");
-        let arguments = source
-            .split('"')
-            .filter(|word| word.starts_with("--") && word.len() > 2 && !word.contains(' '));
+        let arguments =
+            source.split('"').filter(|word| word.starts_with("--") && word.len() > 2 && !word.contains(' '));
         for argument in arguments {
             assert!(USAGE.contains(&format!("`{argument}")), "{argument} is not in docs/usage.md");
         }
@@ -619,8 +599,7 @@ mod tests {
         assert_eq!(scene("--scene arch:pointed:30"), Scene::Form(Form::Arch(arch)));
         assert_eq!(scene("--scene circle.bwraw"), Scene::File("circle.bwraw".into()));
 
-        let options =
-            parsed("--hidden --scene cube --copy --save-world tower --replace").unwrap().unwrap();
+        let options = parsed("--hidden --scene cube --copy --save-world tower --replace").unwrap().unwrap();
         assert!(options.copy && options.replace);
         let served = parsed("--claude --hidden --port 0").unwrap().unwrap();
         assert!(served.claude && served.port == 0);

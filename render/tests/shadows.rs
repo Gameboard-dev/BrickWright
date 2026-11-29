@@ -26,12 +26,8 @@ fn edge_widths(soft: bool, along: &[f32]) -> Vec<f32> {
         .iter()
         .map(|&along| {
             let middle = away * along;
-            let camera = Camera {
-                eye: middle + Vec3::new(0.0, -1.0, 60.0),
-                target: middle,
-                up: Vec3::Z,
-                fov: Camera::FOV,
-            };
+            let camera =
+                Camera { eye: middle + Vec3::new(0.0, -1.0, 60.0), target: middle, up: Vec3::Z, fov: Camera::FOV };
             let picture = draw(&gpu, &mut renderer, &camera);
             // From the middle of the shadow out past its side, in tenths.
             let light: Vec<f32> = (0..240)

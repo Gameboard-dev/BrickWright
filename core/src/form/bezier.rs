@@ -251,9 +251,7 @@ form! {
 impl Bezier {
     /// Every anchor there is room for, in turn.
     fn all(&self) -> [Anchor; MOST] {
-        std::array::from_fn(|anchor| {
-            std::array::from_fn(|part| self.get(FIRST + EACH * anchor + part))
-        })
+        std::array::from_fn(|anchor| std::array::from_fn(|part| self.get(FIRST + EACH * anchor + part)))
     }
 
     /// Sets the anchors, the last of them for every place past it.
@@ -282,11 +280,7 @@ impl Bezier {
 
     /// The band where it is this wide, as a region of the curve's plane.
     fn region(&self, width: i64) -> Region {
-        Region::Along {
-            path: self.curve(),
-            half: width as f64 / 2.0,
-            filled: self.closed != 0 && self.filled != 0,
-        }
+        Region::Along { path: self.curve(), half: width as f64 / 2.0, filled: self.closed != 0 && self.filled != 0 }
     }
 
     /// Whether the band can be built with a smooth outline: see
@@ -390,16 +384,14 @@ impl Bezier {
             }
         }
         let depth = Handle { sizing: true, ..Handle::new(1, 2, true) };
-        let thickness =
-            Handle { sizing: true, gain: 2, anchored: false, ..Handle::new(0, 1, true) };
+        let thickness = Handle { sizing: true, gain: 2, anchored: false, ..Handle::new(0, 1, true) };
         dots.extend([depth, thickness]);
         dots
     }
 
     /// Its solid: its band (see [`band`]), less the blocks cut out of it.
     pub fn solid(&self, colour: [u8; 4]) -> Solid {
-        let band =
-            band(self.profile, self.thickness, self.depth, colour, |width| self.region(width));
+        let band = band(self.profile, self.thickness, self.depth, colour, |width| self.region(width));
         crate::solid::cut(band, &self.blocks())
     }
 }

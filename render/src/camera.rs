@@ -39,8 +39,7 @@ impl Camera {
     /// needs no tuning of near and far.
     /// https://developer.nvidia.com/content/depth-precision-visualized
     pub fn view_proj(&self, aspect: f32) -> Mat4 {
-        proj::perspective_infinite_reverse(self.fov, aspect, Self::NEAR)
-            * look_at_mat4(self.eye, self.target, self.up)
+        proj::perspective_infinite_reverse(self.fov, aspect, Self::NEAR) * look_at_mat4(self.eye, self.target, self.up)
     }
 }
 
@@ -80,11 +79,7 @@ pub fn out_of_view(to_clip: Mat4, low: Vec3, high: Vec3) -> bool {
         to_clip * Vec4::new(pick(0), pick(1), pick(2), 1.0)
     });
     let all = |beyond: fn(Vec4) -> bool| corners.iter().all(|&c| beyond(c));
-    all(|c| c.x < -c.w)
-        || all(|c| c.x > c.w)
-        || all(|c| c.y < -c.w)
-        || all(|c| c.y > c.w)
-        || all(|c| c.w < 0.0)
+    all(|c| c.x < -c.w) || all(|c| c.x > c.w) || all(|c| c.y < -c.w) || all(|c| c.y > c.w) || all(|c| c.w < 0.0)
 }
 
 #[cfg(test)]

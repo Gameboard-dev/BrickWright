@@ -9,6 +9,7 @@ pub mod brick;
 pub mod curve;
 pub mod document;
 pub mod faces;
+pub mod fill;
 pub mod form;
 pub mod merge;
 pub mod numbered;

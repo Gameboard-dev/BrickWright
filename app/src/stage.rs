@@ -54,7 +54,7 @@ pub fn stands(grid: &Grid, at: [i32; 3], part: Option<&Frame>) -> Mat4 {
         Some(frame) => {
             let axes = Mat3::from_cols_array_2d(&frame.axes);
             form * Mat4::from_translation(Vec3::from(frame.at)) * Mat4::from_mat3(axes)
-        }
+        },
         None => form,
     }
 }
@@ -98,8 +98,7 @@ impl Shown {
     /// matrix that stands them in the world.
     fn bodies(&self) -> impl Iterator<Item = (Mat4, &[Brick])> {
         let stands = |part| stands(&self.grid, self.placed.at, part);
-        let parts =
-            self.parts.iter().map(move |(frame, bricks)| (stands(Some(frame)), &bricks[..]));
+        let parts = self.parts.iter().map(move |(frame, bricks)| (stands(Some(frame)), &bricks[..]));
         std::iter::once((stands(None), &self.bricks[..])).chain(parts)
     }
 }
@@ -288,8 +287,7 @@ impl Stage {
         } else if forgotten {
             changes.push(Change::Backdrop);
         }
-        let gone: Vec<u32> =
-            self.shown.keys().copied().filter(|id| staged_as(*id).is_none()).collect();
+        let gone: Vec<u32> = self.shown.keys().copied().filter(|id| staged_as(*id).is_none()).collect();
         for id in gone {
             let bodies = self.shown.remove(&id).map_or(0, |shown| 1 + shown.parts.len());
             changes.push(Change::Gone(id, bodies));
@@ -303,20 +301,18 @@ impl Stage {
             let grid = *grid;
             // What a form's bricks are made from. Its places are not part
             // of it: they are in the matrix.
-            let made = |placed: &Placed| {
-                (placed.form, placed.colour, placed.material, placed.quarter, placed.flip)
-            };
+            let made = |placed: &Placed| (placed.form, placed.colour, placed.material, placed.quarter, placed.flip);
             match self.shown.get_mut(&placed.id) {
-                Some(shown) if shown.placed == *placed && shown.grid == grid => {}
+                Some(shown) if shown.placed == *placed && shown.grid == grid => {},
                 Some(shown) if made(&shown.placed) == made(placed) => {
                     (shown.placed, shown.grid) = (*placed, grid);
                     changes.push(Change::Placed(placed.id));
-                }
+                },
                 // Until it is built, it is shown as it was, where it was.
                 _ => {
                     let built = self.build(placed);
                     changes.extend(built.map(|built| show(&mut self.shown, built, grid)));
-                }
+                },
             }
         }
         changes
@@ -333,16 +329,14 @@ impl Stage {
                     let sides = self.backdrop_seen.get_or_insert_with(|| seen(bricks));
                     let faces = renderer.set_bricks(gpu, BACKDROP, bricks, sides, Mat4::IDENTITY);
                     self.backdrop = Some((bricks.len(), faces));
-                }
-                Change::Backdrop => {}
-                Change::Gone(id, bodies) => {
-                    (0..bodies).for_each(|body| renderer.remove(set(id, body)))
-                }
+                },
+                Change::Backdrop => {},
+                Change::Gone(id, bodies) => (0..bodies).for_each(|body| renderer.remove(set(id, body))),
                 Change::Placed(id) => {
                     for (body, (model, _)) in self.shown[&id].bodies().enumerate() {
                         renderer.set_model(set(id, body), model);
                     }
-                }
+                },
                 Change::Built(id, was) => {
                     let shown = &self.shown[&id];
                     let mut faces = 0;
@@ -356,7 +350,7 @@ impl Stage {
                     // The bodies it had and has no more.
                     (1 + shown.parts.len()..was).for_each(|body| renderer.remove(set(id, body)));
                     self.shown.get_mut(&id).expect("refresh built it").faces = faces;
-                }
+                },
             }
         }
         // Every body is told, each frame: the renderer does nothing for
@@ -391,15 +385,15 @@ impl Stage {
     /// be pointed at.
     pub fn pick(&self, eye: Vec3, direction: Vec3) -> Option<Hit> {
         let mut nearest: Option<Hit> = None;
-        let bodies = self.shown.iter().flat_map(|(id, shown)| {
-            shown.bodies().zip(&shown.reach).map(move |(body, reach)| (id, body, reach))
-        });
+        let bodies = self
+            .shown
+            .iter()
+            .flat_map(|(id, shown)| shown.bodies().zip(&shown.reach).map(move |(body, reach)| (id, body, reach)));
         for (id, (model, bricks), reach) in bodies {
             // The ray in the body's own frame. The matrix only turns and
             // moves, so a distance along the ray is the same in both.
             let back = model.inverse();
-            let (origin, direction) =
-                (back.transform_point3(eye), back.transform_vector3(direction));
+            let (origin, direction) = (back.transform_point3(eye), back.transform_vector3(direction));
             for (bricks, [low, high]) in bricks.chunks(TOGETHER).zip(reach) {
                 // Bricks no nearer than what is met already are passed by.
                 let near = ray_box(origin, direction, *low, *high);
@@ -452,8 +446,7 @@ fn ray_brick(origin: Vec3, direction: Vec3, brick: &Brick) -> Option<f32> {
         return Some(boxed);
     }
     // A corner of the box: bit `a` of its number is its side along axis `a`.
-    let corner =
-        |c: u8| Vec3::from([0, 1, 2].map(|a| if c >> a & 1 == 1 { high[a] } else { low[a] }));
+    let corner = |c: u8| Vec3::from([0, 1, 2].map(|a| if c >> a & 1 == 1 { high[a] } else { low[a] }));
     let triangles = shape(brick.shape)?.faces().iter().flat_map(Face::triangles);
     let met = triangles.filter_map(|t| ray_triangle(origin, direction, t.map(corner)));
     met.min_by(f32::total_cmp)
@@ -622,15 +615,11 @@ mod tests {
         // A bar 40 long along x on a grid 100 up; then the grid is turned a
         // quarter about z, and the bar lies along y.
         let mut editor = Editor::default();
-        editor
-            .apply(Command::Add { form: "cube".into(), grid: None, at: Some([0, 0, 100]) })
-            .unwrap();
+        editor.apply(Command::Add { form: "cube".into(), grid: None, at: Some([0, 0, 100]) }).unwrap();
         for (key, value) in [("width", 40), ("depth", 2), ("height", 2)] {
             editor.apply(Command::Set { id: 0, key: key.into(), value }).unwrap();
         }
-        let down = |x: f32, y: f32, stage: &Stage| {
-            stage.pick(Vec3::new(x, y, 500.0), -Vec3::Z).map(|hit| hit.id)
-        };
+        let down = |x: f32, y: f32, stage: &Stage| stage.pick(Vec3::new(x, y, 500.0), -Vec3::Z).map(|hit| hit.id);
         let stage = Stage::built(&editor);
         assert_eq!((down(15.0, 0.0, &stage), down(0.0, 15.0, &stage)), (Some(0), None));
         let quarter = [0.0, 0.0, std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2];

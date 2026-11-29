@@ -179,10 +179,7 @@ impl Turned {
         let turn = if turn.w < 0.0 { -turn } else { turn };
         let own = turn.inverse() * Vec3::from(self.at);
         let held = |v: f32| (v * 1000.0).round() as i32;
-        (
-            turn.to_array().map(held),
-            (own - own.round()).to_array().map(|v| held(v).rem_euclid(1000)),
-        )
+        (turn.to_array().map(held), (own - own.round()).to_array().map(|v| held(v).rem_euclid(1000)))
     }
 }
 
@@ -222,10 +219,10 @@ impl Build {
             let along = (back * (Vec3::from(turned.at) - Vec3::from(into.at))).round();
             let along = along.to_array().map(|v| v as i32);
             into.bricks.extend(
-                turned.bricks.into_iter().map(|brick| Brick {
-                    min: [0, 1, 2].map(|a| brick.min[a] + along[a]),
-                    ..brick
-                }),
+                turned
+                    .bricks
+                    .into_iter()
+                    .map(|brick| Brick { min: [0, 1, 2].map(|a| brick.min[a] + along[a]), ..brick }),
             );
             into.foot = into.foot.min(turned.foot);
         }
@@ -333,14 +330,14 @@ impl Editor {
 
     fn built(document: &Document, mut bricks: Vec<Brick>) -> Build {
         bricks.extend(document.bricks());
-        let grids = document.grids().iter().filter(|grid| !grid.is_level()).map(|grid| {
-            Turned::standing(stands(grid, [0; 3], None), document.grid_bricks(grid.id))
-        });
+        let grids = document
+            .grids()
+            .iter()
+            .filter(|grid| !grid.is_level())
+            .map(|grid| Turned::standing(stands(grid, [0; 3], None), document.grid_bricks(grid.id)));
         let parts = document.forms().iter().flat_map(|placed| {
             let grid = *document.grid(placed.grid).expect("a form's grid is there");
-            let standing = move |(frame, bricks)| {
-                Turned::standing(stands(&grid, placed.at, Some(&frame)), bricks)
-            };
+            let standing = move |(frame, bricks)| Turned::standing(stands(&grid, placed.at, Some(&frame)), bricks);
             placed.parts().into_iter().map(standing)
         });
         // A grid with no bricks, as a form of parts alone leaves its own,
@@ -366,10 +363,7 @@ impl Editor {
     /// Does `work`, and if it fails puts everything back as it was: the
     /// forms, the selection and the history. For a request made
     /// of several commands, which must do all it was asked or nothing.
-    pub fn all_or_nothing<T>(
-        &mut self,
-        work: impl FnOnce(&mut Editor) -> Result<T, String>,
-    ) -> Result<T, String> {
+    pub fn all_or_nothing<T>(&mut self, work: impl FnOnce(&mut Editor) -> Result<T, String>) -> Result<T, String> {
         let kept = (self.document.clone(), self.selected, self.undo.clone(), self.redo.clone());
         let done = work(self);
         if done.is_err() {
@@ -394,7 +388,7 @@ impl Editor {
                 self.selected = id.filter(|id| self.document.get(*id).is_some());
                 self.also.clear();
                 return Ok(None);
-            }
+            },
             Command::Choose { ids, toggle } => {
                 let mut chosen = self.chosen();
                 for id in ids.iter().filter(|id| self.document.get(**id).is_some()) {
@@ -408,20 +402,18 @@ impl Editor {
                 self.selected = last.or(chosen.iter().next_back()).copied();
                 self.also = chosen;
                 return Ok(None);
-            }
+            },
             Command::Copy { whole } => {
                 let chosen = self.chosen();
                 let of = |grid: &Grid| -> Vec<Placed> {
                     let on = self.document.on_grid(grid.id);
                     on.filter(|placed| whole || chosen.contains(&placed.id)).copied().collect()
                 };
-                let touched = |grid: &&Grid| {
-                    self.document.on_grid(grid.id).any(|placed| chosen.contains(&placed.id))
-                };
+                let touched = |grid: &&Grid| self.document.on_grid(grid.id).any(|placed| chosen.contains(&placed.id));
                 let grids = self.document.grids().iter().filter(touched);
                 self.copied = (grids.map(|grid| (*grid, of(grid))).collect(), whole);
                 return Ok(None);
-            }
+            },
             command @ (Command::Paste | Command::Insert(_)) => {
                 // A document comes in whole, grid by grid, where it stands.
                 // What was copied goes beside where it was copied from.
@@ -429,7 +421,7 @@ impl Editor {
                     Command::Insert(other) => {
                         let on = |grid: &Grid| other.on_grid(grid.id).copied().collect();
                         (other.grids().iter().map(|grid| (*grid, on(grid))).collect(), true, 0)
-                    }
+                    },
                     _ => (self.copied.0.clone(), self.copied.1, 1),
                 };
                 // Along x, with a gap.
@@ -460,8 +452,7 @@ impl Editor {
                             return Err(text::words!("editor", "full"));
                         };
                         self.document.change(id, |new| {
-                            (new.quarter, new.flip, new.material) =
-                                (placed.quarter, placed.flip, placed.material)
+                            (new.quarter, new.flip, new.material) = (placed.quarter, placed.flip, placed.material)
                         });
                         pasted.insert(id);
                     }
@@ -471,7 +462,7 @@ impl Editor {
                 // What was pasted is selected, to be moved where it is wanted.
                 self.selected = pasted.iter().next_back().copied();
                 self.also = pasted;
-            }
+            },
             Command::Undo | Command::Redo => {
                 let (from, to) = if command == Command::Undo {
                     (&mut self.undo, &mut self.redo)
@@ -482,62 +473,55 @@ impl Editor {
                 to.push(std::mem::replace(&mut self.document, document));
                 self.selected = self.selected.filter(|id| self.document.get(*id).is_some());
                 return Ok(None);
-            }
+            },
             Command::Open(document) => {
                 self.document = document;
                 self.selected = None;
-            }
+            },
             Command::Add { form, grid, at } => {
-                let made = self.previews.form(&form).ok_or_else(|| {
-                    text::words!("editor", "not_a_form", form = form, forms = Form::KEYS.join(", "))
-                })?;
+                let made = self
+                    .previews
+                    .form(&form)
+                    .ok_or_else(|| text::words!("editor", "not_a_form", form = form, forms = Form::KEYS.join(", ")))?;
                 // A form with dots under its feet is set down above the
                 // ground, which would hide them.
-                let under = made
-                    .handles()
-                    .iter()
-                    .any(|dot| dot.aside.is_some() && dot.axis == 2 && !dot.high);
+                let under = made.handles().iter().any(|dot| dot.aside.is_some() && dot.axis == 2 && !dot.high);
                 let lift = if under && at.is_none() { LIFT } else { 0 };
                 let (grid, at) = match grid {
                     Some(grid) => {
-                        let bounds =
-                            self.document.grid_bounds(grid).ok_or_else(|| no_grid(grid))?;
+                        let bounds = self.document.grid_bounds(grid).ok_or_else(|| no_grid(grid))?;
                         // Beside what is on the grid, along x, with a gap.
                         let clear = [bounds.1[0] + GAP - made.bounds().0[0], 0, lift];
                         (grid, at.unwrap_or(clear))
-                    }
+                    },
                     None => {
                         let at = at.unwrap_or([0; 3]).map(|v| v as f32);
                         (self.document.add_grid(at, UPRIGHT), [0, 0, lift])
-                    }
+                    },
                 };
-                let id = self
-                    .document
-                    .add(made, grid, at, UNPAINTED)
-                    .ok_or_else(|| text::words!("editor", "full"))?;
+                let id = self.document.add(made, grid, at, UNPAINTED).ok_or_else(|| text::words!("editor", "full"))?;
                 // Set down where others are, it stands on top of them.
                 overlap::raise_clear(&mut self.document, id);
                 (self.selected, self.also) = (Some(id), BTreeSet::new());
                 added = Some(id);
-            }
+            },
             Command::Remove { id } => {
                 if !self.document.remove(id) {
                     return Err(missing(id));
                 }
                 self.selected = self.selected.filter(|selected| *selected != id);
-            }
+            },
             Command::Shape { id, form } => {
                 // The form stays resting where it was: a new shape whose
                 // foot is higher or lower in its own frame, as a bell's
                 // is than a vase's, would else float or sink.
-                let foot =
-                    |document: &Document| document.get(id).map(|placed| placed.bounds().0[2]);
+                let foot = |document: &Document| document.get(id).map(|placed| placed.bounds().0[2]);
                 let was = foot(&self.document).ok_or_else(|| missing(id))?;
                 self.document.change(id, |placed| placed.form = form);
                 let now = foot(&self.document).unwrap_or(was);
                 self.document.change(id, |placed| placed.at[2] += was - now);
                 overlap::push_away(&mut self.document, id);
-            }
+            },
             Command::Set { id, key, value } => {
                 let form = self.document.get(id).ok_or_else(|| missing(id))?.form;
                 let index = form.index(&key).ok_or_else(|| no_setting(&form, &key))?;
@@ -550,19 +534,14 @@ impl Editor {
                 // starts, would show no rounding at all.
                 let profile = |form: &Form| form.index("profile").map(|at| form.get(at));
                 let (depth, thick) = (form.index("depth"), form.index("thickness"));
-                if let (Some(depth), Some(thick), true) =
-                    (depth, thick, profile(&changed) != profile(&form))
-                {
+                if let (Some(depth), Some(thick), true) = (depth, thick, profile(&changed) != profile(&form)) {
                     let square = profile(&changed) == Some(brickwright_core::form::profile::NONE);
-                    let start = self
-                        .previews
-                        .form(form.key())
-                        .map_or(form.get(depth), |start| start.get(depth));
+                    let start = self.previews.form(form.key()).map_or(form.get(depth), |start| start.get(depth));
                     changed.set(depth, if square { start } else { changed.get(thick) });
                 }
                 self.document.change(id, |placed| placed.form = changed);
                 overlap::push_away(&mut self.document, id);
-            }
+            },
             command @ (Command::Move { .. } | Command::MoveMany(_)) => {
                 let moves = match command {
                     Command::Move { id, at } => vec![(id, at)],
@@ -581,7 +560,7 @@ impl Editor {
                     self.document = before;
                     return Err(text::words!("editor", "overlap", id = id, met = met));
                 }
-            }
+            },
             Command::Turn { id, by } => {
                 // A form turns about the middle of its box, not about its
                 // origin, so it stays where it stands. The middle can fall
@@ -597,38 +576,32 @@ impl Editor {
                 };
                 self.document.change(id, turn).ok_or_else(|| missing(id))?;
                 overlap::push_away(&mut self.document, id);
-            }
+            },
             Command::Orient { id, quarter } => {
-                self.document
-                    .change(id, |placed| placed.quarter = quarter)
-                    .ok_or_else(|| missing(id))?;
+                self.document.change(id, |placed| placed.quarter = quarter).ok_or_else(|| missing(id))?;
                 overlap::push_away(&mut self.document, id);
-            }
+            },
             Command::Fold { id, flip } => {
                 let fold = |placed: &mut Placed| placed.flip = flip;
                 self.document.change(id, fold).ok_or_else(|| missing(id))?;
                 overlap::push_away(&mut self.document, id);
-            }
+            },
             Command::Paint { id, colour } => {
-                self.document
-                    .change(id, |placed| placed.colour = colour)
-                    .ok_or_else(|| missing(id))?;
-            }
+                self.document.change(id, |placed| placed.colour = colour).ok_or_else(|| missing(id))?;
+            },
             Command::Material { id, material } => {
-                self.document
-                    .change(id, |placed| placed.material = material)
-                    .ok_or_else(|| missing(id))?;
-            }
+                self.document.change(id, |placed| placed.material = material).ok_or_else(|| missing(id))?;
+            },
             Command::MoveGrid { grid, at } => {
                 if !self.document.change_grid(grid, |g| g.at = at) {
                     return Err(no_grid(grid));
                 }
-            }
+            },
             Command::TurnGrid { grid, turn } => {
                 if !self.document.change_grid(grid, |g| g.turn = turn) {
                     return Err(no_grid(grid));
                 }
-            }
+            },
             Command::LevelGrid { grid } => {
                 // A grid is turned about the middle of what is on it, and
                 // is levelled about it too: the middle stays where it is.
@@ -648,7 +621,7 @@ impl Editor {
                     }
                     g.at = g.at.map(f32::round);
                 });
-            }
+            },
             Command::OwnGrid { id } => {
                 let placed = *self.document.get(id).ok_or_else(|| missing(id))?;
                 let old = *self.document.grid(placed.grid).expect("a form's grid is there");
@@ -656,7 +629,7 @@ impl Editor {
                     let new = self.document.add_grid(old.at, old.turn);
                     self.document.change(id, |placed| placed.grid = new);
                 }
-            }
+            },
         }
         if step && self.document != before {
             self.undo.push(before);
@@ -709,11 +682,7 @@ mod tests {
                 assert_eq!(get(&editor, "thickness"), thick.max(3), "{key}");
             }
             editor.apply(set(id, "profile", 0)).unwrap();
-            assert_eq!(
-                (get(&editor, "thickness"), get(&editor, "depth")),
-                (thick.max(3), deep),
-                "{key}"
-            );
+            assert_eq!((get(&editor, "thickness"), get(&editor, "depth")), (thick.max(3), deep), "{key}");
         }
     }
 
@@ -796,8 +765,7 @@ mod tests {
         assert_eq!(editor.build_chosen().len(), editor.build().len() - 1, "all but the cube");
         editor.apply(Command::Copy { whole: false }).unwrap();
         editor.apply(Command::Paste).unwrap();
-        let pasted: Vec<Placed> =
-            editor.chosen().iter().map(|id| *editor.document.get(*id).unwrap()).collect();
+        let pasted: Vec<Placed> = editor.chosen().iter().map(|id| *editor.document.get(*id).unwrap()).collect();
         let was = |id: u32| *editor.document.get(id).unwrap();
         assert_eq!(pasted.len(), 2);
         assert_eq!((pasted[0].form, pasted[0].grid), (was(arch).form, was(arch).grid));
@@ -920,11 +888,7 @@ mod tests {
         let turned = *editor.document.grid(grid).unwrap();
         assert!(!turned.is_level() && turned.at == [1.25, -7.5, 3.125]);
         let build = editor.build();
-        assert_eq!(
-            (build.bricks.len(), build.turned.len()),
-            (0, 1),
-            "both forms go on the one turned grid"
-        );
+        assert_eq!((build.bricks.len(), build.turned.len()), (0, 1), "both forms go on the one turned grid");
         assert_eq!(build.turned[0].bricks.len(), 2);
 
         // A form given a grid of its own stays where it stands.

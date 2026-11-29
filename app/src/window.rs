@@ -33,12 +33,9 @@ pub fn run(options: Options, editor: Editor) -> Result<(), String> {
         .build()
         .map_err(|e| text::words!("run", "no_window_system", why = e))?;
     #[allow(unused_mut)]
-    let mut app =
-        App { options, editor: Some(editor), ready: event_loop.create_proxy(), live: None };
+    let mut app = App { options, editor: Some(editor), ready: event_loop.create_proxy(), live: None };
     #[cfg(not(target_arch = "wasm32"))]
-    return event_loop
-        .run_app(&mut app)
-        .map_err(|e| text::words!("run", "window_stopped", why = e));
+    return event_loop.run_app(&mut app).map_err(|e| text::words!("run", "window_stopped", why = e));
     #[cfg(target_arch = "wasm32")]
     {
         use winit::platform::web::EventLoopExtWebSys;
@@ -102,9 +99,8 @@ pub struct Live {
 
 impl Live {
     async fn open(window: Arc<Window>, options: Options, editor: Editor) -> Result<Live, String> {
-        let (gpu, surface) = Gpu::for_window(window.clone(), options.software())
-            .await
-            .map_err(|e| crate::shell::trouble(&e))?;
+        let (gpu, surface) =
+            Gpu::for_window(window.clone(), options.software()).await.map_err(|e| crate::shell::trouble(&e))?;
         let size = window.inner_size();
         let mut config = surface
             .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
@@ -121,11 +117,8 @@ impl Live {
         }
         config.view_formats = vec![format, gpu.panel_format(format)];
         config.view_formats.dedup();
-        config.present_mode = if options.vsync() {
-            wgpu::PresentMode::AutoVsync
-        } else {
-            wgpu::PresentMode::AutoNoVsync
-        };
+        config.present_mode =
+            if options.vsync() { wgpu::PresentMode::AutoVsync } else { wgpu::PresentMode::AutoNoVsync };
         surface.configure(&gpu.device, &config);
         let renderer = Renderer::new(&gpu, format);
         #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
@@ -143,14 +136,8 @@ impl Live {
             shell.graphics = crate::graphics::GraphicsMenu::load(allowed);
         }
         let scale = window.scale_factor() as f32;
-        let input = egui_winit::State::new(
-            shell.context.clone(),
-            egui::ViewportId::ROOT,
-            &window,
-            Some(scale),
-            None,
-            None,
-        );
+        let input =
+            egui_winit::State::new(shell.context.clone(), egui::ViewportId::ROOT, &window, Some(scale), None, None);
         crate::log("info", &text::words!("run", "card", card = gpu.name));
         let refresh = refresh(&window);
         // What was given up to draw at all is said, and stays said.
@@ -198,22 +185,20 @@ impl Live {
     #[cfg(not(target_arch = "wasm32"))]
     fn answer_calls(&mut self) -> bool {
         use crate::mcp::{Answer, Outcome};
-        let waiting: Vec<crate::mcp::Call> =
-            self.calls.iter().flat_map(|calls| calls.try_iter()).collect();
+        let waiting: Vec<crate::mcp::Call> = self.calls.iter().flat_map(|calls| calls.try_iter()).collect();
         for call in waiting {
-            let answer = match crate::mcp::call(&mut self.shell.editor, &call.tool, &call.arguments)
-            {
+            let answer = match crate::mcp::call(&mut self.shell.editor, &call.tool, &call.arguments) {
                 Outcome::Done(answer) => answer,
                 Outcome::Screenshot { panel } => {
                     let size = (self.config.width, self.config.height);
                     self.shell
                         .picture(&self.gpu, &mut self.renderer, self.format, size, panel)
                         .map_or_else(Answer::Refused, Answer::Picture)
-                }
+                },
                 Outcome::Quit => {
                     let _ = call.answer.send(Answer::Text(text::words!("run", "closing")));
                     return true;
-                }
+                },
             };
             let _ = call.answer.send(answer);
         }
@@ -236,7 +221,7 @@ impl Live {
             (true, _) => {
                 let refreshes = (SOFTWARE_RATE * self.refresh).recip().round().max(1.0);
                 (Way::Timer, self.refresh * refreshes)
-            }
+            },
         };
         self.renderer.time = self.pace.time_at(now);
         let spinning = self.options.spin() || self.options.smoke();
@@ -250,15 +235,14 @@ impl Live {
             Current::Outdated | Current::Lost => {
                 self.resize(self.window.inner_size(), true);
                 return Some(Duration::ZERO);
-            }
+            },
             // Nothing to draw to just now (minimised, covered, slow): skip.
             _ => return None,
         };
         let view = |format| {
-            texture.texture.create_view(&wgpu::TextureViewDescriptor {
-                format: Some(format),
-                ..Default::default()
-            })
+            texture
+                .texture
+                .create_view(&wgpu::TextureViewDescriptor { format: Some(format), ..Default::default() })
         };
         let (scene, panel) = (view(self.format), view(self.gpu.panel_format(self.format)));
         let size = (self.config.width, self.config.height);
@@ -308,7 +292,7 @@ impl Live {
             true => {
                 let step = self.pace.wait(now);
                 Some(asked.next.map_or(step, |next| next.min(step)))
-            }
+            },
             false => asked.next,
         }
     }
@@ -365,7 +349,7 @@ impl App {
                         Ok((port, calls)) => {
                             println!("{}", text::words!("run", "mcp", port = port));
                             live.calls = Some(calls);
-                        }
+                        },
                         Err(why) => crate::log("error", &why),
                     }
                 }
@@ -381,11 +365,11 @@ impl App {
                     self.draw(event_loop);
                     window.set_visible(true);
                 }
-            }
+            },
             Err(why) => {
                 crate::log("error", &why);
                 event_loop.exit();
-            }
+            },
         }
     }
 
@@ -411,7 +395,7 @@ impl App {
         match next {
             Some(wait) if wait.is_zero() => live.window.request_redraw(),
             Some(wait) => live.due = Some(Instant::now() + wait),
-            None => {}
+            None => {},
         }
     }
 }
@@ -448,14 +432,13 @@ impl ApplicationHandler<Wake> for App {
             attributes.with_inner_size(PhysicalSize::new(width, height))
         };
         #[cfg(target_arch = "wasm32")]
-        let attributes =
-            winit::platform::web::WindowAttributesExtWebSys::with_append(attributes, true);
+        let attributes = winit::platform::web::WindowAttributesExtWebSys::with_append(attributes, true);
         let window = match event_loop.create_window(attributes) {
             Ok(window) => Arc::new(window),
             Err(e) => {
                 crate::log("error", &text::words!("run", "no_window", why = e));
                 return event_loop.exit();
-            }
+            },
         };
         let open = Live::open(window, self.options.clone(), editor);
         // On the desktop the card is opened here and now; a browser answers
@@ -482,16 +465,14 @@ impl ApplicationHandler<Wake> for App {
                     event_loop.exit();
                 }
                 live.window.request_redraw();
-            }
+            },
         }
     }
 
     /// The time a frame was due at has come: it is drawn. The loop also
     /// wakes for resting (see `about_to_wait`), which draws nothing.
     fn new_events(&mut self, _: &ActiveEventLoop, cause: winit::event::StartCause) {
-        if let (winit::event::StartCause::ResumeTimeReached { .. }, Some(live)) =
-            (cause, &mut self.live)
-        {
+        if let (winit::event::StartCause::ResumeTimeReached { .. }, Some(live)) = (cause, &mut self.live) {
             if live.due.is_some_and(|due| due <= Instant::now()) {
                 live.due = None;
                 live.window.request_redraw();
@@ -522,7 +503,7 @@ impl ApplicationHandler<Wake> for App {
             WindowEvent::Resized(size) => {
                 live.rest.sized(size.width == 0 || size.height == 0, Instant::now());
                 live.resize(*size, false);
-            }
+            },
             WindowEvent::Focused(focused) => live.rest.focused(*focused, Instant::now()),
             WindowEvent::Occluded(hidden) => live.rest.hidden(*hidden, Instant::now()),
             // Taken to another screen, which may refresh at another rate.
@@ -531,8 +512,8 @@ impl ApplicationHandler<Wake> for App {
             #[cfg(not(target_arch = "wasm32"))]
             WindowEvent::DroppedFile(file) if crate::export::open::takes(file) => {
                 live.shell.panel.open(file);
-            }
-            _ => {}
+            },
+            _ => {},
         }
         // Every other event goes to egui, which the panel and the view both
         // read their input from, and is a reason to draw a frame.

@@ -80,9 +80,7 @@ impl Kind {
     /// The nearest value this kind allows.
     pub fn clamp(self, value: i64) -> i64 {
         match self {
-            Kind::Whole { min, max } | Kind::Unseen { min, max } | Kind::Plus { min, max, .. } => {
-                value.clamp(min, max)
-            }
+            Kind::Whole { min, max } | Kind::Unseen { min, max } | Kind::Plus { min, max, .. } => value.clamp(min, max),
             Kind::Choice(words) => value.clamp(0, words.len() as i64 - 1),
             Kind::Flag => (value != 0) as i64,
         }
@@ -481,9 +479,7 @@ impl Form {
         thread_local! {
             static KEPT: RefCell<Vec<(Form, Bounds)>> = const { RefCell::new(Vec::new()) };
         }
-        let known = |kept: &Vec<(Form, Bounds)>| {
-            kept.iter().find(|(form, _)| form == self).map(|(_, bounds)| *bounds)
-        };
+        let known = |kept: &Vec<(Form, Bounds)>| kept.iter().find(|(form, _)| form == self).map(|(_, bounds)| *bounds);
         KEPT.with_borrow(known).unwrap_or_else(|| {
             let bounds = self.solid(UNPAINTED).bounds();
             KEPT.with_borrow_mut(|kept| {
@@ -554,21 +550,14 @@ mod tests {
             assert_eq!(form.key(), *key);
             for (i, setting) in form.settings().iter().enumerate() {
                 assert_eq!(form.get(i), setting.usual, "{key}.{}", setting.key);
-                assert_eq!(
-                    setting.kind.clamp(setting.usual),
-                    setting.usual,
-                    "{key}.{}",
-                    setting.key
-                );
+                assert_eq!(setting.kind.clamp(setting.usual), setting.usual, "{key}.{}", setting.key);
                 assert_eq!(form.index(setting.key), Some(i));
             }
             assert!(!form.bricks(UNPAINTED).is_empty(), "{key} builds something as it starts");
             // The box round the form is the box round its bricks.
             let bricks = form.bricks(UNPAINTED);
-            let low: [i32; 3] =
-                std::array::from_fn(|a| bricks.iter().map(|b| b.min[a]).min().unwrap());
-            let high: [i32; 3] =
-                std::array::from_fn(|a| bricks.iter().map(|b| b.max()[a]).max().unwrap());
+            let low: [i32; 3] = std::array::from_fn(|a| bricks.iter().map(|b| b.min[a]).min().unwrap());
+            let high: [i32; 3] = std::array::from_fn(|a| bricks.iter().map(|b| b.max()[a]).max().unwrap());
             assert_eq!(form.bounds(), (low, high), "{key}");
             // Dragging a handle a cell moves its side of the box that far.
             // A handle in from its side is on a part of the form that is
@@ -594,14 +583,8 @@ mod tests {
                         b.1[handle.axis]
                     }
                 };
-                let moved = (side(now) - side(was))
-                    + if handle.anchored { other(now) - other(was) } else { 0 };
-                assert_eq!(
-                    moved,
-                    1,
-                    "{key}: the handle of {}",
-                    form.settings()[handle.setting].key
-                );
+                let moved = (side(now) - side(was)) + if handle.anchored { other(now) - other(was) } else { 0 };
+                assert_eq!(moved, 1, "{key}: the handle of {}", form.settings()[handle.setting].key);
             }
         }
         assert!(Form::new("no such form").is_none());
@@ -645,12 +628,7 @@ mod tests {
             for (i, setting) in form.settings().iter().enumerate() {
                 for hostile in [i64::MIN, -1, 0, 1, i64::MAX] {
                     form.set(i, hostile);
-                    assert_eq!(
-                        setting.kind.clamp(form.get(i)),
-                        form.get(i),
-                        "{key}.{}",
-                        setting.key
-                    );
+                    assert_eq!(setting.kind.clamp(form.get(i)), form.get(i), "{key}.{}", setting.key);
                 }
             }
             // Whatever the settings were set to, the form settles to

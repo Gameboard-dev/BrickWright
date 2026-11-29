@@ -224,8 +224,7 @@ impl Revolve {
     /// draws it towards the eye from there, clear of the surface.
     pub fn handles(&self) -> Vec<Handle> {
         // Every point's distance from the axis and its height.
-        const WHOLE: &[(usize, i64)] =
-            &[(0, 1), (1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (6, 1), (7, 1)];
+        const WHOLE: &[(usize, i64)] = &[(0, 1), (1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (6, 1), (7, 1)];
         let (far, foot, outline) = (self.reach(), self.foot(), self.outline());
         let point = |point: usize| {
             let [out, up] = outline[point * FINE].map(|at| at.round() as i64);
@@ -265,11 +264,9 @@ impl Revolve {
             let far = out.hypot(up).max(1e-9);
             ([out / far, up / far], far)
         };
-        let chords: [(Point, f64); POINTS - 1] =
-            std::array::from_fn(|span| towards(points[span], points[span + 1]));
+        let chords: [(Point, f64); POINTS - 1] = std::array::from_fn(|span| towards(points[span], points[span + 1]));
         let unit = |way: Point| towards([0.0; 2], way).0;
-        let between =
-            |at: usize| unit([0, 1].map(|part| chords[at - 1].0[part] + chords[at].0[part]));
+        let between = |at: usize| unit([0, 1].map(|part| chords[at - 1].0[part] + chords[at].0[part]));
         // An end's direction: half way between the chord and level if it is
         // on the axis; or the chord's own turned back by as much as the
         // direction at the point beside it is turned from it.
@@ -418,8 +415,7 @@ impl Revolve {
         let steps = (0..closed.len()).map(|at| (closed[at], closed[(at + 1) % closed.len()]));
         // A step crosses where its ends are either side.
         let crossed = steps.filter(|(a, b)| (a[0] <= far) != (b[0] <= far));
-        let mut heights: Vec<f64> =
-            crossed.map(|(a, b)| a[1] + (far - a[0]) / (b[0] - a[0]) * (b[1] - a[1])).collect();
+        let mut heights: Vec<f64> = crossed.map(|(a, b)| a[1] + (far - a[0]) / (b[0] - a[0]) * (b[1] - a[1])).collect();
         heights.sort_by(f64::total_cmp);
         heights
     }
@@ -503,8 +499,7 @@ impl Turned {
             let share = 1.0 / count as f64;
             plan(reach, count, share, held).or_else(|| plan(reach, count, share, &[]))
         };
-        let mut levels: Vec<Vec<f64>> =
-            (1..=wanted(reach)).rev().find_map(whole).into_iter().collect();
+        let mut levels: Vec<Vec<f64>> = (1..=wanted(reach)).rev().find_map(whole).into_iter().collect();
         // Whether the outline is steep in the outer half of a square with
         // this side: its steps that lie between half that distance from
         // the axis and all of it rise and fall, added up, by more than
@@ -519,8 +514,7 @@ impl Turned {
         let inner = self.wall.map(|thick| -> Vec<Point> {
             self.outline.iter().map(|point| [(point[0] - thick).max(0.0), point[1]]).collect()
         });
-        let faces: Vec<&[Point]> =
-            std::iter::once(&self.outline[..]).chain(inner.as_deref()).collect();
+        let faces: Vec<&[Point]> = std::iter::once(&self.outline[..]).chain(inner.as_deref()).collect();
         let steep = |side: f64| {
             let within = |point: &Point| side / 2.0 <= point[0] && point[0] <= side;
             faces.iter().any(|face| {
@@ -543,8 +537,7 @@ impl Turned {
         // apart: a dent along the square's side, where a short brick is
         // behind a long one.
         let widest = self.closed.iter().map(|point| point[0]).fold(0.0, f64::max);
-        let surface =
-            |far: f64| Revolve::heights(&self.closed, far.clamp(1e-6, (widest - 1e-6).max(1e-6)));
+        let surface = |far: f64| Revolve::heights(&self.closed, far.clamp(1e-6, (widest - 1e-6).max(1e-6)));
         let stepped = |last: &[f64], cuts: &[f64], to: usize| -> f64 {
             let edge = |from: usize| {
                 let ends = [last[from], cuts[2 * from + 1], last[from + 1]];
@@ -704,9 +697,8 @@ pub(crate) fn ringed(
     };
     // Whether a box is within the next level's square, and so has four
     // boxes of that level in it.
-    let halved = |level: usize, i: usize, j: usize| {
-        levels.get(level + 1).is_some_and(|finer| i.max(j) < (finer.len() - 1) / 2)
-    };
+    let halved =
+        |level: usize, i: usize, j: usize| levels.get(level + 1).is_some_and(|finer| i.max(j) < (finer.len() - 1) / 2);
     // Every box of one quarter, the coarsest level's first.
     let all = |level: usize| {
         let count = levels[level].len() - 1;
@@ -773,8 +765,7 @@ pub(crate) fn ringed(
             return Vec::new();
         }
         let pairs = of(one).iter().zip(of(other)).zip(&between);
-        let steep = pairs
-            .filter(|((a, b), half)| (2 * **half - **a - **b).abs() > (**a - **b).abs() / 2 + 2);
+        let steep = pairs.filter(|((a, b), half)| (2 * **half - **a - **b).abs() > (**a - **b).abs() / 2 + 2);
         steep.flat_map(|((a, b), _)| [a.min(b) + 1, a.max(b) - 1]).collect()
     };
     // Many columns share an edge's two kinds, so each is worked out once.
@@ -790,17 +781,15 @@ pub(crate) fn ringed(
     // each is worked out once.
     let column = |corners: [usize; 4]| -> Vec<Piece> {
         let edges = [(0, 1), (0, 2), (1, 3), (2, 3)];
-        let cliffs: Vec<i32> =
-            edges.into_iter().flat_map(|(a, b)| cliff(corners[a], corners[b])).collect();
+        let cliffs: Vec<i32> = edges.into_iter().flat_map(|(a, b)| cliff(corners[a], corners[b])).collect();
         let across: Vec<i32> = cliffs.iter().chain(also).copied().collect();
         let of = |corner: usize| runs.get(&corners[corner]).map_or(&[][..], Vec::as_slice);
         let all: Vec<Run> = (0..4)
             .flat_map(|corner| of(corner).chunks_exact(2).map(move |run| (corner, run[0], run[1])))
             .collect();
         let piece = |body: Vec<Run>| {
-            let (low, high) = body
-                .iter()
-                .fold((i32::MAX, i32::MIN), |(low, high), run| (low.min(run.1), high.max(run.2)));
+            let (low, high) =
+                body.iter().fold((i32::MAX, i32::MIN), |(low, high), run| (low.min(run.1), high.max(run.2)));
             // It is one sheet if each corner is in it once, and no
             // edge of it is a cliff.
             let once = body.len() == 4 && (0..4).all(|c| body.iter().any(|run| run.0 == c));
@@ -812,9 +801,7 @@ pub(crate) fn ringed(
                 let ((low, under), (high, over)) = (pair[0], pair[1]);
                 for &shape in pieces(under | over << 4) {
                     match bricks.last_mut() {
-                        Some(last) if shape == CUBE && *last == (last.0, low, CUBE) => {
-                            last.1 = high
-                        }
+                        Some(last) if shape == CUBE && *last == (last.0, low, CUBE) => last.1 = high,
                         _ => bricks.push((low, high, shape)),
                     }
                 }
@@ -837,9 +824,7 @@ pub(crate) fn ringed(
     // boxes so, while the rim of a hole at its foot, in the same
     // square, is built of the finest.
     let keeps = |level: usize, i: usize, j: usize, low: i32, high: i32| -> bool {
-        let mut over = columns[&placed(level, i, j).2]
-            .iter()
-            .filter(|piece| piece.low <= high && low <= piece.high);
+        let mut over = columns[&placed(level, i, j).2].iter().filter(|piece| piece.low <= high && low <= piece.high);
         let (Some(piece), None) = (over.next(), over.next()) else { return false };
         let Some(sheet) = piece.sheet else { return false };
         // How far across the box a place is, along one axis.
@@ -850,10 +835,8 @@ pub(crate) fn ringed(
         (level + 1..=last).all(|finer| {
             let (cuts, by) = (&levels[finer], step(finer));
             // The level's cuts that are within the box, along one axis.
-            let within = |from: usize| {
-                (from << (finer - level)..=(from + 1) << (finer - level))
-                    .filter(|cut| *cut < cuts.len())
-            };
+            let within =
+                |from: usize| (from << (finer - level)..=(from + 1) << (finer - level)).filter(|cut| *cut < cuts.len());
             within(i).all(|a| {
                 within(j).all(|b| {
                     let (along, up) = (share(cuts[a], i), share(cuts[b], j));
@@ -864,9 +847,7 @@ pub(crate) fn ringed(
                         false => [0.0, 1.0 - up, 1.0 - along, along + up - 1.0],
                     };
                     let found = runs.get(&corner(a * by, b * by)).map_or(&[][..], Vec::as_slice);
-                    let mut by_it = found
-                        .chunks_exact(2)
-                        .filter(|run| run[0] <= piece.high && piece.low <= run[1]);
+                    let mut by_it = found.chunks_exact(2).filter(|run| run[0] <= piece.high && piece.low <= run[1]);
                     let (Some(run), None) = (by_it.next(), by_it.next()) else { return false };
                     (0..2).all(|end| {
                         let flat: f64 = (0..4).map(|c| weights[c] * sheet[c][end] as f64).sum();
@@ -934,8 +915,7 @@ mod tests {
                 let min = b.min.map(|low| 16 * low as i64);
                 let at = [px - min[0], py - min[1], z - min[2]];
                 let ext = b.ext.map(|side| 16 * side as i64);
-                (0..=ext[2]).contains(&at[2])
-                    && crate::shape::shape(b.shape).unwrap().holds(ext, at)
+                (0..=ext[2]).contains(&at[2]) && crate::shape::shape(b.shape).unwrap().holds(ext, at)
             })
         };
         (low..=high).rev().find(held)
@@ -952,9 +932,7 @@ mod tests {
             let (bricks, reach) = (made.solid([0; 4]).bricks, made.reach());
             // Either side of the line a whole number along x, and along y,
             // at places a quarter of a microbrick apart along it.
-            for (line, along) in
-                (1..reach).flat_map(|k| (1..16 * reach).step_by(4).map(move |t| (k, t)))
-            {
+            for (line, along) in (1..reach).flat_map(|k| (1..16 * reach).step_by(4).map(move |t| (k, t))) {
                 let sides = [16 * line - 1, 16 * line + 1];
                 for [one, other] in [sides.map(|x| [x, along]), sides.map(|y| [along, y])] {
                     // The rim is an edge, not a step.
@@ -996,8 +974,7 @@ mod tests {
     #[test]
     fn every_preset_builds() {
         for (name, points, thickness) in PRESETS {
-            let bricks =
-                Revolve { thickness, ..Revolve::default() }.preset(points).solid([0; 4]).bricks;
+            let bricks = Revolve { thickness, ..Revolve::default() }.preset(points).solid([0; 4]).bricks;
             assert!(!bricks.is_empty(), "{name}");
         }
     }
@@ -1046,16 +1023,9 @@ mod tests {
             let (low, high) = Form::Revolve(made).bounds();
             let reach = made.reach() as i32;
             let heights = made.closed().into_iter().map(|point| point[1]);
-            let ends =
-                heights.fold((f64::MAX, f64::MIN), |(a, b), high| (a.min(high), b.max(high)));
-            assert_eq!(
-                (low[0], low[1], high[0], high[1]),
-                (-reach, -reach, reach, reach),
-                "{name}"
-            );
-            assert!(
-                (low[2] as f64 - ends.0).abs() <= 1.0 && (high[2] as f64 - ends.1).abs() <= 1.0
-            );
+            let ends = heights.fold((f64::MAX, f64::MIN), |(a, b), high| (a.min(high), b.max(high)));
+            assert_eq!((low[0], low[1], high[0], high[1]), (-reach, -reach, reach, reach), "{name}");
+            assert!((low[2] as f64 - ends.0).abs() <= 1.0 && (high[2] as f64 - ends.1).abs() <= 1.0);
             let share = volume(&made.solid([0; 4]).bricks) / truly(&made);
             let rounded = std::f64::consts::PI * (reach * reach) as f64 / truly(&made);
             assert!((share - 1.0).abs() < 0.1 + rounded, "{name}: {share:.3} of the true volume");
@@ -1115,9 +1085,7 @@ mod tests {
     fn a_dip_is_built_as_a_dip() {
         let hat = made(OUTLINES[6].1);
         let bricks = hat.solid([0; 4]).bricks;
-        let holds = |p: [i32; 3]| {
-            bricks.iter().any(|b| (0..3).all(|a| b.min[a] <= p[a] && p[a] < b.max()[a]))
-        };
+        let holds = |p: [i32; 3]| bricks.iter().any(|b| (0..3).all(|a| b.min[a] <= p[a] && p[a] < b.max()[a]));
         // Out along x: the crown is high at the axis, the brim low 16 out
         // and higher again at its rim.
         let top = |x: i32| (0..40).rev().find(|z| holds([x, 0, *z])).map_or(0, |z| z + 1);
@@ -1215,8 +1183,7 @@ mod tests {
             bricks.iter().any(|b| {
                 let at: [i64; 3] = std::array::from_fn(|a| p[a] - 16 * b.min[a] as i64);
                 let ext: [i64; 3] = std::array::from_fn(|a| 16 * b.ext[a] as i64);
-                (0..3).all(|a| (0..=ext[a]).contains(&at[a]))
-                    && crate::shape::shape(b.shape).unwrap().holds(ext, at)
+                (0..3).all(|a| (0..=ext[a]).contains(&at[a])) && crate::shape::shape(b.shape).unwrap().holds(ext, at)
             })
         };
         let (mut worst, mut off) = (0.0f64, 0);
@@ -1230,8 +1197,7 @@ mod tests {
             let step = outline.windows(2).find(|step| (step[0][0] <= far) != (step[1][0] <= far));
             let [a, b] = [step.unwrap()[0], step.unwrap()[1]];
             let wanted = a[1] + (far - a[0]) / (b[0] - a[0]) * (b[1] - a[1]);
-            let top =
-                (-16 * 8..16 * 32).rev().step_by(2).find(|z| held([16 * x + 7, 16 * y + 9, *z]));
+            let top = (-16 * 8..16 * 32).rev().step_by(2).find(|z| held([16 * x + 7, 16 * y + 9, *z]));
             let away = (top.expect("the hat is over all of it") as f64 / 16.0 - wanted).abs();
             (worst, off) = (worst.max(away), off + (away > 0.67) as usize);
         }
@@ -1244,11 +1210,7 @@ mod tests {
     /// thinner than its bricks need, every other brick is sunk into it.
     #[test]
     fn a_thin_steep_wall_has_a_smooth_face() {
-        let wall = Revolve {
-            hollow: 1,
-            thickness: 4,
-            ..made([[100, 0], [108, 20], [112, 40], [100, 80]])
-        };
+        let wall = Revolve { hollow: 1, thickness: 4, ..made([[100, 0], [108, 20], [112, 40], [100, 80]]) };
         let (bricks, outline) = (wall.solid([0; 4]).bricks, wall.outline());
         let holds = |p: [f64; 3]| {
             bricks.iter().any(|b| {
@@ -1283,11 +1245,8 @@ mod tests {
         let hat = Revolve::default();
         let bricks = hat.solid([0; 4]).bricks;
         let reach = hat.reach() as i32;
-        let over = |x: i32, y: i32| {
-            bricks
-                .iter()
-                .any(|b| b.min[0] <= x && x < b.max()[0] && b.min[1] <= y && y < b.max()[1])
-        };
+        let over =
+            |x: i32, y: i32| bricks.iter().any(|b| b.min[0] <= x && x < b.max()[0] && b.min[1] <= y && y < b.max()[1]);
         let open: Vec<[i32; 2]> = (0..reach)
             .flat_map(|x| (0..reach).map(move |y| [x, y]))
             .filter(|[x, y]| x * x + y * y < (reach - 6) * (reach - 6) && !over(*x, *y))

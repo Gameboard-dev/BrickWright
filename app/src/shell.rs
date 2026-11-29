@@ -64,8 +64,7 @@ pub struct Shell {
 fn same(a: &[egui::ClippedPrimitive], b: &[egui::ClippedPrimitive]) -> bool {
     use egui::epaint::Primitive::Mesh;
     let alike = |a: &egui::ClippedPrimitive, b: &egui::ClippedPrimitive| {
-        a.clip_rect == b.clip_rect
-            && matches!((&a.primitive, &b.primitive), (Mesh(a), Mesh(b)) if a == b)
+        a.clip_rect == b.clip_rect && matches!((&a.primitive, &b.primitive), (Mesh(a), Mesh(b)) if a == b)
     };
     a.len() == b.len() && a.iter().zip(b).all(|(a, b)| alike(a, b))
 }
@@ -110,9 +109,7 @@ impl Shell {
             panel: Panel::default(),
             controls: Controls::default(),
             help: crate::help::Help::default(),
-            graphics: crate::graphics::GraphicsMenu::new(brickwright_render::Allowed::of(
-                gpu, format,
-            )),
+            graphics: crate::graphics::GraphicsMenu::new(brickwright_render::Allowed::of(gpu, format)),
             viewport: Viewport::default(),
             thumbs: None,
             fly: None,
@@ -125,10 +122,7 @@ impl Shell {
                 // four texels itself, where a card's sampler would. On a
                 // card the two cost the same; Windows' software renderer
                 // took 80 ns a pixel to sample, 40 ms a frame for the panel.
-                egui_wgpu::RendererOptions {
-                    predictable_texture_filtering: true,
-                    ..Default::default()
-                },
+                egui_wgpu::RendererOptions { predictable_texture_filtering: true, ..Default::default() },
             ),
             held: Vec::new(),
             pointing: (false, false),
@@ -147,11 +141,8 @@ impl Shell {
             true => self.editor.document.grid_bounds(grid.id)?,
             false => {
                 let (low, high) = placed.bounds();
-                (
-                    [0, 1, 2].map(|a| low[a] + placed.at[a]),
-                    [0, 1, 2].map(|a| high[a] + placed.at[a]),
-                )
-            }
+                ([0, 1, 2].map(|a| low[a] + placed.at[a]), [0, 1, 2].map(|a| high[a] + placed.at[a]))
+            },
         };
         // The box round its corners as the grid stands.
         let corner = |c: usize| {
@@ -189,8 +180,7 @@ impl Shell {
         let turn = grid.map_or(Quat::IDENTITY, |grid| Quat::from_array(grid.turn));
         let out = turn * Vec3::new(1.0, -1.0, 1.0).normalize();
         // Straight up or down from it, the camera has no way round.
-        let round =
-            if out.truncate().length() >= 0.01 { out.y.atan2(out.x) } else { -90f32.to_radians() };
+        let round = if out.truncate().length() >= 0.01 { out.y.atan2(out.x) } else { -90f32.to_radians() };
         [round.to_degrees(), out.z.clamp(-1.0, 1.0).asin().to_degrees(), 1.0]
     }
 
@@ -276,8 +266,7 @@ impl Shell {
         let mut encoder = png::Encoder::new(&mut png, size.0, size.1);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
-        let written =
-            encoder.write_header().and_then(|mut writer| writer.write_image_data(&pixels));
+        let written = encoder.write_header().and_then(|mut writer| writer.write_image_data(&pixels));
         written.map_err(|e| crate::text::words!("card", "png", why = e))?;
         Ok(png)
     }
@@ -310,8 +299,7 @@ impl Shell {
     ) -> Asked {
         if seconds < 0.5 {
             let ms = seconds as f64 * 1000.0;
-            self.frame_ms =
-                if self.frame_ms == 0.0 { ms } else { self.frame_ms * 0.95 + ms * 0.05 };
+            self.frame_ms = if self.frame_ms == 0.0 { ms } else { self.frame_ms * 0.95 + ms * 0.05 };
         }
         self.shown_ms.1 += seconds;
         if self.shown_ms.1 >= 0.5 {
@@ -326,15 +314,8 @@ impl Shell {
             return Asked { drawn, platform: Default::default(), next: None };
         }
 
-        Thumbs::supply(
-            &mut self.thumbs,
-            gpu,
-            &mut self.painter,
-            &mut self.panel,
-            &self.editor.previews,
-        );
-        let (editor, stage, shown, viewport) =
-            (&mut self.editor, &self.stage, &mut self.panel, &mut self.viewport);
+        Thumbs::supply(&mut self.thumbs, gpu, &mut self.painter, &mut self.panel, &self.editor.previews);
+        let (editor, stage, shown, viewport) = (&mut self.editor, &self.stage, &mut self.panel, &mut self.viewport);
         let controls = &mut self.controls;
         let graphics = &mut self.graphics;
         let help = &mut self.help;
@@ -345,8 +326,7 @@ impl Shell {
             // as they are now.
             controls.publish(ui.ctx());
             egui::Panel::left("panel").resizable(false).default_size(300.0).show(ui, |ui| {
-                egui::ScrollArea::vertical()
-                    .show(ui, |ui| shown.show(ui, editor, counts, frame_ms));
+                egui::ScrollArea::vertical().show(ui, |ui| shown.show(ui, editor, counts, frame_ms));
             });
             // What the panel leaves of the window is the view.
             let rest = ui.available_rect_before_wrap();
@@ -354,8 +334,7 @@ impl Shell {
             // its own: the next one pressed may be a control's new key.
             let keys = !shown.busy();
             let seconds = seconds.min(0.1);
-            flying =
-                viewport.show(ui.ctx(), rest, editor, stage, fly, shown, controls, keys, seconds);
+            flying = viewport.show(ui.ctx(), rest, editor, stage, fly, shown, controls, keys, seconds);
             if shown.graphics {
                 graphics.show(ui.ctx(), &mut shown.graphics);
             }
@@ -384,10 +363,8 @@ impl Shell {
         let drawn = renderer.draw(gpu, encoder, target.scene, size, &camera);
 
         let shapes = self.context.tessellate(output.shapes, output.pixels_per_point);
-        let screen = egui_wgpu::ScreenDescriptor {
-            size_in_pixels: [size.0, size.1],
-            pixels_per_point: output.pixels_per_point,
-        };
+        let screen =
+            egui_wgpu::ScreenDescriptor { size_in_pixels: [size.0, size.1], pixels_per_point: output.pixels_per_point };
         for (id, deltas) in &output.textures_delta.set {
             for delta in deltas {
                 self.painter.update_texture(&gpu.device, &gpu.queue, *id, delta);
@@ -486,10 +463,7 @@ mod tests {
 
     fn square(colour: egui::Color32) -> egui::ClippedPrimitive {
         let mut mesh = Mesh::default();
-        mesh.add_colored_rect(
-            egui::Rect::from_min_size(egui::pos2(1.0, 2.0), egui::vec2(3.0, 4.0)),
-            colour,
-        );
+        mesh.add_colored_rect(egui::Rect::from_min_size(egui::pos2(1.0, 2.0), egui::vec2(3.0, 4.0)), colour);
         let clip_rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(10.0, 10.0));
         egui::ClippedPrimitive { clip_rect, primitive: Primitive::Mesh(mesh) }
     }

@@ -160,8 +160,7 @@ impl Outline {
             })
             .collect();
         // Begin where a run does.
-        let begins =
-            |at: &usize| kinds[*at].is_some() && kinds[*at] != kinds[(at + count - 1) % count];
+        let begins = |at: &usize| kinds[*at].is_some() && kinds[*at] != kinds[(at + count - 1) % count];
         let first = (0..count).find(begins)?;
         let mut runs: Vec<Run> = Vec::new();
         let mut open = false;
@@ -227,10 +226,7 @@ impl Outline {
     /// after it.
     fn gap(&self, joint: usize) -> Point {
         let (after, _) = self.beside(joint);
-        between(
-            *self.runs[joint].points.last().expect("a run has a point"),
-            self.runs[after].points[0],
-        )
+        between(*self.runs[joint].points.last().expect("a run has a point"), self.runs[after].points[0])
     }
 
     /// How many edges a joint's 45 degree stretch has at the wall, if the
@@ -239,8 +235,7 @@ impl Outline {
         let (gap, Joint { step, .. }) = (self.gap(joint), self.joints[joint]);
         let (_, first) = self.beside(joint);
         let length = gap[0] * step[0] * if first { 1 } else { -1 };
-        (gap == moved([0, 0], step, if first { length } else { -length }) && length >= 0)
-            .then_some(length)
+        (gap == moved([0, 0], step, if first { length } else { -length }) && length >= 0).then_some(length)
     }
 
     /// The joint after a run, from the outline as it is.
@@ -262,7 +257,7 @@ impl Outline {
                 } else {
                     1
                 }
-            }
+            },
             false => {
                 let step = [gap[0].signum(), gap[1].signum()];
                 let step = if first { step } else { [-step[0], -step[1]] };
@@ -271,7 +266,7 @@ impl Outline {
                     (_, true) => -1,
                     _ => return None,
                 }
-            }
+            },
         };
         Some(Joint { step: [grows * apart[0], grows * apart[1]], grows })
     }
@@ -306,8 +301,7 @@ impl Outline {
             places.push((at, *from));
             if let Some(to) = near.get(at + 1) {
                 let edge = between(*from, *to);
-                let on =
-                    (1..edge[0].abs() - edge[1].abs()).map(|far| from[0] + edge[0].signum() * far);
+                let on = (1..edge[0].abs() - edge[1].abs()).map(|far| from[0] + edge[0].signum() * far);
                 places.extend(on.map(|x| (at, [x, from[1]])));
             }
         }
@@ -340,18 +334,12 @@ impl Outline {
 
     /// The outline's corners `inset` outlines in from the wall.
     fn ring(&self, inset: i32) -> Vec<Point> {
-        let all = self
-            .runs
-            .iter()
-            .flat_map(|run| run.points.iter().map(|point| moved(*point, run.by, inset)));
+        let all = self.runs.iter().flat_map(|run| run.points.iter().map(|point| moved(*point, run.by, inset)));
         let mut ring: Vec<Point> = Vec::new();
         for point in all {
             // Neither a corner twice, nor one on a straight stretch.
             while ring.len() >= 2
-                && cross(
-                    between(ring[ring.len() - 2], ring[ring.len() - 1]),
-                    between(ring[ring.len() - 1], point),
-                ) == 0
+                && cross(between(ring[ring.len() - 2], ring[ring.len() - 1]), between(ring[ring.len() - 1], point)) == 0
             {
                 ring.pop();
             }
@@ -361,16 +349,12 @@ impl Outline {
         }
         while ring.len() > 2
             && (ring[0] == ring[ring.len() - 1]
-                || cross(
-                    between(ring[ring.len() - 2], ring[ring.len() - 1]),
-                    between(ring[ring.len() - 1], ring[0]),
-                ) == 0)
+                || cross(between(ring[ring.len() - 2], ring[ring.len() - 1]), between(ring[ring.len() - 1], ring[0]))
+                    == 0)
         {
             ring.pop();
         }
-        while ring.len() > 2
-            && cross(between(ring[ring.len() - 1], ring[0]), between(ring[0], ring[1])) == 0
-        {
+        while ring.len() > 2 && cross(between(ring[ring.len() - 1], ring[0]), between(ring[0], ring[1])) == 0 {
             ring.remove(0);
         }
         ring
@@ -395,8 +379,7 @@ fn gap_end(run: &Run) -> Point {
 fn crossed(from: Point, to: Point, left: bool) -> (Point, Point, [u8; 3]) {
     let low = [from[0].min(to[0]), from[1].min(to[1])];
     let ext = [(to[0] - from[0]).abs(), (to[1] - from[1]).abs()];
-    let bit =
-        |point: Point| 1u8 << ((point[0] != low[0]) as u8 | ((point[1] != low[1]) as u8) << 1);
+    let bit = |point: Point| 1u8 << ((point[0] != low[0]) as u8 | ((point[1] != low[1]) as u8) << 1);
     let (one, other) = ([to[0], from[1]], [from[0], to[1]]);
     let within = (cross(between(from, to), between(from, one)) > 0) == left;
     let (inner, outer) = if within { (one, other) } else { (other, one) };
@@ -409,12 +392,7 @@ const BOX: u8 = 0b1111;
 /// band is what `pieces` hold, `deep`, with a chamfer `chamfer` deep.
 /// `None` if its outline cannot carry the chamfer (see [`Outline::of`]),
 /// or leaves no top.
-pub(crate) fn band(
-    pieces: &[Piece],
-    chamfer: i32,
-    deep: i32,
-    colour: [u8; 4],
-) -> Option<Vec<Brick>> {
+pub(crate) fn band(pieces: &[Piece], chamfer: i32, deep: i32, colour: [u8; 4]) -> Option<Vec<Brick>> {
     if chamfer < 1 || deep < 2 * chamfer {
         return None;
     }
@@ -428,9 +406,7 @@ pub(crate) fn band(
     }
     let mut made: Vec<Option<Brick>> = crate::taut::exact(&top)?
         .into_iter()
-        .map(|piece| {
-            Some(brick(piece.low, piece.ext, [0, deep], piece.corners, piece.corners, colour))
-        })
+        .map(|piece| Some(brick(piece.low, piece.ext, [0, deep], piece.corners, piece.corners, colour)))
         .collect();
     // A brick, if it has a shape: `None` spoils the band.
     let shaped = |low: Point, ext: Point, heights: [i32; 2], foot: u8, top: u8| {
@@ -450,8 +426,7 @@ pub(crate) fn band(
             sloped.push(shaped(low, ext, [level, level + 1], ends | inner, inner).flatten());
         }
         if over && inset > 0 {
-            let (foot, top) =
-                if inset == chamfer { (ends | outer, ends) } else { (BOX, ends | inner) };
+            let (foot, top) = if inset == chamfer { (ends | outer, ends) } else { (BOX, ends | inner) };
             sloped.push(shaped(low, ext, [level - 1, level], foot, top).flatten());
         }
         let part = match inset {
@@ -483,13 +458,9 @@ pub(crate) fn band(
                     let was = moved(pair[0], run.by, inset - 1);
                     let low = [was[0].min(to[0]), was[1].min(to[1])];
                     let ext = [(to[0] - was[0]).abs(), (to[1] - was[1]).abs()];
-                    let bit = |point: Point| {
-                        1u8 << ((point[0] != low[0]) as u8 | ((point[1] != low[1]) as u8) << 1)
-                    };
+                    let bit = |point: Point| 1u8 << ((point[0] != low[0]) as u8 | ((point[1] != low[1]) as u8) << 1);
                     let level = deep - chamfer + inset;
-                    flat.push(
-                        shaped(low, ext, [level - 1, level], BOX, bit(from) | bit(to)).flatten(),
-                    );
+                    flat.push(shaped(low, ext, [level - 1, level], BOX, bit(from) | bit(to)).flatten());
                     if let Some(brick) = shaped(low, ext, whole(inset), BOX, BOX) {
                         boxes.push(brick);
                     }
@@ -543,43 +514,33 @@ mod tests {
     /// and is the same turned over.
     #[test]
     fn a_band_is_whole_with_no_brick_in_another() {
-        let along =
-            |path: &[[f64; 2]]| Region::Along { path: path.to_vec(), half: 4.0, filled: false };
+        let along = |path: &[[f64; 2]]| Region::Along { path: path.to_vec(), half: 4.0, filled: false };
         let disc = |radius: f64| Box::new(Region::Disc { centre: [0.0; 2], radius });
         let square = |half: f64| Box::new(Region::Rect { low: [-half; 2], high: [half; 2] });
         let regions = [
             ("straight", along(&[[-20.0, 0.0], [20.0, 0.0]])),
             ("slanted", along(&[[-20.0, -7.0], [20.0, 9.0]])),
-            (
-                "bend",
-                along(&[[-24.0, 20.0], [0.0, 20.0], [12.0, 14.0], [18.0, 0.0], [18.0, -20.0]]),
-            ),
+            ("bend", along(&[[-24.0, 20.0], [0.0, 20.0], [12.0, 14.0], [18.0, 0.0], [18.0, -20.0]])),
             ("ring", Region::Less(disc(28.0), disc(20.0))),
             ("frame", Region::Less(square(20.0), square(12.0))),
         ];
         let (chamfer, deep) = (2, 8);
         for (name, region) in regions {
             let pieces = crate::solid::pieces(&region);
-            let bricks =
-                band(&pieces, chamfer, deep, [0; 4]).expect("its outline carries a chamfer");
+            let bricks = band(&pieces, chamfer, deep, [0; 4]).expect("its outline carries a chamfer");
             let low = bricks.iter().map(|b| b.min[0].min(b.min[1])).min().unwrap();
             let high = bricks.iter().map(|b| b.max()[0].max(b.max()[1])).max().unwrap();
             let (mut cut, mut cells) = (0, 0);
-            for (z, y, x) in (0..deep)
-                .flat_map(|z| (low..high).flat_map(move |y| (low..high).map(move |x| (z, y, x))))
+            for (z, y, x) in (0..deep).flat_map(|z| (low..high).flat_map(move |y| (low..high).map(move |x| (z, y, x))))
             {
-                let count =
-                    held(&bricks, [64 * x as i64 + 13, 64 * y as i64 + 29, 64 * z as i64 + 37]);
+                let count = held(&bricks, [64 * x as i64 + 13, 64 * y as i64 + 29, 64 * z as i64 + 37]);
                 let at = [x as f64 + 13.0 / 64.0, y as f64 + 29.0 / 64.0];
                 assert!(count <= 1, "{name}: ({x}, {y}, {z}) is in {count} bricks");
                 // How far inside the band, or outside it, as the region
                 // tells it: by more than this, at the least.
                 let (inside, clear) = (region.holds(at), region.far(at));
                 assert!(!(inside && clear > 4.0) || count == 1, "{name}: a gap at ({x}, {y}, {z})");
-                assert!(
-                    inside || clear < 1.5 || count == 0,
-                    "{name}: a brick out at ({x}, {y}, {z})"
-                );
+                assert!(inside || clear < 1.5 || count == 0, "{name}: a brick out at ({x}, {y}, {z})");
                 if z == deep / 2 && inside {
                     (cut, cells) = (cut + (count == 0) as usize, cells + 1);
                 }

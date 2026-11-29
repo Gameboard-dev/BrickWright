@@ -113,10 +113,10 @@ fn write(ui: &mut egui::Ui, words: &str, look: Look, scroll_to: Option<&str>, pi
                         ui.label(styled(ui, "•", small));
                         ui.add(egui::Label::new(styled(ui, point, small)).wrap());
                     });
-                }
+                },
                 None => {
                     ui.add(egui::Label::new(styled(ui, line, small)).wrap());
-                }
+                },
             }
         }
     }
@@ -142,7 +142,7 @@ fn paragraphs(words: &str) -> Vec<Vec<&str>> {
             (false, false) => {
                 out.push(vec![line]);
                 open = true;
-            }
+            },
             (false, true) => out.last_mut().expect("a paragraph is open").push(line),
         }
     }
@@ -158,9 +158,7 @@ fn styled(ui: &egui::Ui, line: &str, small: bool) -> egui::text::LayoutJob {
             // A key is drawn as a key cap: strong, on a grey of its own,
             // with a space each side inside it.
             true => match crate::controls::named(ui.ctx(), words) {
-                Some(key) => RichText::new(format!(" {key} "))
-                    .strong()
-                    .background_color(Color32::from_gray(60)),
+                Some(key) => RichText::new(format!(" {key} ")).strong().background_color(Color32::from_gray(60)),
                 None => RichText::new(words),
             },
             false => RichText::new(words),
@@ -271,11 +269,7 @@ mod tests {
         fn keys(words: &str, path: &str) {
             for span in words.lines().flat_map(spans).filter(|span| span.key) {
                 let ctx = egui::Context::default();
-                assert!(
-                    crate::controls::named(&ctx, span.words).is_some(),
-                    "{path}: {}",
-                    span.words
-                );
+                assert!(crate::controls::named(&ctx, span.words).is_some(), "{path}: {}", span.words);
             }
         }
         crate::text::each_string(|path, words| keys(words, path));

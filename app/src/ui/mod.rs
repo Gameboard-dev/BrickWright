@@ -75,8 +75,7 @@ pub fn collapse(ui: &mut egui::Ui) -> egui::Response {
     ui.painter().rect_stroke(square, 2.0, stroke, egui::StrokeKind::Inside);
     let bar = square.width() * 0.25;
     let middle = square.center();
-    ui.painter()
-        .line_segment([middle - egui::vec2(bar, 0.0), middle + egui::vec2(bar, 0.0)], stroke);
+    ui.painter().line_segment([middle - egui::vec2(bar, 0.0), middle + egui::vec2(bar, 0.0)], stroke);
     response
 }
 
@@ -170,13 +169,7 @@ fn tool_sized(ui: &mut egui::Ui, word: &str, on: bool, size: [f32; 2]) -> egui::
 /// A button of the view's own, filled with the first colour and its word
 /// in the second, of a size and with corners of a radius: the tools' white
 /// ones, and the grey squares of the axes.
-fn button(
-    ui: &mut egui::Ui,
-    word: &str,
-    (fill, ink): (Color32, Color32),
-    size: [f32; 2],
-    round: u8,
-) -> egui::Response {
+fn button(ui: &mut egui::Ui, word: &str, (fill, ink): (Color32, Color32), size: [f32; 2], round: u8) -> egui::Response {
     let word = RichText::new(word).color(ink);
     ui.add_sized(size, egui::Button::new(word).fill(fill).corner_radius(round))
 }
@@ -211,12 +204,7 @@ pub fn note(ctx: &egui::Context, pivot: egui::Align2, corner: egui::Pos2, words:
 }
 
 /// What [`hint`] and [`note`] put over a corner of the view.
-fn hinted(
-    ctx: &egui::Context,
-    pivot: egui::Align2,
-    corner: egui::Pos2,
-    body: impl FnOnce(&mut egui::Ui),
-) {
+fn hinted(ctx: &egui::Context, pivot: egui::Align2, corner: egui::Pos2, body: impl FnOnce(&mut egui::Ui)) {
     dark(ctx, egui::Id::unique(("hint", pivot)), pivot, corner, false, body);
 }
 
@@ -308,13 +296,7 @@ pub fn setting<T>(
 /// rounded corners, its title at the top left and an X at the top right. `open` is set false
 /// when the X is pressed; whoever shows the window stops showing it then,
 /// so a closed window is not laid out at all.
-pub fn window(
-    ctx: &egui::Context,
-    title: &str,
-    size: [f32; 2],
-    open: &mut bool,
-    body: impl FnOnce(&mut egui::Ui),
-) {
+pub fn window(ctx: &egui::Context, title: &str, size: [f32; 2], open: &mut bool, body: impl FnOnce(&mut egui::Ui)) {
     let window = egui::Window::new(title)
         .title_bar(false)
         .resizable(false)

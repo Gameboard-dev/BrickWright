@@ -1,15 +1,19 @@
 # Builds Brickwright and runs every test on Windows, Linux and macOS, on
 # GitHub's own machines: the one way to run it on macOS, with Metal, without
-# a Mac. It runs on every pull request and every push to master, and can be
-# started by hand (Actions, then Check, then Run workflow). A new push to
-# the same pull request or branch stops the run before it, whose result
-# would no longer count.
+# a Mac. It also builds the web page, and on a push to master publishes it
+# on GitHub Pages. It runs on every pull request and every push to master,
+# and can be started by hand (Actions, then Check, then Run workflow). A new
+# push to the same pull request or branch stops the run before it, whose
+# result would no longer count.
 #
-# None of these machines has a graphics card. Linux draws with Mesa's
-# lavapipe, Vulkan in software; Windows has no Vulkan, so the program falls
-# back to Windows' own software renderer through DirectX 12, as on a
-# computer with no card (see render/src/gpu.rs); macOS draws with Metal on
-# the machine's virtual graphics.
+# GitHub's machines have no graphics card, so the picture tests draw in
+# software or on virtual graphics:
+#   Windows   on WARP, Windows' own software renderer, through DirectX 12
+#             (there is no Vulkan; see render/src/gpu.rs)
+#   Linux     on lavapipe, Mesa's Vulkan in software
+#   macOS     on Metal, on the virtual machine's graphics
+# Drawing on a real graphics card is tested only where the tests are run on
+# a computer that has one.
 name: Check
 
 on:
@@ -40,17 +44,13 @@ jobs:
 
       # The toolchain the program is built with here.
       - name: Rust
-        run: |
-          rustup toolchain install 1.99.1 --profile minimal
-          rustup default 1.99.1
+        run: rustup toolchain install 1.99.1 --profile minimal && rustup default 1.99.1
 
       # Vulkan in software for the picture tests, and libdbus's files for
       # building the way to the Secret Service (app/src/secret.rs).
       - name: Vulkan in software and libdbus (Linux)
         if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 libdbus-1-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1 libdbus-1-dev pkg-config
 
       # The program as users get it: no code for development in it.
       - name: Release build
@@ -60,3 +60,60 @@ jobs:
       # debug assertions on, at release speed.
       - name: Tests
         run: cargo test --locked --no-fail-fast --profile checked --workspace --features dev
+
+  # The web page: its code is checked for warnings, with and without the
+  # development parts, and the page is built and kept as the run's artifact.
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Rust
+        run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt && rustup default 1.99.1 && rustup target add wasm32-unknown-unknown
+      # The code is laid out as rustfmt.toml says, everywhere: a change
+      # that isn't is refused here, so that layout never shows up as part
+      # of another change.
+      - name: Layout
+        run: cargo fmt --all --check
+      - name: Check the web page
+        env:
+          RUSTFLAGS: -D warnings
+        run: cargo check --locked -p brickwright-app --lib --target wasm32-unknown-unknown --release
+      - name: Check the web page with the development parts
+        env:
+          RUSTFLAGS: -D warnings
+        run: cargo check --locked -p brickwright-app --lib --target wasm32-unknown-unknown --release --features dev
+      # At exactly the version of the wasm-bindgen crate in app/Cargo.toml.
+      - name: wasm-bindgen
+        run: cargo xtask install wasm-bindgen
+      - name: Web page
+        run: cargo xtask web
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: web
+          path: dist/index.html
+
+  # Publishes the web page at https://gameboard-dev.github.io/BrickWright/,
+  # on a push to master only, once every check has passed. This job alone
+  # may write to GitHub Pages, and it builds and runs no code of its own.
+  pages:
+    needs: [check, web]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write         # to publish the site
+      id-token: write      # to prove to Pages that this workflow made it
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: web
+          path: site
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

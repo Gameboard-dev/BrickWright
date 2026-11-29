@@ -178,29 +178,28 @@ impl GraphicsMenu {
             for row in &ROWS {
                 let name = text::graphics(row.key, "name");
                 let help = match row.kind {
-                    Kind::Switch(can) if !can(allowed, &asked.graphics) => {
-                        text::graphics(row.key, "unavailable")
-                    }
+                    Kind::Switch(can) if !can(allowed, &asked.graphics) => text::graphics(row.key, "unavailable"),
                     _ => text::graphics(row.key, "help"),
                 };
                 ui::setting(ui, (&name, "Menus/Graphics"), &help, |ui| {
                     let mut value = (row.get)(&asked);
                     match row.kind {
                         Kind::Number(offered) => {
-                            egui::ComboBox::from_id_salt(row.key)
-                                .selected_text(number(row.key, value))
-                                .show_ui(ui, |ui| {
+                            egui::ComboBox::from_id_salt(row.key).selected_text(number(row.key, value)).show_ui(
+                                ui,
+                                |ui| {
                                     for n in offered(allowed) {
                                         ui.selectable_value(&mut value, n, number(row.key, n));
                                     }
-                                });
-                        }
+                                },
+                            );
+                        },
                         Kind::Switch(can) => {
                             let mut on = value != 0;
                             let can = can(allowed, &asked.graphics);
                             ui.add_enabled(can, egui::Checkbox::without_text(&mut on));
                             value = on as u32;
-                        }
+                        },
                     }
                     (row.set)(&mut asked, value);
                 });
@@ -256,10 +255,7 @@ impl crate::places::Kept for GraphicsMenu {
                 Kind::Number(_) => value.as_u64().filter(|n| *n <= 64).map(|n| n as u32),
                 Kind::Switch(_) => value.as_bool().map(u32::from),
             };
-            (row.set)(
-                &mut asked,
-                taken.ok_or_else(|| text::words!("files", "wrong_kind", key = key))?,
-            );
+            (row.set)(&mut asked, taken.ok_or_else(|| text::words!("files", "wrong_kind", key = key))?);
         }
         self.hold(asked);
         Ok(())
@@ -307,14 +303,8 @@ mod tests {
             "occlusion": false, "sheen": false, "vsync": false}"#;
         menu.take(file).unwrap();
         // Soft shadows asked for without shadows are not drawn.
-        let held = Graphics {
-            samples: 4,
-            shrink: 3,
-            shadows: false,
-            soft_shadows: false,
-            occlusion: false,
-            sheen: false,
-        };
+        let held =
+            Graphics { samples: 4, shrink: 3, shadows: false, soft_shadows: false, occlusion: false, sheen: false };
         assert_eq!(menu.chosen, held);
         assert!(!menu.vsync);
         let written = menu.to_json();

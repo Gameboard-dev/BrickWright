@@ -173,9 +173,7 @@ pub fn holes(low: [i32; 3], high: [i32; 3], blocks: &[Block]) -> Vec<Hole> {
 pub fn trimmed(bricks: Vec<Brick>, holes: &[Hole]) -> Vec<Brick> {
     let less = |brick: Brick, hole: &Hole| -> Vec<Brick> {
         let ends = |brick: &Brick, axis: usize| (brick.min[axis], brick.max()[axis]);
-        let clear = |axis: usize| {
-            ends(&brick, axis).1 <= hole[axis][0] || ends(&brick, axis).0 >= hole[axis][1]
-        };
+        let clear = |axis: usize| ends(&brick, axis).1 <= hole[axis][0] || ends(&brick, axis).0 >= hole[axis][1];
         // Along an axis it cannot be cut across, it is in the hole or out
         // of it by its middle.
         let whole = |axis: usize| {
@@ -206,9 +204,9 @@ pub fn trimmed(bricks: Vec<Brick>, holes: &[Hole]) -> Vec<Brick> {
         }
         kept
     };
-    holes.iter().fold(bricks, |bricks, hole| {
-        bricks.into_iter().flat_map(|brick| less(brick, hole)).collect()
-    })
+    holes
+        .iter()
+        .fold(bricks, |bricks, hole| bricks.into_iter().flat_map(|brick| less(brick, hole)).collect())
 }
 
 /// A solid with blocks cut out of it. A slab that a block reaches into is
@@ -227,10 +225,8 @@ pub fn cut(mut solid: Solid, blocks: &[Block]) -> Solid {
             let (u, v) = plane_axes(slab.axis);
             let [from, to] = hole[slab.axis].map(|plane| plane.clamp(slab.from, slab.to));
             let corner = |side: usize| [hole[u][side] as f64, hole[v][side] as f64];
-            let rest = Region::Less(
-                Box::new(slab.region.clone()),
-                Box::new(Region::Rect { low: corner(0), high: corner(1) }),
-            );
+            let rest =
+                Region::Less(Box::new(slab.region.clone()), Box::new(Region::Rect { low: corner(0), high: corner(1) }));
             let depths = [(slab.from, from, None), (from, to, Some(rest)), (to, slab.to, None)];
             let part = |(from, to, region): (i32, i32, Option<Region>)| {
                 let region = region.unwrap_or_else(|| slab.region.clone());
@@ -282,9 +278,8 @@ thread_local! {
 /// lattice points is exact already, and is cut into pieces as it stands. A
 /// region with curves is laid on the lattice by the one rule for them.
 fn laid(region: &Region) -> Laid {
-    let kept = |laid: &Vec<(Region, Laid)>| {
-        laid.iter().find(|(known, _)| known == region).map(|(_, laid)| laid.clone())
-    };
+    let kept =
+        |laid: &Vec<(Region, Laid)>| laid.iter().find(|(known, _)| known == region).map(|(_, laid)| laid.clone());
     if let Some(laid) = LAID.with_borrow(kept) {
         return laid;
     }
@@ -321,10 +316,7 @@ pub fn fits(region: &Region) -> bool {
 /// `axis` is half of `twice`. Everything is where its image was.
 pub fn across(solid: Solid, axis: usize, twice: i32) -> Solid {
     // A part is flipped with its frame.
-    let flipped = |part: Part| Part {
-        frame: part.frame.across(axis, twice),
-        solid: across(part.solid, 0, 0),
-    };
+    let flipped = |part: Part| Part { frame: part.frame.across(axis, twice), solid: across(part.solid, 0, 0) };
     let parts = solid.parts.into_iter().map(flipped).collect();
     let slabs = solid.slabs;
     let bricks = solid.bricks.iter().map(|brick| brick.across(axis, twice)).collect();
@@ -366,13 +358,8 @@ mod tests {
     fn a_ring_is_cubes_and_ramps_of_the_slab_depth_along_any_axis() {
         let disc = |radius| Box::new(Region::Disc { centre: [0.0, 0.0], radius });
         for axis in 0..3 {
-            let slab = Slab {
-                region: Region::Less(disc(20.0), disc(16.0)),
-                axis,
-                from: -2,
-                to: 3,
-                colour: [9, 8, 7, 255],
-            };
+            let slab =
+                Slab { region: Region::Less(disc(20.0), disc(16.0)), axis, from: -2, to: 3, colour: [9, 8, 7, 255] };
             let bricks = build(&Solid::of(vec![slab]));
             assert!(!bricks.is_empty());
             for brick in &bricks {

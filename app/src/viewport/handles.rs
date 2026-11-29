@@ -30,8 +30,7 @@ impl Stand {
         let (low, high) = (vec3(low), vec3(high));
         let mut at = (low + high) / 2.0;
         let inset = handle.inset as f32;
-        at[handle.axis] =
-            if handle.high { high[handle.axis] - inset } else { low[handle.axis] + inset };
+        at[handle.axis] = if handle.high { high[handle.axis] - inset } else { low[handle.axis] + inset };
         if let Some((axis, end, halves)) = handle.aside {
             let inset = halves as f32 / 2.0;
             at[axis] = if end { high[axis] - inset } else { low[axis] + inset };
@@ -68,13 +67,7 @@ impl Stand {
     /// axis, outward; along its second axis if it has one, towards where
     /// that makes its second setting more; and away from the point the
     /// form grows from (see [`Stand::grows_from`]).
-    pub(super) fn pulled(
-        &self,
-        view: &View,
-        placed: &Placed,
-        handle: Handle,
-        at: Vec2,
-    ) -> [f32; 3] {
+    pub(super) fn pulled(&self, view: &View, placed: &Placed, handle: Handle, at: Vec2) -> [f32; 3] {
         let (dot, outward, _) = self.side(placed, handle);
         let second = handle.also.map_or(0.0, |(_, axis, more)| {
             let way = self.turn * AXES[axis] * if more { 1.0 } else { -1.0 };
@@ -127,8 +120,7 @@ impl Stand {
             let far = view.on_screen(dot).map(|p| (p - at).length())?;
             (far <= REACH.max(DOT) && !Stand::hidden(view, stage, dot)).then_some(far)
         };
-        let within =
-            dots(placed, chosen).into_iter().filter_map(|handle| Some((off(&handle)?, handle)));
+        let within = dots(placed, chosen).into_iter().filter_map(|handle| Some((off(&handle)?, handle)));
         within.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, handle)| handle)
     }
 
@@ -180,17 +172,12 @@ pub(super) fn hub(document: &Document, grid: &Grid) -> Option<(Vec3, Vec3)> {
 /// them, but that a dot folded away is there only while the dot it is
 /// tied to is the one chosen.
 pub(super) fn dots(placed: &Placed, chosen: Option<(u32, usize)>) -> Vec<Handle> {
-    let shown = |handle: &Handle| {
-        !handle.folded || handle.tied.is_some_and(|tied| chosen == Some((placed.id, tied)))
-    };
+    let shown = |handle: &Handle| !handle.folded || handle.tied.is_some_and(|tied| chosen == Some((placed.id, tied)));
     placed.handles().into_iter().filter(shown).collect()
 }
 
 /// The chosen control point's dot, if its form is one of those selected.
-pub(super) fn chosen_dot(
-    editor: &Editor,
-    chosen: Option<(u32, usize)>,
-) -> Option<(Placed, Stand, Handle)> {
+pub(super) fn chosen_dot(editor: &Editor, chosen: Option<(u32, usize)>) -> Option<(Placed, Stand, Handle)> {
     let (id, setting) = chosen?;
     let (placed, _, stand) = active(editor).into_iter().find(|(placed, ..)| placed.id == id)?;
     let is = |handle: &Handle| handle.setting == setting && handle.wheel.is_some();
@@ -201,14 +188,8 @@ pub(super) fn chosen_dot(
 /// world. It lies along the line between the control points either side
 /// of its own, which is the way the curve runs past the point, and is the
 /// longer the more the point's pull.
-pub(super) fn arrow(
-    view: &View,
-    placed: &Placed,
-    stand: &Stand,
-    handle: Handle,
-) -> Option<[Vec3; 2]> {
-    let points: Vec<Handle> =
-        placed.handles().into_iter().filter(|handle| handle.wheel.is_some()).collect();
+pub(super) fn arrow(view: &View, placed: &Placed, stand: &Stand, handle: Handle) -> Option<[Vec3; 2]> {
+    let points: Vec<Handle> = placed.handles().into_iter().filter(|handle| handle.wheel.is_some()).collect();
     let at = points.iter().position(|point| *point == handle)?;
     let dot = |at: usize| stand.dot(view, placed, points[at]);
     let along = dot((at + 1).min(points.len() - 1)) - dot(at.saturating_sub(1));
@@ -271,12 +252,12 @@ pub(super) fn pointer_for(view: &View, grip: &Drag, at: Option<Vec2>) -> Option<
         Drag::Side { handle, was, stand, .. } => {
             let (from, along, _) = stand.side(&was, handle);
             (from, along)
-        }
+        },
         Drag::Arrow { centre, along, .. } => (centre, along),
         Drag::Ring { centre, axis, .. } => {
             let out = view.on_plane(at?, centre, AXES[axis])? - centre;
             (centre + out, AXES[axis].cross(out).normalize_or_zero())
-        }
+        },
         _ => return None,
     };
     // A step along it that is small beside its distance, so that both of
@@ -395,7 +376,7 @@ pub(super) fn press(
                 moved: 0.0,
                 begun: false,
             }
-        }
+        },
         None => Drag::Empty { moved: 0.0 },
     }
 }
@@ -415,19 +396,10 @@ pub(super) fn own(file: &std::path::Path) -> bool {
 /// it was selected, no longer. Where whole grids are worked on, a form
 /// stands for every form on its grid. A click on a row of the panel's
 /// Grids list selects by the same rule ([`Editor::click`]).
-pub(super) fn click(
-    editor: &mut Editor,
-    stage: &Stage,
-    view: &View,
-    panel: &mut Panel,
-    at: Vec2,
-    shift: bool,
-) {
+pub(super) fn click(editor: &mut Editor, stage: &Stage, view: &View, panel: &mut Panel, at: Vec2, shift: bool) {
     let hit = stage.pick(view.eye, view.ray(at)).map(|hit| hit.id);
     let colour = hit.and_then(|id| editor.document.get(id)).map(|placed| placed.colour);
-    if let (true, Some(id), Some(colour)) =
-        (std::mem::take(&mut panel.picking), editor.selected, colour)
-    {
+    if let (true, Some(id), Some(colour)) = (std::mem::take(&mut panel.picking), editor.selected, colour) {
         let _ = editor.apply(Command::Paint { id, colour });
         return;
     }

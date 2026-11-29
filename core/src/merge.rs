@@ -25,9 +25,7 @@ pub fn merge(bricks: Vec<Brick>) -> Vec<Brick> {
 pub fn along(mut bricks: Vec<Brick>, axis: usize) -> Vec<Brick> {
     let (a, b) = crate::shape::across(axis);
     // Everything but the place and length along `axis`, then the place.
-    let key = |k: &Brick| {
-        (k.shape, k.colour, k.material, k.min[a], k.min[b], k.ext[a], k.ext[b], k.min[axis])
-    };
+    let key = |k: &Brick| (k.shape, k.colour, k.material, k.min[a], k.min[b], k.ext[a], k.ext[b], k.min[axis]);
     bricks.sort_unstable_by_key(key);
     let mut joined: Vec<Brick> = Vec::with_capacity(bricks.len());
     for brick in bricks {
@@ -35,10 +33,7 @@ pub fn along(mut bricks: Vec<Brick>, axis: usize) -> Vec<Brick> {
             let (k, l) = (key(&brick), key(last));
             let alike = (k.0, k.1, k.2, k.3, k.4, k.5, k.6) == (l.0, l.1, l.2, l.3, l.4, l.5, l.6);
             let length = last.ext[axis] as u32 + brick.ext[axis] as u32;
-            if alike
-                && last.max()[axis] == brick.min[axis]
-                && same_along(brick.shape, axis)
-                && length <= LONGEST as u32
+            if alike && last.max()[axis] == brick.min[axis] && same_along(brick.shape, axis) && length <= LONGEST as u32
             {
                 last.ext[axis] = length as u16;
                 continue;
@@ -81,9 +76,8 @@ pub(crate) fn digest(bricks: &[Brick]) -> u64 {
                     let bits = held.fold(0u64, |bits, s| bits | 1 << s);
                     if bits != 0 {
                         let cell = [x, y, z].map(|v| v as u64);
-                        let place: [u64; 3] = std::array::from_fn(|a| {
-                            (brick.min[a] as i64 as u64).wrapping_add(cell[a])
-                        });
+                        let place: [u64; 3] =
+                            std::array::from_fn(|a| (brick.min[a] as i64 as u64).wrapping_add(cell[a]));
                         sum = sum.wrapping_add(mix(place, bits));
                     }
                 }
@@ -162,8 +156,7 @@ mod tests {
         let apart = brick([0, 0, 2], [1, 1, 1], 0xff);
         assert_eq!(merge(vec![a, other_colour, wider, apart]).len(), 4);
         // No brick grows past the game's longest.
-        let long =
-            vec![brick([0, 0, 0], [1, 1, 3000], 0xff), brick([0, 0, 3000], [1, 1, 3000], 0xff)];
+        let long = vec![brick([0, 0, 0], [1, 1, 3000], 0xff), brick([0, 0, 3000], [1, 1, 3000], 0xff)];
         assert_eq!(merge(long).len(), 2);
     }
 

@@ -20,6 +20,10 @@ Round the forms is the editor: undo, rulers, and tools to select several forms a
 
 Each release has a package for each system on the repository's [Releases page](https://github.com/Gameboard-dev/BrickWright/releases), with a file `SHA256SUMS` that lists the checksum of each package.
 
+### On the web
+
+The editor can be tried in a browser, with nothing to install, at [gameboard-dev.github.io/BrickWright](https://gameboard-dev.github.io/BrickWright/). It needs a browser with WebGPU, such as current Chrome or Edge. The web page can't save your work or export it to the game, because a web page can write no files and put none on the clipboard: what you build there is gone when the page is closed. Each release also has the page as one file, `Brickwright-<version>-web.html`, which opens from disk with a double-click.
+
 ### Windows
 
 Download `Brickwright-<version>-windows-x86_64.zip`, for Windows 10 and later. Right-click it, choose **Extract All**, and open `brickwright.exe` in the folder it makes. The program isn't signed with a Windows code-signing certificate, so the first time Windows may stop it with "Windows protected your PC". Choose **More info**, then **Run anyway** ([Microsoft's page on SmartScreen](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)). On Windows 11 with Smart App Control turned on, an unsigned program is blocked with no **Run anyway**, and Smart App Control has no exception for one program ([Microsoft's questions and answers](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)).
@@ -91,7 +95,7 @@ Inside the editor, the small circled i beside a control opens the help window at
 | [core/](core/) | The forms, the one path from a form to its bricks, and the bricks' shapes. It opens no window and no file. |
 | [render/](render/) | The renderer, which draws brick sets through wgpu. |
 | [app/](app/) | The program: the editor, its panel and view, saves, export to the game, the MCP server and the web page. The words it shows are in [app/languages/](app/languages/), and its help pages in [app/help/](app/help/). |
-| [pack/](pack/) | `brickwright-pack`, the tool that makes the web page into one file. |
+| [xtask/](xtask/) | The build and release jobs, such as making the web page into one file and packing each release, run as `cargo xtask <job>`. |
 | [packaging/](packaging/) | The files the release packages for Linux and macOS are made with. |
 | [docs/](docs/) | The documentation above. |
 

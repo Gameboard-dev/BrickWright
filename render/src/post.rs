@@ -15,8 +15,7 @@ use crate::pipelines::{layout, module, pipeline, texture_entry, Recipe};
 /// The copy and the stretch as one shader: each needs one triangle over the
 /// picture, and they differ only in how many of the picture's pixels one of
 /// what they read covers.
-const COPY: &str =
-    concat!(include_str!("shaders/screen.wgsl"), "\n", include_str!("shaders/copy.wgsl"));
+const COPY: &str = concat!(include_str!("shaders/screen.wgsl"), "\n", include_str!("shaders/copy.wgsl"));
 
 /// What is made once: the two pipelines and the layout of what they read.
 pub(crate) struct Post {
@@ -39,12 +38,7 @@ impl Post {
     /// The copy is drawn with the samples, so that what is drawn over it in
     /// the same pass is smoothed; the stretch, into the picture itself,
     /// with one.
-    pub fn new(
-        device: &wgpu::Device,
-        format: wgpu::TextureFormat,
-        samples: u32,
-        shrink: u32,
-    ) -> Post {
+    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, samples: u32, shrink: u32) -> Post {
         let shader = module(device, "copy", COPY);
         let unfiltered = wgpu::TextureSampleType::Float { filterable: false };
         let layout = layout(device, "copy", &[texture_entry(0, unfiltered, false)]);
@@ -70,21 +64,13 @@ impl Post {
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("copy"),
             layout: &self.layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::TextureView(view),
-            }],
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(view) }],
         })
     }
 
     /// What the picture of the bricks, of `size` pixels in `format`, is
     /// drawn into and read from.
-    pub fn picture(
-        &self,
-        device: &wgpu::Device,
-        format: wgpu::TextureFormat,
-        size: (u32, u32),
-    ) -> Picture {
+    pub fn picture(&self, device: &wgpu::Device, format: wgpu::TextureFormat, size: (u32, u32)) -> Picture {
         let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
         let view = crate::gpu::picture(device, "picture", size, format, 1, usage, &[]);
         Picture { group: self.source(device, &view), view }

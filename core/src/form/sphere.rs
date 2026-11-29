@@ -171,11 +171,7 @@ impl Sphere {
     pub fn handles(&self) -> Vec<Handle> {
         const EVEN: &[(usize, i64)] = &[(0, 2), (1, 2), (2, 2)];
         const OTHERS: [&[usize]; 3] = [&[1, 2], &[0, 2], &[0, 1]];
-        let side = |axis: usize, high| Handle {
-            even: EVEN,
-            alike: OTHERS[axis],
-            ..Handle::new(axis, axis, high)
-        };
+        let side = |axis: usize, high| Handle { even: EVEN, alike: OTHERS[axis], ..Handle::new(axis, axis, high) };
         vec![side(0, false), side(0, true), side(1, false), side(1, true), side(2, true)]
     }
 
@@ -263,18 +259,14 @@ impl Sphere {
             let axis = |k: usize| {
                 SLACKS.into_iter().find_map(|slack| {
                     let (radius, first) = (radii[k], first[k]);
-                    numbered::cuts(
-                        aimed[k], radius, first, count, first_u[k], step_u, slack, &pins[k],
-                    )
+                    numbered::cuts(aimed[k], radius, first, count, first_u[k], step_u, slack, &pins[k])
                 })
             };
             Some([axis(0)?, axis(1)?, axis(2)?])
         };
         let scored = |count: usize, cuts: [Vec<f64>; 3]| (mismatch(&cuts, count, radii), cuts);
         let closest = |count: usize, fixed: &Pins| {
-            let aimed = SWELLS
-                .into_iter()
-                .filter_map(|swell| Some(scored(count, made(count, swell, fixed)?)));
+            let aimed = SWELLS.into_iter().filter_map(|swell| Some(scored(count, made(count, swell, fixed)?)));
             Some((count, aimed.min_by(|a, b| a.0.total_cmp(&b.0))?))
         };
         let wanted = self.round().wanted();
@@ -289,18 +281,14 @@ impl Sphere {
         // wall on a very large solid, it is cut into the most there is
         // room for.
         let fewer = || (1..wanted).rev().find_map(|count| closest(count, &UNPINNED));
-        let (count, (mut score, mut cuts)) = best(pins)
-            .or_else(|| best(&UNPINNED))
-            .or_else(fewer)
-            .expect("one number always has room");
+        let (count, (mut score, mut cuts)) =
+            best(pins).or_else(|| best(&UNPINNED)).or_else(fewer).expect("one number always has room");
         // Axes that are alike keep the same cuts, so that a sphere stays
         // the same seen along each of them. A cut where a flat face is to
         // be stays where it is, and the axis it is on is like no other.
         let held = |axis: usize, at: f64| at > first[axis] && pins[axis].contains(&at);
-        let pinned: [bool; 3] =
-            std::array::from_fn(|axis| cuts[axis].iter().any(|at| held(axis, *at)));
-        let alike =
-            |a: usize, b: usize| a == b || (radii[a] == radii[b] && !pinned[a] && !pinned[b]);
+        let pinned: [bool; 3] = std::array::from_fn(|axis| cuts[axis].iter().any(|at| held(axis, *at)));
+        let alike = |a: usize, b: usize| a == b || (radii[a] == radii[b] && !pinned[a] && !pinned[b]);
         loop {
             let mut better: Option<(f64, [Vec<f64>; 3])> = None;
             for axis in (0..3).filter(|a| (0..*a).all(|b| !alike(*a, b))) {
@@ -402,9 +390,7 @@ mod tests {
     /// few parts in a hundred.
     #[test]
     fn it_is_as_large_as_asked_and_nearly_the_volume_of_a_true_one() {
-        for (width, depth, height) in
-            [(32, 32, 32), (33, 33, 33), (64, 64, 64), (48, 32, 24), (21, 40, 17)]
-        {
+        for (width, depth, height) in [(32, 32, 32), (33, 33, 33), (64, 64, 64), (48, 32, 24), (21, 40, 17)] {
             let made = whole(width, depth, height);
             let (low, high) = Form::Sphere(made).bounds();
             let (half, deep) = ((width / 2) as i32, (depth / 2) as i32);
@@ -429,9 +415,7 @@ mod tests {
             // Along x and y the middle is half a microbrick over where the
             // size is odd.
             for (axis, twice) in [(0, width % 2), (1, depth % 2), (2, height)] {
-                let mirrored = crate::merge::merge(
-                    bricks.iter().map(|b| b.across(axis, twice as i32)).collect(),
-                );
+                let mirrored = crate::merge::merge(bricks.iter().map(|b| b.across(axis, twice as i32)).collect());
                 let key = |b: &Brick| (b.min, b.ext, b.shape);
                 let (mut a, mut b): (Vec<_>, Vec<_>) =
                     (bricks.iter().map(key).collect(), mirrored.iter().map(key).collect());
@@ -471,8 +455,7 @@ mod tests {
         };
         let (thin, thick) = (shell(4), shell(20));
         assert!((3..=6).contains(&thin.0) && (18..=22).contains(&thick.0), "{thin:?} {thick:?}");
-        let truly =
-            |t: f64| std::f64::consts::PI * 4.0 / 3.0 * (60f64.powi(3) - (60.0 - t).powi(3));
+        let truly = |t: f64| std::f64::consts::PI * 4.0 / 3.0 * (60f64.powi(3) - (60.0 - t).powi(3));
         for (thickness, volume) in [thin, thick] {
             let share = volume / truly(thickness as f64);
             // The thickness shown is a whole number, and what is built is
@@ -513,22 +496,14 @@ mod tests {
         // With its upper half cut out it is a bowl: half the sphere, where
         // it was.
         let ball = whole(32, 32, 32);
-        let bowl = Sphere {
-            cut_1_x_to: PARTS,
-            cut_1_y_to: PARTS,
-            cut_1_z_from: PARTS / 2,
-            cut_1_z_to: PARTS,
-            ..ball
-        };
+        let bowl = Sphere { cut_1_x_to: PARTS, cut_1_y_to: PARTS, cut_1_z_from: PARTS / 2, cut_1_z_to: PARTS, ..ball };
         assert_eq!(volume(&bowl.solid([0; 4]).bricks) * 2.0, volume(&ball.solid([0; 4]).bricks));
         assert_eq!(Form::Sphere(bowl).bounds(), ([-16, -16, 0], [16, 16, 16]));
         // A quarter cut out leaves three, and another quarter two.
-        let less =
-            Sphere { cut_1_x_from: PARTS / 2, cut_1_y_from: PARTS / 2, cut_1_z_from: 0, ..bowl };
+        let less = Sphere { cut_1_x_from: PARTS / 2, cut_1_y_from: PARTS / 2, cut_1_z_from: 0, ..bowl };
         let three = volume(&less.solid([0; 4]).bricks) / volume(&ball.solid([0; 4]).bricks);
         assert!((three - 0.75).abs() < 0.01, "{three}");
-        let two =
-            Sphere { cut_2_x_to: PARTS / 2, cut_2_y_to: PARTS / 2, cut_2_z_to: PARTS, ..less };
+        let two = Sphere { cut_2_x_to: PARTS / 2, cut_2_y_to: PARTS / 2, cut_2_z_to: PARTS, ..less };
         let half = volume(&two.solid([0; 4]).bricks) / volume(&ball.solid([0; 4]).bricks);
         assert!((half - 0.5).abs() < 0.01, "{half}");
         // A block that is the whole ball would leave nothing: it is taken
@@ -539,13 +514,7 @@ mod tests {
         assert_eq!(all.cut_1_z_to, 0);
         assert_eq!(all.solid([0; 4]).bricks, ball.solid([0; 4]).bricks);
         // Hollow, it is open where it is cut.
-        let band = Sphere {
-            hollow: 1,
-            cut_2_x_to: PARTS,
-            cut_2_y_to: PARTS,
-            cut_2_z_to: PARTS / 4,
-            ..bowl
-        };
+        let band = Sphere { hollow: 1, cut_2_x_to: PARTS, cut_2_y_to: PARTS, cut_2_z_to: PARTS / 4, ..bowl };
         let on_axis = |b: &Brick| (0..2).all(|a| b.min[a] <= 0 && 0 < b.max()[a]);
         let mut band = Sphere { width: 80, depth: 80, height: 80, ..band };
         band.settle();

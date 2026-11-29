@@ -2,6 +2,9 @@
 /target/
 /app/web/pkg/
 /dist/
+# What the release jobs make: the packages and the notices (cargo xtask).
+/out/
+/THIRD-PARTY-NOTICES.txt
 
 # Pictures, apart from those the program and the docs carry. Pictures drawn
 # while working on the editor stay out of the repository.

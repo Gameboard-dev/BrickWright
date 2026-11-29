@@ -186,9 +186,7 @@ impl Controls {
     /// Ctrl and Shift.
     pub fn pressed(&self, input: &egui::InputState, action: Action) -> bool {
         let bind = self.bind(action);
-        input.modifiers.command == bind.ctrl
-            && input.modifiers.shift == bind.shift
-            && input.key_pressed(bind.key)
+        input.modifiers.command == bind.ctrl && input.modifiers.shift == bind.shift && input.key_pressed(bind.key)
     }
 
     /// Gives a row a binding. A row that had that binding takes this row's
@@ -198,8 +196,7 @@ impl Controls {
             (bind.ctrl, bind.shift) = (false, false);
         }
         let old = self.binds[at];
-        if let Some(other) = (0..ROWS.len()).find(|&other| other != at && self.binds[other] == bind)
-        {
+        if let Some(other) = (0..ROWS.len()).find(|&other| other != at && self.binds[other] == bind) {
             // A held row takes a key alone, and a key alone is what `old`
             // is whenever the two rows could have clashed.
             self.binds[other] = if ROWS[other].held { plain(old.key) } else { old };
@@ -214,7 +211,7 @@ impl Controls {
             input.events.iter().find_map(|event| match event {
                 egui::Event::Key { key, pressed: true, repeat: false, modifiers, .. } => {
                     Some(Bind { key: *key, ctrl: modifiers.command, shift: modifiers.shift })
-                }
+                },
                 _ => None,
             })
         });
@@ -226,8 +223,8 @@ impl Controls {
                 self.set(at, bind);
                 self.waiting = None;
                 self.keep();
-            }
-            _ => {}
+            },
+            _ => {},
         }
 
         let size = [470.0, 460.0];
@@ -248,19 +245,16 @@ impl Controls {
                             } else {
                                 written(self.binds[at])
                             };
-                            let (name, help) =
-                                (text::control(row.key, "name"), text::control(row.key, "help"));
+                            let (name, help) = (text::control(row.key, "name"), text::control(row.key, "help"));
                             let clicked = ui::setting(ui, (&name, "Menus/Controls"), &help, |ui| {
-                                ui.add(egui::Button::new(key).min_size(egui::vec2(96.0, 24.0)))
-                                    .clicked()
+                                ui.add(egui::Button::new(key).min_size(egui::vec2(96.0, 24.0))).clicked()
                             });
                             if clicked {
                                 self.waiting = (self.waiting != Some(at)).then_some(at);
                             }
                         }
                         for key in MOUSE {
-                            let (name, help) =
-                                (text::control(key, "name"), text::control(key, "help"));
+                            let (name, help) = (text::control(key, "name"), text::control(key, "help"));
                             ui::setting(ui, (&name, "Menus/Controls"), &help, |ui| {
                                 ui.label(text::control(key, "how"));
                             });
@@ -305,8 +299,7 @@ impl crate::places::Kept for Controls {
 
     /// Each row's key with its binding.
     fn to_json(&self) -> serde_json::Value {
-        let rows =
-            ROWS.iter().zip(self.binds).map(|(row, bind)| (row.key.into(), written(bind).into()));
+        let rows = ROWS.iter().zip(self.binds).map(|(row, bind)| (row.key.into(), written(bind).into()));
         serde_json::Value::Object(rows.collect())
     }
 
@@ -318,8 +311,7 @@ impl crate::places::Kept for Controls {
         let mut binds = self.binds;
         for (at, row) in ROWS.iter().enumerate() {
             let Some(value) = object.get(row.key) else { continue };
-            let bind =
-                value.as_str().and_then(read).filter(|bind| !row.held || *bind == plain(bind.key));
+            let bind = value.as_str().and_then(read).filter(|bind| !row.held || *bind == plain(bind.key));
             binds[at] = bind.ok_or_else(|| {
                 let usual = written(row.usual);
                 text::words!("files", "not_a_key", row = row.key, usual = usual)

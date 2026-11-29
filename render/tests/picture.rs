@@ -12,13 +12,7 @@ use brickwright_render::{Camera, Gpu, Offscreen, Renderer, Sun};
 use common::*;
 
 /// The picture of `bricks` from `camera`, as rows of RGBA.
-fn picture(
-    gpu: &Gpu,
-    bricks: &[Brick],
-    seen: &Seen,
-    camera: &Camera,
-    skip_unseen: bool,
-) -> Vec<u8> {
+fn picture(gpu: &Gpu, bricks: &[Brick], seen: &Seen, camera: &Camera, skip_unseen: bool) -> Vec<u8> {
     let mut renderer = renderer(gpu);
     renderer.skip_unseen = skip_unseen;
     renderer.set_bricks(gpu, 0, bricks, seen, Mat4::IDENTITY);
@@ -34,13 +28,7 @@ fn every_shape() -> Vec<Brick> {
         let (i, tint) = (i as i32, (i * 2) as u8);
         let min = [i % 12 * 9 - 60, i / 12 * 9 - 50, 5 + i % 3];
         let ext = [3 + (i % 4) as u16, 5, 2 + (i % 5) as u16];
-        bricks.push(Brick {
-            min,
-            ext,
-            shape: mask,
-            material: 0,
-            colour: [200, tint, 255 - tint, 255],
-        });
+        bricks.push(Brick { min, ext, shape: mask, material: 0, colour: [200, tint, 255 - tint, 255] });
         // A plinth under each shape. Its top is hidden only under a shape
         // whose underside is whole; under a triangle it must still be seen.
         bricks.push(cube([min[0], min[1], min[2] - 1], [ext[0], ext[1], 1], [250, 240, 60]));
@@ -97,8 +85,7 @@ fn skipping_changes_no_pixel(gpu: &Gpu, bricks: &[Brick]) {
         // other face's colour, here under 64. A side wrongly skipped
         // leaves a hole of many pixels.
         let off = |(a, b): (&[u8], &[u8])| a.iter().zip(b).map(|(x, y)| x.abs_diff(*y)).max();
-        let differing: Vec<u8> =
-            full.chunks(4).zip(lean.chunks(4)).filter_map(off).filter(|d| *d > 0).collect();
+        let differing: Vec<u8> = full.chunks(4).zip(lean.chunks(4)).filter_map(off).filter(|d| *d > 0).collect();
         assert!(
             differing.len() <= 4 && differing.iter().all(|d| *d <= 64),
             "pixels differ from turn {turn}, tilt {tilt}: {differing:?}"
@@ -118,12 +105,7 @@ fn skipping_changes_no_pixel(gpu: &Gpu, bricks: &[Brick]) {
 fn the_ground_after_a_brick_is_shadowed_only_in_its_shadow() {
     let gpu = software();
     let slab = cube([-10, -10, 30], [20, 20, 2], [255, 0, 0]);
-    let camera = Camera {
-        eye: Vec3::new(0.0, -1.0, 200.0),
-        target: Vec3::ZERO,
-        up: Vec3::Z,
-        fov: Camera::FOV,
-    };
+    let camera = Camera { eye: Vec3::new(0.0, -1.0, 200.0), target: Vec3::ZERO, up: Vec3::Z, fov: Camera::FOV };
     let picture = |shadows: bool| {
         let graphics = brickwright_render::Graphics {
             samples: 1,
@@ -157,12 +139,7 @@ fn a_brick_is_lit_by_the_sun_and_casts_a_shadow() {
     let floor = cube([-60, -60, 0], [120, 120, 1], [255, 255, 255]);
     let slab = cube([-10, -10, 30], [20, 20, 2], [255, 0, 0]);
     let bricks = [floor, slab];
-    let camera = Camera {
-        eye: Vec3::new(0.0, -1.0, 200.0),
-        target: Vec3::ZERO,
-        up: Vec3::Z,
-        fov: Camera::FOV,
-    };
+    let camera = Camera { eye: Vec3::new(0.0, -1.0, 200.0), target: Vec3::ZERO, up: Vec3::Z, fov: Camera::FOV };
     let picture = picture(&gpu, &bricks, &seen(&bricks), &camera, true);
 
     let sky = pixel(&picture, 2, 2);
@@ -254,12 +231,8 @@ fn every_material_leaves_the_picture_opaque() {
 
 /// The middle pixel of `bricks` seen from in front, along y.
 fn seen_along_y(gpu: &Gpu, bricks: &[Brick], from: f32) -> [u8; 3] {
-    let camera = Camera {
-        eye: Vec3::new(0.0, from, 10.0),
-        target: Vec3::new(0.0, 0.0, 10.0),
-        up: Vec3::Z,
-        fov: Camera::FOV,
-    };
+    let camera =
+        Camera { eye: Vec3::new(0.0, from, 10.0), target: Vec3::new(0.0, 0.0, 10.0), up: Vec3::Z, fov: Camera::FOV };
     let picture = picture(gpu, bricks, &seen(bricks), &camera, true);
     pixel(&picture, SIZE.0 / 2, SIZE.1 / 2)
 }
@@ -300,8 +273,7 @@ fn glass_lets_more_through_than_translucent_plastic() {
     let gpu = gpu();
     let through = |material, level| {
         let [red, pane] = pane_over_red(material, level);
-        redness(seen_along_y(&gpu, &[red, pane], -80.0))
-            - redness(seen_along_y(&gpu, &[pane], -80.0))
+        redness(seen_along_y(&gpu, &[red, pane], -80.0)) - redness(seen_along_y(&gpu, &[pane], -80.0))
     };
     for level in 1..=10 {
         let glass = through(GLASS, level);
@@ -337,12 +309,7 @@ fn a_solid_face_behind_glass_is_drawn() {
     let gpu = gpu();
     let floor = cube([-20, -20, 0], [40, 40, 2], [210, 30, 30]);
     let pane = made_of(cube([-20, -20, 2], [40, 40, 2], [210, 225, 240]), GLASS, 8);
-    let camera = Camera {
-        eye: Vec3::new(0.0, -1.0, 120.0),
-        target: Vec3::ZERO,
-        up: Vec3::Z,
-        fov: Camera::FOV,
-    };
+    let camera = Camera { eye: Vec3::new(0.0, -1.0, 120.0), target: Vec3::ZERO, up: Vec3::Z, fov: Camera::FOV };
     let bricks = [floor, pane];
     let picture = picture(&gpu, &bricks, &seen(&bricks), &camera, true);
     let middle = pixel(&picture, SIZE.0 / 2, SIZE.1 / 2);
@@ -360,8 +327,7 @@ fn a_solid_face_behind_glass_is_drawn() {
 #[test]
 fn glass_of_triangles_tints_as_glass_of_whole_bricks() {
     let gpu = gpu();
-    let glass =
-        |min, ext, shape| Brick { shape, ..made_of(cube(min, ext, [40, 70, 220]), GLASS, 5) };
+    let glass = |min, ext, shape| Brick { shape, ..made_of(cube(min, ext, [40, 70, 220]), GLASS, 5) };
     // A ramp running up z, solid where x + y is under its box's diagonal,
     // and the ramp that fills the rest of its box.
     let bricks = [
@@ -371,16 +337,11 @@ fn glass_of_triangles_tints_as_glass_of_whole_bricks() {
         glass([0, -12, 24], [12, 24, 4], 0x77),
         glass([0, -12, 24], [12, 24, 4], 0xee),
     ];
-    let camera = Camera {
-        eye: Vec3::new(0.0, -1.0, 140.0),
-        target: Vec3::new(0.0, 0.0, 20.0),
-        up: Vec3::Z,
-        fov: Camera::FOV,
-    };
+    let camera =
+        Camera { eye: Vec3::new(0.0, -1.0, 140.0), target: Vec3::new(0.0, 0.0, 20.0), up: Vec3::Z, fov: Camera::FOV };
     let picture = picture(&gpu, &bricks, &seen(&bricks), &camera, true);
     let at = |x: f32, y: f32| {
-        let clip =
-            camera.view_proj(SIZE.0 as f32 / SIZE.1 as f32) * Vec3::new(x, y, 28.0).extend(1.0);
+        let clip = camera.view_proj(SIZE.0 as f32 / SIZE.1 as f32) * Vec3::new(x, y, 28.0).extend(1.0);
         let (sx, sy) = (clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5);
         pixel(&picture, (sx * SIZE.0 as f32) as u32, (sy * SIZE.1 as f32) as u32)
     };
@@ -424,12 +385,8 @@ fn glass_shows_the_suns_highlight_and_translucent_plastic_does_not() {
 #[test]
 fn translucent_plastic_keeps_the_dark_lines_of_glass() {
     let gpu = gpu();
-    let camera = Camera {
-        eye: Vec3::new(-30.0, -70.0, 30.0),
-        target: Vec3::new(0.0, 0.0, 10.0),
-        up: Vec3::Z,
-        fov: Camera::FOV,
-    };
+    let camera =
+        Camera { eye: Vec3::new(-30.0, -70.0, 30.0), target: Vec3::new(0.0, 0.0, 10.0), up: Vec3::Z, fov: Camera::FOV };
     let darkest = |material| {
         let pane = [made_of(cube([-15, 0, 0], [30, 2, 20], [210, 225, 240]), material, 5)];
         let picture = picture(&gpu, &pane, &seen(&pane), &camera, true);
@@ -450,8 +407,7 @@ fn glass_is_more_opaque_seen_edge_on() {
     let wall = cube([-100, 10, 0], [200, 4, 20], [210, 30, 30]);
     let target = Vec3::new(0.0, 0.0, 10.0);
     let through = |eye: Vec3| {
-        redness(middle_from(&gpu, &[pane, wall], eye, target))
-            - redness(middle_from(&gpu, &[pane], eye, target))
+        redness(middle_from(&gpu, &[pane, wall], eye, target)) - redness(middle_from(&gpu, &[pane], eye, target))
     };
     let square = through(Vec3::new(0.0, -80.0, 10.0));
     let slant = through(Vec3::new(-80.0, -12.0, 10.0));

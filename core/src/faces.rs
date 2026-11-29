@@ -107,8 +107,7 @@ impl Part {
         ext[u] = (self.rect[2] - self.rect[0]) as u16;
         ext[v] = (self.rect[3] - self.rect[1]) as u16;
         let cube = shape(CUBE).expect("the cube is a shape");
-        let s =
-            cube.faces().iter().find(|f| f.side == self.side).expect("a cube has every side").strip;
+        let s = cube.faces().iter().find(|f| f.side == self.side).expect("a cube has every side").strip;
         // A strip a b d c is the ring a b c d round the face. A ring less
         // one corner runs the same way round, so the triangle faces out too.
         let ring = [s[0], s[1], s[3], s[2]];
@@ -191,10 +190,8 @@ impl<T: Copy> Buckets<T> {
             (*count, *area) = (*count + 1, *area + area_of(rect));
         }
         let width = |(count, area): (i64, i64)| ((area / count) as f64).sqrt() as i64;
-        let widths: FxHashMap<i32, i32> = sizes
-            .into_iter()
-            .map(|(plane, size)| (plane, width(size).max(NARROWEST) as i32))
-            .collect();
+        let widths: FxHashMap<i32, i32> =
+            sizes.into_iter().map(|(plane, size)| (plane, width(size).max(NARROWEST) as i32)).collect();
         let mut held: FxHashMap<[i32; 3], Vec<T>> = FxHashMap::default();
         for (plane, rect, item) in items() {
             for ([bu, bv], _) in touched(rect, widths[&plane]) {
@@ -217,8 +214,7 @@ impl<T: Copy> Buckets<T> {
 fn touched(rect: Rect, width: i32) -> impl Iterator<Item = ([i32; 2], Rect)> {
     let along = move |a: usize| rect[a].div_euclid(width)..=(rect[a + 2] - 1).div_euclid(width);
     along(0).flat_map(move |bu| {
-        along(1)
-            .map(move |bv| ([bu, bv], [bu * width, bv * width, (bu + 1) * width, (bv + 1) * width]))
+        along(1).map(move |bv| ([bu, bv], [bu * width, bv * width, (bu + 1) * width, (bv + 1) * width]))
     })
 }
 
@@ -317,14 +313,18 @@ fn on_side(bricks: &[Brick], side: u8) -> Side {
             let left = left(rect, Piece { rect, half }, &pieces, &mut remains);
             found.rough += (remains.rough || left.is_err()) as usize;
             match left {
-                Ok(Left::All) | Err(Rough) => {}
+                Ok(Left::All) | Err(Rough) => {},
                 Ok(Left::Nothing) => hidden[i] = true,
                 Ok(Left::Some) => {
                     hidden[i] = true;
-                    found.parts.extend(remains.parts.into_iter().map(|Piece { rect, half }| {
-                        Part { brick: i as u32, side, plane, rect, half }
+                    found.parts.extend(remains.parts.into_iter().map(|Piece { rect, half }| Part {
+                        brick: i as u32,
+                        side,
+                        plane,
+                        rect,
+                        half,
                     }));
-                }
+                },
             }
         }
     }
@@ -451,10 +451,7 @@ fn on(piece: Piece, rect: Rect) -> On {
     let [u0, v0, u1, v1] = piece.rect.map(i64::from);
     let (w, h) = (u1 - u0, v1 - v0);
     let past = |c: usize| {
-        let (x, y) = (
-            rect[if c & 1 == 1 { 2 } else { 0 }] as i64,
-            rect[if c & 2 == 2 { 3 } else { 1 }] as i64,
-        );
+        let (x, y) = (rect[if c & 1 == 1 { 2 } else { 0 }] as i64, rect[if c & 2 == 2 { 3 } else { 1 }] as i64);
         let a = if piece.half & 1 == 1 { u1 - x } else { x - u0 };
         let b = if piece.half & 2 == 2 { v1 - y } else { y - v0 };
         a * h + b * w - w * h
@@ -515,8 +512,7 @@ fn left(rect: Rect, side: Piece, pieces: &[Piece], remains: &mut Remains) -> Res
     if mine == On::Empty {
         return Ok(Left::Nothing);
     }
-    let here: Vec<Piece> =
-        pieces.iter().copied().filter(|p| area_of(meet(p.rect, rect)) > 0).collect();
+    let here: Vec<Piece> = pieces.iter().copied().filter(|p| area_of(meet(p.rect, rect)) > 0).collect();
     if here.is_empty() {
         return Ok(Left::All);
     }
@@ -529,7 +525,7 @@ fn left(rect: Rect, side: Piece, pieces: &[Piece], remains: &mut Remains) -> Res
     for &piece in &here {
         match on(piece, rect) {
             On::Full => return Ok(Left::Nothing),
-            On::Empty => {}
+            On::Empty => {},
             On::Half(m) => halves |= 1 << m,
             On::Cut => crossed = crossed.or(Some(piece)),
         }
@@ -579,16 +575,9 @@ fn rough(remains: &mut Remains) -> Result<Left, Rough> {
 
 /// [`left`] on the two halves of `rect` cut across axis `a` at `at`, put
 /// together.
-fn both(
-    rect: Rect,
-    cut: (usize, i32),
-    side: Piece,
-    pieces: &[Piece],
-    remains: &mut Remains,
-) -> Result<Left, Rough> {
+fn both(rect: Rect, cut: (usize, i32), side: Piece, pieces: &[Piece], remains: &mut Remains) -> Result<Left, Rough> {
     let [low, high] = split(rect, cut);
-    let found =
-        [(low, left(low, side, pieces, remains)?), (high, left(high, side, pieces, remains)?)];
+    let found = [(low, left(low, side, pieces, remains)?), (high, left(high, side, pieces, remains)?)];
     match found.map(|(_, left)| left) {
         [Left::Nothing, Left::Nothing] => Ok(Left::Nothing),
         [Left::All, Left::All] => Ok(Left::All),
@@ -597,7 +586,7 @@ fn both(
                 whole(*rect, side, remains)?;
             }
             Ok(Left::Some)
-        }
+        },
     }
 }
 
@@ -611,7 +600,7 @@ fn whole(rect: Rect, side: Piece, remains: &mut Remains) -> Result<(), Rough> {
             let [low, high] = split(rect, on_lattice(side, rect).ok_or(Rough)?);
             whole(low, side, remains)?;
             whole(high, side, remains)
-        }
+        },
     }
 }
 
@@ -713,11 +702,9 @@ mod tests {
                 for side in 0..6u8 {
                     let (axis, high, _, _) = axes_of(side);
                     let (mut lo, mut hi) = (brick.min, brick.max());
-                    (lo[axis], hi[axis]) =
-                        if high { (hi[axis], hi[axis] + 1) } else { (lo[axis] - 1, lo[axis]) };
-                    let cells = (lo[0]..hi[0]).flat_map(|x| {
-                        (lo[1]..hi[1]).flat_map(move |y| (lo[2]..hi[2]).map(move |z| [x, y, z]))
-                    });
+                    (lo[axis], hi[axis]) = if high { (hi[axis], hi[axis] + 1) } else { (lo[axis] - 1, lo[axis]) };
+                    let cells = (lo[0]..hi[0])
+                        .flat_map(|x| (lo[1]..hi[1]).flat_map(move |y| (lo[2]..hi[2]).map(move |z| [x, y, z])));
                     let hidden = cells.into_iter().all(|cell| holds(cell, i, axis, high));
                     assert_eq!(bits >> side & 1 == 0, hidden, "brick {i} side {side}");
                 }
@@ -868,8 +855,7 @@ mod tests {
                 let (axis, high, u, v) = axes_of(side);
                 let plane = if high { brick.max()[axis] } else { brick.min[axis] };
                 let rect = [brick.min[u], brick.min[v], brick.max()[u], brick.max()[v]];
-                let cells =
-                    (rect[0]..rect[2]).flat_map(|x| (rect[1]..rect[3]).map(move |y| (x, y)));
+                let cells = (rect[0]..rect[2]).flat_map(|x| (rect[1]..rect[3]).map(move |y| (x, y)));
                 let spots = SPOTS.iter().flat_map(|&a| SPOTS.iter().map(move |&b| (a, b)));
                 let spots: Vec<(i64, i64)> = spots.collect();
                 for (x, y) in cells {
@@ -923,7 +909,6 @@ mod tests {
         let low = brick.min.map(|c| c as i64 * fine);
         let ext = brick.ext.map(|e| e as i64 * fine);
         let local = [0, 1, 2].map(|a| p[a] - low[a]);
-        (0..3).all(|a| local[a] > 0 && local[a] < ext[a])
-            && shape(brick.shape).is_some_and(|s| s.holds(ext, local))
+        (0..3).all(|a| local[a] > 0 && local[a] < ext[a]) && shape(brick.shape).is_some_and(|s| s.holds(ext, local))
     }
 }

@@ -52,8 +52,7 @@ impl Thumbs {
             let key = Form::KEYS[index];
             let form = previews.form(key).expect("a form's key");
             let thumbs = thumbs.get_or_insert_with(|| Thumbs::new(gpu));
-            let picture =
-                thumbs.draw(gpu, painter, form, |low, high| previews.view(key, low, high));
+            let picture = thumbs.draw(gpu, painter, form, |low, high| previews.view(key, low, high));
             panel.thumbs[index] = Some(picture);
         }
         if panel.thumbs.iter().all(Option::is_some) {
@@ -101,15 +100,11 @@ impl Thumbs {
         };
         use wgpu::TextureUsages as Usage;
         let shown_usage = Usage::RENDER_ATTACHMENT | Usage::TEXTURE_BINDING | Usage::COPY_DST;
-        let texture =
-            make(wgpu::TextureFormat::Rgba8Unorm, shown_usage, if both { &[DRAWN] } else { &[] });
+        let texture = make(wgpu::TextureFormat::Rgba8Unorm, shown_usage, if both { &[DRAWN] } else { &[] });
         let apart = (!both).then(|| make(DRAWN, Usage::RENDER_ATTACHMENT | Usage::COPY_SRC, &[]));
         let drawn = match &apart {
             Some(apart) => apart.create_view(&Default::default()),
-            None => texture.create_view(&wgpu::TextureViewDescriptor {
-                format: Some(DRAWN),
-                ..Default::default()
-            }),
+            None => texture.create_view(&wgpu::TextureViewDescriptor { format: Some(DRAWN), ..Default::default() }),
         };
         // Framed on the corners of its bricks: on its box, a round form
         // such as a vase would leave the box's empty corners round it. The
@@ -120,12 +115,9 @@ impl Thumbs {
         let (low, high) = stands.bounds();
         let corner = |v: [i32; 3]| brickwright_render::glam::Vec3::from(v.map(|c| c as f32));
         let corners = |low: [i32; 3], high: [i32; 3]| {
-            (0..8).map(move |c| {
-                corner(std::array::from_fn(|a| if c >> a & 1 == 1 { high[a] } else { low[a] }))
-            })
+            (0..8).map(move |c| corner(std::array::from_fn(|a| if c >> a & 1 == 1 { high[a] } else { low[a] })))
         };
-        let mut points: Vec<_> =
-            stands.bricks().iter().flat_map(|b| corners(b.min, b.max())).collect();
+        let mut points: Vec<_> = stands.bricks().iter().flat_map(|b| corners(b.min, b.max())).collect();
         // A form whose bricks are all on grids of their own, as a pyramid
         // on a triangle, is framed on its box.
         if points.is_empty() {

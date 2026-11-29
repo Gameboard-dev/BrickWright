@@ -27,14 +27,13 @@ pub fn folder() -> Result<PathBuf, String> {
     if let Some(given) = env_path(FOLDER_VARIABLE) {
         return Ok(given);
     }
-    let game =
-        env_path("LOCALAPPDATA").map(|base| base.join("Brickadia").join("Saved").join("Worlds"));
+    let game = env_path("LOCALAPPDATA").map(|base| base.join("Brickadia").join("Saved").join("Worlds"));
     match game {
         Some(game) if game.is_dir() => Ok(game),
         Some(game) => {
             let folder = game.display();
             Err(words!("export", "no_worlds_folder", folder = folder, variable = FOLDER_VARIABLE))
-        }
+        },
         None => Err(words!("export", "unknown_worlds_folder", variable = FOLDER_VARIABLE)),
     }
 }
@@ -55,11 +54,8 @@ pub fn file_stem(name: &str) -> String {
     }
     // A device name is the part before the first dot, in any case.
     let device = stem.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
-    let numbered = |prefix: &str| {
-        device
-            .strip_prefix(prefix)
-            .is_some_and(|n| n.len() == 1 && n.as_bytes()[0].is_ascii_digit())
-    };
+    let numbered =
+        |prefix: &str| device.strip_prefix(prefix).is_some_and(|n| n.len() == 1 && n.as_bytes()[0].is_ascii_digit());
     let reserved = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].contains(&device.as_str());
     if reserved || numbered("COM") || numbered("LPT") {
         return format!("_{stem}");
@@ -75,8 +71,7 @@ pub fn file_stem(name: &str) -> String {
 /// raised to the unit above.
 pub fn on_ground(build: &Build) -> i32 {
     let upright = build.bricks.iter().map(|b| b.min[2] as f32);
-    let lowest =
-        upright.chain(build.turned.iter().map(|turned| turned.foot)).fold(f32::INFINITY, f32::min);
+    let lowest = upright.chain(build.turned.iter().map(|turned| turned.foot)).fold(f32::INFINITY, f32::min);
     // Less a hair, so that a corner a rounding error above a whole unit is
     // not raised a unit more.
     if lowest.is_finite() {
@@ -113,12 +108,7 @@ fn stamp(seconds: u64) -> String {
     let day = doy - (153 * mp + 2) / 5 + 1;
     let month = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = yoe + era * 400 + i64::from(month <= 2);
-    format!(
-        "{year:04}.{month:02}.{day:02}-{:02}.{:02}.{:02}",
-        rest / 3600,
-        rest / 60 % 60,
-        rest % 60
-    )
+    format!("{year:04}.{month:02}.{day:02}-{:02}.{:02}.{:02}", rest / 3600, rest / 60 % 60, rest % 60)
 }
 
 /// A file being written. It is taken away when dropped unless kept, so a
@@ -136,13 +126,7 @@ impl Drop for Part {
 /// Writes the bricks as the world `name` in `folder`, resting on the ground.
 /// Refuses if a world of that name is there, unless `replace`. Returns what
 /// to tell the user.
-pub fn save(
-    build: &Build,
-    folder: &Path,
-    name: &str,
-    replace: bool,
-    progress: &Progress,
-) -> Result<String, String> {
+pub fn save(build: &Build, folder: &Path, name: &str, replace: bool, progress: &Progress) -> Result<String, String> {
     if build.is_empty() {
         return Err(words!("export", "nothing_to_save"));
     }
@@ -173,8 +157,7 @@ pub fn save(
     if !replace && path.exists() {
         return Err(taken());
     }
-    std::fs::rename(&part.0, &path)
-        .map_err(|e| words!("export", "not_in_place", file = file, why = e))?;
+    std::fs::rename(&part.0, &path).map_err(|e| words!("export", "not_in_place", file = file, why = e))?;
     part.1 = true;
     let bytes = std::fs::metadata(&path).map_or(0, |m| m.len());
     Ok(words!("export", "saved", bricks = build.len(), file = file, bytes = bytes))
@@ -190,8 +173,7 @@ mod tests {
     /// A folder of this test's own in the system's temporary folder, so that
     /// no test writes among the player's worlds.
     fn scratch(test: &str) -> PathBuf {
-        let folder =
-            std::env::temp_dir().join(format!("brickwright-test-{test}-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("brickwright-test-{test}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         folder
     }
@@ -202,17 +184,14 @@ mod tests {
         // An arch sunk 7 cells: its lowest cell is at z = -7.
         let mut bricks = Form::Circle(Circle::default()).bricks(UNPAINTED);
         let standing = Form::new("arch").unwrap().bricks(UNPAINTED);
-        bricks.extend(
-            standing.into_iter().map(|b| Brick { min: [b.min[0], b.min[1], b.min[2] - 7], ..b }),
-        );
+        bricks.extend(standing.into_iter().map(|b| Brick { min: [b.min[0], b.min[1], b.min[2] - 7], ..b }));
         let count_written = bricks.len();
         let bricks = Build::of(bricks);
         assert_eq!(on_ground(&bricks), 14);
         // Lifted off the ground, it stays lifted.
         let lift = |b: &Brick| Brick { min: [b.min[0], b.min[1], b.min[2] + 30], ..*b };
         assert_eq!(on_ground(&Build::of(bricks.bricks.iter().map(lift).collect())), 0);
-        let leaning =
-            crate::editor::Turned { at: [0.0; 3], turn: [0.0; 4], foot: -9.3, bricks: Vec::new() };
+        let leaning = crate::editor::Turned { at: [0.0; 3], turn: [0.0; 4], foot: -9.3, bricks: Vec::new() };
         let with_leaning = Build { turned: vec![leaning], ..bricks.clone() };
         assert_eq!(on_ground(&with_leaning), 19, "raised to the unit above a corner between units");
 

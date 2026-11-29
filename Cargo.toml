@@ -1,8 +1,8 @@
 [workspace]
 resolver = "2"
-members = ["core", "render", "app", "pack"]
-# What a plain `cargo run` and `cargo build` mean: the editor. The packer, which
-# makes the web page, is asked for by name: `cargo run --release -p brickwright-pack`.
+members = ["core", "render", "app", "xtask"]
+# What a plain `cargo run` and `cargo build` mean: the editor. The build and
+# release jobs in xtask/ are asked for by name: `cargo xtask <job>`.
 default-members = ["app"]
 
 [workspace.package]

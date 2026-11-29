@@ -100,10 +100,7 @@ const MOST_IN_RANGE: u32 = 1000;
 /// `in_y_1-4: 12`. Each line is the name written, the place in the table
 /// of the run's first, and the value.
 #[cfg(feature = "dev")]
-fn runs(
-    table: &[brickwright_core::form::Setting],
-    settings: &[(usize, i64)],
-) -> Vec<(String, usize, i64)> {
+fn runs(table: &[brickwright_core::form::Setting], settings: &[(usize, i64)]) -> Vec<(String, usize, i64)> {
     // Each run so far: the name, its first and last number, the place of
     // its first, and the value.
     let mut runs: Vec<(String, Option<(u32, u32)>, usize, i64)> = Vec::new();
@@ -111,11 +108,7 @@ fn runs(
         let key = table[at].key;
         let grown = numbered(key).and_then(|(name, number)| {
             runs.iter_mut()
-                .find(|run| {
-                    run.0 == name
-                        && run.3 == value
-                        && run.1.is_some_and(|(_, last)| last + 1 == number)
-                })
+                .find(|run| run.0 == name && run.3 == value && run.1.is_some_and(|(_, last)| last + 1 == number))
                 .map(|run| run.1 = run.1.map(|(first, _)| (first, number)))
         });
         if grown.is_none() {
@@ -160,41 +153,34 @@ impl Previews {
         let mut previews = BTreeMap::new();
         for (key, entry) in forms {
             let form = Form::new(key).ok_or_else(|| words!("previews", "not_a_form", key = key))?;
-            let entry =
-                entry.as_object().ok_or_else(|| words!("previews", "not_object", key = key))?;
+            let entry = entry.as_object().ok_or_else(|| words!("previews", "not_object", key = key))?;
             let fields = ["settings", "view"];
             if let Some(other) = entry.keys().find(|field| !fields.contains(&field.as_str())) {
                 return Err(words!("previews", "other_field", key = key, other = other));
             }
-            let way =
-                |value: &serde_json::Value| value.as_i64().and_then(|way| i8::try_from(way).ok());
+            let way = |value: &serde_json::Value| value.as_i64().and_then(|way| i8::try_from(way).ok());
             let ways = entry.get("view").and_then(|view| view.as_array());
             let view = ways.and_then(|ways| ways.iter().map(way).collect::<Option<Vec<i8>>>());
-            let view =
-                view.and_then(|view| <[i8; 3]>::try_from(view).ok()).filter(|view| is_view(*view));
+            let view = view.and_then(|view| <[i8; 3]>::try_from(view).ok()).filter(|view| is_view(*view));
             let view = view.ok_or_else(|| words!("previews", "view", key = key))?;
-            let given = entry.get("settings").map(|given| {
-                given.as_object().ok_or_else(|| words!("previews", "settings", key = key))
-            });
+            let given = entry
+                .get("settings")
+                .map(|given| given.as_object().ok_or_else(|| words!("previews", "settings", key = key)));
             let mut settings = Vec::new();
             for (name, value) in given.transpose()?.into_iter().flatten() {
-                for name in named_by(name)
-                    .ok_or_else(|| words!("previews", "range", key = key, name = name))?
-                {
-                    let at = form
-                        .index(&name)
-                        .ok_or_else(|| words!("previews", "no_setting", key = key, name = name))?;
+                for name in named_by(name).ok_or_else(|| words!("previews", "range", key = key, name = name))? {
+                    let at =
+                        form.index(&name).ok_or_else(|| words!("previews", "no_setting", key = key, name = name))?;
                     let setting = form.settings()[at];
                     // A choice is written as its word, any other as its number.
                     let value = match (setting.kind, value.as_str()) {
                         (Kind::Choice(words), Some(word)) => {
                             words.iter().position(|known| *known == word).map(|at| at as i64)
-                        }
+                        },
                         (Kind::Choice(_), None) => None,
                         _ => value.as_i64().filter(|value| setting.kind.clamp(*value) == *value),
                     };
-                    let value =
-                        value.ok_or_else(|| words!("previews", "value", key = key, name = name))?;
+                    let value = value.ok_or_else(|| words!("previews", "value", key = key, name = name))?;
                     settings.push((at, value));
                 }
             }
@@ -236,8 +222,7 @@ impl Previews {
             .map(|at| (at, form.get(at)))
             .collect();
         for setting in settings.clone().into_iter().rev() {
-            let without: Vec<(usize, i64)> =
-                settings.iter().copied().filter(|kept| *kept != setting).collect();
+            let without: Vec<(usize, i64)> = settings.iter().copied().filter(|kept| *kept != setting).collect();
             if with(key, &without).as_ref() == Some(form) {
                 settings = without;
             }
@@ -298,8 +283,7 @@ pub fn write(_: &Previews, _: &str) -> Result<String, String> {
 #[cfg(all(feature = "dev", not(target_arch = "wasm32")))]
 fn write_into(previews: &Previews, path: &std::path::Path, key: &str) -> Result<String, String> {
     let file = path.display().to_string();
-    let unwritable =
-        |why: String| crate::text::words!("console", "preview_unwritable", file = file, why = why);
+    let unwritable = |why: String| crate::text::words!("console", "preview_unwritable", file = file, why = why);
     let text = std::fs::read_to_string(path).map_err(|why| unwritable(why.to_string()))?;
     let mut kept = Previews::read(&text).map_err(unwritable)?;
     let none = || unwritable(crate::text::words!("console", "no_preview", key = key));
@@ -461,14 +445,10 @@ mod tests {
         let text = previews.text();
         assert!(text.contains("\"in_y_1-4\": 9") && text.contains("\"in_x_2\": 7"), "{text}");
         assert_eq!(Previews::read(&text).unwrap().form("bezier"), Some(path));
-        for (range, said) in [
-            ("in_y_4-1", "no range"),
-            ("in_y_1-5000", "no range"),
-            ("in_y_30-40", "no setting in_y_33"),
-        ] {
-            let text = format!(
-                "{{\"bezier\": {{\"view\": [0, 0, 1], \"settings\": {{\"{range}\": 1}}}}}}"
-            );
+        for (range, said) in
+            [("in_y_4-1", "no range"), ("in_y_1-5000", "no range"), ("in_y_30-40", "no setting in_y_33")]
+        {
+            let text = format!("{{\"bezier\": {{\"view\": [0, 0, 1], \"settings\": {{\"{range}\": 1}}}}}}");
             let why = Previews::read(&text).unwrap_err();
             assert!(why.contains(said), "{range}: {why}");
         }
@@ -493,8 +473,7 @@ mod tests {
         path.settle();
         let mut previews = Previews::read("{}").unwrap();
         previews.set(&path, [0, 0, 1]);
-        let kept: Vec<&str> =
-            previews.0["bezier"].settings.iter().map(|(at, _)| path.settings()[*at].key).collect();
+        let kept: Vec<&str> = previews.0["bezier"].settings.iter().map(|(at, _)| path.settings()[*at].key).collect();
         assert_eq!(kept, ["x_4"]);
         assert_eq!(previews.form("bezier"), Some(path));
     }
@@ -504,8 +483,7 @@ mod tests {
     #[cfg(feature = "dev")]
     #[test]
     fn writing_one_preview_keeps_the_others() {
-        let path =
-            std::env::temp_dir().join(format!("brickwright-previews-{}.json", std::process::id()));
+        let path = std::env::temp_dir().join(format!("brickwright-previews-{}.json", std::process::id()));
         let mut earlier = Previews::read("{}").unwrap();
         earlier.set(&Form::new("cone").unwrap(), [0, 0, 1]);
         std::fs::write(&path, earlier.text()).unwrap();
@@ -537,10 +515,7 @@ mod tests {
             ("{\"cube\": {\"view\": [2, 0, 0]}}", "not one of its box's"),
             ("{\"cube\": {\"view\": [0, 0, 1], \"colour\": 3}}", "neither settings nor view"),
             ("{\"torus\": {\"view\": [0, 0, 1], \"settings\": {\"profile\": 1}}}", "not a value"),
-            (
-                "{\"torus\": {\"view\": [0, 0, 1], \"settings\": {\"profile\": \"oval\"}}}",
-                "not a value",
-            ),
+            ("{\"torus\": {\"view\": [0, 0, 1], \"settings\": {\"profile\": \"oval\"}}}", "not a value"),
         ] {
             let why = Previews::read(text).unwrap_err();
             assert!(why.contains(said), "{text}: {why}");

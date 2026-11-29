@@ -33,11 +33,9 @@ fn store() -> Result<Arc<keyring_core::CredentialStore>, Error> {
     #[cfg(windows)]
     let store: Arc<keyring_core::CredentialStore> = windows_native_keyring_store::Store::new()?;
     #[cfg(target_os = "macos")]
-    let store: Arc<keyring_core::CredentialStore> =
-        apple_native_keyring_store::keychain::Store::new()?;
+    let store: Arc<keyring_core::CredentialStore> = apple_native_keyring_store::keychain::Store::new()?;
     #[cfg(target_os = "linux")]
-    let store: Arc<keyring_core::CredentialStore> =
-        dbus_secret_service_keyring_store::Store::new()?;
+    let store: Arc<keyring_core::CredentialStore> = dbus_secret_service_keyring_store::Store::new()?;
     Ok(store)
 }
 
@@ -52,7 +50,7 @@ pub fn kept() -> Result<String, String> {
             let secret = made()?;
             entry.set_password(&secret).map_err(unusable)?;
             Ok(secret)
-        }
+        },
         Err(e) => Err(unusable(e)),
     }
 }

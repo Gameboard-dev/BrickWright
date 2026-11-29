@@ -133,9 +133,7 @@ impl Rest {
     pub fn next(&self, on: bool) -> Option<Instant> {
         match () {
             _ if !on => None,
-            _ if self.minimised() => {
-                (self.freed < Freed::Bricks).then_some(self.since + BRICKS_AFTER)
-            }
+            _ if self.minimised() => (self.freed < Freed::Bricks).then_some(self.since + BRICKS_AFTER),
             _ if self.focused => None,
             _ => (self.freed < Freed::Drawing).then_some(self.since + SETTLE),
         }

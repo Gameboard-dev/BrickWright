@@ -37,13 +37,11 @@ pub const RECORD: &str = "Brickwright/Forms.json";
 /// among them if it has one.
 fn entries(world: &World, record: &str) -> Result<BrPendingFs, String> {
     let failed = |e: brdb::BrError| crate::text::words!("export", "unmade_file", why = e);
-    let mut entries =
-        world.to_unsaved().and_then(|unsaved| unsaved.to_pending()).map_err(failed)?;
+    let mut entries = world.to_unsaved().and_then(|unsaved| unsaved.to_pending()).map_err(failed)?;
     if !record.is_empty() {
         let (folder, name) = RECORD.split_once('/').expect("a folder and a name");
         let file = BrPendingFs::File(Some(record.as_bytes().to_vec()));
-        let folder =
-            (folder.to_string(), BrPendingFs::Folder(Some(vec![(name.to_string(), file)])));
+        let folder = (folder.to_string(), BrPendingFs::Folder(Some(vec![(name.to_string(), file)])));
         entries.patch(BrPendingFs::Root(vec![folder])).map_err(|e| failed(e.into()))?;
     }
     Ok(entries)
@@ -113,17 +111,16 @@ pub const USUAL: u8 = 5;
 
 /// One brick as the game's, `raise` units higher.
 fn game_brick(brick: &Brick, raise: i32) -> Result<brdb::Brick, String> {
-    let shape = shape(brick.shape).ok_or_else(|| {
-        crate::text::words!("export", "no_game_shape", at = format!("{:?}", brick.min))
-    })?;
+    let shape = shape(brick.shape)
+        .ok_or_else(|| crate::text::words!("export", "no_game_shape", at = format!("{:?}", brick.min)))?;
     // The game's brick is made in its own frame and then turned, so its
     // size is given in that frame.
     let size = ORIENTATIONS[shape.orientation as usize].local_size(brick.ext);
     let centre: [i32; 3] = std::array::from_fn(|a| 2 * brick.min[a] + brick.ext[a] as i32);
     let [r, g, b, alpha] = brick.colour;
-    let (material, _) = MATERIALS.get(brick.material as usize).ok_or_else(|| {
-        crate::text::words!("export", "no_game_material", at = format!("{:?}", brick.min))
-    })?;
+    let (material, _) = MATERIALS
+        .get(brick.material as usize)
+        .ok_or_else(|| crate::text::words!("export", "no_game_material", at = format!("{:?}", brick.min)))?;
     Ok(brdb::Brick {
         asset: BrickType::Procedural {
             asset: BString::str(asset(shape.kind)),
@@ -140,8 +137,7 @@ fn game_brick(brick: &Brick, raise: i32) -> Result<brdb::Brick, String> {
             Direction::ZPositive,
             Direction::ZNegative,
         ][shape.orientation as usize / 4],
-        rotation: [Rotation::Deg0, Rotation::Deg90, Rotation::Deg180, Rotation::Deg270]
-            [shape.orientation as usize % 4],
+        rotation: [Rotation::Deg0, Rotation::Deg90, Rotation::Deg180, Rotation::Deg270][shape.orientation as usize % 4],
         color: (r, g, b).into(),
         material: (*material).clone(),
         material_intensity: slider(brick.material).map_or(USUAL, |_| intensity(alpha)),
@@ -263,13 +259,9 @@ mod tests {
         let mut out = Vec::new();
         for chunk in db.brick_chunk_index(grid).expect("the grid has chunks") {
             let soa = db.brick_chunk_soa(grid, chunk.index).expect("the chunk reads");
-            let base =
-                [chunk.index.x, chunk.index.y, chunk.index.z].map(|c| c as i32 * 2048 + 1024 + low);
+            let base = [chunk.index.x, chunk.index.y, chunk.index.z].map(|c| c as i32 * 2048 + 1024 + low);
             for (at, &turn) in soa.relative_positions.iter().zip(&soa.orientations) {
-                out.push((
-                    [base[0] + at.x as i32, base[1] + at.y as i32, base[2] + at.z as i32],
-                    turn,
-                ));
+                out.push(([base[0] + at.x as i32, base[1] + at.y as i32, base[2] + at.z as i32], turn));
             }
         }
         out.sort();
@@ -290,31 +282,21 @@ mod tests {
 
     #[test]
     fn a_prefab_reads_back_with_every_brick_where_it_was_put() {
-        let circle = Form::Circle(Circle {
-            radius: 30,
-            thickness: 5,
-            depth: 6,
-            wide: 7,
-            long: 0,
-            ..Default::default()
-        });
+        let circle =
+            Form::Circle(Circle { radius: 30, thickness: 5, depth: 6, wide: 7, long: 0, ..Default::default() });
         let cube = Form::Cube(Cube { width: 9, depth: 8, height: 7, ..Default::default() });
         let arch = Form::new("arch").unwrap();
         for form in [circle, cube, arch] {
             let bricks = form.bricks(UNPAINTED);
             let bytes = prefab(&Build::of(bricks.clone())).unwrap().to_brz_vec().unwrap();
-            assert!(
-                read_back(&bytes, 1) == written(&bricks),
-                "the prefab does not read back as written"
-            );
+            assert!(read_back(&bytes, 1) == written(&bricks), "the prefab does not read back as written");
         }
     }
 
     #[test]
     fn a_brick_is_sized_in_its_own_frame_and_centred_on_its_cells() {
         // A ramp lying along x: the game's wedge is made along its own z.
-        let ramp =
-            Brick { min: [2, -4, 0], ext: [10, 1, 3], shape: 0x3f, material: 0, colour: UNPAINTED };
+        let ramp = Brick { min: [2, -4, 0], ext: [10, 1, 3], shape: 0x3f, material: 0, colour: UNPAINTED };
         assert_eq!(shape(ramp.shape).unwrap().kind, Kind::Ramp);
         let made = game_brick(&ramp, 6).unwrap();
         assert_eq!(made.position, Position::new(14, -7, 9));
@@ -331,8 +313,7 @@ mod tests {
     #[test]
     fn a_brick_is_written_in_its_material() {
         let made = |material, alpha| {
-            let brick =
-                Brick { min: [0; 3], ext: [1; 3], shape: 0xff, material, colour: [1, 2, 3, alpha] };
+            let brick = Brick { min: [0; 3], ext: [1; 3], shape: 0xff, material, colour: [1, 2, 3, alpha] };
             game_brick(&brick, 0).map(|made| (made.material, made.material_intensity))
         };
         let glass = MATERIALS.iter().position(|material| *material.0 == GLASS).unwrap() as u8;
@@ -362,33 +343,24 @@ mod tests {
             .collect();
         assert_eq!(through, [&GLASS, &TRANSLUCENT_PLASTIC]);
         assert!(slider(glass).is_some() && slider(0).is_none());
-        let names: Vec<String> =
-            MATERIALS.iter().map(|material| material_name(material.0)).collect();
+        let names: Vec<String> = MATERIALS.iter().map(|material| material_name(material.0)).collect();
         assert_eq!(names[..3], ["Plastic", "Glass", "Translucent Plastic"]);
     }
 
     #[test]
     fn a_chunk_over_the_limit_is_shared_among_grids_and_nothing_moves() {
         // 600 cubes in one chunk and 20 in the next, with at most 250 a chunk.
-        let cube = |x: i32, z: i32| Brick {
-            min: [x, 0, z],
-            ext: [1; 3],
-            shape: 0xff,
-            material: 0,
-            colour: UNPAINTED,
-        };
+        let cube = |x: i32, z: i32| Brick { min: [x, 0, z], ext: [1; 3], shape: 0xff, material: 0, colour: UNPAINTED };
         let mut bricks: Vec<Brick> = (0..600).map(|i| cube(i % 30, i / 30)).collect();
         bricks.extend((0..20).map(|i| cube(1100 + i, 0)));
         let world = game_world(&Build::of(bricks.clone()), 0, 250, true).unwrap();
-        let sizes: Vec<usize> = std::iter::once(world.bricks.len())
-            .chain(world.grids.iter().map(|g| g.1.len()))
-            .collect();
+        let sizes: Vec<usize> =
+            std::iter::once(world.bricks.len()).chain(world.grids.iter().map(|g| g.1.len())).collect();
         assert_eq!(sizes, [220, 200, 200], "the main grid keeps a third and the other chunk");
         assert!(world.grids.iter().all(|(grid, _)| grid.frozen));
         // Read back, the grids together hold every brick where it was.
         let bytes = world.to_brz_vec().unwrap();
-        let mut all: Vec<([i32; 3], u8)> =
-            (1..=3).flat_map(|grid| read_back(&bytes, grid)).collect();
+        let mut all: Vec<([i32; 3], u8)> = (1..=3).flat_map(|grid| read_back(&bytes, grid)).collect();
         all.sort();
         assert_eq!(all.len(), bricks.len());
         assert!(all == written(&bricks), "a brick moved or changed");
@@ -397,18 +369,10 @@ mod tests {
     #[test]
     fn a_turned_grid_goes_out_as_a_grid_where_it_stands() {
         use crate::editor::Turned;
-        let bricks = Form::Cube(Cube { width: 4, depth: 2, height: 3, ..Default::default() })
-            .bricks(UNPAINTED);
+        let bricks = Form::Cube(Cube { width: 4, depth: 2, height: 3, ..Default::default() }).bricks(UNPAINTED);
         let quarter = [0.0, 0.0, std::f32::consts::FRAC_1_SQRT_2, std::f32::consts::FRAC_1_SQRT_2];
-        let turned =
-            Turned { at: [10.0, -20.25, 5.0], turn: quarter, foot: 5.0, bricks: bricks.clone() };
-        let world = game_world(
-            &Build { turned: vec![turned], ..Build::default() },
-            6,
-            MOST_IN_A_CHUNK,
-            false,
-        )
-        .unwrap();
+        let turned = Turned { at: [10.0, -20.25, 5.0], turn: quarter, foot: 5.0, bricks: bricks.clone() };
+        let world = game_world(&Build { turned: vec![turned], ..Build::default() }, 6, MOST_IN_A_CHUNK, false).unwrap();
         assert!(world.bricks.is_empty());
         let (grid, on_it) = &world.grids[0];
         assert!(grid.frozen);
@@ -418,9 +382,6 @@ mod tests {
         // carries the place and the turn.
         assert_eq!(on_it.len(), bricks.len());
         let bytes = world.to_brz_vec().unwrap();
-        assert!(
-            read_back(&bytes, 2) == written(&bricks),
-            "the bricks, as they stand on their grid"
-        );
+        assert!(read_back(&bytes, 2) == written(&bricks), "the bricks, as they stand on their grid");
     }
 }

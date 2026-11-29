@@ -70,8 +70,7 @@ pub struct Allowed {
 impl Allowed {
     /// What the card can do, drawing pictures of `format`.
     pub fn of(gpu: &Gpu, format: wgpu::TextureFormat) -> Allowed {
-        let samples =
-            SAMPLE_COUNTS.into_iter().filter(|n| *n == 1 || gpu.samples(*n, format, DEPTH));
+        let samples = SAMPLE_COUNTS.into_iter().filter(|n| *n == 1 || gpu.samples(*n, format, DEPTH));
         Allowed {
             samples: samples.collect(),
             software: gpu.software(),
@@ -99,14 +98,7 @@ impl Allowed {
         };
         let samples = self.samples.iter().copied().filter(|n| *n <= most).max().unwrap_or(1);
         let card = !self.software;
-        Graphics {
-            samples,
-            shrink: 1,
-            shadows: !self.slow_shadows,
-            soft_shadows: card,
-            occlusion: card,
-            sheen: card,
-        }
+        Graphics { samples, shrink: 1, shadows: !self.slow_shadows, soft_shadows: card, occlusion: card, sheen: card }
     }
 
     /// `asked`, held to what the card can do: the most samples it offers
@@ -135,12 +127,7 @@ mod tests {
 
     #[test]
     fn what_is_asked_is_held_to_what_the_card_can_do() {
-        let card = Allowed {
-            samples: vec![1, 2, 4],
-            software: false,
-            discrete: false,
-            slow_shadows: false,
-        };
+        let card = Allowed { samples: vec![1, 2, 4], software: false, discrete: false, slow_shadows: false };
         let best = card.best();
         assert_eq!(best, graphics(4, 1, true));
         // A card of its own takes the most it offers, up to eight.
@@ -156,16 +143,11 @@ mod tests {
         // Windows' software renderer: no samples to spare, and none of
         // shadows, soft shadows, occlusion or sheen unless asked for; each
         // asked for is drawn.
-        let warp =
-            Allowed { samples: vec![1, 4], software: true, discrete: false, slow_shadows: true };
+        let warp = Allowed { samples: vec![1, 4], software: true, discrete: false, slow_shadows: true };
         let plain = Graphics { occlusion: false, sheen: false, ..graphics(1, 1, false) };
         assert_eq!(warp.best(), plain);
         let asked = warp.hold(graphics(4, 1, true));
-        assert_eq!(
-            asked,
-            Graphics { samples: 4, ..graphics(4, 1, true) },
-            "asked for, it is drawn"
-        );
+        assert_eq!(asked, Graphics { samples: 4, ..graphics(4, 1, true) }, "asked for, it is drawn");
         // Mesa's lavapipe: on the processor too, but its shadows are quick,
         // so they are on; the rest is as WARP's.
         let lavapipe = Allowed { slow_shadows: false, ..warp };
