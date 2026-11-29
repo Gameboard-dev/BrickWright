@@ -15,10 +15,11 @@
 //! bricks read from it are bounded, and the record in it is read as any
 //! save is, by an allowlist of keys.
 
-use super::{alpha, asset, slider, MATERIALS, RECORD};
+use super::{asset, slider, MATERIALS, RECORD};
 use crate::task::Progress;
 use crate::text::words;
 use brdb::{BrFsReader, BrReader, Brdb, BrickType, Brz, IntoReader};
+use brickwright_core::brick::alpha;
 use brickwright_core::document::Document;
 use brickwright_core::shape::{shape, Mask, ORIENTATIONS};
 use brickwright_core::Brick;

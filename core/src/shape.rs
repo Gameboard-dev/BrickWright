@@ -31,6 +31,21 @@ pub const CUBE: Mask = 0xff;
 /// The `side` of a face that lies on no side of the box.
 pub const SLOPE: u8 = 6;
 
+/// The two axes across `axis`, in turn after it: y and z across x, z and x
+/// across y, x and y across z. A rectangle in a plane across `axis` is
+/// given on these, in this order.
+pub const fn across(axis: usize) -> (usize, usize) {
+    ((axis + 1) % 3, (axis + 2) % 3)
+}
+
+/// Side `side` of a box, numbered 2 * axis plus 1 for the high side: its
+/// axis, whether it is the high side, and the two axes [`across`] it.
+pub const fn axes_of(side: u8) -> (usize, bool, usize, usize) {
+    let axis = (side / 2) as usize;
+    let (u, v) = across(axis);
+    (axis, side % 2 == 1, u, v)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     /// 8 corners.

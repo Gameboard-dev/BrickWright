@@ -1,5 +1,6 @@
 //! What the renderer makes once and keeps: the pipelines, the layouts
-//! of what they are given, and the shadow map.
+//! of what they are given, and the shadow map. Every pipeline is made by
+//! one function, [`pipeline`], from a [`Recipe`] of what sets it apart.
 
 use crate::Gpu;
 
@@ -11,20 +12,48 @@ const SHADOW_SIZE: u32 = 4096;
 /// The bytes of one mark (see [`crate::Mark`]).
 const MARK_BYTES: u64 = 48;
 
-/// The bytes of one tile's matrix, then its glow, its low corner, and the
-/// slice its set is shown with (see `shaders/brick.wgsl`'s `Tile`).
-pub(crate) const TILE_BYTES: u64 = 160;
+/// Where each field of a uniform the shaders read starts, counted in
+/// numbers (f32) from its start: the renderer writes the uniforms number
+/// by number, and these say where. Each field is a `vec4<f32>` (4 numbers)
+/// or a `mat4x4<f32>` (16), so no field has padding before it. A test
+/// reads the shaders' structs and checks these against them.
+pub(crate) mod at {
+    /// The frame's globals: `Globals` in `shaders/common.wgsl`.
+    pub mod globals {
+        pub const VIEW_PROJ: usize = 0;
+        pub const SUN_PROJ: usize = 16;
+        pub const TO_SUN: usize = 32;
+        pub const FROM_CLIP: usize = 36;
+        pub const EYE: usize = 52;
+        pub const GRID: usize = 56;
+        pub const LOOK: usize = 60;
+        pub const SKY: usize = 64;
+        /// How many numbers they are.
+        pub const ALL: usize = 68;
+    }
+
+    /// One tile's: `Tile` in `shaders/brick.wgsl`.
+    pub mod tile {
+        pub const MODEL: usize = 0;
+        pub const GLOW: usize = 16;
+        pub const ORIGIN: usize = 20;
+        pub const PLANES: usize = 24;
+        pub const SHADE_LOW: usize = 28;
+        pub const SHADE_HIGH: usize = 32;
+        pub const ROWS: usize = 36;
+        /// How many numbers they are.
+        pub const ALL: usize = 40;
+    }
+}
+
+/// The bytes of one tile's uniform (see [`at::tile`]).
+pub(crate) const TILE_BYTES: u64 = 4 * at::tile::ALL as u64;
 
 pub(crate) struct Pipelines {
     /// The format of the pictures drawn.
     pub format: wgpu::TextureFormat,
-    /// How many samples a pixel has: [`SAMPLES`], or one.
+    /// How many samples a pixel has, as [`crate::Graphics::samples`] says.
     pub samples: u32,
-    /// Stretches a scene drawn `shrink` times smaller than the picture
-    /// over it (see `shaders/upscale.wgsl`), and the layout of the scene it
-    /// is given.
-    pub upscale: wgpu::RenderPipeline,
-    pub upscale_layout: wgpu::BindGroupLayout,
     /// Draws the picture: faces lit by the sun and the sky.
     pub lit: wgpu::RenderPipeline,
     /// Draws the faces seen through over the picture: those turned away
@@ -45,16 +74,15 @@ pub(crate) struct Pipelines {
     /// Draws the marks: lines and dots over the scene (see
     /// `shaders/marks.wgsl`).
     pub marks: wgpu::RenderPipeline,
-    /// The picture drawn into a texture, and copied back after the passes that read it.
+    /// Copies one picture into another: the picture back after the passes
+    /// that read it, and a smaller scene stretched over the picture.
     pub post: crate::post::Post,
     /// What metal faces mirror of the picture.
     pub ssr: crate::ssr::Ssr,
 }
 
-/// How many numbers the frame's globals are (see `Globals` in
-/// `shaders/common.wgsl`), and their size on the card.
-pub const GLOBALS: usize = 64;
-const GLOBALS_BYTES: u64 = 4 * GLOBALS as u64;
+/// The bytes of the frame's globals (see [`at::globals`]).
+const GLOBALS_BYTES: u64 = 4 * at::globals::ALL as u64;
 
 /// Shader files joined into one when the program is built, after the file
 /// of what the scene's shaders share: WGSL has no way for one file to name
@@ -81,30 +109,147 @@ const REFLECTIONS_SAMPLES: &str = joined!(
     "shaders/depth_samples.wgsl",
     "shaders/ssr.wgsl"
 );
-const GROUND: &str = joined!("shaders/ground.wgsl");
+const GROUND: &str = joined!("shaders/screen.wgsl", "shaders/ground.wgsl");
 const MARKS: &str = joined!("shaders/marks.wgsl");
+
+/// What the faces' pipelines are given: one instance a face, four u32
+/// that `shaders/brick.wgsl` reads its corners from (see `tiles.rs`).
+pub(crate) const FACES: wgpu::VertexBufferLayout<'static> = wgpu::VertexBufferLayout {
+    array_stride: 16,
+    step_mode: wgpu::VertexStepMode::Instance,
+    attributes: &wgpu::vertex_attr_array![0 => Uint32x4],
+};
+
+/// What sets one pipeline apart from the others; [`pipeline`] makes it.
+#[derive(Clone)]
+pub(crate) struct Recipe<'a> {
+    pub label: &'a str,
+    pub module: &'a wgpu::ShaderModule,
+    /// The layouts of what it reads, by group: `None` for a group it reads
+    /// nothing from.
+    pub groups: &'a [Option<&'a wgpu::BindGroupLayout>],
+    pub vertex: &'a str,
+    /// What one instance is, for what is drawn as instances of four
+    /// corners in a strip: faces and marks. `None` draws one triangle over
+    /// the picture, with no instances.
+    pub instances: Option<wgpu::VertexBufferLayout<'a>>,
+    /// The side of a face left out: the back, or with the faces seen
+    /// through, either.
+    pub cull: Option<wgpu::Face>,
+    /// The fragment entry point and what it draws into; none for depth
+    /// alone, as the shadow map is drawn.
+    pub fragment: Option<(&'a str, wgpu::ColorTargetState)>,
+    /// The fragment stage's override constants.
+    pub constants: &'a [(&'a str, f64)],
+    pub depth: Option<wgpu::DepthStencilState>,
+    pub samples: u32,
+}
+
+/// The pipeline a recipe says.
+pub(crate) fn pipeline(device: &wgpu::Device, recipe: Recipe) -> wgpu::RenderPipeline {
+    let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some(recipe.label),
+        bind_group_layouts: recipe.groups,
+        immediate_size: 0,
+    });
+    let instances = [recipe.instances.clone()];
+    let strip = recipe.instances.is_some();
+    let buffers = if strip { &instances[..] } else { &[] };
+    let targets = recipe.fragment.as_ref().map(|(_, target)| [Some(target.clone())]);
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(recipe.label),
+        layout: Some(&layout),
+        vertex: wgpu::VertexState {
+            module: recipe.module,
+            entry_point: Some(recipe.vertex),
+            compilation_options: Default::default(),
+            buffers,
+        },
+        primitive: wgpu::PrimitiveState {
+            topology: match strip {
+                true => wgpu::PrimitiveTopology::TriangleStrip,
+                false => wgpu::PrimitiveTopology::TriangleList,
+            },
+            cull_mode: recipe.cull,
+            ..Default::default()
+        },
+        depth_stencil: recipe.depth,
+        multisample: wgpu::MultisampleState { count: recipe.samples, ..Default::default() },
+        fragment: recipe.fragment.as_ref().zip(targets.as_ref()).map(|((entry, _), targets)| {
+            wgpu::FragmentState {
+                module: recipe.module,
+                entry_point: Some(entry),
+                compilation_options: wgpu::PipelineCompilationOptions {
+                    constants: recipe.constants,
+                    ..Default::default()
+                },
+                targets,
+            }
+        }),
+        multiview_mask: None,
+        cache: None,
+    })
+}
+
+/// A shader module from WGSL source.
+pub(crate) fn module(
+    device: &wgpu::Device,
+    label: &str,
+    source: &'static str,
+) -> wgpu::ShaderModule {
+    device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some(label),
+        source: wgpu::ShaderSource::Wgsl(source.into()),
+    })
+}
+
+/// A bind group layout of `entries`.
+pub(crate) fn layout(
+    device: &wgpu::Device,
+    label: &str,
+    entries: &[wgpu::BindGroupLayoutEntry],
+) -> wgpu::BindGroupLayout {
+    device
+        .create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some(label), entries })
+}
+
+/// A 2D texture read by the fragment stage, at `binding`.
+pub(crate) fn texture_entry(
+    binding: u32,
+    sample_type: wgpu::TextureSampleType,
+    multisampled: bool,
+) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type,
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled,
+        },
+        count: None,
+    }
+}
+
+/// A depth test against `compare`, writing depth or not.
+fn depth(compare: wgpu::CompareFunction, writes: bool) -> wgpu::DepthStencilState {
+    wgpu::DepthStencilState {
+        format: DEPTH,
+        depth_write_enabled: Some(writes),
+        depth_compare: Some(compare),
+        stencil: Default::default(),
+        bias: Default::default(),
+    }
+}
 
 impl Pipelines {
     pub fn new(gpu: &Gpu, format: wgpu::TextureFormat, graphics: crate::Graphics) -> Pipelines {
         let samples = graphics.samples;
         let device = &gpu.device;
-        let module = |label, source: &'static str| {
-            device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some(label),
-                source: wgpu::ShaderSource::Wgsl(source.into()),
-            })
-        };
-        let shader = module("brick", BRICK);
-        let ground_shader = module("ground", GROUND);
-        // The `shadows` override that `common.wgsl` reads, for every
-        // fragment shader made with that file: fixed here, so that with no
-        // shadows the shadow map's read is compiled out of the shader.
-        let shadows = [("shadows", graphics.shadows as u8 as f64)];
-        let with_shadows =
-            || wgpu::PipelineCompilationOptions { constants: &shadows, ..Default::default() };
-        let uniform = |binding, visibility, has_dynamic_offset| wgpu::BindGroupLayoutEntry {
+        let shader = module(device, "brick", BRICK);
+        let uniform = |binding, has_dynamic_offset| wgpu::BindGroupLayoutEntry {
             binding,
-            visibility,
+            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
             ty: wgpu::BindingType::Buffer {
                 ty: wgpu::BufferBindingType::Uniform,
                 has_dynamic_offset,
@@ -112,29 +257,14 @@ impl Pipelines {
             },
             count: None,
         };
-        let layout = |label, entries: &[wgpu::BindGroupLayoutEntry]| {
-            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                label: Some(label),
-                entries,
-            })
-        };
-        let both = wgpu::ShaderStages::VERTEX_FRAGMENT;
-        let globals_layout = layout("globals", &[uniform(0, both, false)]);
+        let globals_layout = layout(device, "globals", &[uniform(0, false)]);
         // The faces read their tile's slice, so it is seen by both stages.
-        let tile_layout = layout("tile", &[uniform(0, both, true)]);
+        let tile_layout = layout(device, "tile", &[uniform(0, true)]);
         let shadow_layout = layout(
+            device,
             "shadow map",
             &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Depth,
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
+                texture_entry(0, wgpu::TextureSampleType::Depth, false),
                 wgpu::BindGroupLayoutEntry {
                     binding: 1,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -143,97 +273,8 @@ impl Pipelines {
                 },
             ],
         );
+        let scene = [Some(&globals_layout), Some(&tile_layout), Some(&shadow_layout)];
 
-        // The faces' pipelines draw the same instances with the same strip;
-        // they differ in the entry points, the depth test, the sides of a
-        // face culled, and the targets.
-        let pipeline = |label,
-                        groups: &[Option<&wgpu::BindGroupLayout>],
-                        vertex,
-                        fragment: Option<wgpu::FragmentState>,
-                        (depth_compare, depth_writes),
-                        cull_mode,
-                        bias,
-                        samples| {
-            let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some(label),
-                bind_group_layouts: groups,
-                immediate_size: 0,
-            });
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(label),
-                layout: Some(&layout),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some(vertex),
-                    compilation_options: Default::default(),
-                    buffers: &[Some(wgpu::VertexBufferLayout {
-                        array_stride: 16,
-                        step_mode: wgpu::VertexStepMode::Instance,
-                        attributes: &wgpu::vertex_attr_array![0 => Uint32x4],
-                    })],
-                },
-                primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleStrip,
-                    cull_mode: Some(cull_mode),
-                    ..Default::default()
-                },
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: DEPTH,
-                    depth_write_enabled: Some(depth_writes),
-                    depth_compare: Some(depth_compare),
-                    stencil: Default::default(),
-                    bias,
-                }),
-                multisample: wgpu::MultisampleState { count: samples, ..Default::default() },
-                fragment,
-                multiview_mask: None,
-                cache: None,
-            })
-        };
-        let lit = pipeline(
-            "lit",
-            &[Some(&globals_layout), Some(&tile_layout), Some(&shadow_layout)],
-            "lit_vertex",
-            Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("lit_fragment"),
-                compilation_options: with_shadows(),
-                targets: &[Some(format.into())],
-            }),
-            // reversed depth: nearer is greater (see `Camera::view_proj`)
-            (wgpu::CompareFunction::Greater, true),
-            wgpu::Face::Back,
-            Default::default(),
-            samples,
-        );
-        let shadow = pipeline(
-            "shadow",
-            &[Some(&globals_layout), Some(&tile_layout)],
-            "shadow_vertex",
-            None,
-            (wgpu::CompareFunction::Less, true),
-            wgpu::Face::Back,
-            // Pushes the map's depths back in proportion to a face's slope
-            // to the sun, so a lit face does not shadow itself in stripes.
-            wgpu::DepthBiasState { constant: 2, slope_scale: 2.0, clamp: 0.0 },
-            1,
-        );
-
-        // The ground: one triangle over the screen, with no instances and
-        // no tile. It is tested against the bricks' depths and writes its
-        // own. It reads no tile, but its layout has the bricks' groups all
-        // the same. wgpu does not bind a group again for a pipeline of
-        // another layout that expects the group already bound at that
-        // number; but its DirectX 12 backend places each group after those
-        // before it, so with no group 1 the ground looked for its shadow map
-        // where the bricks keep their tile buffer, and drawn after a brick
-        // it read that buffer as its shadow map (see `docs/renderer.md`).
-        let ground_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("ground"),
-            bind_group_layouts: &[Some(&globals_layout), Some(&tile_layout), Some(&shadow_layout)],
-            immediate_size: 0,
-        });
         // What is drawn over the picture and seen through in part: its
         // colour is mixed with what is there by how opaque it is. Ordinary
         // blending, which every card has, so nothing seen through needs a
@@ -243,34 +284,72 @@ impl Pipelines {
             blend: Some(wgpu::BlendState::ALPHA_BLENDING),
             write_mask: wgpu::ColorWrites::ALL,
         };
+        // The `shadows` override that `common.wgsl` reads, for every
+        // fragment shader made with that file: fixed here, so that with no
+        // shadows the shadow map's read is compiled out of the shader.
+        let shadows = [("shadows", graphics.shadows as u8 as f64)];
+        // The faces' pipelines draw the same instances with the same strip;
+        // they differ in the entry points, the depth test, the sides of a
+        // face culled, and the targets.
+        let faces = Recipe {
+            label: "lit",
+            module: &shader,
+            groups: &scene,
+            vertex: "lit_vertex",
+            instances: Some(FACES),
+            cull: Some(wgpu::Face::Back),
+            fragment: Some(("lit_fragment", format.into())),
+            constants: &shadows,
+            // reversed depth: nearer is greater (see `Camera::view_proj`)
+            depth: Some(depth(wgpu::CompareFunction::Greater, true)),
+            samples,
+        };
+        let lit = pipeline(device, faces.clone());
+        let shadow = pipeline(
+            device,
+            Recipe {
+                label: "shadow",
+                groups: &scene[..2],
+                vertex: "shadow_vertex",
+                fragment: None,
+                depth: Some(wgpu::DepthStencilState {
+                    // Pushes the map's depths back in proportion to a
+                    // face's slope to the sun, so a lit face does not
+                    // shadow itself in stripes.
+                    bias: wgpu::DepthBiasState { constant: 2, slope_scale: 2.0, clamp: 0.0 },
+                    ..depth(wgpu::CompareFunction::Less, true)
+                }),
+                samples: 1,
+                ..faces.clone()
+            },
+        );
+
+        // The ground: one triangle over the screen, with no instances and
+        // no tile. It is tested against the bricks' depths and writes its
+        // own, but from beneath, where it is seen through, none. It reads no
+        // tile, but its layout has the bricks' groups all the same. wgpu
+        // does not bind a group again for a pipeline of another layout that
+        // expects the group already bound at that number; but its DirectX 12
+        // backend places each group after those before it, so with no group
+        // 1 the ground looked for its shadow map where the bricks keep their
+        // tile buffer, and drawn after a brick it read that buffer as its
+        // shadow map (see `docs/renderer.md`).
+        let ground_shader = module(device, "ground", GROUND);
         let ground = [true, false].map(|writes| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some("ground"),
-                layout: Some(&ground_layout),
-                vertex: wgpu::VertexState {
+            pipeline(
+                device,
+                Recipe {
+                    label: "ground",
                     module: &ground_shader,
-                    entry_point: Some("ground_vertex"),
-                    compilation_options: Default::default(),
-                    buffers: &[],
+                    groups: &scene,
+                    vertex: "ground_vertex",
+                    instances: None,
+                    cull: None,
+                    fragment: Some(("ground_fragment", blended.clone())),
+                    depth: Some(depth(wgpu::CompareFunction::Greater, writes)),
+                    ..faces.clone()
                 },
-                primitive: Default::default(),
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: DEPTH,
-                    depth_write_enabled: Some(writes),
-                    depth_compare: Some(wgpu::CompareFunction::Greater),
-                    stencil: Default::default(),
-                    bias: Default::default(),
-                }),
-                multisample: wgpu::MultisampleState { count: samples, ..Default::default() },
-                fragment: Some(wgpu::FragmentState {
-                    module: &ground_shader,
-                    entry_point: Some("ground_fragment"),
-                    compilation_options: with_shadows(),
-                    targets: &[Some(blended.clone())],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
+            )
         });
 
         // Faces seen through, drawn after every solid face: tested against
@@ -281,117 +360,40 @@ impl Pipelines {
         // `Renderer::draw_seen_through` for the order).
         let see_through = [wgpu::Face::Front, wgpu::Face::Back].map(|culled| {
             pipeline(
-                "see through",
-                &[Some(&globals_layout), Some(&tile_layout), Some(&shadow_layout)],
-                "lit_vertex",
-                Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some("see_through_fragment"),
-                    compilation_options: with_shadows(),
-                    targets: &[Some(blended.clone())],
-                }),
-                (wgpu::CompareFunction::Greater, false),
-                culled,
-                Default::default(),
-                samples,
+                device,
+                Recipe {
+                    label: "see through",
+                    cull: Some(culled),
+                    fragment: Some(("see_through_fragment", blended.clone())),
+                    depth: Some(depth(wgpu::CompareFunction::Greater, false)),
+                    ..faces.clone()
+                },
             )
         });
         // The marks: lines and dots over the scene, tested against the
         // bricks' depths and writing none of their own, so that one mark
         // never hides another.
-        let marks_shader = module("marks", MARKS);
-        let marks_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("marks"),
-            bind_group_layouts: &[Some(&globals_layout)],
-            immediate_size: 0,
-        });
-        let marks = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("marks"),
-            layout: Some(&marks_layout),
-            vertex: wgpu::VertexState {
+        let marks_shader = module(device, "marks", MARKS);
+        let marks = pipeline(
+            device,
+            Recipe {
+                label: "marks",
                 module: &marks_shader,
-                entry_point: Some("mark_vertex"),
-                compilation_options: Default::default(),
-                buffers: &[Some(wgpu::VertexBufferLayout {
+                groups: &scene[..1],
+                vertex: "mark_vertex",
+                instances: Some(wgpu::VertexBufferLayout {
                     array_stride: MARK_BYTES,
                     step_mode: wgpu::VertexStepMode::Instance,
                     attributes: &wgpu::vertex_attr_array![
                         0 => Float32x4, 1 => Float32x4, 2 => Float32x4
                     ],
-                })],
+                }),
+                cull: None,
+                fragment: Some(("mark_fragment", blended)),
+                depth: Some(depth(wgpu::CompareFunction::Greater, false)),
+                ..faces.clone()
             },
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
-                ..Default::default()
-            },
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: DEPTH,
-                depth_write_enabled: Some(false),
-                depth_compare: Some(wgpu::CompareFunction::Greater),
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
-            multisample: wgpu::MultisampleState { count: samples, ..Default::default() },
-            fragment: Some(wgpu::FragmentState {
-                module: &marks_shader,
-                entry_point: Some("mark_fragment"),
-                compilation_options: with_shadows(),
-                targets: &[Some(blended)],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
-
-        // The upscale: the smaller scene, read pixel by pixel, and one
-        // triangle over the picture. Its shader is made alone: it has no
-        // use for the scene's globals, whose bindings its own would meet.
-        let upscale_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("upscale"),
-            source: wgpu::ShaderSource::Wgsl(include_str!("shaders/upscale.wgsl").into()),
-        });
-        let upscale_layout = layout(
-            "upscale",
-            &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                    view_dimension: wgpu::TextureViewDimension::D2,
-                    multisampled: false,
-                },
-                count: None,
-            }],
         );
-        let upscale_pipeline_layout =
-            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-                label: Some("upscale"),
-                bind_group_layouts: &[Some(&upscale_layout)],
-                immediate_size: 0,
-            });
-        let upscale = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("upscale"),
-            layout: Some(&upscale_pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &upscale_shader,
-                entry_point: Some("upscale_vertex"),
-                compilation_options: Default::default(),
-                buffers: &[],
-            },
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            fragment: Some(wgpu::FragmentState {
-                module: &upscale_shader,
-                entry_point: Some("upscale_fragment"),
-                compilation_options: wgpu::PipelineCompilationOptions {
-                    constants: &[("shrink", graphics.shrink as f64)],
-                    ..Default::default()
-                },
-                targets: &[Some(format.into())],
-            }),
-            multiview_mask: None,
-            cache: None,
-        });
 
         let globals = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("globals"),
@@ -404,23 +406,12 @@ impl Pipelines {
             layout: &globals_layout,
             entries: &[wgpu::BindGroupEntry { binding: 0, resource: globals.as_entire_binding() }],
         });
-        let shadow_view = device
-            .create_texture(&wgpu::TextureDescriptor {
-                label: Some("shadow map"),
-                size: wgpu::Extent3d {
-                    width: SHADOW_SIZE,
-                    height: SHADOW_SIZE,
-                    depth_or_array_layers: 1,
-                },
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: DEPTH,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
-                    | wgpu::TextureUsages::TEXTURE_BINDING,
-                view_formats: &[],
-            })
-            .create_view(&Default::default());
+        let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
+        // Without shadows the map is never drawn or read, but its group
+        // must still be bound: one texel, where the map would take 64 MiB.
+        let side = if graphics.shadows { SHADOW_SIZE } else { 1 };
+        let side = (side, side);
+        let shadow_view = crate::gpu::picture(device, "shadow map", side, DEPTH, 1, usage, &[]);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("shadow map"),
             mag_filter: wgpu::FilterMode::Linear,
@@ -442,24 +433,15 @@ impl Pipelines {
                 },
             ],
         });
+        let reflections = if samples > 1 { REFLECTIONS_SAMPLES } else { REFLECTIONS_ONE };
         let ssr = crate::ssr::Ssr::new(
             device,
-            if samples > 1 { REFLECTIONS_SAMPLES } else { REFLECTIONS_ONE },
-            format,
-            samples,
+            Recipe { module: &module(device, "reflections", reflections), ..faces },
             gpu.software(),
-            crate::ssr::Shared {
-                globals: &globals_layout,
-                tile: &tile_layout,
-                shadow: &shadow_layout,
-                shadows: graphics.shadows,
-            },
         );
         Pipelines {
             format,
             samples,
-            upscale,
-            upscale_layout,
             lit,
             see_through,
             shadow,
@@ -470,7 +452,7 @@ impl Pipelines {
             tile_layout,
             shadow_view,
             shadow_group,
-            post: crate::post::Post::new(device, format, samples),
+            post: crate::post::Post::new(device, format, samples, graphics.shrink),
             ssr,
         }
     }
@@ -496,6 +478,64 @@ mod tests {
             let line = format!("const MATERIAL_{name} = {number}u;");
             assert!(shader.contains(&line), "brick.wgsl lacks `{line}`");
         }
+    }
+
+    /// Where the renderer writes each field of a uniform is where the
+    /// shader's struct has it: the fields of `Globals` and `Tile`, in order,
+    /// each a vec4 or a mat4x4 of f32, against the offsets in [`super::at`].
+    #[test]
+    fn the_uniforms_are_written_where_the_shaders_read_them() {
+        use super::at::{globals, tile};
+        let fields = |source: &str, name: &str| -> Vec<(String, usize)> {
+            let start = source.find(&format!("struct {name} {{")).expect("the struct");
+            let body = &source[start..source[start..].find('}').unwrap() + start];
+            let mut at = 0;
+            let mut out = Vec::new();
+            for line in body.lines().skip(1).map(str::trim) {
+                let Some((field, kind)) = line.split_once(':') else { continue };
+                if field.starts_with("//") {
+                    continue;
+                }
+                out.push((field.trim().to_uppercase(), at));
+                at += match kind.trim().trim_end_matches(',') {
+                    "mat4x4<f32>" => 16,
+                    "vec4<f32>" => 4,
+                    other => panic!("{name}.{field} is a {other}: a vec4 or mat4x4 of f32 only"),
+                };
+            }
+            out.push(("ALL".into(), at));
+            out
+        };
+        let named = |pairs: &[(&str, usize)]| -> Vec<(String, usize)> {
+            pairs.iter().map(|&(name, at)| (name.to_string(), at)).collect()
+        };
+        assert_eq!(
+            fields(include_str!("shaders/common.wgsl"), "Globals"),
+            named(&[
+                ("VIEW_PROJ", globals::VIEW_PROJ),
+                ("SUN_PROJ", globals::SUN_PROJ),
+                ("TO_SUN", globals::TO_SUN),
+                ("FROM_CLIP", globals::FROM_CLIP),
+                ("EYE", globals::EYE),
+                ("GRID", globals::GRID),
+                ("LOOK", globals::LOOK),
+                ("SKY", globals::SKY),
+                ("ALL", globals::ALL),
+            ])
+        );
+        assert_eq!(
+            fields(include_str!("shaders/brick.wgsl"), "Tile"),
+            named(&[
+                ("MODEL", tile::MODEL),
+                ("GLOW", tile::GLOW),
+                ("ORIGIN", tile::ORIGIN),
+                ("PLANES", tile::PLANES),
+                ("SHADE_LOW", tile::SHADE_LOW),
+                ("SHADE_HIGH", tile::SHADE_HIGH),
+                ("ROWS", tile::ROWS),
+                ("ALL", tile::ALL),
+            ])
+        );
     }
 
     /// The reflections' shader draws the faces of the materials core's

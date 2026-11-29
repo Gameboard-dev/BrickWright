@@ -119,10 +119,6 @@ fn before_the_mirror() -> Camera {
 /// as far under the floor's top as the middle is over it.
 const MIRRORED: Vec3 = Vec3::new(0.0, 0.0, -3.0);
 
-fn reddish(rgb: [u8; 3]) -> bool {
-    rgb[0] as u32 > rgb[1] as u32 + 60 && rgb[0] as u32 > rgb[2] as u32 + 60
-}
-
 /// A metal floor at 0 mirrors a red cube where its reflection falls, and
 /// not once the cube is moved away; at 10 it reflects no picture at all.
 /// The same on Windows' software renderer, which takes fewer steps.
@@ -206,10 +202,10 @@ fn spread(colours: &[[u8; 3]]) -> u32 {
     light.iter().max().unwrap() - light.iter().min().unwrap()
 }
 
-/// A hologram's stripes are level: along a level line of a flat wall the
-/// colour stays the same, and up the wall it changes from stripe to gap.
+/// A hologram's bands are level: along a level line of a flat wall the
+/// colour stays the same, and up the wall it changes from band to gap.
 #[test]
-fn a_holograms_stripes_run_level() {
+fn a_holograms_bands_run_level() {
     let gpu = gpu();
     let picture = hologram_wall(5, 0.0, &gpu);
     // Off to the side of the red cube behind, which would show through.
@@ -218,14 +214,14 @@ fn a_holograms_stripes_run_level() {
     assert!(spread(&up) >= 40, "up the wall: {up:?}");
 }
 
-/// The stripes move with time, the same time draws the same picture, and
+/// The bands move with time, the same time draws the same picture, and
 /// time that has gone round the minute they repeat in draws it again.
 #[test]
-fn a_holograms_stripes_move_with_time_and_only_with_time() {
+fn a_holograms_bands_move_with_time_and_only_with_time() {
     let gpu = gpu();
     let at = |time| hologram_wall(5, time, &gpu);
     assert!(at(1.0) == at(1.0), "the same at the same time");
-    assert!(at(0.0) != at(2.0), "the stripes move");
+    assert!(at(0.0) != at(2.0), "the bands move");
     assert!(at(3.0) == at(3.0 + MOVES_EVERY), "time is taken round the minute");
     // Each stripe moves a whole number of times in the minute, so where it
     // starts again nothing jumps: a thousandth of a second before it, the

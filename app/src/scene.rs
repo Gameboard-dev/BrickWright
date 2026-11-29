@@ -123,9 +123,8 @@ pub const GLASS_SCENES: [&str; 12] = [
 ///   on a floor of Metallic at 2, behind a pane of Glass at 7.
 #[cfg(feature = "dev")]
 pub fn glass(subject: &str, bricks: usize) -> Vec<Brick> {
-    use crate::export::alpha;
     use brickwright_core::brick::{
-        GLASS, HOLOGRAM, MATERIALS, METALLIC, PLASTIC, TRANSLUCENT_PLASTIC,
+        alpha, GLASS, HOLOGRAM, MATERIALS, METALLIC, PLASTIC, TRANSLUCENT_PLASTIC,
     };
     let block = |min: [i32; 3], ext: [u16; 3], [r, g, b]: [u8; 3], material, level| Brick {
         min,
@@ -257,7 +256,7 @@ pub fn painted(mut bricks: Vec<Brick>, material: Option<Paint>) -> Vec<Brick> {
 #[cfg(feature = "dev")]
 pub fn paint((material, intensity, rgb): Paint, colour: [u8; 4]) -> (u8, [u8; 4]) {
     let [r, g, b] = rgb.unwrap_or([colour[0], colour[1], colour[2]]);
-    (material, [r, g, b, crate::export::alpha(intensity)])
+    (material, [r, g, b, brickwright_core::brick::alpha(intensity)])
 }
 
 /// A well-mixed number from two coordinates.

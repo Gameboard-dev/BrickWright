@@ -100,10 +100,6 @@ const MOUSE: [&str; 9] = [
     "wheel",
 ];
 
-/// The largest controls file read, in bytes: far more than the rows need.
-#[cfg(not(target_arch = "wasm32"))]
-const MOST_BYTES: u64 = 16 << 10;
-
 pub struct Controls {
     binds: [Bind; ROWS.len()],
     /// The row whose next key press is its new binding.
@@ -140,7 +136,7 @@ fn written(bind: Bind) -> String {
 
 /// A binding from text written by [`written`]. Escape is no binding: it is
 /// the key that leaves the menu.
-#[cfg(any(not(target_arch = "wasm32"), test))]
+#[cfg(not(target_arch = "wasm32"))]
 fn read(text: &str) -> Option<Bind> {
     let (ctrl, rest) = text.strip_prefix("Ctrl+").map_or((false, text), |rest| (true, rest));
     let (shift, rest) = rest.strip_prefix("Shift+").map_or((false, rest), |rest| (true, rest));
@@ -209,39 +205,6 @@ impl Controls {
             self.binds[other] = if ROWS[other].held { plain(old.key) } else { old };
         }
         self.binds[at] = bind;
-    }
-
-    /// The bindings as JSON: each row's key with its binding.
-    #[cfg(any(not(target_arch = "wasm32"), test))]
-    fn to_json(&self) -> serde_json::Value {
-        let rows =
-            ROWS.iter().zip(self.binds).map(|(row, bind)| (row.key.into(), written(bind).into()));
-        serde_json::Value::Object(rows.collect())
-    }
-
-    /// Takes bindings from a saved file's text, or says what is wrong with
-    /// it and takes none.
-    #[cfg(any(not(target_arch = "wasm32"), test))]
-    fn take(&mut self, text: &str) -> Result<(), String> {
-        let value: serde_json::Value =
-            serde_json::from_str(text).map_err(|e| text::words!("files", "not_json", why = e))?;
-        let known: Vec<&str> = ROWS.iter().map(|row| row.key).collect();
-        let object = crate::saves::keys(&value, &text::words!("files", "the_file"), &known)?;
-        let mut binds = self.binds;
-        for (at, row) in ROWS.iter().enumerate() {
-            let Some(value) = object.get(row.key) else { continue };
-            let bind =
-                value.as_str().and_then(read).filter(|bind| !row.held || *bind == plain(bind.key));
-            binds[at] = bind.ok_or_else(|| {
-                let usual = written(row.usual);
-                text::words!("files", "not_a_key", row = row.key, usual = usual)
-            })?;
-        }
-        if (0..ROWS.len()).any(|a| (0..a).any(|b| binds[a] == binds[b])) {
-            return Err(text::words!("files", "one_key_twice"));
-        }
-        self.binds = binds;
-        Ok(())
     }
 
     /// The controls menu, in the middle of the window. `open` is set false
@@ -320,14 +283,7 @@ impl Controls {
     fn keep(&self) {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(file) = &self.file {
-            let text = serde_json::to_string_pretty(&self.to_json()).expect("bindings are JSON");
-            if let Err(e) = crate::places::write_kept(file, &text) {
-                let file = file.display();
-                crate::log(
-                    "warn",
-                    &text::words!("files", "controls_unwritten", file = file, why = e),
-                );
-            }
+            crate::places::keep(self, file);
         }
     }
 
@@ -336,26 +292,59 @@ impl Controls {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn load() -> Controls {
         let mut controls = Controls::default();
-        let Some(file) = crate::places::data().map(|data| data.join("controls.json")) else {
-            return controls;
-        };
-        if let Some(text) = crate::places::read_kept(&file, MOST_BYTES) {
-            if let Err(why) = text.and_then(|text| controls.take(&text)) {
-                let file = file.display();
-                crate::log(
-                    "warn",
-                    &text::words!("files", "controls_unused", file = file, why = why),
-                );
-            }
-        }
-        controls.file = Some(file);
+        controls.file = crate::places::load(&mut controls);
         controls
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl crate::places::Kept for Controls {
+    const FILE: &'static str = "controls.json";
+    /// Far more than the rows need.
+    const MOST_BYTES: u64 = 16 << 10;
+
+    /// Each row's key with its binding.
+    fn to_json(&self) -> serde_json::Value {
+        let rows =
+            ROWS.iter().zip(self.binds).map(|(row, bind)| (row.key.into(), written(bind).into()));
+        serde_json::Value::Object(rows.collect())
+    }
+
+    fn take(&mut self, text: &str) -> Result<(), String> {
+        let value: serde_json::Value =
+            serde_json::from_str(text).map_err(|e| text::words!("files", "not_json", why = e))?;
+        let known: Vec<&str> = ROWS.iter().map(|row| row.key).collect();
+        let object = crate::saves::keys(&value, &text::words!("files", "the_file"), &known)?;
+        let mut binds = self.binds;
+        for (at, row) in ROWS.iter().enumerate() {
+            let Some(value) = object.get(row.key) else { continue };
+            let bind =
+                value.as_str().and_then(read).filter(|bind| !row.held || *bind == plain(bind.key));
+            binds[at] = bind.ok_or_else(|| {
+                let usual = written(row.usual);
+                text::words!("files", "not_a_key", row = row.key, usual = usual)
+            })?;
+        }
+        if (0..ROWS.len()).any(|a| (0..a).any(|b| binds[a] == binds[b])) {
+            return Err(text::words!("files", "one_key_twice"));
+        }
+        self.binds = binds;
+        Ok(())
+    }
+
+    fn unused(file: &dyn std::fmt::Display, why: &dyn std::fmt::Display) -> String {
+        text::words!("files", "controls_unused", file = file, why = why)
+    }
+
+    fn unwritten(file: &dyn std::fmt::Display, why: &dyn std::fmt::Display) -> String {
+        text::words!("files", "controls_unwritten", file = file, why = why)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::places::Kept;
 
     /// Words name a control's key as it is set now, once the controls have
     /// published their bindings.

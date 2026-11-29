@@ -451,11 +451,11 @@ pub fn given_up(gpu: &Gpu, renderer: &Renderer) -> Vec<String> {
         })
         .collect();
     // Drawing in software says it all: the DirectX notice is not needed too.
-    if gpu.fallbacks.contains(&Fallback::Software) {
+    if gpu.software() {
         words.retain(|w| *w != crate::text::notice("directx"));
     }
     // Drawing in software leaves edges jagged too, and says so already.
-    if !renderer.smooth() && !gpu.fallbacks.contains(&Fallback::Software) {
+    if !renderer.smooth() && !gpu.software() {
         words.push(crate::text::notice("unsmoothed"));
     }
     words

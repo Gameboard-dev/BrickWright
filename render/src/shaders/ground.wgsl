@@ -9,12 +9,11 @@
 // `pipelines.rs`), so that marks on what stands above it still show.
 //
 // `common.wgsl` is put before this file: the globals, the lights and the
-// shadow map.
+// shadow map; then `screen.wgsl`, the triangle over the screen.
 
-// The ground's colour, in linear light, and the sky's, which the ground
-// fades into far away so that the horizon is soft.
+// The ground's colour, in linear light. Far away it fades into the sky's
+// (`globals.sky`), so that the horizon is soft.
 const GROUND = vec3<f32>(0.20, 0.21, 0.23);
-const SKY = vec3<f32>(0.42, 0.60, 0.85);
 // How far away the ground has faded half way to the sky, in microbricks.
 const HAZE = 6000.0;
 // The lines of the grid: how dark, how wide in pixels, and how many cells
@@ -34,9 +33,7 @@ struct Sight {
 
 @vertex
 fn ground_vertex(@builtin(vertex_index) vertex: u32) -> Sight {
-    // One triangle that covers the screen: corners at (-1, -1), (3, -1)
-    // and (-1, 3).
-    let corner = vec2<f32>(f32(vertex & 1u), f32(vertex >> 1u)) * 4.0 - 1.0;
+    let corner = screen_corner(vertex);
     var out: Sight;
     out.position = vec4<f32>(corner, 0.5, 1.0);
     out.screen = corner;
@@ -74,9 +71,7 @@ fn ground_fragment(in: Sight) -> Seen {
 
     // Lit as a matt face that looks up, or down when seen from beneath.
     let normal = vec3<f32>(0.0, 0.0, sign(globals.eye.z));
-    let sun = max(dot(normal, globals.to_sun.xyz), 0.0) * sunlight_or_open(at, normal);
-    let fill = max(dot(normal, TO_FILL), 0.0);
-    var lit = GROUND * ((SUN * sun + FILL * fill) / 3.14159 + AMBIENT);
+    var lit = GROUND * matt(normal, sunlight_or_open(at, normal));
 
     let cell = globals.grid.x;
     if (cell > 0.0) {
@@ -88,7 +83,7 @@ fn ground_fragment(in: Sight) -> Seen {
     var out: Seen;
     let haze = along / (along + HAZE);
     let opaque = select(1.0, BENEATH, globals.eye.z < 0.0);
-    out.colour = vec4<f32>(mix(tone_map(lit), SKY, haze), opaque);
+    out.colour = vec4<f32>(mix(tone_map(lit), globals.sky.rgb, haze), opaque);
     let clip = globals.view_proj * vec4<f32>(at, 1.0);
     out.depth = clip.z / clip.w;
     return out;

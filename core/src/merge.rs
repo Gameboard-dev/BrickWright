@@ -5,9 +5,10 @@
 //! side, their boxes match across that side, and the shape is the same all
 //! the way along (a cube along any axis; a ramp along its length, never down
 //! its slope). Fewer bricks are never bought with a changed outline.
-//! [`digest`] is the check: it is equal before and after.
+//! `digest`, which the tests use, is the check: it is equal before and
+//! after.
 
-use crate::shape::{shape, Mask};
+use crate::shape::Mask;
 use crate::Brick;
 
 /// The game's longest brick along any axis, in microbricks.
@@ -22,7 +23,7 @@ pub fn merge(bricks: Vec<Brick>) -> Vec<Brick> {
 /// could join are next to each other, then runs are joined in one sweep:
 /// n log n for n bricks, whatever their arrangement.
 pub fn along(mut bricks: Vec<Brick>, axis: usize) -> Vec<Brick> {
-    let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
+    let (a, b) = crate::shape::across(axis);
     // Everything but the place and length along `axis`, then the place.
     let key = |k: &Brick| {
         (k.shape, k.colour, k.material, k.min[a], k.min[b], k.ext[a], k.ext[b], k.min[axis])
@@ -60,12 +61,13 @@ fn same_along(mask: Mask, axis: usize) -> bool {
 /// each cell's samples are mixed into the sum with its place. Two brick
 /// lists with the same digest fill the same cells in the same way.
 ///
-/// It visits every cell, so it costs the solid's volume. It is for tests
-/// and checks, not for every build.
-pub fn digest(bricks: &[Brick]) -> u64 {
+/// It visits every cell, so it costs the solid's volume: it is for the
+/// tests, and not built into the program.
+#[cfg(test)]
+pub(crate) fn digest(bricks: &[Brick]) -> u64 {
     let mut sum = 0u64;
     for brick in bricks {
-        let Some(shape) = shape(brick.shape) else { continue };
+        let Some(shape) = crate::shape::shape(brick.shape) else { continue };
         // In quarters of a cell, so that the samples, at a quarter and three
         // quarters across each cell, are whole numbers.
         let ext = brick.ext.map(|e| 4 * e as i64);
@@ -93,6 +95,7 @@ pub fn digest(bricks: &[Brick]) -> u64 {
 
 /// Mixes a cell's place and samples into one well-spread number.
 /// https://xorshift.di.unimi.it/splitmix64.c
+#[cfg(test)]
 fn mix(place: [u64; 3], bits: u64) -> u64 {
     let mut h = bits;
     for v in place {

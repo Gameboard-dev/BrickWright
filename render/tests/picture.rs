@@ -229,11 +229,6 @@ fn seen_along_y(gpu: &Gpu, bricks: &[Brick], from: f32) -> [u8; 3] {
     pixel(&picture, SIZE.0 / 2, SIZE.1 / 2)
 }
 
-/// How much redder than the rest a pixel is.
-fn redness(rgb: [u8; 3]) -> i32 {
-    rgb[0] as i32 - (rgb[1] as i32 + rgb[2] as i32) / 2
-}
-
 /// A red cube with a pale pane before it, in front as seen from -y.
 fn pane_over_red(material: u8, level: u8) -> [Brick; 2] {
     let red = cube([-6, 10, 4], [12, 12, 12], [210, 30, 30]);

@@ -18,6 +18,7 @@ use crate::editor::Build;
 use brdb::assets::materials::{GLASS, GLOW, HOLOGRAM, METALLIC, PLASTIC, TRANSLUCENT_PLASTIC};
 use brdb::pending::BrPendingFs;
 use brdb::{BString, BrickSize, BrickType, Direction, Entity, Position, Rotation, World};
+use brickwright_core::brick::intensity;
 use brickwright_core::shape::{shape, Kind, ORIENTATIONS};
 use brickwright_core::Brick;
 
@@ -106,22 +107,9 @@ pub fn slider(material: u8) -> Option<&'static str> {
     MATERIALS.get(material as usize).and_then(|material| material.1)
 }
 
-/// The game's intensity runs from 0 to this.
-pub const MOST_INTENSE: u8 = 10;
 /// The intensity the game gives a material that is told none, and a
 /// form whose material is first given one.
 pub const USUAL: u8 = 5;
-
-/// A form's intensity is kept in its colour's alpha: 255 is none, which is
-/// glass not seen through at all, and 0 is the most. So the intensity is
-/// the alpha's distance from 255 in tenths, rounded, and back.
-pub fn intensity(alpha: u8) -> u8 {
-    (((255 - alpha as u32) * MOST_INTENSE as u32 + 127) / 255) as u8
-}
-
-pub fn alpha(intensity: u8) -> u8 {
-    255 - ((intensity.min(MOST_INTENSE) as u32 * 255 + 5) / MOST_INTENSE as u32) as u8
-}
 
 /// One brick as the game's, `raise` units higher.
 fn game_brick(brick: &Brick, raise: i32) -> Result<brdb::Brick, String> {
@@ -262,6 +250,7 @@ fn pieces(bricks: Vec<brdb::Brick>, shift: i32, most: usize) -> Vec<Vec<brdb::Br
 mod tests {
     use super::*;
     use brdb::{Brz, IntoReader};
+    use brickwright_core::brick::{alpha, MOST_INTENSE};
     use brickwright_core::form::{Circle, Cube, Form, UNPAINTED};
 
     /// Every brick of a prefab's file on the given grid: its centre in
@@ -372,8 +361,6 @@ mod tests {
             .map(|m| MATERIALS[m].0)
             .collect();
         assert_eq!(through, [&GLASS, &TRANSLUCENT_PLASTIC]);
-        // Every transparency comes back as it was set.
-        assert!((0..=MOST_INTENSE).all(|level| intensity(alpha(level)) == level));
         assert!(slider(glass).is_some() && slider(0).is_none());
         let names: Vec<String> =
             MATERIALS.iter().map(|material| material_name(material.0)).collect();

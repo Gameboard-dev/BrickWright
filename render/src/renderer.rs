@@ -15,7 +15,7 @@
 //! solid ones from back to front (see [`Renderer::draw_seen_through`]).
 
 use crate::camera::out_of_view;
-use crate::pipelines::{Pipelines, DEPTH, GLOBALS, TILE_BYTES};
+use crate::pipelines::{at, Pipelines, DEPTH, TILE_BYTES};
 use crate::tiles::{tiles, ALL_GROUPS, GROUPS};
 use crate::{Allowed, Graphics};
 use crate::{Camera, Gpu, Sun};
@@ -35,11 +35,10 @@ const SKY: wgpu::Color = wgpu::Color { r: 0.42, g: 0.60, b: 0.85, a: 1.0 };
 pub type Mark = [f32; 12];
 
 /// A line from `from` to `to` in the world, `width` pixels wide, of a
-/// colour as a screen shows it.
+/// colour as a screen shows it. The shader takes the colour into linear
+/// light as it takes a brick's (see `shaders/marks.wgsl`).
 pub fn line(from: Vec3, to: Vec3, width: f32, colour: [u8; 3]) -> Mark {
-    // The picture is worked out in linear light.
-    // https://en.wikipedia.org/wiki/SRGB#Transfer_function_(%22gamma%22)
-    let [r, g, b] = colour.map(|c| (c as f32 / 255.0).powf(2.2));
+    let [r, g, b] = colour.map(|c| c as f32 / 255.0);
     [from.x, from.y, from.z, width / 2.0, to.x, to.y, to.z, 0.0, r, g, b, 1.0]
 }
 
@@ -143,6 +142,10 @@ const SOLID: u16 = (1 << GROUPS) - 1;
 
 struct Set {
     model: Mat4,
+    /// The world back to the set's frame: `model`'s inverse, kept, as
+    /// every pass asks it of every tile to find the sides that face the
+    /// camera or the sun.
+    inverse: Mat4,
     /// How much the set glows white, from 0 to 1.
     glow: f32,
     /// Which of two surfaces in one plane is drawn in front: the set of
@@ -155,10 +158,9 @@ struct Set {
 }
 
 /// What the picture is drawn into before it is averaged into the target:
-/// colour and depth with the samples a pixel `Graphics` says, or with one sample
-/// depth alone, the colour being drawn into the target itself; remade when
-/// the size
-/// changes.
+/// colour and depth with the samples a pixel `Graphics` says, or with one
+/// sample depth alone, the colour being drawn into the target itself;
+/// remade when the size changes.
 struct Targets {
     /// The size of the picture asked for.
     size: (u32, u32),
@@ -171,7 +173,7 @@ struct Targets {
     depth: wgpu::TextureView,
     /// What the passes drawn from the finished picture draw into and read,
     /// made the first time one is drawn (see `post.rs`).
-    post: Option<crate::post::Pictures>,
+    post: Option<crate::post::Picture>,
     /// Whether `depth` can be read as a texture, as reflections read it.
     readable: bool,
     /// What reflections are traced into (see `ssr.rs`), made the first
@@ -214,9 +216,18 @@ pub struct Renderer {
     /// Whether tiles out of view and sides facing away are skipped. Always
     /// on; the tests turn it off to check that skipping changes no pixel.
     pub skip_unseen: bool,
-    /// Set when the sets changed: the slots and the shadow map are remade
-    /// at the next frame.
-    stale: bool,
+    /// Set when the tiles' uniforms must be written again at the next
+    /// frame: a set was given, moved, cut, made to glow or put on another
+    /// layer.
+    slots_stale: bool,
+    /// Set when what casts shadows changed: a set was given, moved or
+    /// removed. The shadow map and the box round everything are remade at
+    /// the next frame. A change of glow, slice or layer leaves both: a
+    /// 4096-texel map is not drawn again for a form the pointer is on.
+    shadows_stale: bool,
+    /// The box round everything ([`Renderer::bounds`]), as it was when
+    /// the sets last changed, which the sun's view is fitted to.
+    held_bounds: Option<(Vec3, Vec3)>,
     /// What is behind everything: the sky's colour, unless another is
     /// given, as amounts of light.
     pub sky: wgpu::Color,
@@ -256,7 +267,9 @@ impl Renderer {
             sets: BTreeMap::new(),
             sun: Sun::default(),
             skip_unseen: true,
-            stale: true,
+            slots_stale: true,
+            shadows_stale: true,
+            held_bounds: None,
             sky: SKY,
             ground: true,
             grid: 0.0,
@@ -303,8 +316,9 @@ impl Renderer {
         let kept = |set: &Set| (set.glow, set.layer, set.slice);
         let (glow, layer, slice) = self.sets.get(&id).map_or(Default::default(), kept);
         let materials = tiles.iter().fold(0, |bits, tile| bits | tile.materials);
-        self.sets.insert(id, Set { model, glow, layer, slice, tiles, materials });
-        self.stale = true;
+        let inverse = model.inverse();
+        self.sets.insert(id, Set { model, inverse, glow, layer, slice, tiles, materials });
+        (self.slots_stale, self.shadows_stale) = (true, true);
         faces
     }
 
@@ -314,7 +328,7 @@ impl Renderer {
     pub fn set_layer(&mut self, id: u32, layer: u32) {
         if let Some(set) = self.sets.get_mut(&id).filter(|set| set.layer != layer as f32) {
             set.layer = layer as f32;
-            self.stale = true;
+            self.slots_stale = true;
         }
     }
 
@@ -323,7 +337,7 @@ impl Renderer {
     pub fn set_glow(&mut self, id: u32, glow: f32) {
         if let Some(set) = self.sets.get_mut(&id).filter(|set| set.glow != glow) {
             set.glow = glow;
-            self.stale = true;
+            self.slots_stale = true;
         }
     }
 
@@ -332,7 +346,7 @@ impl Renderer {
     pub fn set_slice(&mut self, id: u32, slice: Slice) {
         if let Some(set) = self.sets.get_mut(&id).filter(|set| set.slice != slice) {
             set.slice = slice;
-            self.stale = true;
+            self.slots_stale = true;
         }
     }
 
@@ -354,20 +368,23 @@ impl Renderer {
         if graphics != self.graphics {
             self.fixed = Pipelines::new(gpu, self.fixed.format, graphics);
             self.graphics = graphics;
-            (self.targets, self.slots, self.stale) = (None, None, true);
+            (self.targets, self.slots) = (None, None);
+            (self.slots_stale, self.shadows_stale) = (true, true);
         }
     }
 
     /// Moves or turns set `id` without giving its bricks again.
     pub fn set_model(&mut self, id: u32, model: Mat4) {
         if let Some(set) = self.sets.get_mut(&id) {
-            set.model = model;
-            self.stale = true;
+            (set.model, set.inverse) = (model, model.inverse());
+            (self.slots_stale, self.shadows_stale) = (true, true);
         }
     }
 
     pub fn remove(&mut self, id: u32) {
-        self.stale |= self.sets.remove(&id).is_some();
+        if self.sets.remove(&id).is_some() {
+            (self.slots_stale, self.shadows_stale) = (true, true);
+        }
     }
 
     /// The box round everything, in the world. `None` when there is nothing.
@@ -423,9 +440,10 @@ impl Renderer {
         }
         let mut bytes = vec![0u8; count * self.stride as usize];
         self.each_tile(|slot, set, tile| {
+            use at::tile::*;
+            let mut numbers = [0f32; ALL];
             let model = set.model * Mat4::from_translation(tile.origin);
-            let at = (slot * self.stride) as usize;
-            bytes[at..at + 64].copy_from_slice(bytemuck::cast_slice(&model.to_cols_array()));
+            numbers[MODEL..MODEL + 16].copy_from_slice(&model.to_cols_array());
             let slice = &set.slice;
             let planes = slice.planes.map(|plane| plane.unwrap_or(NO_PLANE));
             let (low, high, shaded) = match slice.shade {
@@ -436,13 +454,14 @@ impl Renderer {
             let rows = slice.rows.map_or([-1.0, 0.0, 1.0, 1.0], |rows| {
                 [rows.axis as f32, rows.low, rows.size, rows.parts as f32]
             });
-            let o = tile.origin;
-            let rest: [f32; 24] = [
-                set.glow, set.layer, 0.0, 0.0, o.x, o.y, o.z, 0.0, planes[0], planes[1], planes[2],
-                0.0, low.x, low.y, low.z, 0.0, high.x, high.y, high.z, shaded, rows[0], rows[1],
-                rows[2], rows[3],
-            ];
-            bytes[at + 64..at + 160].copy_from_slice(bytemuck::cast_slice(&rest));
+            numbers[GLOW..GLOW + 2].copy_from_slice(&[set.glow, set.layer]);
+            numbers[ORIGIN..ORIGIN + 3].copy_from_slice(&tile.origin.to_array());
+            numbers[PLANES..PLANES + 3].copy_from_slice(&planes);
+            numbers[SHADE_LOW..SHADE_LOW + 3].copy_from_slice(&low.to_array());
+            numbers[SHADE_HIGH..SHADE_HIGH + 4].copy_from_slice(&high.extend(shaded).to_array());
+            numbers[ROWS..ROWS + 4].copy_from_slice(&rows);
+            let at = (slot * self.stride) as usize;
+            bytes[at..at + 4 * ALL].copy_from_slice(bytemuck::cast_slice(&numbers));
         });
         gpu.queue.write_buffer(&self.slots.as_ref().expect("made above").buffer, 0, &bytes);
     }
@@ -506,7 +525,7 @@ impl Renderer {
         // A side looking down an axis can be seen only from beyond it:
         // the low sides from below the tile's high edge, the high sides
         // from above its low edge.
-        let eye = set.model.inverse().transform_point3(eye);
+        let eye = set.inverse.transform_point3(eye);
         facing([0, 1, 2].map(|a| (eye[a] < tile.high[a], eye[a] > tile.low[a])))
     }
 
@@ -536,7 +555,7 @@ impl Renderer {
     /// so sorting tiles costs a sort of a few numbers a frame and sends
     /// nothing again, where sorting bricks would mean writing faces anew
     /// at every move of the camera. A tile is also small, 64 microbricks,
-    /// so two forms of glass side by side are in order to that size.
+    /// so two see-through forms side by side are in order to that size.
     fn seen_through_order(&self, camera: &Camera, view_proj: Mat4) -> Vec<(u64, &Tile, Vec3)> {
         let mut order: Vec<(f32, u64, &Tile, Vec3)> = Vec::new();
         self.each_tile(|slot, set, tile| {
@@ -545,7 +564,7 @@ impl Renderer {
                 return;
             }
             let middle = set.model.transform_point3((low + high) / 2.0);
-            let eye = set.model.inverse().transform_point3(camera.eye);
+            let eye = set.inverse.transform_point3(camera.eye);
             order.push((middle.distance_squared(camera.eye), slot, tile, eye));
         });
         // Farthest first; ties in a fixed order, so that a frame drawn
@@ -567,7 +586,7 @@ impl Renderer {
     /// that form is right from any side. Bricks within one tile that are
     /// in front of one another, or a form that is hollow towards the eye,
     /// can be wrong where their faces overlap, which the game can show too.
-    /// Without the two draws, a box of glass would show its far wall in
+    /// Without the two draws, a see-through box would show its far wall in
     /// front of its near one from half the ways it is seen.
     fn draw_seen_through(
         &self,
@@ -604,9 +623,9 @@ impl Renderer {
     /// faces and the ground; where a metal face is in view, its reflections
     /// traced and drawn over a copy of that picture; then what goes over
     /// everything solid, the faces seen through and the marks. The faces
-    /// seen through come after the reflections, so a metal face in front of
-    /// glass is drawn under it and never covers it; and as they write no
-    /// depth, metal does not mirror them either.
+    /// seen through come after the reflections, so a metal face behind a
+    /// see-through one is drawn under it and never covers it; and as they
+    /// write no depth, metal does not mirror them either.
     pub fn draw(
         &mut self,
         gpu: &Gpu,
@@ -615,27 +634,37 @@ impl Renderer {
         size: (u32, u32),
         camera: &Camera,
     ) -> Drawn {
-        let remake_shadows = std::mem::take(&mut self.stale);
-        if remake_shadows {
+        if std::mem::take(&mut self.slots_stale) {
             self.fill_slots(gpu);
         }
-        let (low, high) = self.bounds().unwrap_or((Vec3::ZERO, Vec3::ONE));
+        let remake_shadows = std::mem::take(&mut self.shadows_stale);
+        if remake_shadows {
+            self.held_bounds = self.bounds();
+        }
+        let (low, high) = self.held_bounds.unwrap_or((Vec3::ZERO, Vec3::ONE));
         let view_proj = camera.view_proj(size.0 as f32 / size.1.max(1) as f32);
         // The ground under the bricks is shadowed too, so the shadow map
         // takes it in.
         let low = low.min(Vec3::new(low.x, low.y, 0.0));
-        let mut globals = [0f32; GLOBALS];
-        globals[..16].copy_from_slice(&view_proj.to_cols_array());
-        globals[16..32].copy_from_slice(&self.sun.proj(low, high).to_cols_array());
-        globals[32..35].copy_from_slice(&self.sun.to_sun.to_array());
-        globals[36..52].copy_from_slice(&view_proj.inverse().to_cols_array());
-        globals[52..55].copy_from_slice(&camera.eye.to_array());
-        globals[56] = self.grid;
-        // The scene's own size: the picture's, or smaller in software.
+        // The scene's own size: the picture's, or smaller as `shrink` says.
         let inner = shrunk(size, self.graphics.shrink);
-        (globals[57], globals[58]) = (inner.0 as f32, inner.1 as f32);
-        // The share of the minute the moving looks repeat in.
-        globals[60] = self.time.rem_euclid(MOVES_EVERY) / MOVES_EVERY;
+        let mut globals = [0f32; at::globals::ALL];
+        {
+            use at::globals::*;
+            globals[VIEW_PROJ..VIEW_PROJ + 16].copy_from_slice(&view_proj.to_cols_array());
+            let sun_proj = self.sun.proj(low, high).to_cols_array();
+            globals[SUN_PROJ..SUN_PROJ + 16].copy_from_slice(&sun_proj);
+            globals[TO_SUN..TO_SUN + 3].copy_from_slice(&self.sun.to_sun.to_array());
+            let from_clip = view_proj.inverse().to_cols_array();
+            globals[FROM_CLIP..FROM_CLIP + 16].copy_from_slice(&from_clip);
+            globals[EYE..EYE + 3].copy_from_slice(&camera.eye.to_array());
+            let grid = [self.grid, inner.0 as f32, inner.1 as f32, 0.0];
+            globals[GRID..GRID + 4].copy_from_slice(&grid);
+            // The share of the minute the moving looks repeat in.
+            globals[LOOK] = self.time.rem_euclid(MOVES_EVERY) / MOVES_EVERY;
+            let sky = [self.sky.r, self.sky.g, self.sky.b, self.sky.a].map(|c| c as f32);
+            globals[SKY..SKY + 4].copy_from_slice(&sky);
+        }
         let eye = camera.eye;
         let reflecting = brick::having(|look| look.reflects);
         let reflect = self.in_view(reflecting, view_proj, eye);
@@ -670,7 +699,7 @@ impl Renderer {
             let to_sun = self.sun.to_sun;
             self.draw_tiles(&mut pass, |set, _| {
                 // Only the sides that face the sun can be lit or cast.
-                let d = set.model.inverse().transform_vector3(to_sun);
+                let d = set.inverse.transform_vector3(to_sun);
                 facing([d.x, d.y, d.z].map(|v| (v < 0.0, v > 0.0)))
             });
         }
@@ -684,21 +713,7 @@ impl Renderer {
             // averaged into `target`, which smooths the edges of bricks; or
             // in software, into a smaller scene that is then stretched.
             let view = |label, format, samples, usage| {
-                let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
-                    label: Some(label),
-                    size: wgpu::Extent3d {
-                        width: inner.0,
-                        height: inner.1,
-                        depth_or_array_layers: 1,
-                    },
-                    mip_level_count: 1,
-                    sample_count: samples,
-                    dimension: wgpu::TextureDimension::D2,
-                    format,
-                    usage,
-                    view_formats: &[],
-                });
-                texture.create_view(&Default::default())
+                crate::gpu::picture(&gpu.device, label, inner, format, samples, usage, &[])
             };
             let drawn = wgpu::TextureUsages::RENDER_ATTACHMENT;
             let samples = self.fixed.samples;
@@ -706,14 +721,7 @@ impl Renderer {
             let smaller = (inner != size).then(|| {
                 let usage = drawn | wgpu::TextureUsages::TEXTURE_BINDING;
                 let scene = view("smaller scene", self.fixed.format, 1, usage);
-                let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("upscale"),
-                    layout: &self.fixed.upscale_layout,
-                    entries: &[wgpu::BindGroupEntry {
-                        binding: 0,
-                        resource: wgpu::BindingResource::TextureView(&scene),
-                    }],
-                });
+                let group = self.fixed.post.source(&gpu.device, &scene);
                 (scene, group)
             });
             let readable = reflect;
@@ -738,10 +746,10 @@ impl Renderer {
             (targets.post, targets.traced) = (None, None);
         }
         if reflect && targets.post.is_none() {
-            targets.post = Some(self.fixed.post.pictures(&gpu.device, self.fixed.format, inner));
+            targets.post = Some(self.fixed.post.picture(&gpu.device, self.fixed.format, inner));
         }
         if reflect && targets.traced.is_none() {
-            let picture = &targets.post.as_ref().expect("made above").picture;
+            let picture = &targets.post.as_ref().expect("made above").view;
             let traced = self.fixed.ssr.traced(&gpu.device, picture, &targets.depth, inner);
             targets.traced = Some(traced);
         }
@@ -750,8 +758,8 @@ impl Renderer {
         let scene = targets.smaller.as_ref().map_or(target, |(scene, _)| scene);
         // Where the solid faces are drawn: there, or first into a picture
         // that the reflections are drawn from.
-        let pictures = targets.post.as_ref().filter(|_| reflect);
-        let solid_into = pictures.map_or(scene, |pictures| &pictures.picture);
+        let picture = targets.post.as_ref().filter(|_| reflect);
+        let solid_into = picture.map_or(scene, |picture| &picture.view);
         // A pass into the scene, through the samples where there are some.
         // Only the averaged picture is kept unless `keep` says the samples
         // are drawn over afterwards.
@@ -825,11 +833,11 @@ impl Renderer {
             through
         };
         let mut through = Drawn::default();
-        if pictures.is_none() {
+        if picture.is_none() {
             through = draw_over(&mut pass);
         }
         drop(pass);
-        if let Some(pictures) = pictures {
+        if let Some(picture) = picture {
             // Only faces that reflect, in view, are drawn again.
             let sides = |set: &Set, tile: &Tile| match tile.materials & reflecting {
                 0 => 0,
@@ -845,7 +853,7 @@ impl Renderer {
                 color_attachments: &[Some(into_scene(wgpu::LoadOp::Clear(self.sky), over))],
                 ..Default::default()
             });
-            self.fixed.post.copy(&mut pass, pictures);
+            self.fixed.post.copy(&mut pass, picture);
             pass.set_pipeline(&ssr.shade);
             pass.set_bind_group(2, &self.fixed.shadow_group, &[]);
             pass.set_bind_group(3, &traced.shade_group, &[]);
@@ -883,9 +891,7 @@ impl Renderer {
                 })],
                 ..Default::default()
             });
-            pass.set_pipeline(&self.fixed.upscale);
-            pass.set_bind_group(0, group, &[]);
-            pass.draw(0..3, 0..1);
+            self.fixed.post.upscale(&mut pass, group);
         }
         solid + through
     }
@@ -903,203 +909,14 @@ fn facing(axes: [(bool, bool); 3]) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Camera, Offscreen};
-
-    const SIZE: (u32, u32) = (160, 120);
-
-    /// A picture of a red cube in the middle of the view, drawn with
-    /// `samples` samples a pixel, as rows of RGBA.
-    fn red_cube(gpu: &Gpu, samples: u32) -> Vec<u8> {
-        red_cube_shrunk(gpu, samples, 1)
-    }
-
-    /// The same, with the scene drawn `shrink` times smaller each way and
-    /// stretched over the picture.
-    fn red_cube_shrunk(gpu: &Gpu, samples: u32, shrink: u32) -> Vec<u8> {
-        let graphics = Graphics { samples, shrink, shadows: true };
-        let mut renderer = Renderer::with(gpu, Offscreen::FORMAT, graphics);
-        let brick = Brick {
-            min: [-5; 3],
-            ext: [10; 3],
-            shape: 0xff,
-            material: 0,
-            colour: [220, 20, 20, 255],
-        };
-        renderer.set_bricks(gpu, 0, &[brick], &Seen::every_side(&[brick]), Mat4::IDENTITY);
-        let target = Offscreen::new(gpu, SIZE);
-        let mut encoder = gpu.device.create_command_encoder(&Default::default());
-        let camera = Camera::orbit(Vec3::ZERO, 0.5, 0.4, 40.0);
-        renderer.draw(gpu, &mut encoder, &target.view, SIZE, &camera);
-        gpu.queue.submit([encoder.finish()]);
-        target.read(gpu).expect("the picture is read back")
-    }
-
-    /// The middle pixel: red where the cube is.
-    fn middle(picture: &[u8]) -> [u8; 3] {
-        let at = 4 * (SIZE.1 / 2 * SIZE.0 + SIZE.0 / 2) as usize;
-        [picture[at], picture[at + 1], picture[at + 2]]
-    }
-
-    fn red(rgb: [u8; 3]) -> bool {
-        rgb[0] > 2 * rgb[1].max(rgb[2]).max(20)
-    }
-
-    /// A card that cannot smooth edges draws with one sample a pixel, into
-    /// the target itself: the picture is the same away from the edges.
-    #[test]
-    fn one_sample_a_pixel_draws_the_same_picture() {
-        let gpu = pollster::block_on(Gpu::hidden(false)).expect("these tests need a graphics card");
-        let (smooth, plain) = (red_cube(&gpu, 4), red_cube(&gpu, 1));
-        assert!(
-            red(middle(&smooth)) && red(middle(&plain)),
-            "{:?} {:?}",
-            middle(&smooth),
-            middle(&plain)
-        );
-        let near = middle(&smooth).iter().zip(middle(&plain)).all(|(a, b)| a.abs_diff(b) <= 2);
-        assert!(near, "{:?} against {:?}", middle(&smooth), middle(&plain));
-    }
-
-    /// On Windows, a computer whose card cannot draw draws on the
-    /// processor with Windows' own software renderer, and the picture is
-    /// still drawn.
-    #[cfg(windows)]
-    #[test]
-    fn the_software_renderer_draws_the_picture() {
-        let gpu = warp();
-        assert!(gpu.software(), "{} is the processor", gpu.name);
-        // As a computer with no card draws: one sample a pixel. The scene
-        // drawn smaller and stretched is drawn too, as the menu offers it.
-        let renderer = Renderer::new(&gpu, Offscreen::FORMAT);
-        let best = Graphics { samples: 1, shrink: 1, shadows: false };
-        assert_eq!(renderer.graphics(), best, "no shadows on DirectX 12 yet");
-        assert!(red(middle(&red_cube_shrunk(&gpu, 1, 2))), "{}", gpu.name);
-    }
-
-    /// Every sample count the Graphics menu offers can be drawn with, in a
-    /// window's format and a picture's. Windows' software renderer once
-    /// offered 8, which its card can do but the device had not been opened
-    /// for, and the program stopped at the first frame. Every material's
-    /// passes are drawn too, with a mark over them, from above and from
-    /// beneath the ground, and a scene drawn smaller and stretched.
-    #[test]
-    fn every_sample_count_offered_can_be_drawn() {
-        let mut cards = vec![pollster::block_on(Gpu::hidden(false)).expect("a graphics card")];
-        #[cfg(windows)]
-        cards.push(warp());
-        // A brick of every material, so that every pass a material has is
-        // drawn: the reflections, and the faces seen through after them.
-        let bricks: Vec<Brick> = (0..brick::MATERIALS as u8)
-            .map(|material| Brick {
-                min: [material as i32 * 4 - 12, -2, -2],
-                ext: [3, 4, 4],
-                shape: 0xff,
-                material,
-                colour: [200, 120, 40, 127],
-            })
-            .collect();
-        let seen = brickwright_core::faces::seen(&bricks);
-        for gpu in &cards {
-            for format in [wgpu::TextureFormat::Bgra8UnormSrgb, Offscreen::FORMAT] {
-                let counts = Allowed::of(gpu, format).samples;
-                for (samples, shrink) in counts.iter().map(|&n| (n, 1)).chain([(1, 2)]) {
-                    for pitch in [0.4, -0.4] {
-                        let graphics = Graphics { samples, shrink, shadows: false };
-                        let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
-                        let mut renderer = Renderer::with(gpu, format, graphics);
-                        renderer.set_bricks(gpu, 0, &bricks, &seen, Mat4::IDENTITY);
-                        renderer.marks.push(line(Vec3::ZERO, Vec3::X * 9.0, 2.0, [255, 0, 0]));
-                        let target = Offscreen::of(gpu, format, SIZE);
-                        let mut encoder = gpu.device.create_command_encoder(&Default::default());
-                        let camera = Camera::orbit(Vec3::ZERO, 0.5, pitch, 40.0);
-                        renderer.draw(gpu, &mut encoder, &target.view, SIZE, &camera);
-                        gpu.queue.submit([encoder.finish()]);
-                        let error = pollster::block_on(scope.pop());
-                        let at = format!("{} {format:?} {samples} {shrink} {pitch}", gpu.name);
-                        assert!(error.is_none(), "{at}: {error:?}");
-                    }
-                }
-            }
-        }
-    }
-    /// Windows' own software renderer, as a computer with no card has it.
-    #[cfg(windows)]
-    fn warp() -> Gpu {
-        let instance = crate::gpu::instance(wgpu::Backends::DX12);
-        let way = crate::gpu::way(wgpu::Backends::DX12, true, false);
-        let open =
-            crate::gpu::Gpu::open(&instance, None, way.giving_up(&[crate::Fallback::Software]));
-        pollster::block_on(open).expect("Windows has a software renderer")
-    }
 
     /// A scene drawn smaller covers the whole picture when it is stretched,
-    /// however the picture's sides divide: it is the same picture, coarser.
+    /// however the picture's sides divide (the picture itself is checked in
+    /// `tests/renderer.rs`).
     #[test]
-    fn a_smaller_scene_stretched_is_the_same_picture() {
+    fn a_smaller_scene_covers_the_picture() {
         assert_eq!(shrunk((1600, 900), 2), (800, 450));
         assert_eq!(shrunk((1601, 901), 2), (801, 451), "rounded up, to cover the last pixel");
         assert_eq!(shrunk((1, 1), 2), (1, 1));
-        let gpu = pollster::block_on(Gpu::hidden(false)).expect("these tests need a graphics card");
-        let (whole, stretched) = (red_cube_shrunk(&gpu, 1, 1), red_cube_shrunk(&gpu, 1, 2));
-        assert!(red(middle(&stretched)));
-        // Away from the cube's edges, every pixel is as it was: the sky in
-        // the corners, the cube in the middle.
-        let pixel = |picture: &[u8], x: u32, y: u32| {
-            let at = 4 * (y * SIZE.0 + x) as usize;
-            [picture[at], picture[at + 1], picture[at + 2]]
-        };
-        for (x, y) in [(2, 2), (SIZE.0 - 3, SIZE.1 - 3), (SIZE.0 / 2, SIZE.1 / 2)] {
-            let (a, b) = (pixel(&whole, x, y), pixel(&stretched, x, y));
-            assert!(a.iter().zip(b).all(|(a, b)| a.abs_diff(b) <= 3), "{x},{y}: {a:?} {b:?}");
-        }
-    }
-
-    /// How long a frame takes in Windows' software renderer, at the usual
-    /// window's size, for one cube, a large sphere and a large ring, with
-    /// the scene at full size and at half. A measurement, run by hand:
-    /// `cargo test --release -p brickwright-render software_frames --
-    /// --ignored --nocapture`. It fails above 40 ms a frame, far over what
-    /// it takes (7 to 11 ms at full size here, 4 to 6 at half), to catch a
-    /// change that makes software drawing as slow again as it was (50 ms
-    /// for one cube with four samples, and 134 ms with a filtered stretch).
-    #[cfg(windows)]
-    #[test]
-    #[ignore]
-    fn software_frames_are_quick() {
-        use brickwright_core::form::{Form, UNPAINTED};
-        let gpu = warp();
-        let size = (1600, 900);
-        let target = Offscreen::new(&gpu, size);
-        let mut sphere = Form::new("sphere").unwrap();
-        (0..3).for_each(|axis| sphere.set(axis, 160));
-        let mut ring = Form::new("circle").unwrap();
-        ring.set(0, 200);
-        let scenes = [("cube", Form::new("cube").unwrap()), ("sphere", sphere), ("ring", ring)];
-        for ((name, form), shrink) in scenes.iter().flat_map(|s| [(s, 1), (s, 2)]) {
-            let bricks = form.bricks(UNPAINTED);
-            let seen = brickwright_core::faces::seen(&bricks);
-            let graphics = Graphics { samples: 1, shrink, shadows: false };
-            let mut renderer = Renderer::with(&gpu, Offscreen::FORMAT, graphics);
-            renderer.set_bricks(&gpu, 0, &bricks, &seen, Mat4::IDENTITY);
-            let (low, high) = renderer.bounds().expect("bricks");
-            let mut times: Vec<f64> = (0..40)
-                .map(|frame| {
-                    let turn = frame as f32 * 0.05;
-                    let reach = (high - low).length().max(20.0);
-                    let camera = Camera::orbit((low + high) / 2.0, turn, 0.5, 1.6 * reach);
-                    let start = std::time::Instant::now();
-                    let mut encoder = gpu.device.create_command_encoder(&Default::default());
-                    renderer.draw(&gpu, &mut encoder, &target.view, size, &camera);
-                    let sent = gpu.queue.submit([encoder.finish()]);
-                    let wait = wgpu::PollType::Wait { submission_index: Some(sent), timeout: None };
-                    gpu.device.poll(wait).expect("the frame is finished");
-                    start.elapsed().as_secs_f64() * 1000.0
-                })
-                .collect();
-            times.sort_by(f64::total_cmp);
-            let median = times[times.len() / 2];
-            println!("{name}, 1/{shrink}: {} bricks, median {median:.1} ms a frame", bricks.len());
-            assert!(median < 40.0, "{name}: {median:.1} ms a frame in software");
-        }
     }
 }

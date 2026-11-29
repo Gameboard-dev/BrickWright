@@ -60,8 +60,8 @@ const LEFT_OUT = vec4<f32>(0.0, 0.0, -1.0, 1.0);
 
 // A material's intensity, from 0 to 10 as its slider in the panel has it,
 // from the colour's alpha byte, where the editor keeps it: 255 is 0 and 0
-// is 10, in tenths of the way, rounded (as `export::intensity` reads it).
-// For Glass and Translucent Plastic it is the transparency, for Glow the
+// is 10, in tenths of the way, rounded, as `brickwright_core::brick::intensity`
+// reads it. For Glass and Translucent Plastic it is the transparency, for Glow the
 // glow, for Metallic the reflectivity and for Hologram the opaqueness.
 // Plastic has none; its alpha is whatever a material it had before left.
 fn intensity_of(alpha: u32) -> f32 {
@@ -78,13 +78,6 @@ fn corner(face: vec4<u32>, vertex: u32) -> vec3<f32> {
 
 fn world(face: vec4<u32>, vertex: u32) -> vec3<f32> {
     return (tile.model * vec4<f32>(corner(face, vertex), 1.0)).xyz;
-}
-
-// The exact sRGB curve: https://www.w3.org/TR/css-color-4/#color-conversion-code
-fn from_srgb(c: vec3<f32>) -> vec3<f32> {
-    let low = c / 12.92;
-    let high = pow((c + 0.055) / 1.055, vec3<f32>(2.4));
-    return select(high, low, c <= vec3<f32>(0.04045));
 }
 
 struct Lit {
@@ -156,11 +149,11 @@ fn lit(vertex: u32, face: vec4<u32>) -> Lit {
 // next begins: how dark, and how wide in pixels.
 const LINE_SHADE = 0.28;
 const LINE_WIDTH = 1.3;
+// How much nearer one layer brings a tile, as a share of its distance.
+const LAYER = 0.00003;
 // The glow: white light added to a face, this much where it is seen
 // square on and this much more where it is seen edge on, so that the form
 // is rimmed with light and keeps its own colours.
-// How much nearer one layer brings a tile, as a share of its distance.
-const LAYER = 0.00003;
 const GLOW = 0.18;
 const GLOW_RIM = 1.2;
 // A slice's line round the surface: how wide in pixels, and its colour
@@ -202,6 +195,15 @@ fn from_rows(along: f32, pixel: f32) -> f32 {
 // lies in a plane does not change along its axis, and is not a line: the
 // faces across it show where it is.
 fn sliced(lit: vec3<f32>, local: vec3<f32>) -> vec3<f32> {
+    // A tile not being cut, as nearly every tile is, has no box, no rows
+    // and its planes far off (`NO_PLANE` in `renderer.rs`), which change
+    // no pixel: it leaves at once. The test is on the tile's uniform, the
+    // same for every pixel of a draw, so the measures across pixels below
+    // are still taken together. It made a frame of a landscape of 200,000
+    // bricks on Windows' software renderer 2 to 4 ms shorter (56 ms).
+    if tile.shade_high.w < 0.5 && tile.rows.x < 0.0 && all(tile.planes.xyz > vec3<f32>(1.0e8)) {
+        return lit;
+    }
     var out = lit;
     let inside = all(local >= tile.shade_low.xyz) && all(local <= tile.shade_high.xyz);
     if tile.shade_high.w > 0.5 && inside {

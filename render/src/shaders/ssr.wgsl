@@ -36,7 +36,7 @@
 
 // The most steps a ray takes across the picture, set when the pipeline is
 // made: fewer where the processor draws.
-override steps: u32 = 48u;
+override steps: u32;
 // How many times the step where the ray first passed behind the picture
 // is halved, to find where it did.
 const REFINE = 4;

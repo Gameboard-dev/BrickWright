@@ -4,6 +4,12 @@
 //! as the Controls menu is: a window of rows, each a name with its help
 //! beneath and its control on the right.
 //!
+//! Every setting is a row of [`ROWS`]: its key in the words file and in the
+//! saved file, what can be chosen, and where the choice is kept. The table
+//! drives the menu, the file read and the file written, so a setting is
+//! named once. Each row's words are in `languages/en.json` under
+//! `graphics`.
+//!
 //! What can be chosen is what was found when the card was opened: only the
 //! sample counts it can draw, and shadows only where they come out right.
 //! "Best for this computer" sets each to what suits the card. The choice
@@ -14,12 +20,6 @@
 
 use crate::{text, ui};
 use brickwright_render::{Allowed, Graphics};
-use serde_json::{json, Value};
-
-/// The largest graphics file read, in bytes: a few short lines are all a
-/// file written here has.
-#[cfg(not(target_arch = "wasm32"))]
-const MOST_BYTES: u64 = 4 << 10;
 
 pub struct GraphicsMenu {
     /// How the picture is drawn now.
@@ -34,6 +34,60 @@ pub struct GraphicsMenu {
     #[cfg(not(target_arch = "wasm32"))]
     file: Option<std::path::PathBuf>,
 }
+
+/// What the menu chooses, all of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Choice {
+    graphics: Graphics,
+    vsync: bool,
+}
+
+/// What a setting is.
+enum Kind {
+    /// A number, one of those the card allows. The words under its key say
+    /// `one` for 1 and `many` for the rest, with `{n}` for the number.
+    Number(fn(&Allowed) -> Vec<u32>),
+    /// On or off, where the card allows it. Where not, it is greyed, and
+    /// its help is the words under its key's `unavailable`.
+    Switch(fn(&Allowed) -> bool),
+}
+
+/// One setting: its key in the words file and in the saved file, what it
+/// is, and where in the choice it is. A switch is kept as 0 or 1.
+struct Row {
+    key: &'static str,
+    kind: Kind,
+    get: fn(&Choice) -> u32,
+    set: fn(&mut Choice, u32),
+}
+
+/// The settings, in the order of the menu.
+const ROWS: [Row; 4] = [
+    Row {
+        key: "samples",
+        kind: Kind::Number(|allowed| allowed.samples.clone()),
+        get: |choice| choice.graphics.samples,
+        set: |choice, n| choice.graphics.samples = n,
+    },
+    Row {
+        key: "shrink",
+        kind: Kind::Number(|_| (1..=brickwright_render::graphics::MOST_SHRINK).collect()),
+        get: |choice| choice.graphics.shrink,
+        set: |choice, n| choice.graphics.shrink = n,
+    },
+    Row {
+        key: "shadows",
+        kind: Kind::Switch(|allowed| allowed.shadows),
+        get: |choice| choice.graphics.shadows as u32,
+        set: |choice, on| choice.graphics.shadows = on != 0,
+    },
+    Row {
+        key: "vsync",
+        kind: Kind::Switch(|_| true),
+        get: |choice| choice.vsync as u32,
+        set: |choice, on| choice.vsync = on != 0,
+    },
+];
 
 impl GraphicsMenu {
     /// What is best for a card that can do `allowed`, kept nowhere.
@@ -54,48 +108,17 @@ impl GraphicsMenu {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn load(allowed: Allowed) -> GraphicsMenu {
         let mut menu = GraphicsMenu::new(allowed);
-        let Some(file) = crate::places::data().map(|data| data.join("graphics.json")) else {
-            return menu;
-        };
-        if let Some(text) = crate::places::read_kept(&file, MOST_BYTES) {
-            if let Err(why) = text.and_then(|text| menu.take(&text)) {
-                let file = file.display();
-                crate::log(
-                    "warn",
-                    &text::words!("files", "graphics_unused", file = file, why = why),
-                );
-            }
-        }
-        menu.file = Some(file);
+        menu.file = crate::places::load(&mut menu);
         menu
     }
 
-    /// Takes a choice from a file's text: an object of the four known
-    /// keys, each of its own type, any of them left out.
-    fn take(&mut self, text: &str) -> Result<(), String> {
-        let value: Value =
-            serde_json::from_str(text).map_err(|e| text::words!("files", "not_json", why = e))?;
-        let object = value.as_object().ok_or_else(|| text::words!("files", "not_object"))?;
-        let mut asked = self.chosen;
-        let mut vsync = self.vsync;
-        for (key, value) in object {
-            let whole = || value.as_u64().filter(|n| *n <= 64).map(|n| n as u32);
-            let wrong = || text::words!("files", "wrong_kind", key = key);
-            match key.as_str() {
-                "samples" => asked.samples = whole().ok_or_else(wrong)?,
-                "shrink" => asked.shrink = whole().ok_or_else(wrong)?,
-                "shadows" => asked.shadows = value.as_bool().ok_or_else(wrong)?,
-                "vsync" => vsync = value.as_bool().ok_or_else(wrong)?,
-                other => return Err(text::words!("files", "not_graphics", key = other)),
-            }
-        }
-        (self.chosen, self.vsync) = (self.allowed.hold(asked), vsync);
-        Ok(())
+    fn choice(&self) -> Choice {
+        Choice { graphics: self.chosen, vsync: self.vsync }
     }
 
-    fn to_json(&self) -> Value {
-        let Graphics { samples, shrink, shadows } = self.chosen;
-        json!({ "samples": samples, "shrink": shrink, "shadows": shadows, "vsync": self.vsync })
+    /// Takes `asked`, held to what the card can do.
+    fn hold(&mut self, asked: Choice) {
+        (self.chosen, self.vsync) = (self.allowed.hold(asked.graphics), asked.vsync);
     }
 
     /// The menu, in the middle of the window. `open` is set false when it
@@ -104,78 +127,47 @@ impl GraphicsMenu {
         if ctx.input(|input| input.key_pressed(egui::Key::Escape)) {
             *open = false;
         }
-        let was = (self.chosen, self.vsync);
-        let mut asked = self.chosen;
+        let was = self.choice();
+        let mut asked = was;
+        let allowed = &self.allowed;
         ui::window(ctx, &text::panel("graphics_title"), [470.0, 380.0], open, |ui| {
             ui.label(ui::small(text::panel("graphics_how")));
             ui.add_space(6.0);
-            ui::setting(
-                ui,
-                (&text::graphics("samples", "name"), "Menus/Graphics"),
-                &text::graphics("samples", "help"),
-                |ui| {
-                    let named = |n: u32| match n {
-                        1 => text::graphics("samples", "off"),
-                        n => text::words!("panel", "samples", n = n),
-                    };
-                    egui::ComboBox::from_id_salt("samples")
-                        .selected_text(named(asked.samples))
-                        .show_ui(ui, |ui| {
-                            for &n in &self.allowed.samples {
-                                ui.selectable_value(&mut asked.samples, n, named(n));
-                            }
-                        });
-                },
-            );
-            ui::setting(
-                ui,
-                (&text::graphics("shrink", "name"), "Menus/Graphics"),
-                &text::graphics("shrink", "help"),
-                |ui| {
-                    let named = |n: u32| match n {
-                        1 => text::graphics("shrink", "full"),
-                        n => text::words!("panel", "shrink_part", n = n),
-                    };
-                    egui::ComboBox::from_id_salt("shrink")
-                        .selected_text(named(asked.shrink))
-                        .show_ui(ui, |ui| {
-                            for n in 1..=brickwright_render::graphics::MOST_SHRINK {
-                                ui.selectable_value(&mut asked.shrink, n, named(n));
-                            }
-                        });
-                },
-            );
-            let shadows_help = match self.allowed.shadows {
-                true => text::graphics("shadows", "help"),
-                false => text::graphics("shadows", "unavailable"),
-            };
-            ui::setting(
-                ui,
-                (&text::graphics("shadows", "name"), "Menus/Graphics"),
-                &shadows_help,
-                |ui| {
-                    ui.add_enabled(
-                        self.allowed.shadows,
-                        egui::Checkbox::without_text(&mut asked.shadows),
-                    );
-                },
-            );
-            ui::setting(
-                ui,
-                (&text::graphics("vsync", "name"), "Menus/Graphics"),
-                &text::graphics("vsync", "help"),
-                |ui| {
-                    ui.checkbox(&mut self.vsync, "");
-                },
-            );
+            for row in &ROWS {
+                let name = text::graphics(row.key, "name");
+                let help = match row.kind {
+                    Kind::Switch(can) if !can(allowed) => text::graphics(row.key, "unavailable"),
+                    _ => text::graphics(row.key, "help"),
+                };
+                ui::setting(ui, (&name, "Menus/Graphics"), &help, |ui| {
+                    let mut value = (row.get)(&asked);
+                    match row.kind {
+                        Kind::Number(offered) => {
+                            egui::ComboBox::from_id_salt(row.key)
+                                .selected_text(number(row.key, value))
+                                .show_ui(ui, |ui| {
+                                    for n in offered(allowed) {
+                                        ui.selectable_value(&mut value, n, number(row.key, n));
+                                    }
+                                });
+                        }
+                        Kind::Switch(can) => {
+                            let mut on = value != 0;
+                            ui.add_enabled(can(allowed), egui::Checkbox::without_text(&mut on));
+                            value = on as u32;
+                        }
+                    }
+                    (row.set)(&mut asked, value);
+                });
+            }
             ui.add_space(6.0);
             let best = ui.button(text::panel("graphics_best"));
             if ui::Tip::tip(best, text::panel("graphics_best_help")).clicked() {
-                (asked, self.vsync) = (self.allowed.best(), true);
+                asked = Choice { graphics: allowed.best(), vsync: true };
             }
         });
-        self.chosen = self.allowed.hold(asked);
-        if (self.chosen, self.vsync) != was {
+        self.hold(asked);
+        if self.choice() != was {
             self.changed = true;
             self.keep();
         }
@@ -185,21 +177,76 @@ impl GraphicsMenu {
     fn keep(&self) {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(file) = &self.file {
-            let text = serde_json::to_string_pretty(&self.to_json()).expect("settings are JSON");
-            if let Err(e) = crate::places::write_kept(file, &text) {
-                let file = file.display();
-                crate::log(
-                    "warn",
-                    &text::words!("files", "graphics_unwritten", file = file, why = e),
-                );
-            }
+            crate::places::keep(self, file);
         }
+    }
+}
+
+/// A number of setting `key` as the menu names it.
+fn number(key: &str, n: u32) -> String {
+    match n {
+        1 => text::graphics(key, "one"),
+        n => text::filled(&["graphics", key, "many"], &[("n", &n)]),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl crate::places::Kept for GraphicsMenu {
+    const FILE: &'static str = "graphics.json";
+    /// A few short lines are all a file written here has.
+    const MOST_BYTES: u64 = 4 << 10;
+
+    /// Takes a choice from a file's text: an object of the rows' keys, each
+    /// of its own type, any of them left out.
+    fn take(&mut self, text: &str) -> Result<(), String> {
+        let value: serde_json::Value =
+            serde_json::from_str(text).map_err(|e| text::words!("files", "not_json", why = e))?;
+        let object = value.as_object().ok_or_else(|| text::words!("files", "not_object"))?;
+        let mut asked = self.choice();
+        for (key, value) in object {
+            let Some(row) = ROWS.iter().find(|row| row.key == key) else {
+                return Err(text::words!("files", "not_graphics", key = key));
+            };
+            let taken = match row.kind {
+                Kind::Number(_) => value.as_u64().filter(|n| *n <= 64).map(|n| n as u32),
+                Kind::Switch(_) => value.as_bool().map(u32::from),
+            };
+            (row.set)(
+                &mut asked,
+                taken.ok_or_else(|| text::words!("files", "wrong_kind", key = key))?,
+            );
+        }
+        self.hold(asked);
+        Ok(())
+    }
+
+    /// Each row's key with its setting.
+    fn to_json(&self) -> serde_json::Value {
+        let choice = self.choice();
+        let rows = ROWS.iter().map(|row| {
+            let value = (row.get)(&choice);
+            let value = match row.kind {
+                Kind::Number(_) => value.into(),
+                Kind::Switch(_) => (value != 0).into(),
+            };
+            (row.key.to_string(), value)
+        });
+        serde_json::Value::Object(rows.collect())
+    }
+
+    fn unused(file: &dyn std::fmt::Display, why: &dyn std::fmt::Display) -> String {
+        text::words!("files", "graphics_unused", file = file, why = why)
+    }
+
+    fn unwritten(file: &dyn std::fmt::Display, why: &dyn std::fmt::Display) -> String {
+        text::words!("files", "graphics_unwritten", file = file, why = why)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::places::Kept;
 
     fn card() -> Allowed {
         Allowed { samples: vec![1, 2, 4], shadows: true, software: false, discrete: false }
@@ -214,9 +261,10 @@ mod tests {
         menu.take(r#"{"samples": 8, "shrink": 3, "shadows": false, "vsync": false}"#).unwrap();
         assert_eq!(menu.chosen, Graphics { samples: 4, shrink: 3, shadows: false });
         assert!(!menu.vsync);
-        let read = GraphicsMenu::new(card());
-        let mut again = read;
-        again.take(&menu.to_json().to_string()).unwrap();
+        let written = menu.to_json();
+        assert_eq!(written.as_object().unwrap().len(), ROWS.len(), "every row is written");
+        let mut again = GraphicsMenu::new(card());
+        again.take(&written.to_string()).unwrap();
         assert_eq!((again.chosen, again.vsync), (menu.chosen, menu.vsync), "reads back as written");
         for hostile in [
             "[]",
@@ -225,6 +273,7 @@ mod tests {
             "{\"samples\": 99999999999}",
             "{\"path\": \"C:/Windows\"}",
             "{\"shadows\": 1}",
+            "{\"vsync\": \"yes\"}",
             "not json",
         ] {
             let mut menu = GraphicsMenu::new(card());
@@ -233,15 +282,23 @@ mod tests {
         }
     }
 
+    /// Every row has its name and help, and the words its kind needs.
     #[test]
     fn every_graphics_setting_has_its_words() {
-        for key in ["samples", "shrink", "shadows", "vsync"] {
-            for what in ["name", "help"] {
-                assert!(!text::graphics(key, what).starts_with("graphics."), "{key} {what}");
+        for row in &ROWS {
+            let own = match row.kind {
+                Kind::Number(_) => &["one", "many"][..],
+                Kind::Switch(_) => &[],
+            };
+            for what in ["name", "help"].iter().chain(own) {
+                let words = text::graphics(row.key, what);
+                assert!(!words.starts_with("graphics."), "{} {what}", row.key);
+            }
+            if let Kind::Number(_) = row.kind {
+                assert!(number(row.key, 2).contains('2'), "{}: {{n}} in `many`", row.key);
             }
         }
-        for (key, what) in [("samples", "off"), ("shrink", "full"), ("shadows", "unavailable")] {
-            assert!(!text::graphics(key, what).starts_with("graphics."), "{key} {what}");
-        }
+        // Where the card can't do it, a switch says why.
+        assert!(!text::graphics("shadows", "unavailable").starts_with("graphics."));
     }
 }

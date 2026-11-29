@@ -23,11 +23,12 @@ const LONGEST: usize = 100;
 /// it is there. The game's folder is never made here: worlds in a folder the
 /// game does not read would never be listed.
 pub fn folder() -> Result<PathBuf, String> {
-    let set = |name: &str| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
-    if let Some(given) = set(FOLDER_VARIABLE) {
+    use crate::places::env_path;
+    if let Some(given) = env_path(FOLDER_VARIABLE) {
         return Ok(given);
     }
-    let game = set("LOCALAPPDATA").map(|base| base.join("Brickadia").join("Saved").join("Worlds"));
+    let game =
+        env_path("LOCALAPPDATA").map(|base| base.join("Brickadia").join("Saved").join("Worlds"));
     match game {
         Some(game) if game.is_dir() => Ok(game),
         Some(game) => {
