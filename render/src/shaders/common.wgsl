@@ -101,7 +101,108 @@ fn sunlight(at: vec3<f32>, normal: vec3<f32>) -> f32 {
     // itself where the map's texels are coarser than the screen's.
     let p = globals.sun_proj * vec4<f32>(at + normal * 0.6, 1.0);
     let uv = vec2<f32>(p.x, -p.y) * 0.5 + 0.5;
+    if soft_shadows {
+        return soft_sunlight(uv, p.z - 0.0005);
+    }
     return textureSampleCompareLevel(shadow_map, shadow_sampler, uv, p.z - 0.0005);
+}
+
+// Whether shadows are soft: sharp near what casts them and softer
+// farther away, as the sun's are. Only with `shadows`. Fixed when the
+// pipelines are made, as `shadows` is, so that with it off `sunlight` is
+// what it was without it.
+override soft_shadows: bool;
+
+// How wide the sun is taken to be, as the tangent of half the angle it
+// spans: a shadow's soft edge is as wide as twice this times the distance
+// from what casts it. The sun spans 0.53°, and Unreal's directional light
+// is that wide unless set; but then a shadow 25 microbricks from what
+// casts it was a quarter of a microbrick soft, finer than the shadow map's
+// texels, a third of a microbrick on a large build. Four times as wide,
+// 2.1°, as the sun through a little haze, softens that shadow over a
+// microbrick and the shadow of a tower 100 tall over four.
+const SUN_SPREAD = 0.0185;
+// The softest a shadow's edge is drawn, in microbricks, which bounds how
+// far round a point the map is searched.
+const SOFTEST = 6.0;
+// How many texels of the map are read to find what casts the shadow, and
+// then how many times it is compared to blend the soft edge: points of a
+// disc. Where the search finds nothing that shades the point, or finds
+// only that, the point is far from a shadow's edge, and the plain shadow
+// is taken without the blend: with the blend everywhere, a frame of the
+// 1.6 million brick landscape took 7.6 ms where it takes 6.1 (3.5 without
+// soft shadows). Comparing the map at five points first, to skip the
+// search too where all five agreed, made that frame 6.3 ms: the
+// landscape's turf is mostly near some shadow's edge.
+const SEARCH_TAPS = 8;
+const SOFT_TAPS = 16;
+
+// A point of a disc of radius 1: the `i`th of `count`, spread evenly by the
+// golden angle, as sunflower seeds are.
+// Helmut Vogel, "A better way to construct the sunflower head",
+// Mathematical Biosciences 44, 1979:
+// https://doi.org/10.1016/0025-5564(79)90080-4
+fn disc(i: i32, count: i32) -> vec2<f32> {
+    let radius = sqrt((f32(i) + 0.5) / f32(count));
+    let angle = f32(i) * 2.39996323;
+    return vec2<f32>(cos(angle), sin(angle)) * radius;
+}
+
+// Percentage-closer soft shadows: Randima Fernando, "Percentage-Closer Soft
+// Shadows", SIGGRAPH 2005 sketch,
+// https://developer.download.nvidia.com/shaderlibrary/docs/shadow_PCSS.pdf .
+// First the map is read round the point to find how far, on average, what
+// shades it stands from it towards the sun. The farther, the wider the
+// shadow's soft edge there, by the sun's width. Then the map is compared
+// with the point over a disc that wide, and the share of it that is lit is
+// how much of the sun reaches the point. `uv` and `depth` are the point in
+// the map, as `sunlight` found them.
+fn soft_sunlight(uv: vec2<f32>, depth: f32) -> f32 {
+    // The map is orthographic: a microbrick across is this much of it, and
+    // a microbrick towards the sun this much of its depth.
+    // A row of the matrix is how one of the map's axes changes with the
+    // world; the view is turned, not stretched, so its length is the
+    // scale. Across, the map's -1 to 1 is 0 to 1 of a texture.
+    let m = globals.sun_proj;
+    let across = length(vec3<f32>(m[0].x, m[1].x, m[2].x)) * 0.5;
+    let deep = length(vec3<f32>(m[0].z, m[1].z, m[2].z));
+    let texels = vec2<f32>(textureDimensions(shadow_map));
+    // The disc is the same at every pixel. Turned from pixel to pixel, its
+    // few points blended into a grain that showed as specks in every soft
+    // edge; the same everywhere, each of them a blend of four texels by
+    // the card's sampler, they make a smooth edge.
+    // What shades the point, within the widest soft edge.
+    let search = SOFTEST * 0.5 * across;
+
+    var blockers = 0.0;
+    var found = 0.0;
+    for (var i = 0; i < SEARCH_TAPS; i++) {
+        let tap = uv + disc(i, SEARCH_TAPS) * search;
+        let texel = clamp(vec2<i32>(tap * texels), vec2<i32>(0), vec2<i32>(texels) - 1);
+        let there = textureLoad(shadow_map, texel, 0);
+        if there < depth {
+            blockers += there;
+            found += 1.0;
+        }
+    }
+    // Nothing found shades it, or nothing found does not: the plain
+    // shadow, as with soft shadows off. Taken as 1 or 0, a corner of a
+    // small brick that the search's few points missed showed as a lit
+    // speck in its shadow.
+    if found == 0.0 || found == f32(SEARCH_TAPS) {
+        return textureSampleCompareLevel(shadow_map, shadow_sampler, uv, depth);
+    }
+    // How far what shades it is, in microbricks, and how wide the soft
+    // edge is there: at least a texel, as the plain shadow's is.
+    let distance = (depth - blockers / found) / deep;
+    let soft = clamp(2.0 * SUN_SPREAD * distance, 0.0, SOFTEST) * across;
+    let radius = max(soft * 0.5, 1.0 / texels.x);
+    var lit = 0.0;
+    for (var i = 0; i < SOFT_TAPS; i++) {
+        let tap = uv + disc(i, SOFT_TAPS) * radius;
+        lit += textureSampleCompareLevel(shadow_map, shadow_sampler, tap, depth);
+    }
+    return lit / f32(SOFT_TAPS);
 }
 
 // The sun: a warm light that casts shadows, as a colour times a strength,

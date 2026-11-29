@@ -51,13 +51,15 @@ Tiles stay on the card until their bricks change, so a frame of a still scene se
 
 ## A frame
 
-A frame is up to three passes, all in [render/src/renderer.rs](../render/src/renderer.rs), and more only where a material in view needs them (see [Materials](#materials)):
+A frame is up to four steps, all in [render/src/renderer.rs](../render/src/renderer.rs), and more only where a material in view needs them (see [Materials](#materials)):
 
 1. **The shadow map**: The scene's depth as the sun sees it, drawn only when the scene changes and Shadows is on in the Graphics menu.
 
-2. **The picture**: Each face lit by a warm sun and by the sky and the ground round the build (see [Light from round the build](#light-from-round-the-build)), and darkened where the shadow map says something stands between it and the sun. A dark line round every face shows where one brick ends and the next begins. The line fades out on faces too small to hold it, so that a distant lawn doesn't turn dark. The solid faces are drawn first, then the ground, then the faces of glass and translucent plastic over them.
+2. **The ambient occlusion**, when it is on in the Graphics menu: how much of the sky each point sees, worked out at half size in three passes (see [Ambient occlusion](#ambient-occlusion)).
 
-3. **The stretch**, only when the Graphics menu's View size is smaller than Full: the smaller picture is stretched over the view ([render/src/shaders/copy.wgsl](../render/src/shaders/copy.wgsl), which also copies the picture back after the reflections). The picture is a whole number of times smaller each way, so each pixel of it fills an equal square of the view, with no blur.
+3. **The picture**: Each face lit by a warm sun and by the sky and the ground round the build (see [Light from round the build](#light-from-round-the-build)), and darkened where the shadow map says something stands between it and the sun. A dark line round every face shows where one brick ends and the next begins. The line fades out on faces too small to hold it, so that a distant lawn doesn't turn dark. The solid faces are drawn first, then the ground, then the faces of glass and translucent plastic over them.
+
+4. **The stretch**, only when the Graphics menu's View size is smaller than Full: the smaller picture is stretched over the view ([render/src/shaders/copy.wgsl](../render/src/shaders/copy.wgsl), which also copies the picture back after the reflections). The picture is a whole number of times smaller each way, so each pixel of it fills an equal square of the view, with no blur.
 
 The Graphics menu's Smoothing sets how many samples each pixel is drawn with. They are averaged, which smooths the edges of bricks.
 
@@ -123,6 +125,28 @@ Median frames at 1600 by 900, in hidden mode:
 | Sphere 40 across | 0.40 ms | 0.67 ms | 13 ms | 69 ms |
 
 On the card most of the cost of a large scene is drawing its faces a second time, for their depth and normals; the occlusion itself costs about 0.3 ms. On the processor it costs every pixel, so it is off there unless asked for.
+### Soft shadows
+
+The sun is not a point, so a shadow is sharp where it falls near what casts it and softer farther away: the edge of a tower's shadow is crisp at its foot and blurred at its tip. Soft shadows draw this, as the method of Randima Fernando does ([Percentage-Closer Soft Shadows](https://developer.download.nvidia.com/shaderlibrary/docs/shadow_PCSS.pdf), NVIDIA, 2005). It is a setting in the Graphics menu that only means something with Shadows on; with Shadows off its box is greyed and unticked.
+
+For each point, the shadow map is first searched round the point, at 8 points of a disc, for what stands between the point and the sun. The average distance of what is found, towards the sun, says how wide the soft edge is there:
+
+```math
+w = 2 \tan(\alpha) \, d
+```
+
+In words: the edge is as wide as the sun's angular width times the distance $`d`$ from what casts the shadow. Then the map is compared with the point at 16 points of a disc that wide, each blended over four texels by the card, and the share of them in the sun is how much of the sun reaches the point. The disc's points are spread by the golden angle ([Vogel, 1979](https://doi.org/10.1016/0025-5564(79)90080-4)) and are the same at every pixel: turned from pixel to pixel, they made a grain that showed as specks along every soft edge. Where the search finds nothing in the way, or nothing but, the point is far from any edge, and it takes the plain shadow without the blend. The code is `soft_sunlight` in [common.wgsl](../render/src/shaders/common.wgsl).
+
+The sun spans 0.53°, and Unreal's directional light is that wide unless it is set otherwise. Then a shadow 25 microbricks from what casts it is a quarter of a microbrick soft, finer than the shadow map's texels, which are a third of a microbrick on a large build. So the editor takes the sun as four times as wide, 2.1°, as through a little haze. On the ground under a tower 200 high, the edge of its shadow is 1.1 microbricks wide 20 microbricks from its foot and 3.7 wide 130 from it, where the plain shadow's edge is under a tenth of a microbrick at both (the test `a_shadow_is_softer_farther_from_what_casts_it` in [render/tests/shadows.rs](../render/tests/shadows.rs)).
+
+Soft shadows are an override as Shadows are (`soft_shadows` in [common.wgsl](../render/src/shaders/common.wgsl)), so with them off the shader is the one before, and its pictures are the same to the byte. Median frames at 1600 by 900 on an RTX 4060 Ti, with ambient occlusion on:
+
+| Scene | Off | On |
+|---|---|---|
+| Generated landscape, 1,600,000 bricks | 3.4 ms | 6.0 ms |
+| Sphere 40 across | 0.67 ms | 1.04 ms |
+
+The landscape costs the most because its turf of small bricks is nearly all near the edge of some shadow. Shadows are not offered on DirectX 12 yet, which is what Windows' software renderer is, so neither are soft shadows there.
 ### Plastic
 
 Plastic is lit as Unreal Engine lights a material it is given no settings for, since the game is made with Unreal: a dielectric whose Specular is 0.5 and whose Roughness is 0.5 ([Unreal's page on physically based materials](https://dev.epicgames.com/documentation/en-us/unreal-engine/physically-based-materials-in-unreal-engine)). A dielectric is a material that does not conduct, such as plastic or glass. Its light has two parts. The light that enters it is scattered by its colour and comes out every way, which is what gives a red brick its red. A little of the light is reflected at its surface before it enters, and that part is not coloured. Unreal takes a Specular of 0.5 as 4% reflected seen square on, the share for a refractive index of 1.5, as most plastics have. Seen more edge on, the surface reflects more, by Schlick's curve (see [Glass](#seen-through-glass-translucent-plastic-and-hologram)).
@@ -270,6 +294,8 @@ On WARP or lavapipe every pixel costs the processor time, so what is best there 
 - **One sample a pixel.** One cube on WARP took 50 ms a frame at 1600 by 900 with four samples, and 11 ms with one. The edges of bricks are then jagged, and the warning says so.
 
 - **The view at full size.** Drawing it half as large each way saves only about 6 ms more, too little for how much coarser it looks. View size still offers smaller sizes, for a slower processor.
+
+- **No ambient occlusion.** It makes a frame of a sphere 40 across take 69 ms where it took 13; it can be ticked in the Graphics menu all the same.
 
 - **No shadows on DirectX 12.** WARP is a DirectX 12 device, and Shadows isn't offered on DirectX 12. It was held back because the ground came out shadowed where nothing casts a shadow, the binding fault above, which is now fixed: WARP's shadows now match the card's. Offering them there waits on a check on a DirectX 12 card. On WARP they cost the ground's read of the shadow map, about 120 ms a frame at 1600 by 900.
 

@@ -303,10 +303,13 @@ impl Pipelines {
         // The overrides that `common.wgsl` reads, for every fragment shader
         // made with that file, fixed here: `shadows`, so that with no
         // shadows the shadow map's read is compiled out of the shader;
-        // `sheen`, plastic's sheen, which only a graphics card draws; and
-        // `occlusion`, so that without it nothing reads the occlusion.
+        // `soft_shadows`, so that without them the shadow map is read as
+        // it was; `sheen`, plastic's sheen, which only a graphics card
+        // draws; and `occlusion`, so that without it nothing reads the
+        // occlusion.
         let constants = [
             ("shadows", graphics.shadows as u8 as f64),
+            ("soft_shadows", graphics.soft_shadows as u8 as f64),
             ("sheen", !gpu.software() as u8 as f64),
             ("occlusion", graphics.occlusion as u8 as f64),
         ];

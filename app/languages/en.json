@@ -2372,7 +2372,7 @@
     "graphics_title": "Graphics",
     "graphics_how": "Only what this computer can do is offered. A change is seen at once and kept for next time.",
     "graphics_best": "Best for this computer",
-    "graphics_best_help": "Sets each setting to what suits this computer: up to 8 samples on a graphics card of its own, up to 4 on graphics built into the processor, and none when drawing on the processor. The view is full size, frames wait for the screen, and shadows are on where they come out right.",
+    "graphics_best_help": "Sets each setting to what suits this computer: up to 8 samples on a graphics card of its own, up to 4 on graphics built into the processor, and none when drawing on the processor. The view is full size, frames wait for the screen, and shadows are on where they come out right. Soft shadows and ambient occlusion are on with a graphics card.",
     "flip_title": "FLIP",
     "help_title": "Help",
     "help_open": "Opens the help at this."
