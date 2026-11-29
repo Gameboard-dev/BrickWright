@@ -127,7 +127,7 @@ jobs:
             "Package: brickwright" \
             "Version: $VERSION" \
             "Architecture: amd64" \
-            "Maintainer: MAINTAINER (set before the first release)" \
+            "Maintainer: Gameboard-dev <adam.sixsmith@proton.me>" \
             "Installed-Size: $size" \
             "Depends: libc6 (>= 2.35), libvulkan1, libdbus-1-3" \
             "Recommends: mesa-vulkan-drivers" \
