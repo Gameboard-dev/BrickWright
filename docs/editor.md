@@ -207,7 +207,7 @@ The camera flies, as in the game. W, A, S and D fly it forward, left, back and r
 
 - **View size**: How large the scene is drawn before it is stretched over the view, Full or 1/2, 1/3 or 1/4 each way. Smaller is coarser and quicker. The panel stays sharp either way.
 
-- **Shadows**: Whether bricks cast shadows on each other and on the ground. It can't be ticked on DirectX 12, where shadows don't come out right yet.
+- **Shadows**: Whether bricks cast shadows on each other and on the ground. On, except with Windows' software renderer, which draws them so slowly that each frame takes many times longer; there they are off unless ticked.
 
 - **Wait for the screen**: Draws a frame only when the screen shows one, which saves power and stops tearing.
 

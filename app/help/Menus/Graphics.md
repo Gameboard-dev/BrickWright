@@ -16,7 +16,7 @@ The time saved matters only where the processor draws, and even there it is litt
 
 Whether bricks cast shadows on each other and on the ground.
 
-Shadows do not come out right yet on DirectX 12, so there the box is greyed out and cannot be ticked. A Windows computer without Vulkan, as a virtual machine or a remote desktop often is, draws with DirectX 12.
+Shadows are on, except on a Windows computer that draws on its processor. There Windows' software renderer draws them very slowly: a small build that takes 11 ms a frame takes about 165 ms with shadows. They are off there unless you tick them. On Linux, the software renderer draws them quickly, and they are on.
 
 ## Soft shadows
 
@@ -50,7 +50,7 @@ The button at the foot of the menu sets each setting to what suits this computer
 
 - **Drawing on the processor:** No smoothing, so that drawing keeps up.
 
-In every case the view is drawn at full size, frames wait for the screen, and shadows are on wherever they come out right. Soft shadows, ambient occlusion and plastic sheen are on with a graphics card, and off when drawing on the processor.
+In every case the view is drawn at full size and frames wait for the screen. Shadows are on, except with Windows' software renderer. Soft shadows, ambient occlusion and plastic sheen are on with a graphics card, and off when drawing on the processor.
 
 ## Resting in the background
 

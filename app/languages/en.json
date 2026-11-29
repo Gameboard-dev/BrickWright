@@ -2372,7 +2372,7 @@
     "graphics_title": "Graphics",
     "graphics_how": "Only what this computer can do is offered. A change is seen at once and kept for next time.",
     "graphics_best": "Best for this computer",
-    "graphics_best_help": "Sets each setting to what suits this computer: up to 8 samples on a graphics card of its own, up to 4 on graphics built into the processor, and none when drawing on the processor. The view is full size, frames wait for the screen, and shadows are on where they come out right. Soft shadows, ambient occlusion and plastic sheen are on with a graphics card.",
+    "graphics_best_help": "Sets each setting to what suits this computer: up to 8 samples on a graphics card of its own, up to 4 on graphics built into the processor, and none when drawing on the processor. The view is full size and frames wait for the screen. Shadows are on, except with Windows' software renderer, where they are slow. Soft shadows, ambient occlusion and plastic sheen are on with a graphics card.",
     "flip_title": "FLIP",
     "help_title": "Help",
     "help_open": "Opens the help at this."
@@ -2775,8 +2775,7 @@
     },
     "shadows": {
       "name": "Shadows",
-      "help": "Whether bricks cast shadows on each other and on the ground.",
-      "unavailable": "Shadows are not drawn right through DirectX 12 yet, so they are off on this computer."
+      "help": "Whether bricks cast shadows on each other and on the ground."
     },
     "soft_shadows": {
       "name": "Soft shadows",

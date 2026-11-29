@@ -1,0 +1,34 @@
+name: Accessibility problem
+description: Something in Brickwright that stops you doing a task, or makes it much harder.
+labels: [accessibility]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for telling us. Only the first box is needed; fill in what is easy for you. You don't need to say anything about yourself or any disability. ACCESSIBILITY.md says how reports are handled.
+
+  - type: textarea
+    id: task
+    attributes:
+      label: What were you trying to do, and what got in the way?
+      placeholder: "I wanted to move a form, but I can't select it without a mouse."
+    validations:
+      required: true
+
+  - type: input
+    id: system
+    attributes:
+      label: System or browser
+      placeholder: "Windows 11, macOS 15, Ubuntu 24.04, or the web page in Chrome"
+
+  - type: input
+    id: assistive
+    attributes:
+      label: Assistive technology, if any
+      placeholder: "NVDA, VoiceOver, a magnifier, voice control"
+
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: A screenshot or recording helps if it is easy to make, but is not needed.
