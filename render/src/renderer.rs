@@ -17,6 +17,7 @@ use crate::pipelines::{Pipelines, DEPTH, GLOBALS, TILE_BYTES};
 use crate::tiles::{tiles, ALL_GROUPS, GROUPS};
 use crate::{Allowed, Graphics};
 use crate::{Camera, Gpu, Sun};
+use brickwright_core::faces::Seen;
 use brickwright_core::Brick;
 use glam::{Mat4, Vec3};
 use std::collections::BTreeMap;
@@ -206,7 +207,7 @@ impl Renderer {
     }
 
     /// Gives the bricks of set `id`, replacing what the set had. `seen` is
-    /// each brick's seen sides (`brickwright_core::faces::seen`), and `model`
+    /// what can be seen of them (`brickwright_core::faces::seen`), and `model`
     /// places the set's grid in the world. Returns how many faces the card
     /// was given.
     pub fn set_bricks(
@@ -214,7 +215,7 @@ impl Renderer {
         gpu: &Gpu,
         id: u32,
         bricks: &[Brick],
-        seen: &[u8],
+        seen: &Seen,
         model: Mat4,
     ) -> usize {
         let tiles: Vec<Tile> = tiles(bricks, seen)
@@ -729,7 +730,7 @@ mod tests {
             material: 0,
             colour: [220, 20, 20, 255],
         };
-        renderer.set_bricks(gpu, 0, &[brick], &[0x3f], Mat4::IDENTITY);
+        renderer.set_bricks(gpu, 0, &[brick], &Seen::every_side(&[brick]), Mat4::IDENTITY);
         let target = Offscreen::new(gpu, SIZE);
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         let camera = Camera::orbit(Vec3::ZERO, 0.5, 0.4, 40.0);

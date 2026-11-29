@@ -340,3 +340,13 @@ And more scenes:
   - `mixed`: A plastic wall with a window of Glass, a red cube behind it, and a cube of orange Translucent Plastic in front.
 
   - `landscape`: The `synthetic` landscape with its top layer of Glass, to time a frame full of glass. `--bricks` sets its size.
+
+  - `white`: A sphere of white Glass 40 across, floating 30 microbricks over the ground, to compare with a picture from the game. Seen from a little below, for example with `--view 20,-12,0.75`, the sky is behind it.
+
+  - `frosted`: The same sphere of Translucent Plastic.
+
+  - `cone`: A cone of blue Glass, 40 across and 40 high.
+
+  - `torus`: A torus of blue Glass.
+
+  - `pair`: Two blocks of Glass side by side, one red and one blue. Each keeps its side where they touch, since they are different glass.

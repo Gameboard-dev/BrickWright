@@ -22,7 +22,7 @@
 
 use crate::editor::Editor;
 use brickwright_core::document::{Grid, Placed};
-use brickwright_core::faces::seen;
+use brickwright_core::faces::{seen, Seen};
 use brickwright_core::shape::{shape, Face, CUBE};
 use brickwright_core::solid::Frame;
 use brickwright_core::Brick;
@@ -67,7 +67,7 @@ struct Shown {
     bricks: Vec<Brick>,
     parts: Vec<(Frame, Vec<Brick>)>,
     /// For each body, which sides of its bricks can be seen.
-    sides: Vec<Vec<u8>>,
+    sides: Vec<Seen>,
     /// For each body, the box round each [`TOGETHER`] of its bricks, in
     /// their order: a ray that misses the box misses them all.
     reach: Vec<Vec<[Vec3; 2]>>,
@@ -108,7 +108,7 @@ impl Shown {
 /// and for each of those bodies in turn, which sides of its bricks can be
 /// seen. Finding those is most of the work for a form of few, very large
 /// bricks, so it is done with the build and not when the card is given it.
-type Built = (Placed, Vec<Brick>, Vec<(Frame, Vec<Brick>)>, Vec<Vec<u8>>);
+type Built = (Placed, Vec<Brick>, Vec<(Frame, Vec<Brick>)>, Vec<Seen>);
 
 fn built(placed: Placed) -> Built {
     let (bricks, parts) = (placed.bricks(), placed.parts());

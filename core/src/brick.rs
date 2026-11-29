@@ -72,7 +72,23 @@ impl Brick {
     /// alone does not say so, since the other materials keep their own
     /// intensity there: a Glow brick at 5 has an alpha of 127, and is solid.
     pub fn is_glass(&self) -> bool {
-        SEE_THROUGH.contains(&self.material) && self.colour[3] < 255
+        properties(self.material).sees_through && self.colour[3] < 255
+    }
+
+    /// Whether this brick and `other` are one glass: both seen through, of
+    /// one material and one colour, intensity and all. Where two such bricks
+    /// touch there is no pane between them, so a form of them is drawn as
+    /// one shell (see [`crate::faces`]).
+    pub fn one_glass(&self, other: &Brick) -> bool {
+        self.glass().is_some_and(|glass| other.glass() == Some(glass))
+    }
+
+    /// Which glass the brick is, as one number, if it is seen through: its
+    /// material and its colour. Two bricks are [`Brick::one_glass`] when
+    /// this is the same for both, and it can be kept in a set.
+    pub fn glass(&self) -> Option<u64> {
+        let colour = u32::from_le_bytes(self.colour) as u64;
+        self.is_glass().then_some((self.material as u64) << 32 | colour)
     }
 
     /// The brick as it is stored in a raw brick file: little-endian fields in
@@ -136,7 +152,7 @@ mod tests {
             colour: [9, 9, 9, alpha],
         };
         for material in 0..MATERIALS as u8 {
-            let through = SEE_THROUGH.contains(&material);
+            let through = [GLASS, TRANSLUCENT_PLASTIC].contains(&material);
             assert_eq!(brick(material, 127).is_glass(), through, "material {material}");
             assert!(!brick(material, 255).is_glass(), "material {material} at full alpha");
         }
@@ -172,6 +188,26 @@ pub const GLOW: u8 = 3;
 pub const METALLIC: u8 = 4;
 pub const HOLOGRAM: u8 = 5;
 
-/// The materials that are seen through. Their alpha is how opaque they
-/// are.
-pub const SEE_THROUGH: [u8; 2] = [GLASS, TRANSLUCENT_PLASTIC];
+/// What a material does, wherever that matters: one row of [`PROPERTIES`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Properties {
+    /// Bricks behind it can be seen through it, by its intensity, which is
+    /// its transparency. At transparency 0 it is solid.
+    pub sees_through: bool,
+}
+
+/// Each material's properties, by its place in the list. Code that
+/// depends on what a material does asks these, and never names materials,
+/// so a property is decided here once.
+pub const PROPERTIES: [Properties; MATERIALS] = {
+    let plain = Properties { sees_through: false };
+    let through = Properties { sees_through: true };
+    [plain, through, through, plain, plain, plain]
+};
+
+/// The properties of a material, by its place; those of plastic for a
+/// place past the list, which nothing read from outside has (see
+/// [`MATERIALS`]).
+pub fn properties(material: u8) -> Properties {
+    PROPERTIES.get(material as usize).copied().unwrap_or(PROPERTIES[PLASTIC as usize])
+}

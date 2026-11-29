@@ -367,7 +367,10 @@ mod tests {
             (at::HOLOGRAM, &HOLOGRAM),
         ];
         assert!(named.iter().all(|(place, name)| MATERIALS[*place as usize].0 == *name));
-        let through = at::SEE_THROUGH.map(|m| MATERIALS[m as usize].0);
+        let through: Vec<_> = (0..MATERIALS.len())
+            .filter(|&m| at::PROPERTIES[m].sees_through)
+            .map(|m| MATERIALS[m].0)
+            .collect();
         assert_eq!(through, [&GLASS, &TRANSLUCENT_PLASTIC]);
         // Every transparency comes back as it was set.
         assert!((0..=MOST_INTENSE).all(|level| intensity(alpha(level)) == level));

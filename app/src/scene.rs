@@ -81,7 +81,8 @@ pub fn shapes() -> Vec<Brick> {
 /// The scenes of bricks seen through, by the word after `glass:`, for
 /// pictures and timings of glass (see docs/usage.md).
 #[cfg(feature = "dev")]
-pub const GLASS_SCENES: [&str; 5] = ["panes", "cross", "sphere", "mixed", "landscape"];
+pub const GLASS_SCENES: [&str; 10] =
+    ["panes", "cross", "sphere", "mixed", "landscape", "white", "frosted", "cone", "torus", "pair"];
 
 /// A scene of bricks seen through (see [`GLASS_SCENES`]):
 /// - `panes`: a red, a green and a blue cube, each behind a pane of Glass,
@@ -94,7 +95,15 @@ pub const GLASS_SCENES: [&str; 5] = ["panes", "cross", "sphere", "mixed", "lands
 /// - `mixed`: a plastic wall with a window of Glass at 6, a red cube seen
 ///   through it, and a cube of orange Translucent Plastic at 4 before it;
 /// - `landscape`: the synthetic landscape of about `bricks` bricks, with its
-///   turf Glass at 5, for timing a frame full of glass.
+///   turf Glass at 5, for timing a frame full of glass;
+/// - `white`: a sphere of white Glass at 5, 40 across, floating 30 over the
+///   ground so that the sky is behind it seen from a little below, to set
+///   beside a picture of the game's;
+/// - `frosted`: the same sphere of Translucent Plastic;
+/// - `cone`, `torus`: a cone 40 across and high, and the usual torus, of
+///   blue Glass at 5;
+/// - `pair`: two blocks of Glass at 5 that touch, one red and one blue, so
+///   that each keeps its pane where they meet.
 #[cfg(feature = "dev")]
 pub fn glass(subject: &str, bricks: usize) -> Vec<Brick> {
     use crate::export::alpha;
@@ -108,6 +117,16 @@ pub fn glass(subject: &str, bricks: usize) -> Vec<Brick> {
     };
     let cube = |min, ext, colour| block(min, ext, colour, PLASTIC, 0);
     let pale = [205, 225, 240];
+    // A form at its usual settings but for its first three, of one glass.
+    let form = |key: &str, sizes: [i64; 3], [r, g, b]: [u8; 3], material| {
+        let mut form = brickwright_core::form::Form::new(key).expect("a form");
+        (0..3).for_each(|i| form.set(i, sizes[i]));
+        form.settle();
+        let mut out = form.bricks([r, g, b, alpha(5)]);
+        out.iter_mut().for_each(|brick| brick.material = material);
+        out
+    };
+    let blue = [90, 140, 230];
     match subject {
         "panes" => {
             let mut out = Vec::new();
@@ -131,10 +150,7 @@ pub fn glass(subject: &str, bricks: usize) -> Vec<Brick> {
             out
         }
         "sphere" => {
-            let mut sphere = brickwright_core::form::Form::new("sphere").expect("a form");
-            (0..3).for_each(|axis| sphere.set(axis, 40));
-            let mut out = sphere.bricks([60, 190, 90, alpha(5)]);
-            out.iter_mut().for_each(|brick| brick.material = GLASS);
+            let mut out = form("sphere", [40; 3], [60, 190, 90], GLASS);
             let (low, high) = out.iter().fold(([i32::MAX; 3], [i32::MIN; 3]), |(lo, hi), b| {
                 (
                     std::array::from_fn(|a| lo[a].min(b.min[a])),
@@ -158,6 +174,22 @@ pub fn glass(subject: &str, bricks: usize) -> Vec<Brick> {
                 block([-34, -24, 0], [16, 16, 16], [240, 140, 40], TRANSLUCENT_PLASTIC, 4),
             ]
         }
+        "white" | "frosted" => {
+            let material = if subject == "white" { GLASS } else { TRANSLUCENT_PLASTIC };
+            let mut out = form("sphere", [40; 3], [235, 235, 240], material);
+            out.iter_mut().for_each(|brick| brick.min[2] += 30);
+            out
+        }
+        "cone" => form("cone", [40; 3], blue, GLASS),
+        "torus" => {
+            let torus = brickwright_core::form::Form::new("torus").expect("a form");
+            let sizes = [0, 1, 2].map(|i| torus.get(i));
+            form("torus", sizes, blue, GLASS)
+        }
+        "pair" => vec![
+            block([-12, -6, 0], [12, 12, 12], [230, 60, 60], GLASS, 5),
+            block([0, -6, 0], [12, 12, 12], blue, GLASS, 5),
+        ],
         "landscape" => {
             let mut out = synthetic(bricks);
             for turf in out.iter_mut().skip(1).step_by(2) {

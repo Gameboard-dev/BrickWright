@@ -2,7 +2,7 @@
 //! need a graphics card.
 
 use brickwright_core::brick::{GLASS, PLASTIC, TRANSLUCENT_PLASTIC};
-use brickwright_core::faces::seen;
+use brickwright_core::faces::{seen, Seen};
 use brickwright_core::shape::shape;
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat4, Vec3};
@@ -23,7 +23,7 @@ fn cube(min: [i32; 3], ext: [u16; 3], colour: [u8; 3]) -> Brick {
 fn picture(
     gpu: &Gpu,
     bricks: &[Brick],
-    seen: &[u8],
+    seen: &Seen,
     camera: &Camera,
     skip_unseen: bool,
 ) -> Vec<u8> {
@@ -102,7 +102,7 @@ fn glass_shapes() -> Vec<Brick> {
 }
 
 fn skipping_changes_no_pixel(gpu: &Gpu, bricks: &[Brick]) {
-    let every_side: Vec<u8> = bricks.iter().map(|b| shape(b.shape).unwrap().sides).collect();
+    let every_side = Seen::every_side(bricks);
     let centre = Vec3::new(10.0, 0.0, 10.0);
     let views = [(0.6, 0.5, 260.0), (2.4, 0.2, 180.0), (4.0, 1.2, 300.0), (5.5, 0.05, 90.0)];
     for (turn, tilt, distance) in views {
@@ -313,4 +313,48 @@ fn a_solid_face_behind_glass_is_drawn() {
     let picture = picture(&gpu, &bricks, &seen(&bricks), &camera, true);
     let middle = pixel(&picture, SIZE.0 / 2, SIZE.1 / 2);
     assert!(redness(middle) > 60, "the red floor shows through the pane: {middle:?}");
+}
+
+/// The user's checker case: through a glass form at transparency 5, a part
+/// of it made of triangles shows the same tint as a part made of one whole
+/// brick. One half of the form is a block; the other is two layers of two
+/// ramps that fill their boxes between them, so the layers meet triangle
+/// to triangle. Seen from above, both halves are two faces deep, the top
+/// and the underside seen from inside, only if the sides between the
+/// bricks are hidden, triangles too. With every side drawn, or with only
+/// whole sides hiding sides, the ramps' half was two panes darker.
+#[test]
+fn glass_of_triangles_tints_as_glass_of_whole_bricks() {
+    let gpu = gpu();
+    let glass = |min, ext, shape| Brick {
+        shape,
+        ..made_of(cube(min, ext, [40, 70, 220]), GLASS, alpha(5))
+    };
+    // A ramp running up z, solid where x + y is under its box's diagonal,
+    // and the ramp that fills the rest of its box.
+    let bricks = [
+        glass([-12, -12, 20], [12, 24, 8], 0xff),
+        glass([0, -12, 20], [12, 24, 4], 0x77),
+        glass([0, -12, 20], [12, 24, 4], 0xee),
+        glass([0, -12, 24], [12, 24, 4], 0x77),
+        glass([0, -12, 24], [12, 24, 4], 0xee),
+    ];
+    let camera = Camera {
+        eye: Vec3::new(0.0, -1.0, 140.0),
+        target: Vec3::new(0.0, 0.0, 20.0),
+        up: Vec3::Z,
+        fov: Camera::FOV,
+    };
+    let picture = picture(&gpu, &bricks, &seen(&bricks), &camera, true);
+    let at = |x: f32, y: f32| {
+        let clip =
+            camera.view_proj(SIZE.0 as f32 / SIZE.1 as f32) * Vec3::new(x, y, 28.0).extend(1.0);
+        let (sx, sy) = (clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5);
+        pixel(&picture, (sx * SIZE.0 as f32) as u32, (sy * SIZE.1 as f32) as u32)
+    };
+    let block = at(-6.0, 0.0);
+    for ramp in [at(3.0, -5.0), at(9.0, 5.0)] {
+        let off = (0..3).map(|c| block[c].abs_diff(ramp[c])).max().unwrap();
+        assert!(off <= 6, "the block's half {block:?}, the ramps' {ramp:?}");
+    }
 }

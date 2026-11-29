@@ -16,6 +16,7 @@
 //! same way, because they are drawn after every solid face (see
 //! `Renderer::draw_glass`).
 
+use brickwright_core::faces::Seen;
 use brickwright_core::shape::shape;
 use brickwright_core::Brick;
 use std::collections::HashMap;
@@ -53,31 +54,71 @@ pub struct Tile {
     pub starts: [u32; ALL_GROUPS + 1],
 }
 
-/// Grows the box `low` to `high` to take in `brick`.
-fn take_in(low: &mut [i32; 3], high: &mut [i32; 3], brick: &Brick) {
-    let max = brick.max();
+/// A tile being filled.
+struct Open {
+    low: [i32; 3],
+    high: [i32; 3],
+    glass_low: [i32; 3],
+    glass_high: [i32; 3],
+    groups: [Vec<Face>; ALL_GROUPS],
+}
+
+impl Open {
+    /// Grows the tile's boxes to take in a box, `min` to `min + ext`, of
+    /// `brick`: once for each brick, not each face.
+    fn take_in(&mut self, (min, ext): ([i32; 3], [u16; 3]), brick: &Brick) {
+        let max = std::array::from_fn(|a| min[a] + ext[a] as i32);
+        take_in(&mut self.low, &mut self.high, min, max);
+        if brick.is_glass() {
+            take_in(&mut self.glass_low, &mut self.glass_high, min, max);
+        }
+    }
+
+    /// Adds a face of a box, `min` to `min + ext`, with its corners in
+    /// strip order, in the group of `side`, coloured as `brick`. The box's
+    /// low corner must be in this tile, whose low corner is `origin`.
+    fn add(
+        &mut self,
+        origin: [i32; 3],
+        (min, ext): ([i32; 3], [u16; 3]),
+        corners: [u8; 4],
+        side: u8,
+        brick: &Brick,
+    ) {
+        let glass = brick.is_glass();
+        let at = [0, 1, 2].map(|a| (min[a] - origin[a]) as u32);
+        let [x, y, z] = ext.map(u32::from);
+        let corners = (0..4).fold(0, |bits, i| bits | (corners[i] as u32) << (3 * i));
+        self.groups[side as usize + glass as usize * GROUPS].push([
+            at[0] | at[1] << 6 | at[2] << 12 | corners << 18,
+            x | y << 16,
+            // The material rides above the size: each material's look
+            // reads it, with its intensity from the colour's alpha.
+            z | (brick.material as u32) << 16,
+            u32::from_le_bytes(brick.colour),
+        ]);
+    }
+}
+
+/// Grows the box `low` to `high` to take in the box `min` to `max`.
+fn take_in(low: &mut [i32; 3], high: &mut [i32; 3], min: [i32; 3], max: [i32; 3]) {
     for a in 0..3 {
-        low[a] = low[a].min(brick.min[a]);
+        low[a] = low[a].min(min[a]);
         high[a] = high[a].max(max[a]);
     }
 }
 
-/// Sorts the faces of `bricks` into tiles. `seen` is each brick's seen sides,
-/// from `brickwright_core::faces::seen`.
-pub fn tiles(bricks: &[Brick], seen: &[u8]) -> Vec<Tile> {
-    struct Open {
-        low: [i32; 3],
-        high: [i32; 3],
-        glass_low: [i32; 3],
-        glass_high: [i32; 3],
-        groups: [Vec<Face>; ALL_GROUPS],
-    }
+/// Sorts the faces of `bricks` into tiles, as `seen` says which can be seen
+/// (see `brickwright_core::faces::seen`).
+///
+/// A part of a glass side is drawn as a face of its own box (see
+/// `Part::face`), which goes in the tile its low corner is in: a large
+/// brick's side may reach many tiles past the brick's own.
+pub fn tiles(bricks: &[Brick], seen: &Seen) -> Vec<Tile> {
     let mut open: HashMap<[i32; 3], Open> = HashMap::new();
-    for (brick, &seen) in bricks.iter().zip(seen) {
-        let Some(shape) = shape(brick.shape).filter(|_| seen != 0) else {
-            continue;
-        };
-        let origin = brick.min.map(|m| m & !(TILE - 1));
+    // The tile a box's low corner is in, and that tile's low corner.
+    fn tile(open: &mut HashMap<[i32; 3], Open>, min: [i32; 3]) -> ([i32; 3], &mut Open) {
+        let origin = min.map(|m| m & !(TILE - 1));
         let tile = open.entry(origin).or_insert_with(|| Open {
             low: [i32::MAX; 3],
             high: [i32::MIN; 3],
@@ -85,24 +126,23 @@ pub fn tiles(bricks: &[Brick], seen: &[u8]) -> Vec<Tile> {
             glass_high: [i32::MIN; 3],
             groups: Default::default(),
         });
-        take_in(&mut tile.low, &mut tile.high, brick);
-        let glass = brick.is_glass();
-        if glass {
-            take_in(&mut tile.glass_low, &mut tile.glass_high, brick);
+        (origin, tile)
+    }
+    for (brick, &sides) in bricks.iter().zip(&seen.sides) {
+        let Some(shape) = shape(brick.shape).filter(|_| sides != 0) else {
+            continue;
+        };
+        let (origin, tile) = tile(&mut open, brick.min);
+        tile.take_in((brick.min, brick.ext), brick);
+        for face in shape.faces().iter().filter(|f| sides >> f.side & 1 == 1) {
+            tile.add(origin, (brick.min, brick.ext), face.strip, face.side, brick);
         }
-        let at = [0, 1, 2].map(|a| (brick.min[a] - origin[a]) as u32);
-        let [x, y, z] = brick.ext.map(u32::from);
-        for face in shape.faces().iter().filter(|f| seen >> f.side & 1 == 1) {
-            let corners = (0..4).fold(0, |bits, i| bits | (face.strip[i] as u32) << (3 * i));
-            tile.groups[face.side as usize + glass as usize * GROUPS].push([
-                at[0] | at[1] << 6 | at[2] << 12 | corners << 18,
-                x | y << 16,
-                // The material rides above the size: each material's look
-                // reads it, with its intensity from the colour's alpha.
-                z | (brick.material as u32) << 16,
-                u32::from_le_bytes(brick.colour),
-            ]);
-        }
+    }
+    for part in &seen.parts {
+        let (min, ext, corners) = part.face();
+        let (origin, tile) = tile(&mut open, min);
+        tile.take_in((min, ext), &bricks[part.brick as usize]);
+        tile.add(origin, (min, ext), corners, part.side, &bricks[part.brick as usize]);
     }
     let mut out: Vec<Tile> = open
         .into_iter()
@@ -171,7 +211,8 @@ mod tests {
         let solid =
             Brick { min: [0; 3], ext: [4; 3], shape: 0xff, material: 0, colour: [9, 9, 9, 255] };
         let glass = Brick { min: [10, 0, 0], material: 1, colour: [9, 9, 9, 100], ..solid };
-        let tiles = tiles(&[solid, glass], &[0x3f, 0x21]);
+        let seen = Seen { sides: vec![0x3f, 0x21], ..Seen::default() };
+        let tiles = tiles(&[solid, glass], &seen);
         let tile = &tiles[0];
         let count = |g: usize| tile.starts[g + 1] - tile.starts[g];
         assert!((0..GROUPS).all(|g| count(g) == (g < 6) as u32), "each side of the solid cube");
@@ -179,6 +220,32 @@ mod tests {
         assert_eq!(through, [1, 0, 0, 0, 0, 1, 0], "the glass's low x side and its top");
         assert_eq!((tile.glass_low, tile.glass_high), (glass.min, glass.max()));
         assert_eq!((tile.low, tile.high), (solid.min, glass.max()));
+    }
+
+    /// The part of a long glass slab's top that a glass block on half of it
+    /// leaves is drawn in the tile where the part starts, as a face of its
+    /// own box, past the tile of the slab.
+    #[test]
+    fn a_part_of_a_side_goes_in_its_own_tile() {
+        let slab = Brick {
+            min: [0; 3],
+            ext: [200, 4, 2],
+            shape: 0xff,
+            material: brickwright_core::brick::GLASS,
+            colour: [9, 9, 9, 100],
+        };
+        let block = Brick { min: [0, 0, 2], ext: [100, 4, 3], ..slab };
+        let seen = seen(&[slab, block]);
+        assert_eq!(seen.parts.len(), 1);
+        let tiles = tiles(&[slab, block], &seen);
+        let far = tiles.iter().find(|t| t.origin == [64, 0, 0]).expect("a tile for the part");
+        assert_eq!((far.glass_low, far.glass_high), ([100, 0, 1], [200, 4, 2]));
+        assert_eq!(far.faces.len(), 1);
+        let top = GROUPS + 5;
+        assert_eq!(far.starts[top + 1] - far.starts[top], 1, "a top seen through");
+        let face = far.faces[0];
+        assert_eq!([face[0] & 63, face[0] >> 6 & 63, face[0] >> 12 & 63], [36, 0, 1]);
+        assert_eq!([face[1] & 0xffff, face[1] >> 16, face[2] & 0xffff], [100, 4, 1]);
     }
 
     #[test]

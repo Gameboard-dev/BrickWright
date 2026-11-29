@@ -2,8 +2,7 @@
 //!
 //! A side of a brick is hidden when solid bricks next to it cover the whole
 //! of that side of its box. Hidden sides are never drawn, which is most of
-//! the renderer's speed: a solid landscape shows only its surface. A brick
-//! with no side left to see can also be left out of an export.
+//! the renderer's speed: a solid landscape shows only its surface.
 //!
 //! The method: for each of the six directions, every side of a brick is a
 //! rectangle in the plane it lies in, and so is the whole side of a
@@ -17,11 +16,22 @@
 //! looks only at the few rectangles near it, and a side with nothing
 //! against it is known at its first empty bucket.
 //!
+//! Glass (see [`Brick::is_glass`]) covers nothing of a solid brick, which
+//! is seen through it. A form of glass is drawn as one shell, as Brickadia
+//! draws it: where glass touches glass of its own kind ([`Brick::one_glass`])
+//! or a solid brick, only the part of its side that nothing touches is
+//! drawn. That part is worked out from the sides against it, triangles
+//! too, by [`left`]: a square side with a triangle against half of it
+//! keeps the other half, which is drawn as a [`Part`]. Without this each
+//! side between two bricks inside the form would be a pane, and a glass
+//! sphere would look nearly solid. A scene with no glass skips this.
+//!
 //! The six directions share nothing, so each runs on its own thread.
 
-use crate::shape::{shape, SLOPE};
+use crate::shape::{shape, CUBE, SLOPE};
 use crate::Brick;
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
+use std::sync::OnceLock;
 
 /// A rectangle in a plane: its low corner and its high one.
 type Rect = [i32; 4];
@@ -29,19 +39,101 @@ type Rect = [i32; 4];
 /// The narrowest a bucket is, in microbricks.
 const NARROWEST: i64 = 16;
 
-/// For each brick, the sides of it that can be seen: bit `s` for side `s`
-/// (2 * axis, plus 1 for the high side) and bit [`SLOPE`] for sloped faces,
-/// which are always seen. Zero means the brick is buried.
-///
-/// Glass covers nothing, so a brick behind glass is seen. A glass brick's
-/// own side against a solid one is hidden like any other.
-pub fn seen(bricks: &[Brick]) -> Vec<u8> {
-    let hidden = each_side(|side| hidden_on(bricks, side));
-    let mut out: Vec<u8> = bricks.iter().map(|b| shape(b.shape).map_or(0, |s| s.sides)).collect();
-    for (side, hidden) in hidden.iter().enumerate() {
-        for (bits, &h) in out.iter_mut().zip(hidden) {
+/// A [`Part`]'s `half` for the whole of its rectangle.
+pub const WHOLE: u8 = 4;
+
+/// The most parts one side is drawn as. A side that would need more, such
+/// as a large pane under a scatter of small bricks, is drawn whole: the
+/// card is given a few faces, not thousands.
+const MOST_PARTS: usize = 64;
+
+/// What can be seen of a set of bricks.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Seen {
+    /// For each brick, the sides of it drawn whole: bit `s` for side `s`
+    /// (2 * axis, plus 1 for the high side) and bit [`SLOPE`] for sloped
+    /// faces, which are always seen. Zero means nothing of the brick is
+    /// drawn, which leaves it in an export all the same.
+    pub sides: Vec<u8>,
+    /// The parts of glass sides that are drawn in place of the whole side,
+    /// whose bit in `sides` is then clear.
+    pub parts: Vec<Part>,
+    /// How many glass sides are drawn whole though something covers part of
+    /// them, because what is left is no set of rectangles and triangles of
+    /// the lattice (see [`left`]). Each such side is a pane inside a form.
+    pub rough: usize,
+}
+
+impl Seen {
+    /// Every side of every brick drawn whole: nothing hidden.
+    pub fn every_side(bricks: &[Brick]) -> Seen {
+        let sides = bricks.iter().map(|b| shape(b.shape).map_or(0, |s| s.sides)).collect();
+        Seen { sides, parts: Vec::new(), rough: 0 }
+    }
+}
+
+/// A piece of a glass brick's side, drawn in place of the whole side.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Part {
+    /// The brick's place in the list.
+    pub brick: u32,
+    /// The side, numbered as in [`Seen::sides`].
+    pub side: u8,
+    /// Where the side's plane crosses its axis.
+    pub plane: i32,
+    /// The rectangle in that plane, across the two axes after the side's
+    /// own (y and z for a side across x, z and x across y, x and y across
+    /// z): low u, low v, high u, high v.
+    pub rect: Rect,
+    /// [`WHOLE`], or the corner of the rectangle a right triangle leaves
+    /// out: bit 0 for its high u end, bit 1 for its high v end.
+    pub half: u8,
+}
+
+impl Part {
+    /// The part as a face of a box one microbrick deep against its plane,
+    /// so that the renderer draws it as it draws any face: the box's low
+    /// corner and size, and the face's corners in strip order, outward as a
+    /// shape's are (see [`crate::shape::Face`]).
+    pub fn face(&self) -> ([i32; 3], [u16; 3], [u8; 4]) {
+        let (axis, high) = ((self.side / 2) as usize, self.side % 2);
+        let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+        let (mut min, mut ext) = ([0; 3], [1; 3]);
+        min[axis] = self.plane - high as i32;
+        (min[u], min[v]) = (self.rect[0], self.rect[1]);
+        ext[u] = (self.rect[2] - self.rect[0]) as u16;
+        ext[v] = (self.rect[3] - self.rect[1]) as u16;
+        let cube = shape(CUBE).expect("the cube is a shape");
+        let s =
+            cube.faces().iter().find(|f| f.side == self.side).expect("a cube has every side").strip;
+        // A strip a b d c is the ring a b c d round the face. A ring less
+        // one corner runs the same way round, so the triangle faces out too.
+        let ring = [s[0], s[1], s[3], s[2]];
+        if self.half == WHOLE {
+            return (min, ext, s);
+        }
+        let out = high << axis | (self.half & 1) << u | (self.half >> 1) << v;
+        let [a, b, c] = match ring.iter().position(|&corner| corner == out) {
+            Some(0) => [ring[1], ring[2], ring[3]],
+            Some(1) => [ring[2], ring[3], ring[0]],
+            Some(2) => [ring[3], ring[0], ring[1]],
+            _ => [ring[0], ring[1], ring[2]],
+        };
+        (min, ext, [a, b, c, c])
+    }
+}
+
+/// Which sides of each brick can be seen, and the parts of glass sides
+/// drawn in place of whole ones.
+pub fn seen(bricks: &[Brick]) -> Seen {
+    let per_side = each_side(|side| on_side(bricks, side));
+    let mut out = Seen::every_side(bricks);
+    for (side, found) in per_side.into_iter().enumerate() {
+        for (bits, &h) in out.sides.iter_mut().zip(&found.hidden) {
             *bits &= !((h as u8) << side);
         }
+        out.parts.extend(found.parts);
+        out.rough += found.rough;
     }
     debug_assert!(SLOPE == 6);
     out
@@ -60,8 +152,76 @@ fn each_side<T: Send>(work: impl Fn(u8) -> T + Sync) -> Vec<T> {
     return (0..6).map(work).collect();
 }
 
-/// For each brick, whether its `side` is wholly covered.
-fn hidden_on(bricks: &[Brick], side: u8) -> Vec<bool> {
+/// What is found of one side of every brick.
+struct Side {
+    /// Whether the side is not drawn whole: hidden, or drawn as parts.
+    hidden: Vec<bool>,
+    parts: Vec<Part>,
+    rough: usize,
+}
+
+/// A side's face on its rectangle: the whole of it, or a right triangle
+/// (`half` as in [`Part::half`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Piece {
+    rect: Rect,
+    half: u8,
+}
+
+/// Rectangles in planes, each kept with `T` in the square buckets it
+/// touches (see the top of this file).
+struct Buckets<T> {
+    widths: FxHashMap<i32, i32>,
+    held: FxHashMap<[i32; 3], Vec<T>>,
+}
+
+impl<T: Copy> Buckets<T> {
+    /// `items` gives each rectangle's plane, the rectangle and what is kept
+    /// with it. It is gone through twice, once to size the buckets, so
+    /// that nothing is collected first.
+    fn new<I: Iterator<Item = (i32, Rect, T)>>(items: impl Fn() -> I) -> Buckets<T> {
+        // How wide each plane's buckets are: the side of a square as large
+        // as its rectangles are on average.
+        let mut sizes: FxHashMap<i32, (i64, i64)> = FxHashMap::default();
+        for (plane, rect, _) in items() {
+            let (count, area) = sizes.entry(plane).or_default();
+            (*count, *area) = (*count + 1, *area + area_of(rect));
+        }
+        let width = |(count, area): (i64, i64)| ((area / count) as f64).sqrt() as i64;
+        let widths: FxHashMap<i32, i32> = sizes
+            .into_iter()
+            .map(|(plane, size)| (plane, width(size).max(NARROWEST) as i32))
+            .collect();
+        let mut held: FxHashMap<[i32; 3], Vec<T>> = FxHashMap::default();
+        for (plane, rect, item) in items() {
+            for ([bu, bv], _) in touched(rect, widths[&plane]) {
+                held.entry([plane, bu, bv]).or_default().push(item);
+            }
+        }
+        Buckets { widths, held }
+    }
+
+    fn width(&self, plane: i32) -> Option<i32> {
+        self.widths.get(&plane).copied()
+    }
+
+    fn get(&self, plane: i32, [bu, bv]: [i32; 2]) -> Option<&[T]> {
+        self.held.get(&[plane, bu, bv]).map(|items| &items[..])
+    }
+}
+
+/// The buckets a rectangle touches, each with its own square.
+fn touched(rect: Rect, width: i32) -> impl Iterator<Item = ([i32; 2], Rect)> {
+    let along = move |a: usize| rect[a].div_euclid(width)..=(rect[a + 2] - 1).div_euclid(width);
+    along(0).flat_map(move |bu| {
+        along(1)
+            .map(move |bv| ([bu, bv], [bu * width, bv * width, (bu + 1) * width, (bv + 1) * width]))
+    })
+}
+
+/// For each brick, whether its `side` is not drawn whole, and the parts of
+/// glass sides drawn in its place.
+fn on_side(bricks: &[Brick], side: u8) -> Side {
     let (axis, high) = ((side / 2) as usize, side % 2 == 1);
     let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
     // A brick's low or high side across the axis: its plane, and its
@@ -76,46 +236,126 @@ fn hidden_on(bricks: &[Brick], side: u8) -> Vec<bool> {
         let whole = shape(brick.shape).is_some_and(|s| s.full_sides >> (side ^ 1) & 1 == 1);
         whole && !brick.is_glass()
     };
-    let covering = || bricks.iter().filter(covers).map(|brick| face(brick, !high));
-    // How wide each plane's buckets are: the side of a square as large as
-    // its rectangles are on average.
-    let mut sizes: FxHashMap<i32, (i64, i64)> = FxHashMap::default();
-    for (plane, rect) in covering() {
-        let (count, area) = sizes.entry(plane).or_default();
-        (*count, *area) = (*count + 1, *area + area_of(rect));
-    }
-    let width = |plane: i32| {
-        let (count, area) = sizes.get(&plane)?;
-        Some((((area / count) as f64).sqrt() as i64).max(NARROWEST) as i32)
-    };
-    // The buckets a rectangle touches, each with its own square.
-    let touched = |rect: Rect, width: i32| {
-        let along = move |a: usize| rect[a].div_euclid(width)..=(rect[a + 2] - 1).div_euclid(width);
-        along(0).flat_map(move |bu| {
-            along(1).map(move |bv| {
-                ([bu, bv], [bu * width, bv * width, (bu + 1) * width, (bv + 1) * width])
-            })
+    let covering = || {
+        bricks.iter().filter(covers).map(|brick| {
+            let (plane, rect) = face(brick, !high);
+            (plane, rect, rect)
         })
     };
-    let mut buckets: FxHashMap<[i32; 3], Vec<Rect>> = FxHashMap::default();
-    for (plane, rect) in covering() {
-        let width = width(plane).expect("counted above");
-        for ([bu, bv], _) in touched(rect, width) {
-            buckets.entry([plane, bu, bv]).or_default().push(rect);
-        }
-    }
-    bricks
+    let solid = Buckets::new(covering);
+    let mut hidden: Vec<bool> = bricks
         .iter()
         .map(|brick| {
             let (plane, rect) = face(brick, high);
-            width(plane).is_some_and(|width| {
-                touched(rect, width).all(|([bu, bv], square)| {
-                    let near = buckets.get(&[plane, bu, bv]);
+            solid.width(plane).is_some_and(|width| {
+                touched(rect, width).all(|(key, square)| {
+                    let near = solid.get(plane, key);
                     near.is_some_and(|near| covered(meet(rect, square), near))
                 })
             })
         })
-        .collect()
+        .collect();
+    let mut found = Side { hidden: Vec::new(), parts: Vec::new(), rough: 0 };
+
+    // Glass sides not hidden already, and what touches them: the side of
+    // each brick against them, solid or glass, whole or a triangle. The
+    // whole solid sides are in `solid` already. The rest are put in
+    // buckets of their own: a solid brick's in a plane some of those glass
+    // sides are in, and a glass brick's in a plane where some are of its
+    // own glass. In a landscape whose turf is glass of many colours, that
+    // leaves most out.
+    let open = |&i: &usize| {
+        let brick = &bricks[i];
+        !hidden[i] && brick.is_glass() && half_on(brick, side).is_some()
+    };
+    let glass: Vec<usize> = (0..bricks.len()).filter(open).collect();
+    if !glass.is_empty() {
+        let planes: FxHashSet<i32> = glass.iter().map(|&i| face(&bricks[i], high).0).collect();
+        let kinds: FxHashSet<(i32, u64)> = glass
+            .iter()
+            .map(|&i| (face(&bricks[i], high).0, bricks[i].glass().unwrap_or(0)))
+            .collect();
+        let against = || {
+            bricks.iter().enumerate().filter_map(|(i, brick)| {
+                let (plane, rect) = face(brick, !high);
+                let wanted = match brick.glass() {
+                    Some(glass) => kinds.contains(&(plane, glass)),
+                    None => planes.contains(&plane) && !covers(&brick),
+                };
+                let half = half_on(brick, side ^ 1).filter(|_| wanted)?;
+                Some((plane, rect, (Piece { rect, half }, i as u32)))
+            })
+        };
+        let near = Buckets::new(against);
+        for i in glass {
+            let brick = &bricks[i];
+            let (plane, rect) = face(brick, high);
+            let half = half_on(brick, side).expect("glass with a face on the side");
+            let meets = |piece: &Rect| area_of(meet(*piece, rect)) > 0;
+            let solids = solid.width(plane).into_iter().flat_map(|width| {
+                let found = touched(rect, width).filter_map(|(key, _)| solid.get(plane, key));
+                found.flatten().filter(|r| meets(r)).map(|&rect| Piece { rect, half: WHOLE })
+            });
+            let touching = |&&(piece, j): &&(Piece, u32)| {
+                let other = &bricks[j as usize];
+                meets(&piece.rect) && (!other.is_glass() || brick.one_glass(other))
+            };
+            let others = near.width(plane).into_iter().flat_map(|width| {
+                let found = touched(rect, width).filter_map(|(key, _)| near.get(plane, key));
+                found.flat_map(|items| items.iter().filter(touching).map(|&(piece, _)| piece))
+            });
+            let mut pieces: Vec<Piece> = solids.chain(others).collect();
+            if pieces.is_empty() {
+                continue;
+            }
+            pieces.sort_unstable();
+            pieces.dedup();
+            let mut remains = Remains { parts: Vec::new(), rough: false };
+            let left = left(rect, Piece { rect, half }, &pieces, &mut remains);
+            found.rough += (remains.rough || left.is_err()) as usize;
+            match left {
+                Ok(Left::All) | Err(Rough) => {}
+                Ok(Left::Nothing) => hidden[i] = true,
+                Ok(Left::Some) => {
+                    hidden[i] = true;
+                    found.parts.extend(remains.parts.into_iter().map(|Piece { rect, half }| {
+                        Part { brick: i as u32, side, plane, rect, half }
+                    }));
+                }
+            }
+        }
+    }
+    found.hidden = hidden;
+    found
+}
+
+/// A brick's face on `side`, as a [`Piece::half`]: [`WHOLE`], the corner a
+/// triangle leaves out, or `None` if it has no face there.
+///
+/// Every brick against a glass side asks this, so it is looked up in a
+/// table of every mask and side, made once, and not worked out each time.
+fn half_on(brick: &Brick, side: u8) -> Option<u8> {
+    static TABLE: OnceLock<Box<[[Option<u8>; 6]; 256]>> = OnceLock::new();
+    let table = TABLE.get_or_init(|| {
+        let mut table = Box::new([[None; 6]; 256]);
+        for (mask, sides) in table.iter_mut().enumerate() {
+            for (side, half) in sides.iter_mut().enumerate() {
+                *half = shape(mask as u8).and_then(|shape| {
+                    let face = shape.faces().iter().find(|f| f.side == side as u8)?;
+                    if face.full {
+                        return Some(WHOLE);
+                    }
+                    let (axis, high) = (side / 2, side as u8 % 2);
+                    let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+                    let mut on_side = (0..8u8).filter(|c| c >> axis & 1 == high);
+                    let out = on_side.find(|c| !face.strip.contains(c))?;
+                    Some(out >> u & 1 | (out >> v & 1) << 1)
+                });
+            }
+        }
+        table
+    });
+    table[brick.shape as usize][side as usize]
 }
 
 fn area_of(rect: Rect) -> i64 {
@@ -151,18 +391,243 @@ fn covered(rect: Rect, rects: &[Rect]) -> bool {
     })
 }
 
+/// What is left of a side on a rectangle once the pieces against it are
+/// taken away.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Left {
+    /// Nothing: it is covered, or the side has nothing there.
+    Nothing,
+    /// The whole of the side there: nothing covers any of it.
+    All,
+    /// Some of it, given as parts.
+    Some,
+}
+
+/// What is left can't be given as parts at all, and the side is drawn
+/// whole: its triangle's own edge crosses a rectangle off the lattice, or
+/// it would take more than [`MOST_PARTS`].
+struct Rough;
+
+/// How a piece lies on a rectangle inside its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum On {
+    Full,
+    Empty,
+    /// The right triangle of the rectangle that leaves out this corner.
+    Half(u8),
+    /// The piece's long edge crosses the rectangle other than corner to
+    /// corner.
+    Cut,
+}
+
+/// How `piece` lies on `rect`, which is inside the piece's rectangle.
+///
+/// A triangle that leaves out corner m holds the points on the far side of
+/// its long edge from m. With a and b a point's distances from m along u
+/// and v, and w and h the rectangle's sides, that is a/w + b/h >= 1, worked
+/// in whole numbers as a h + b w - w h >= 0, so that a corner on the edge
+/// is known exactly.
+fn on(piece: Piece, rect: Rect) -> On {
+    if piece.half == WHOLE {
+        return On::Full;
+    }
+    let [u0, v0, u1, v1] = piece.rect.map(i64::from);
+    let (w, h) = (u1 - u0, v1 - v0);
+    let past = |c: usize| {
+        let (x, y) = (
+            rect[if c & 1 == 1 { 2 } else { 0 }] as i64,
+            rect[if c & 2 == 2 { 3 } else { 1 }] as i64,
+        );
+        let a = if piece.half & 1 == 1 { u1 - x } else { x - u0 };
+        let b = if piece.half & 2 == 2 { v1 - y } else { y - v0 };
+        a * h + b * w - w * h
+    };
+    let at = [0, 1, 2, 3].map(past);
+    if at.iter().all(|&p| p >= 0) {
+        return On::Full;
+    }
+    if at.iter().all(|&p| p <= 0) {
+        return On::Empty;
+    }
+    // The edge runs corner to corner where two opposite corners are on it
+    // and the other two either side of it.
+    let half = (0..4).find(|&c| at[c] < 0 && at[c ^ 3] > 0 && at[c ^ 1] == 0 && at[c ^ 2] == 0);
+    half.map_or(On::Cut, |c| On::Half(c as u8))
+}
+
+/// A line across `rect` at which `piece`'s long edge meets the lattice: as
+/// an axis (0 for u, 1 for v) and a place. The edge of a triangle w by h
+/// passes through a corner of the lattice every w/g along u and h/g along
+/// v, g being their greatest common divisor, so cut along those lines its
+/// rectangle is g by g smaller ones, and the edge runs corner to corner
+/// through those it crosses. `None` if no such line crosses `rect`.
+fn on_lattice(piece: Piece, rect: Rect) -> Option<(usize, i32)> {
+    let size = [piece.rect[2] - piece.rect[0], piece.rect[3] - piece.rect[1]];
+    let g = crate::gcd(size[0] as i64, size[1] as i64) as i32;
+    (0..2).find_map(|a| {
+        let step = size[a] / g;
+        let at = piece.rect[a] + ((rect[a] - piece.rect[a]).div_euclid(step) + 1) * step;
+        (at < rect[a + 2]).then_some((a, at))
+    })
+}
+
+/// What is left of a side as parts, as [`left`] finds it.
+struct Remains {
+    parts: Vec<Piece>,
+    /// Whether some of it is drawn though covered: where what is left is
+    /// not a rectangle or a half of one on the lattice, the side's face is
+    /// drawn there as it is.
+    rough: bool,
+}
+
+/// What is left of `side` on `rect`, a rectangle inside the side's own, once
+/// `pieces` are taken away; the parts of what is left are added to `remains`
+/// unless it is [`Left::All`] or [`Left::Nothing`].
+///
+/// As [`covered`] does, it cuts `rect` along an edge of a piece that
+/// crosses it, until every piece holds the whole of it. There each piece is
+/// the whole rectangle, nothing of it, or one of its halves on a diagonal;
+/// a piece whose long edge cuts it otherwise is cut along the lattice its
+/// edge passes through ([`on_lattice`]). Two halves that are left, or two
+/// that are all, are put back together, so a side keeps as few parts as
+/// the pieces against it allow. Where what is left is none of these, the
+/// side there is left as it is, a little pane inside the glass, and the
+/// side is counted rough.
+fn left(rect: Rect, side: Piece, pieces: &[Piece], remains: &mut Remains) -> Result<Left, Rough> {
+    let mine = on(side, rect);
+    if mine == On::Empty {
+        return Ok(Left::Nothing);
+    }
+    let here: Vec<Piece> =
+        pieces.iter().copied().filter(|p| area_of(meet(p.rect, rect)) > 0).collect();
+    if here.is_empty() {
+        return Ok(Left::All);
+    }
+    let edges =
+        here.iter().flat_map(|p| [(0, p.rect[0]), (1, p.rect[1]), (0, p.rect[2]), (1, p.rect[3])]);
+    if let Some(cut) = edges.into_iter().find(|&(a, at)| rect[a] < at && at < rect[a + 2]) {
+        return both(rect, cut, side, &here, remains);
+    }
+    // Every piece now holds the whole of `rect`. Bit m of `halves` is set
+    // where one holds the half that leaves out corner m.
+    let (mut halves, mut crossed) = (0u8, None);
+    for &piece in &here {
+        match on(piece, rect) {
+            On::Full => return Ok(Left::Nothing),
+            On::Empty => {}
+            On::Half(m) => halves |= 1 << m,
+            On::Cut => crossed = crossed.or(Some(piece)),
+        }
+    }
+    if let Some(piece) = crossed {
+        return match on_lattice(piece, rect) {
+            Some(cut) => both(rect, cut, side, &here, remains),
+            None => rough(remains),
+        };
+    }
+    let mine = match mine {
+        On::Full => WHOLE,
+        On::Half(m) => m,
+        _ => return both(rect, on_lattice(side, rect).ok_or(Rough)?, side, &here, remains),
+    };
+    // The two halves on one diagonal are the whole rectangle.
+    if halves & 0b1001 == 0b1001 || halves & 0b0110 == 0b0110 {
+        return Ok(Left::Nothing);
+    }
+    if mine == WHOLE {
+        // The half leaving out m covers all but the half leaving out the
+        // corner opposite m.
+        return match halves.count_ones() {
+            0 => Ok(Left::All),
+            1 => add(remains, rect, halves.trailing_zeros() as u8 ^ 3).map(|_| Left::Some),
+            _ => rough(remains),
+        };
+    }
+    // The side is a half itself: the same half covers it, the other half
+    // on its diagonal misses it, and a half on the other diagonal covers
+    // part of it.
+    if halves >> mine & 1 == 1 {
+        return Ok(Left::Nothing);
+    }
+    match halves & !(1 << (mine ^ 3)) {
+        0 => Ok(Left::All),
+        _ => rough(remains),
+    }
+}
+
+/// The side left as it is on a rectangle where what is left of it is not
+/// on the lattice (see [`left`]).
+fn rough(remains: &mut Remains) -> Result<Left, Rough> {
+    remains.rough = true;
+    Ok(Left::All)
+}
+
+/// [`left`] on the two halves of `rect` cut across axis `a` at `at`, put
+/// together.
+fn both(
+    rect: Rect,
+    (a, at): (usize, i32),
+    side: Piece,
+    pieces: &[Piece],
+    remains: &mut Remains,
+) -> Result<Left, Rough> {
+    let (mut low, mut high) = (rect, rect);
+    (low[a + 2], high[a]) = (at, at);
+    let found =
+        [(low, left(low, side, pieces, remains)?), (high, left(high, side, pieces, remains)?)];
+    match found.map(|(_, left)| left) {
+        [Left::Nothing, Left::Nothing] => Ok(Left::Nothing),
+        [Left::All, Left::All] => Ok(Left::All),
+        _ => {
+            for (rect, _) in found.iter().filter(|(_, left)| *left == Left::All) {
+                whole(*rect, side, remains)?;
+            }
+            Ok(Left::Some)
+        }
+    }
+}
+
+/// The whole of `side` on `rect` as parts.
+fn whole(rect: Rect, side: Piece, remains: &mut Remains) -> Result<(), Rough> {
+    match on(side, rect) {
+        On::Full => add(remains, rect, WHOLE),
+        On::Half(m) => add(remains, rect, m),
+        On::Empty => Ok(()),
+        On::Cut => {
+            let (a, at) = on_lattice(side, rect).ok_or(Rough)?;
+            let (mut low, mut high) = (rect, rect);
+            (low[a + 2], high[a]) = (at, at);
+            whole(low, side, remains)?;
+            whole(high, side, remains)
+        }
+    }
+}
+
+fn add(remains: &mut Remains, rect: Rect, half: u8) -> Result<(), Rough> {
+    if remains.parts.len() >= MOST_PARTS {
+        return Err(Rough);
+    }
+    remains.parts.push(Piece { rect, half });
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::brick::{GLASS, GLOW, TRANSLUCENT_PLASTIC};
     use crate::shape::CUBE;
 
     fn cube(min: [i32; 3], ext: [u16; 3]) -> Brick {
         Brick { min, ext, shape: CUBE, material: 0, colour: [200, 200, 200, 255] }
     }
 
+    fn glass(brick: Brick) -> Brick {
+        Brick { material: GLASS, colour: [0, 0, 255, 100], ..brick }
+    }
+
     #[test]
     fn a_lone_brick_shows_every_side() {
-        assert_eq!(seen(&[cube([-40, 3, 100], [33, 2, 17])]), [0x3f]);
+        assert_eq!(seen(&[cube([-40, 3, 100], [33, 2, 17])]).sides, [0x3f]);
     }
 
     /// A solid block of unit cubes, checked against the plain rule: a side is
@@ -178,7 +643,7 @@ mod tests {
                 }
             }
         }
-        for (brick, bits) in bricks.iter().zip(seen(&bricks)) {
+        for (brick, bits) in bricks.iter().zip(seen(&bricks).sides) {
             let [x, y, z] = [brick.min[0] + 7, brick.min[1] + 20, brick.min[2] - 9];
             let expected = [x == 0, x == nx - 1, y == 0, y == ny - 1, z == 0, z == nz - 1]
                 .iter()
@@ -195,8 +660,8 @@ mod tests {
         let slab = cube([-5, -5, 0], [40, 40, 2]);
         let most = [cube([-5, -5, 2], [40, 39, 1]), cube([-5, 34, 2], [39, 1, 1])];
         let gap = cube([34, 34, 2], [1, 1, 1]);
-        assert_eq!(seen(&[slab, most[0], most[1]])[0] >> 5 & 1, 1);
-        assert_eq!(seen(&[slab, most[0], most[1], gap])[0] >> 5 & 1, 0);
+        assert_eq!(seen(&[slab, most[0], most[1]]).sides[0] >> 5 & 1, 1);
+        assert_eq!(seen(&[slab, most[0], most[1], gap]).sides[0] >> 5 & 1, 0);
     }
 
     /// Random bricks of every size, set into each other as they fall,
@@ -230,7 +695,9 @@ mod tests {
                 };
                 bricks.iter().enumerate().any(|(i, b)| i != but && within(b) && against(b))
             };
-            for (i, (brick, bits)) in bricks.iter().zip(seen(&bricks)).enumerate() {
+            let found = seen(&bricks);
+            assert!(found.parts.is_empty() && found.rough == 0, "no glass, no parts");
+            for (i, (brick, bits)) in bricks.iter().zip(found.sides).enumerate() {
                 for side in 0..6u8 {
                     let (axis, high) = ((side / 2) as usize, side % 2 == 1);
                     let (mut lo, mut hi) = (brick.min, brick.max());
@@ -253,7 +720,7 @@ mod tests {
         // hides none of the wall.
         let ramp = Brick { shape: 0x77, ..cube([0, 0, 1], [1, 1, 1]) };
         let wall = cube([1, 0, 1], [1, 1, 1]);
-        let bits = seen(&[floor, ramp, wall]);
+        let bits = seen(&[floor, ramp, wall]).sides;
         assert_eq!(bits[1] >> SLOPE & 1, 1, "the slope is always seen");
         assert_eq!(bits[2] & 1, 1, "the wall's low x side, behind the slope");
         assert_eq!(bits[1] >> 4 & 1, 0, "the ramp's underside, on the floor");
@@ -261,18 +728,176 @@ mod tests {
         // A tetrahedron's underside is a triangle: half of the floor's top
         // under it can still be seen.
         let tet = Brick { shape: 0x17, ..cube([0, 0, 1], [4, 4, 4]) };
-        assert_eq!(seen(&[floor, tet])[0] >> 5 & 1, 1, "the floor's top, under a triangle");
+        assert_eq!(seen(&[floor, tet]).sides[0] >> 5 & 1, 1, "the floor's top, under a triangle");
 
-        let glass = Brick {
-            material: crate::brick::SEE_THROUGH[0],
-            colour: [0, 0, 255, 100],
-            ..cube([0, 0, 1], [4, 4, 1])
-        };
-        let bits = seen(&[floor, glass]);
+        let pane = glass(cube([0, 0, 1], [4, 4, 1]));
+        let bits = seen(&[floor, pane]).sides;
         assert_eq!(bits[0] >> 5 & 1, 1, "the floor's top, under glass");
         assert_eq!(bits[1] >> 4 & 1, 0, "the glass's underside, on the floor");
         // A glowing brick keeps its intensity in its alpha, and is solid.
-        let glow = Brick { material: crate::brick::GLOW, ..glass };
-        assert_eq!(seen(&[floor, glow])[0] >> 5 & 1, 0, "the floor's top, under glow");
+        let glow = Brick { material: GLOW, ..pane };
+        assert_eq!(seen(&[floor, glow]).sides[0] >> 5 & 1, 0, "the floor's top, under glow");
+    }
+
+    /// Two glass blocks side by side: of one glass, the sides between them
+    /// are hidden; of another colour, another transparency or another
+    /// material, both are kept, a pane of each glass.
+    #[test]
+    fn glass_hides_only_glass_of_its_own_kind() {
+        let a = glass(cube([0, 0, 0], [4, 4, 4]));
+        let b = Brick { min: [4, 0, 0], ..a };
+        let between = |a: Brick, b: Brick| {
+            let bits = seen(&[a, b]).sides;
+            (bits[0] >> 1 & 1, bits[1] & 1)
+        };
+        assert_eq!(between(a, b), (0, 0), "one glass");
+        let others = [
+            Brick { colour: [255, 0, 0, 100], ..b },
+            Brick { colour: [0, 0, 255, 101], ..b },
+            Brick { material: TRANSLUCENT_PLASTIC, ..b },
+        ];
+        for other in others {
+            assert_eq!(between(a, other), (1, 1), "{other:?}");
+        }
+    }
+
+    /// The user's checker case: a square side with a triangle against half
+    /// of it keeps the other half as a part, and the triangle is hidden.
+    #[test]
+    fn a_triangle_against_half_a_square_leaves_the_other_half() {
+        let block = glass(cube([0, 0, 0], [6, 4, 2]));
+        // A ramp on top whose underside is the triangle leaving out the
+        // high x, high y corner of the block's top.
+        let ramp = Brick { shape: 0x77, ..glass(cube([0, 0, 2], [6, 4, 3])) };
+        let found = seen(&[block, ramp]);
+        assert_eq!(found.sides[0] >> 5 & 1, 0, "the block's top is not drawn whole");
+        assert_eq!(found.sides[1] >> 4 & 1, 0, "the ramp's underside is hidden");
+        let part = Part { brick: 0, side: 5, plane: 2, rect: [0, 0, 6, 4], half: 0 };
+        assert_eq!(found.parts, [part], "the other half: the one leaving out the low corner");
+        // Its face: the corners of the top at high x, high y and both
+        // between, anticlockwise from above.
+        let (min, ext, strip) = part.face();
+        assert_eq!((min, ext), ([0, 0, 1], [6, 4, 1]));
+        assert_eq!(strip, [5, 7, 6, 6]);
+    }
+
+    /// The forms a user is likely to make in glass, each checked on many
+    /// points of its sides: a point is drawn exactly once if nothing of its
+    /// own glass, nor anything solid, is just beyond it, and not at all if
+    /// something is. So the drawn faces are the form's surface and nothing
+    /// inside it, with no pane drawn twice. Only a side counted rough may
+    /// draw a point inside, and on the forms that have such sides they are
+    /// a small share of the surface.
+    #[test]
+    fn a_glass_form_is_drawn_as_one_shell() {
+        use crate::form::Form;
+        let form = |key: &str, settings: &[(&str, i64)]| {
+            let mut form = Form::new(key).expect("a form");
+            for (name, value) in settings {
+                let i = form.settings().iter().position(|s| s.key == *name).expect("a setting");
+                form.set(i, *value);
+            }
+            form.settle();
+            let mut bricks = form.bricks([200, 220, 240, 127]);
+            bricks.iter_mut().for_each(|brick| brick.material = GLASS);
+            bricks
+        };
+        let mut sphere = form("sphere", &[("width", 40), ("depth", 40), ("height", 40)]);
+        // A solid cube inside, which the glass against it does not draw.
+        sphere.push(cube([-6, -6, 14], [12, 12, 12]));
+        // Each form, and the most of its sides' points that may be drawn
+        // inside it, in thousandths.
+        let scenes = [
+            ("sphere", sphere, 0),
+            ("ellipsoid", form("sphere", &[("width", 60), ("depth", 40), ("height", 26)]), 0),
+            ("arch", form("arch", &[("profile", 1)]), 0),
+            ("torus", form("torus", &[]), 0),
+            ("cone", form("cone", &[("width", 40), ("depth", 40), ("height", 40)]), 20),
+        ];
+        for (name, bricks, most) in scenes {
+            let found = seen(&bricks);
+            let (points, inside) = shell_is_drawn(name, &bricks, &found);
+            assert_eq!(inside == 0, found.rough == 0, "{name}: {inside} points inside");
+            assert!(inside * 1000 <= points * most, "{name}: {inside} of {points} points inside");
+        }
+    }
+
+    /// Checks that `found` draws the surface of the glass in `bricks`, as
+    /// [`a_glass_form_is_drawn_as_one_shell`] says, and gives how many
+    /// points it looked at and how many of them are drawn inside.
+    fn shell_is_drawn(name: &str, bricks: &[Brick], found: &Seen) -> (usize, usize) {
+        // Points are taken in units of a prime fraction of a microbrick, at
+        // odd places, so that none falls on an edge of a face.
+        const FINE: i64 = 101;
+        const SPOTS: [i64; 3] = [17, 53, 88];
+        // How much finer the step beyond a side is than those units: small
+        // enough not to pass a slope that meets the side, and enough to
+        // keep `Shape::holds` far inside an i64.
+        const NUDGE: i64 = 64;
+        let (mut points, mut inside_drawn) = (0, 0);
+        for (i, brick) in bricks.iter().enumerate().filter(|(_, b)| b.is_glass()) {
+            for side in 0..6u8 {
+                let Some(half) = half_on(brick, side) else { continue };
+                let (axis, high) = ((side / 2) as usize, side % 2);
+                let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
+                let plane = if high == 1 { brick.max()[axis] } else { brick.min[axis] };
+                let rect = [brick.min[u], brick.min[v], brick.max()[u], brick.max()[v]];
+                let cells =
+                    (rect[0]..rect[2]).flat_map(|x| (rect[1]..rect[3]).map(move |y| (x, y)));
+                let spots = SPOTS.iter().flat_map(|&a| SPOTS.iter().map(move |&b| (a, b)));
+                let spots: Vec<(i64, i64)> = spots.collect();
+                for (x, y) in cells {
+                    for &(a, b) in &spots {
+                        let at = (x as i64 * FINE + a, y as i64 * FINE + b);
+                        if !holds(Piece { rect, half }, FINE, at) {
+                            continue;
+                        }
+                        points += 1;
+                        let mut p = [0; 3];
+                        p[axis] = plane as i64 * FINE * NUDGE + if high == 1 { 1 } else { -1 };
+                        (p[u], p[v]) = (at.0 * NUDGE, at.1 * NUDGE);
+                        let beyond = bricks.iter().enumerate().any(|(j, other)| {
+                            let kind = !other.is_glass() || brick.one_glass(other);
+                            j != i && kind && inside(other, FINE * NUDGE, p)
+                        });
+                        let parts = found.parts.iter().filter(|part| {
+                            let piece = Piece { rect: part.rect, half: part.half };
+                            part.brick == i as u32 && part.side == side && holds(piece, FINE, at)
+                        });
+                        let drawn = (found.sides[i] >> side & 1) as usize + parts.count();
+                        let at = format!("{name}: brick {i} side {side} at {at:?}");
+                        assert!(drawn <= 1, "{at}: drawn {drawn} times");
+                        assert!(beyond || drawn == 1, "{at}: open but not drawn");
+                        inside_drawn += (beyond && drawn == 1) as usize;
+                    }
+                }
+            }
+        }
+        assert!(points > 1000, "{name}: {points} points");
+        (points, inside_drawn)
+    }
+
+    /// Whether a point, in units of 1/`fine` microbrick, is in `piece`.
+    fn holds(piece: Piece, fine: i64, (x, y): (i64, i64)) -> bool {
+        let [u0, v0, u1, v1] = piece.rect.map(|c| c as i64 * fine);
+        if x <= u0 || x >= u1 || y <= v0 || y >= v1 {
+            return false;
+        }
+        if piece.half == WHOLE {
+            return true;
+        }
+        let (w, h) = (u1 - u0, v1 - v0);
+        let a = if piece.half & 1 == 1 { u1 - x } else { x - u0 };
+        let b = if piece.half & 2 == 2 { v1 - y } else { y - v0 };
+        a * h + b * w > w * h
+    }
+
+    /// Whether a point, in units of 1/`fine` microbrick, is inside a brick.
+    fn inside(brick: &Brick, fine: i64, p: [i64; 3]) -> bool {
+        let low = brick.min.map(|c| c as i64 * fine);
+        let ext = brick.ext.map(|e| e as i64 * fine);
+        let local = [0, 1, 2].map(|a| p[a] - low[a]);
+        (0..3).all(|a| local[a] > 0 && local[a] < ext[a])
+            && shape(brick.shape).is_some_and(|s| s.holds(ext, local))
     }
 }

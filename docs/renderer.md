@@ -20,12 +20,14 @@ It works on rectangles, not cells. A brick's side is a rectangle in the plane it
 
 To find a side's neighbours quickly, each plane's rectangles are kept in square buckets, so a side looks only in the buckets it touches. The six directions share no data, so they run on six threads. On a landscape of 1.58 million bricks this takes about 0.1 seconds.
 
+A side of glass is worked out further, so that a form of glass is drawn as one shell (see [Glass and translucent plastic](#glass-and-translucent-plastic)). What touches it may cover only part of it, and may be triangles: the triangular side of a ramp or a tetrahedron is half of its box's side, cut along a diagonal. The part of the glass side that nothing touches is then found by cutting the side's rectangle along every edge of what touches it, until each piece is wholly covered, wholly open, or cut in half along its own diagonal. For example, a square side with a ramp's triangle against half of it keeps the other half, a triangle. Each part that is left is drawn as a face of a box one microbrick deep, so the card is given it in the same 16-byte record as any face, and the shader draws it as any face. A scene with no glass skips all of this, and takes as long as before. The generated landscape (`--scene synthetic`) is the hardest case, 1.6 million bricks in columns one microbrick wide: its sides take about 0.7 seconds to find, and with its turf made glass, finding the parts adds about 0.3.
+
 ## The graphics card is given faces, grouped by tile and direction
 
 Each face that can be seen becomes one 16-byte record: where its brick's box is, how large it is, which four corners make the face, its material and its colour. [render/src/tiles.rs](../render/src/tiles.rs) packs it:
 
 ```rust
-tile.groups[face.side as usize + glass as usize * GROUPS].push([
+self.groups[side as usize + glass as usize * GROUPS].push([
     at[0] | at[1] << 6 | at[2] << 12 | corners << 18,
     x | y << 16,
     z | (brick.material as u32) << 16,
@@ -91,7 +93,11 @@ How opaque a face is follows from its Transparency. Translucent Plastic at 10, i
 
 Glass at any Transparency above 0 casts no shadow. The shadow map holds one depth for each of its texels, so a shadow is all or nothing: a pane that lets most of the light through would cast as dark a shadow as a wall.
 
-A solid brick's side against glass is drawn, since glass covers nothing ([core/src/faces.rs](../core/src/faces.rs)). Two touching bricks of glass both keep the sides they touch by, so a glass form built of many bricks shows every brick inside it. Each of those faces adds to how opaque the form looks.
+A form of glass is drawn as one shell, as the game draws it: from outside you see its near surface and, through it, the inside of its far surface, and no panes between the bricks it is built of. Where two bricks of one glass touch, of the same material and the same colour and Transparency, neither side between them is drawn ([core/src/faces.rs](../core/src/faces.rs)). Where they touch over part of a side, only the rest of that side is drawn, as described in [Hidden sides are found once](#hidden-sides-are-found-once). Without this a sphere of glass 40 across drew 3,086 faces of glass, most of them inside it, and each laid another layer of tint over what was behind, so the sphere looked nearly solid. Now it draws 512, all on its surface.
+
+Two kinds of glass that touch both keep their sides, so a red pane against a blue one shows two panes, one of each. A glass side against a solid brick is not drawn, but a solid brick's side against glass is, since it is seen through the glass.
+
+The remainder of a side is drawn exactly where it is made of rectangles and of halves of rectangles on the lattice of microbricks. Where two triangles of different sizes or slopes overlap, what is left can have corners between the lattice's points, and there that piece of the side is drawn as it is: a small pane inside the form. Of the forms tried, the sphere, an ellipsoid, the round tube arch and the torus have none; a cone 40 across has 84 such sides, and the panes left inside it are 0.6% of the area of its sides.
 
 Every card can blend this way, so there is nothing to fall back to: Vulkan, DirectX 12, Metal, OpenGL, WebGPU and the software renderers draw glass alike.
 
@@ -104,10 +110,10 @@ A scene with no glass costs what it did. Glass costs for every pixel it covers, 
 | Generated landscape, 200,000 bricks | | 63 to 72 ms |
 | The same, its top layer Glass | | 167 to 174 ms |
 | Sphere 40 across, plastic | 0.43 to 0.47 ms | 9 to 10 ms |
-| The same, Glass (`--scene glass:sphere`) | 0.80 ms | 128 to 130 ms |
+| The same, Glass (`--scene glass:sphere`) | 0.45 ms | 127 to 128 ms |
 | Three panes before three cubes (`--scene glass:panes`) | 0.44 to 0.46 ms | 10 to 12 ms |
 
-The glass sphere is slow on WARP because each of its pixels is worked out once for every face of glass a ray through it passes, where a plastic sphere's pixel is worked out once, for the face in front. The sphere is 574 bricks, and the faces between them and the sloped faces of its surface are all passed through.
+Drawing a form of glass as one shell made the glass sphere faster on the card: 0.75 ms a frame when every side between its bricks was drawn, 0.45 ms now. On WARP it made no difference, 128 to 132 ms then and 127 to 128 now. There the time follows the picture's size, not the number of faces: at 800 by 450 the sphere takes 33 ms with either. A glass face that only returns one colour costs as much, so the time is not in the shader either; what WARP spends it on is not yet known. The landscape's turf is glass of 64 shades of green, and neighbours rarely share one, so it keeps nearly all its faces (2,990,604 of 3,005,163) and its frames are as before.
 
 Glow, Metallic and Hologram bricks are drawn as plastic in the view for now, though each is written to the game as itself (see [export.md](export.md)).
 
