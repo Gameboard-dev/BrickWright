@@ -16,7 +16,7 @@
 //! Blocks can be cut out of it (see [`crate::solid::Block`]). A side of a
 //! block has to lie between bricks, so one of the cuts of that axis is put
 //! where the side is to be. What is left stays where it was in the ball.
-//! With its upper half cut out it is a dome.
+//! With its lower half cut out it is a dome, and with its upper half a bowl.
 
 use super::{form, Handle, Kind};
 use crate::merge::{merge, LONGEST};
@@ -510,21 +510,21 @@ mod tests {
                 assert!((0.85..=1.15).contains(&share), "axis {axis}, {from} to {to}: {share}");
             }
         }
-        // With its upper half cut out it is a dome: half the sphere, where
+        // With its upper half cut out it is a bowl: half the sphere, where
         // it was.
         let ball = whole(32, 32, 32);
-        let dome = Sphere {
+        let bowl = Sphere {
             cut_1_x_to: PARTS,
             cut_1_y_to: PARTS,
             cut_1_z_from: PARTS / 2,
             cut_1_z_to: PARTS,
             ..ball
         };
-        assert_eq!(volume(&dome.solid([0; 4]).bricks) * 2.0, volume(&ball.solid([0; 4]).bricks));
-        assert_eq!(Form::Sphere(dome).bounds(), ([-16, -16, 0], [16, 16, 16]));
+        assert_eq!(volume(&bowl.solid([0; 4]).bricks) * 2.0, volume(&ball.solid([0; 4]).bricks));
+        assert_eq!(Form::Sphere(bowl).bounds(), ([-16, -16, 0], [16, 16, 16]));
         // A quarter cut out leaves three, and another quarter two.
         let less =
-            Sphere { cut_1_x_from: PARTS / 2, cut_1_y_from: PARTS / 2, cut_1_z_from: 0, ..dome };
+            Sphere { cut_1_x_from: PARTS / 2, cut_1_y_from: PARTS / 2, cut_1_z_from: 0, ..bowl };
         let three = volume(&less.solid([0; 4]).bricks) / volume(&ball.solid([0; 4]).bricks);
         assert!((three - 0.75).abs() < 0.01, "{three}");
         let two =
@@ -544,7 +544,7 @@ mod tests {
             cut_2_x_to: PARTS,
             cut_2_y_to: PARTS,
             cut_2_z_to: PARTS / 4,
-            ..dome
+            ..bowl
         };
         let on_axis = |b: &Brick| (0..2).all(|a| b.min[a] <= 0 && 0 < b.max()[a]);
         let mut band = Sphere { width: 80, depth: 80, height: 80, ..band };

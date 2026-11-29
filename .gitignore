@@ -3,4 +3,6 @@
 /dist/
 *.png
 !/app/assets/*.png
+# The docs' pictures, drawn by the editor itself.
+!/docs/images/*.png
 *.bwraw

@@ -6,6 +6,10 @@ The mouse and keys are listed in [usage.md](usage.md).
 
 ## The panel
 
+<img src="images/editor.png" width="700" alt="The editor: the panel down the left side, with the Add list, the grids and the torus's settings, and a torus in the view with its blue dots">
+
+The editor with a torus selected (`--scene torus:24x8x8x0x0 --panel`).
+
 The panel on the left has, from the top:
 
 - **Controls** and **Graphics**, side by side. Controls opens the menu of keys and mouse controls, where each key can be changed (see [usage.md](usage.md) and the controls menu below). Graphics opens the menu of how the view is drawn (see the graphics menu below).
@@ -23,6 +27,10 @@ Hold the pointer over any control to read what it does.
 Four white buttons stand over the top right corner of the view, one under another: Ruler, Reset Camera, Multi-select and Box Cut. Multi-select is described under moving in the view, and Box Cut below the settings, with flipping, which a held key does.
 
 **Ruler** draws two rulers on the face of the selected form's box that the camera is looking at: the face most nearly turned towards it. One runs across that face, along its lower edge, and reads from left to right. The other runs up it, along its left edge, and reads from the bottom up. Each lies flush with its edge and reaches from one end of it to the other. As the camera moves round the form, the rulers move to the face it comes to look at. Each ruler is drawn leaving out whatever part of it is behind a form, with a tick for every microbrick and the distance written at regular ticks; the button is tinted while the rulers are shown. While Ruler is on, a double click on a brick puts the rulers along that brick alone, which gives its length, width and height; a click on the form puts them back along the whole form, and so does changing the form. **Reset Camera** puts the camera back where it takes in the selected form, or its whole grid where whole grids are worked on. It looks down on it from its front right corner, at the low y and high x side of its grid, along the diagonal that is at the same angle to x, y and z: 45 degrees round and about 35 degrees down on a level grid. Undo and redo have no buttons: they are Ctrl+Z and Ctrl+Y.
+
+<img src="images/editor-rulers.png" width="700" alt="An arch with its rulers on, one up its side with a tick for every microbrick and numbers every five, and the three arrows that move it: red for x, green for y and blue for z">
+
+An arch with Ruler on and the arrows key held (`--scene arch --panel --show rulers,arrows`, in a build for development).
 
 ### Settings come from a table
 
@@ -63,7 +71,7 @@ A **Circle** and a **Torus** are one form under two names, with one set of setti
 3. A right click passes over the step the tool is at: the plane, or the cut. Passing over the cut keeps the plane and goes on to the next axis, whose plane splits the form further. A right drag still turns the camera.
 4. Escape leaves the tool with nothing cut. So does a click on another form or on the ground, which then selects that form, or nothing, as any click does.
 
-A plane snaps to the middle of the form at first. The wheel turned forward snaps it more finely, to quarters, then eighths, and on down to whole microbricks; turned back, more coarsely again. Wherever it snaps, the plane is put on the nearest whole microbrick, where the cut's edge will be. The axes are those of the form as it stands on its grid. A cut is kept as shares of the form's box, so it grows with the form: a sphere with its upper half cut out stays a dome however it is resized. A form has room for 8 cuts, and the button is grey for a form that has used them all.
+A plane snaps to the middle of the form at first. The wheel turned forward snaps it more finely, to quarters, then eighths, and on down to whole microbricks; turned back, more coarsely again. Wherever it snaps, the plane is put on the nearest whole microbrick, where the cut's edge will be. The axes are those of the form as it stands on its grid. A cut is kept as shares of the form's box, so it grows with the form: a sphere with its lower half cut out stays a dome however it is resized. A form has room for 8 cuts, and the button is grey for a form that has used them all.
 
 **Flipping** is done with the F key held. While F is down, three buttons, X, Y and Z, show on a small dark ground where the pointer was: the axes of the selected forms' grids. A click on one flips every selected form along that axis: each becomes its mirror image about the middle of its box, so an arch flipped along Z stands on its crown. Clicked again, it flips back, and one undo takes back each click. Letting go of F hides the buttons; let go with the pointer over one, and that flips along it too, unless a click already flipped during that hold. It does what `/flip` does in the console, and the key can be changed in the Controls menu, where it is called Flip.
 

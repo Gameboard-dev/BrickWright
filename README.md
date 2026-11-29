@@ -2,7 +2,13 @@
 
 Brickwright is an editor that turns shapes into [Brickadia](https://brickadia.com) bricks. You add forms, shape them in a panel or by dragging their dots, and send the result to the game as a prefab on the clipboard or as a saved world.
 
+<img src="docs/images/editor.png" width="700" alt="The editor: the panel down the left side, with the Add list, the grids and a torus's settings, and the torus in the view with its blue dots">
+
 This is its rewrite, built in stages. So far it has nine forms: a cube, a circle, an arch, a spline, a Bézier path, a pyramid, a cone, a sphere and a revolve. The panel also offers a torus, which is the circle started with a round band. A circle stretched into an oval is called an ellipse, and a sphere longer one way than another an ellipsoid. Around the forms is the editor: undo, saves, rulers, and tools to select several forms, cut a part out of a form and flip it. It has both ways into the game, a renderer that draws millions of bricks, and a server that lets an AI model drive it. The same program runs as a web page.
+
+<img src="docs/images/arch-face.png" width="170" alt="A round arch seen face on, laid as ramps and rectangles"> <img src="docs/images/torus.png" width="170" alt="A torus of sloped bricks"> <img src="docs/images/vase.png" width="170" alt="A vase turned round an upright axis, with a belly, a neck and a lip"> <img src="docs/images/dome.png" width="170" alt="A dome of flat facets">
+
+An arch, a torus, a revolve and a sphere cut to a dome. How each is built is in [docs/pipeline.md](docs/pipeline.md).
 
 Sizes and distances are in microbricks, the smallest step of Brickadia's grid.
 

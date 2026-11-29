@@ -17,7 +17,7 @@ const CANONICAL: [(Kind, Mask); 9] = [
     (Kind::Tet, 0x17),
 ```
 
-Each kind is listed once, and the file works out its other poses by turning the corners. There are 125 shapes in all.
+Each kind is listed once, and the file works out its other poses by turning the corners. There are 125 shapes in all. Each kind is pictured, with the rule for its solid, in [pipeline.md](pipeline.md#the-nine-brick-shapes).
 
 This description has a useful consequence. Every flat face of every shape is a triangle or a four-sided face whose points are corners of the box. So a face can be stored as four corner numbers, and the renderer needs no separate mesh for each shape.
 
