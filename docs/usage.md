@@ -36,6 +36,10 @@ brickwright --help
 
 - `--size <width>x<height>`: The window's size in pixels, or the picture's in hidden mode. The default is `1600x900`.
 
+### The window
+
+- `--no-rest`: Keeps the window from resting in the background (see [Resting in the background](#resting-in-the-background)). The console's `/rest on` and `/rest off` switch it while the editor is open.
+
 ### Sending a build to Brickadia
 
 - `--copy`: Puts the scene on the clipboard as a prefab, to paste in Brickadia with Ctrl+V. In the window, Ctrl+C does the same for the selected forms. The clipboard is reached on Windows only; elsewhere the prefab file is written and its path printed (see [export.md](export.md)).
@@ -171,6 +175,28 @@ A revolve, which is an outline turned round an upright axis. Its settings are fo
 A file:
 
 - `<path>`: A raw brick file (`.bwraw`), whose bricks are shown beside the forms, for measuring and testing (see [building.md](building.md)).
+
+## Resting in the background
+
+While you work in another program, such as the game, the editor rests, so that the other program has the graphics card's memory. Resting is on unless the editor was started with `--no-rest`, and the console's `/rest` says whether it is on; `/rest off` and `/rest on` switch it until the editor closes. Hidden mode never rests. The code is [app/src/rest.rs](../app/src/rest.rs).
+
+What the editor lets go of depends on how its window is seen:
+
+- **In use:** nothing.
+
+- **Shown, with another window in use:** a second after its last frame, the pictures each frame is drawn into and the shadow map. In a window 1600 by 900 with 8 samples a pixel that is about 160 MB. The system keeps showing the last frame. A frame is still drawn when something happens to the window, such as the pointer passing over it, and it makes them again first. Nothing moves on its own meanwhile: a hologram's bands stand still until the window is in use again, since drawing them would make those pictures again 60 times a second.
+
+- **Minimised:** nothing is drawn, and the same is let go at once. After a minute minimised, the bricks on the graphics card go too. The surface the window is drawn on is kept, so that the system shows the last picture as the window comes back, until the first new frame replaces it.
+
+What a window 1600 by 900 with the panel holds on the graphics card, measured with Windows' counter `\GPU Process Memory(*)\Dedicated Usage` in hidden mode with `--rest-test` on an RTX 4060 Ti (8 samples a pixel, shadows on), and how long the first frame after each rest takes:
+
+| Scene | In use | Another window in use | Minimised a minute | First frame after the other window | First frame after a minute minimised |
+|---|---|---|---|---|---|
+| A cube | 258 MB | 100 MB | 100 MB | 9 to 33 ms | 33 to 39 ms |
+| A sphere 124 across (about a million microbricks, 2,413 bricks) | 258 MB | 100 MB | 100 MB | 38 ms | 36 ms |
+| A landscape of a million bricks | 352 MB | 224 MB | 208 MB | 62 ms | 198 ms |
+
+A frame in use takes 1 to 2 ms. The memory left at rest was not broken down further; it holds at least the panel's pictures and the picture hidden mode draws into. Giving the bricks back is what makes the last case slow, and they free only 16 MB, which is why they are kept for the first minute.
 
 ## Environment variables
 
@@ -315,7 +341,9 @@ A build for development also takes:
 
 - `--bench <frames>`: With `--hidden`, draws that many frames while the camera turns once round the scene, and prints how long a frame takes. With `--panel`, each frame draws the panel too.
 
-- `--no-vsync`: Draws frames as fast as the graphics card can, not at the screen's rate, for measuring frame times in the window.
+- `--rest-test`: With `--hidden`, measures resting in the background with no window. It draws the scene as the window does (with the panel if `--panel` is given), then holds each state for five seconds: in use, with another window in use, and minimised for a minute. It prints the process's number as each state begins, so that its graphics memory can be read meanwhile, and how long the first frame after each rest takes.
+
+- `--no-vsync`: Draws frames as fast as the graphics card can, not at the screen's rate, for measuring frame times in the window. While a hologram is in view, frames are then drawn on a timer at the screen's rate.
 
 - `--spin`: Turns the camera steadily, so that frames are drawn with no input, for measuring frame times.
 

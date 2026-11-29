@@ -36,6 +36,9 @@ pub struct Dev {
     pub spin: bool,
     pub smoke: bool,
     pub bench: Option<u32>,
+    /// Whether hidden mode measures resting in the background (see
+    /// `crate::hidden`).
+    pub rest_test: bool,
     /// What else a hidden screenshot shows: rulers, arrows, rings, the
     /// controls menu and the tools.
     pub show: Vec<String>,
@@ -61,6 +64,7 @@ impl Default for Dev {
             spin: false,
             smoke: false,
             bench: None,
+            rest_test: false,
             show: Vec::new(),
             software: false,
             material: None,
@@ -71,7 +75,7 @@ impl Default for Dev {
 
 /// The arguments only a build for development takes.
 #[cfg(not(feature = "dev"))]
-const DEV_ONLY: [&str; 10] = [
+const DEV_ONLY: [&str; 11] = [
     "--material",
     "--time",
     "--bricks",
@@ -79,6 +83,7 @@ const DEV_ONLY: [&str; 10] = [
     "--spin",
     "--smoke",
     "--bench",
+    "--rest-test",
     "--show",
     "--software",
     "synthetic",
@@ -105,6 +110,9 @@ pub struct Options {
     /// Whether the program only prints the headers an AI model's client
     /// sends to the MCP server, and stops.
     pub mcp_headers: bool,
+    /// Whether the window never rests in the background (see
+    /// `crate::rest`).
+    pub no_rest: bool,
     pub copy: bool,
     pub save_world: Option<String>,
     pub replace: bool,
@@ -125,6 +133,7 @@ impl Default for Options {
             port: 7878,
             no_secret: false,
             mcp_headers: false,
+            no_rest: false,
             copy: false,
             save_world: None,
             replace: false,
@@ -166,6 +175,14 @@ impl Options {
         return self.dev.bench;
         #[cfg(not(feature = "dev"))]
         None
+    }
+
+    /// Whether hidden mode measures resting in the background.
+    pub fn rest_test(&self) -> bool {
+        #[cfg(feature = "dev")]
+        return self.dev.rest_test;
+        #[cfg(not(feature = "dev"))]
+        false
     }
 
     /// Whether a hidden screenshot shows `what` (see `--show`).
@@ -235,6 +252,8 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
             #[cfg(feature = "dev")]
             "--smoke" => options.dev.smoke = true,
             #[cfg(feature = "dev")]
+            "--rest-test" => options.dev.rest_test = true,
+            #[cfg(feature = "dev")]
             "--software" => options.dev.software = true,
             #[cfg(feature = "dev")]
             "--time" => {
@@ -295,6 +314,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
             "--claude" => options.claude = true,
             "--no-secret" => options.no_secret = true,
             "--mcp-headers" => options.mcp_headers = true,
+            "--no-rest" => options.no_rest = true,
             "--port" => {
                 let text = value(text::words!("launch", "port_value"))?;
                 options.port = number(&text, "--port", 0.0, 65535.0)? as u16;
@@ -365,7 +385,8 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
         }
     }
     let exports = options.copy || options.save_world.is_some() || options.claude;
-    if options.hidden && options.screenshot.is_none() && options.bench().is_none() && !exports {
+    let measures = options.bench().is_some() || options.rest_test();
+    if options.hidden && options.screenshot.is_none() && !measures && !exports {
         return Err(text::words!("launch", "hidden_alone"));
     }
     if options.no_secret && !options.claude {
@@ -374,7 +395,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
     if options.replace && options.save_world.is_none() {
         return Err(text::words!("launch", "replace_alone"));
     }
-    if !options.hidden && (options.screenshot.is_some() || options.bench().is_some()) {
+    if !options.hidden && (options.screenshot.is_some() || measures) {
         return Err(text::words!("launch", "not_hidden"));
     }
     Ok(Some(options))
@@ -531,6 +552,7 @@ mod tests {
             "--software",
             "--material 4:5",
             "--time 1",
+            "--rest-test",
         ];
         let scenes = ["--scene synthetic", "--scene shapes", "--scene glass:panes"];
         for line in lines.into_iter().chain(["--bricks 9"]).chain(scenes) {
@@ -585,6 +607,7 @@ mod tests {
         assert!(options.copy && options.replace);
         let served = parsed("--claude --hidden --port 0").unwrap().unwrap();
         assert!(served.claude && served.port == 0);
+        assert!(parsed("--no-rest").unwrap().unwrap().no_rest);
         assert_eq!(parsed("--claude").unwrap().unwrap().port, 7878);
         assert_eq!(options.save_world.as_deref(), Some("tower"));
     }
