@@ -131,6 +131,11 @@ struct Targets {
     /// What the passes drawn from the finished picture draw into and read,
     /// made the first time one is drawn (see `post.rs`).
     post: Option<crate::post::Pictures>,
+    /// Whether `depth` can be read as a texture, as reflections read it.
+    readable: bool,
+    /// What reflections are traced into (see `ssr.rs`), made the first
+    /// time a reflecting face is in view.
+    traced: Option<crate::ssr::Traced>,
     /// How many frames in a row have not wanted `post`.
     idle: u32,
 }
@@ -510,11 +515,10 @@ impl Renderer {
         let eye = camera.eye;
         let seen = self.seen_materials(view_proj, eye);
         let halo = self.halo && seen & brick::having(|look| look.halo) != 0;
-        let post = halo;
+        let reflect = seen & brick::having(|look| look.reflects) != 0;
+        let post = halo || reflect;
         globals[60] = self.time;
         globals[61] = halo as u32 as f32;
-        let sky = [self.sky.r, self.sky.g, self.sky.b].map(|c| c as f32);
-        globals[64..67].copy_from_slice(&sky);
         // A mark's width is in pixels of the scene, which a smaller scene
         // stretches: it is drawn as many fewer, to be as wide as asked.
         let mut marks = std::mem::take(&mut self.marks);
@@ -545,7 +549,11 @@ impl Renderer {
             });
         }
 
-        if self.targets.as_ref().is_none_or(|targets| targets.size != size) {
+        // Depth is read as a texture only for reflections, and is made
+        // readable only then: on OpenGL a depth texture with several samples
+        // that is read needs a newer version than one that is not.
+        let remake = |targets: &Targets| targets.size != size || reflect && !targets.readable;
+        if self.targets.as_ref().is_none_or(remake) {
             // The picture is drawn with several samples a pixel and then
             // averaged into `target`, which smooths the edges of bricks; or
             // in software, into a smaller scene that is then stretched.
@@ -582,18 +590,34 @@ impl Renderer {
                 });
                 (scene, group)
             });
-            let depth = view("depth", DEPTH, samples, drawn);
-            self.targets = Some(Targets { size, colour, smaller, depth, post: None, idle: 0 });
+            let readable = reflect;
+            let read = if readable { wgpu::TextureUsages::TEXTURE_BINDING } else { drawn };
+            let depth = view("depth", DEPTH, samples, drawn | read);
+            self.targets = Some(Targets {
+                size,
+                colour,
+                smaller,
+                depth,
+                readable,
+                post: None,
+                traced: None,
+                idle: 0,
+            });
         }
         let targets = self.targets.as_mut().expect("made above");
         // The pictures the passes after draw into are made the first time
         // they are wanted, and let go once they have not been for a while.
         targets.idle = if post { 0 } else { targets.idle.saturating_add(1) };
         if targets.idle > KEEP_UNUSED {
-            targets.post = None;
+            (targets.post, targets.traced) = (None, None);
         }
         if post && targets.post.is_none() {
             targets.post = Some(self.fixed.post.pictures(&gpu.device, self.fixed.format, inner));
+        }
+        if reflect && targets.traced.is_none() {
+            let picture = &targets.post.as_ref().expect("made above").picture;
+            let traced = self.fixed.ssr.traced(&gpu.device, picture, &targets.depth, inner);
+            targets.traced = Some(traced);
         }
         let targets = self.targets.as_ref().expect("made above");
         // Where the scene ends up: the picture, or the smaller scene.
@@ -633,7 +657,12 @@ impl Renderer {
             pass.set_bind_group(2, &self.fixed.shadow_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        if !marks.is_empty() {
+        // Marks go over everything, so where passes follow the picture
+        // they go after those, in a pass of their own.
+        let marked = |pass: &mut wgpu::RenderPass| {
+            if marks.is_empty() {
+                return;
+            }
             // A few dozen marks at most, so a buffer made for the frame
             // costs less than keeping one and tracking its size.
             let buffer = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -645,10 +674,33 @@ impl Renderer {
             pass.set_vertex_buffer(0, buffer.slice(..));
             pass.set_pipeline(&self.fixed.marks);
             pass.draw(0..4, 0..marks.len() as u32);
+        };
+        if pictures.is_none() {
+            marked(&mut pass);
         }
         drop(pass);
         if let Some(pictures) = pictures {
-            self.fixed.post.halo(encoder, pictures, halo);
+            // Only faces that reflect, in view, are drawn again.
+            let reflecting = brick::having(|look| look.reflects);
+            let sides = |set: &Set, tile: &Tile| match tile.materials & reflecting {
+                0 => 0,
+                _ => self.seen_sides(set, tile, view_proj, eye),
+            };
+            let traced = targets.traced.as_ref().filter(|_| reflect);
+            if let Some(traced) = traced {
+                let ssr = &self.fixed.ssr;
+                let mut pass = ssr.trace_pass(encoder, traced, &self.fixed.shadow_group);
+                self.draw_tiles(&mut pass, sides);
+            }
+            if halo {
+                self.fixed.post.halo(encoder, pictures);
+            }
+            // The samples are kept for the marks, where there are samples
+            // and marks.
+            let keep = match targets.colour.is_some() && !marks.is_empty() {
+                true => wgpu::StoreOp::Store,
+                false => wgpu::StoreOp::Discard,
+            };
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("post"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -658,16 +710,48 @@ impl Renderer {
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(self.sky),
                         store: match targets.colour {
-                            Some(_) => wgpu::StoreOp::Discard,
+                            Some(_) => keep,
                             None => wgpu::StoreOp::Store,
                         },
                     },
                 })],
                 ..Default::default()
             });
-            pass.set_pipeline(&self.fixed.post.finish);
-            pass.set_bind_group(0, &pictures.finish_group, &[]);
-            pass.draw(0..3, 0..1);
+            self.fixed.post.finish(&mut pass, pictures, halo);
+            if let Some(traced) = traced {
+                pass.set_pipeline(&self.fixed.ssr.shade);
+                pass.set_bind_group(2, &self.fixed.shadow_group, &[]);
+                pass.set_bind_group(3, &traced.shade_group, &[]);
+                self.draw_tiles(&mut pass, sides);
+            }
+            drop(pass);
+            if !marks.is_empty() {
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("marks"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: targets.colour.as_ref().unwrap_or(scene),
+                        depth_slice: None,
+                        resolve_target: targets.colour.as_ref().map(|_| scene),
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Load,
+                            store: match targets.colour {
+                                Some(_) => wgpu::StoreOp::Discard,
+                                None => wgpu::StoreOp::Store,
+                            },
+                        },
+                    })],
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view: &targets.depth,
+                        depth_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Load,
+                            store: wgpu::StoreOp::Discard,
+                        }),
+                        stencil_ops: None,
+                    }),
+                    ..Default::default()
+                });
+                marked(&mut pass);
+            }
         }
         // A smaller scene is stretched over the picture.
         if let Some((_, group)) = &targets.smaller {
@@ -780,18 +864,35 @@ mod tests {
     /// Every sample count the Graphics menu offers can be drawn with, in a
     /// window's format and a picture's. Windows' software renderer once
     /// offered 8, which its card can do but the device had not been opened
-    /// for, and the program stopped at the first frame.
+    /// for, and the program stopped at the first frame. Every material's
+    /// passes are drawn too, with a mark over them, and a scene drawn
+    /// smaller and stretched.
     #[test]
     fn every_sample_count_offered_can_be_drawn() {
         let mut cards = vec![pollster::block_on(Gpu::hidden(false)).expect("a graphics card")];
         #[cfg(windows)]
         cards.push(warp());
+        // A brick of every material, so that every pass a material has is
+        // drawn: the halo, the reflections.
+        let bricks: Vec<Brick> = (0..brick::MATERIALS as u8)
+            .map(|material| Brick {
+                min: [material as i32 * 4 - 12, -2, -2],
+                ext: [3, 4, 4],
+                shape: 0xff,
+                material,
+                colour: [200, 120, 40, 127],
+            })
+            .collect();
         for gpu in &cards {
             for format in [wgpu::TextureFormat::Bgra8UnormSrgb, Offscreen::FORMAT] {
-                for samples in Allowed::of(gpu, format).samples {
-                    let graphics = Graphics { samples, shrink: 1, shadows: false };
+                let counts = Allowed::of(gpu, format).samples;
+                for (samples, shrink) in counts.iter().map(|&n| (n, 1)).chain([(1, 2)]) {
+                    let graphics = Graphics { samples, shrink, shadows: false };
                     let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
                     let mut renderer = Renderer::with(gpu, format, graphics);
+                    let seen = brickwright_core::faces::seen(&bricks);
+                    renderer.set_bricks(gpu, 0, &bricks, &seen, Mat4::IDENTITY);
+                    renderer.marks.push(line(Vec3::ZERO, Vec3::X * 9.0, 2.0, [255, 0, 0]));
                     let target = Offscreen::of(gpu, format, SIZE);
                     let mut encoder = gpu.device.create_command_encoder(&Default::default());
                     let camera = Camera::orbit(Vec3::ZERO, 0.5, 0.4, 40.0);

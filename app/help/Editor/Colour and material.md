@@ -26,4 +26,8 @@ Every material but Plastic has a slider beneath it, from 0 to 10, as in the game
 
 A form first given one of these materials starts at 5, the game's usual.
 
-The editor's view draws Glow as the game does: a glowing form shows its own colour, unlit and with no lines between its bricks, brighter the higher the slider, with a soft halo round it from 1 up. At 0 it is still unlit, a little dimmer than its colour. The view draws the other materials as plastic for now, so they show only in the game. The web page has no Material list, since it makes nothing for the game.
+The editor's view draws Glow as the game does: a glowing form shows its own colour, unlit and with no lines between its bricks, brighter the higher the slider, with a soft halo round it from 1 up. At 0 it is still unlit, a little dimmer than its colour.
+
+The view draws Metallic as the game does too: a metal form mirrors what is round it, tinted by its colour, with the sun's highlight on it. At 0 it is a mirror. Higher, the mirrored picture fades and blurs into an even sheen, and at 10 nothing is mirrored. Brick edges show as faint bright lines.
+
+The view draws the other materials as plastic for now, so they show only in the game. The web page has no Material list, since it makes nothing for the game.

@@ -21,8 +21,11 @@ pub(crate) struct Post {
     /// across and down.
     gather: wgpu::RenderPipeline,
     blur: [wgpu::RenderPipeline; 2],
-    /// Copies the picture into the target with the halo over it.
-    pub finish: wgpu::RenderPipeline,
+    /// Copies the picture into the target with the halo over it, or
+    /// without one: a frame with no halo reads none, since a filtered read
+    /// of a picture costs the software renderer about 120 ms a frame.
+    finish: wgpu::RenderPipeline,
+    copy: wgpu::RenderPipeline,
     read_layout: wgpu::BindGroupLayout,
     finish_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
@@ -37,7 +40,7 @@ pub(crate) struct Pictures {
     halo: [wgpu::TextureView; 2],
     /// What each step reads: the picture, the first halo, the second.
     reads: [wgpu::BindGroup; 3],
-    pub finish_group: wgpu::BindGroup,
+    finish_group: wgpu::BindGroup,
 }
 
 impl Post {
@@ -112,13 +115,15 @@ impl Post {
         let blur = blur.each_ref().map(|across| small("halo blur", "blur_fragment", across));
         let finish =
             pipeline("post finish", &finish_layout, "finish_fragment", format.into(), samples, &[]);
+        let copy =
+            pipeline("post copy", &read_layout, "copy_fragment", format.into(), samples, &[]);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("post"),
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        Post { gather, blur, finish, read_layout, finish_layout, sampler }
+        Post { gather, blur, finish, copy, read_layout, finish_layout, sampler }
     }
 
     /// What a picture of `size` pixels in `format` is drawn into and read
@@ -175,39 +180,45 @@ impl Post {
         Pictures { picture, halo, reads, finish_group }
     }
 
-    /// Draws the halo of the glowing faces in `pictures.picture`, or with
-    /// `glows` false, none: the halo is then cleared, so that the picture
-    /// is copied as it is.
-    pub fn halo(&self, encoder: &mut wgpu::CommandEncoder, pictures: &Pictures, glows: bool) {
-        let mut step =
-            |label,
-             into: &wgpu::TextureView,
-             draw: Option<(&wgpu::RenderPipeline, &wgpu::BindGroup)>| {
-                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some(label),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: into,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                            store: wgpu::StoreOp::Store,
-                        },
-                    })],
-                    ..Default::default()
-                });
-                if let Some((pipeline, group)) = draw {
-                    pass.set_pipeline(pipeline);
-                    pass.set_bind_group(0, group, &[]);
-                    pass.draw(0..3, 0..1);
-                }
-            };
-        if !glows {
-            return step("no halo", &pictures.halo[0], None);
-        }
+    /// Draws the halo of the glowing faces in `pictures.picture`.
+    pub fn halo(&self, encoder: &mut wgpu::CommandEncoder, pictures: &Pictures) {
+        let mut step = |label, into: &wgpu::TextureView, pipeline, group| {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some(label),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: into,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, group, &[]);
+            pass.draw(0..3, 0..1);
+        };
         let [gather, first, second] = &pictures.reads;
-        step("halo gather", &pictures.halo[0], Some((&self.gather, gather)));
-        step("halo across", &pictures.halo[1], Some((&self.blur[0], first)));
-        step("halo down", &pictures.halo[0], Some((&self.blur[1], second)));
+        step("halo gather", &pictures.halo[0], &self.gather, gather);
+        step("halo across", &pictures.halo[1], &self.blur[0], first);
+        step("halo down", &pictures.halo[0], &self.blur[1], second);
+    }
+
+    /// Copies `pictures.picture` into the pass's target, with the halo drawn
+    /// by [`Post::halo`] over it, or as it is.
+    pub fn finish(&self, pass: &mut wgpu::RenderPass, pictures: &Pictures, halo: bool) {
+        match halo {
+            true => {
+                pass.set_pipeline(&self.finish);
+                pass.set_bind_group(0, &pictures.finish_group, &[]);
+            }
+            false => {
+                pass.set_pipeline(&self.copy);
+                pass.set_bind_group(0, &pictures.reads[0], &[]);
+            }
+        }
+        pass.draw(0..3, 0..1);
     }
 }

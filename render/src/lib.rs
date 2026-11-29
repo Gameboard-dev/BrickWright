@@ -17,6 +17,7 @@ mod offscreen;
 mod pipelines;
 mod post;
 mod renderer;
+mod ssr;
 pub mod tiles;
 
 pub use camera::{Camera, Sun};

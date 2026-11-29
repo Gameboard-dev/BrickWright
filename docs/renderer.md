@@ -93,6 +93,28 @@ The game also spreads a glowing brick's light round it as a soft halo, as Unreal
 
 All of this happens only in a frame with a glowing brick in view; any other frame draws straight into the window, as before, and the textures are let go after 240 frames without one. The software renderer never draws the halo: its four passes over the picture cost the processor more than they show. `--no-halo`, in the development version, leaves it out on a card too, to compare.
 
+### Metallic
+
+Metal in the game is Unreal Engine's: a material whose metallic input is 1 has no colour of its own under its reflection, and its colour tints what it reflects ([Unreal's page on physically based materials](https://dev.epicgames.com/documentation/en-us/unreal-engine/physically-based-materials-in-unreal-engine)). So a metal face shows what it mirrors, tinted by its colour, plus the sun's highlight on it. A white metal brick is silver: its reflectance is held to silver's, 0.97, 0.96 and 0.92 of red, green and blue, from the table on that page, so it comes out a little warm. A reflectance of 1 made it a perfect mirror the colour of the sky.
+
+The slider is Reflectivity, and in the game it runs the other way from its name: 0 is a mirror and 10 does not reflect at all. The editor takes it as Unreal's roughness, from 0 at 0 to 1 at 10. At 10 a metal brick mirrors no picture. It shows only the blurred light of the sky and the ground round it, and a wide, dim highlight where the sun is, as rough metal does.
+
+How much light a face reflects is worked out as Unreal works it out: the sun's highlight by the microfacet model of Brian Karis, ["Real Shading in Unreal Engine 4"](https://blog.selfshadow.com/publications/s2013-shading-course/karis/s2013_pbs_epic_notes_v2.pdf), and the light from all round by his fit of its "split sum" for phones ([Physically Based Shading on Mobile](https://www.unrealengine.com/en-US/blog/physically-based-shading-on-mobile)). Both are functions in [materials.wgsl](../render/src/shaders/materials.wgsl), `specular` and `reflectance`, with `fresnel` beside them, and glass can share them.
+
+What a face mirrors comes from two places:
+
+- **What is on the screen**, by screen-space reflections, as the game draws them ([render/src/ssr.rs](../render/src/ssr.rs), [render/src/shaders/ssr.wgsl](../render/src/shaders/ssr.wgsl)). The picture of everything else is already drawn, with its depth. So each pixel of a metal face follows its mirror ray across the picture in steps, and where the ray first passes just behind what the picture shows, it has hit that. The steps follow the method of Morgan McGuire and Michael Mara, ["Efficient GPU Screen-Space Ray Tracing"](https://jcgt.org/published/0003/04/04/) (2014): evenly along the ray's line on the screen, cut where the line leaves the picture, with the distance worked out from one over the distance at each step. A ray takes at most 48 steps on a card and 16 on the processor, and stops at its first hit.
+
+- **What is off the screen**, where a ray leaves the picture or meets nothing: `environment` in materials.wgsl, worked out with no texture. It is a sky pale at the horizon and deep blue overhead, and ground below the horizon that darkens downwards. The view's own sky is one colour, and a mirror of one colour showed every face turned up alike, like a clear glass ball. The game's metal sphere shows each face a different brightness.
+
+The reflections cost a frame only when a metal brick is in view, in two passes after the picture, which draw only the metal faces. Every other face is moved behind the eye at its corners, so it reaches no pixel:
+
+1. The rays are followed at half the picture's size each way, a quarter of its pixels, and none for a face at 10.
+
+2. The picture is copied into the window, and the metal faces are drawn over it at full size. Each pixel blends the four traced pixels nearest it with four plain reads. A filtered read of a texture costs Windows' software renderer ten times as much: a metal sphere filling the view took 160 ms a frame there with one, and 29 ms without.
+
+Neither pass has a depth buffer of its own: each pixel compares its own depth with the picture's, read as a texture. OpenGL can't read a texture that is the depth buffer of the same pass, even one only read (wgpu's `READ_ONLY_DEPTH_STENCIL`), so the comparison is done by hand everywhere. The picture's depth is made readable only once a metal brick has been in view. Marks, such as the rulers, are then drawn after these passes, in a pass of their own, so that the reflections never cover them.
+
 ## Opening the graphics card
 
 [render/src/gpu.rs](../render/src/gpu.rs) opens the card through each system's usual interface: [Vulkan](https://docs.vulkan.org/spec/latest/index.html) on Windows and Linux, [Metal](https://developer.apple.com/documentation/metal) on macOS, and WebGPU in a browser. Where that finds no card, Windows is tried again with [DirectX 12](https://learn.microsoft.com/en-us/windows/win32/direct3d12/directx-12-programming-guide), and then with [WARP](https://learn.microsoft.com/en-us/windows/win32/direct3darticles/directx-warp), Windows' own renderer that draws on the processor. On Linux, where Vulkan finds no card but only lavapipe, Mesa's Vulkan driver that draws on the processor (built on [llvmpipe](https://docs.mesa3d.org/drivers/llvmpipe.html)), OpenGL is tried for a card next. That helps a card with no Vulkan driver: older AMD and Intel graphics, older Nvidia cards on the open-source nouveau driver, and many virtual machines. Only then does lavapipe draw. `Gpu::fallbacks` says what was given up on the way, and the editor shows that as a warning.

@@ -44,11 +44,13 @@ pub(crate) struct Pipelines {
     pub marks: wgpu::RenderPipeline,
     /// What is drawn from the finished picture: the glow's halo.
     pub post: crate::post::Post,
+    /// What metal faces mirror of the picture.
+    pub ssr: crate::ssr::Ssr,
 }
 
 /// How many numbers the frame's globals are (see `Globals` in
 /// `shaders/common.wgsl`), and their size on the card.
-pub const GLOBALS: usize = 68;
+pub const GLOBALS: usize = 64;
 const GLOBALS_BYTES: u64 = 4 * GLOBALS as u64;
 
 /// Shader files joined into one when the program is built, after the file
@@ -62,6 +64,20 @@ macro_rules! joined {
 
 /// The bricks' shader: each material's look, and the faces that use them.
 pub(crate) const BRICK: &str = joined!("shaders/materials.wgsl", "shaders/brick.wgsl");
+/// The same with the screen-space reflections (see `ssr.rs`), reading the
+/// picture's depth drawn with one sample a pixel, or with several.
+const REFLECTIONS_ONE: &str = joined!(
+    "shaders/materials.wgsl",
+    "shaders/brick.wgsl",
+    "shaders/depth_one.wgsl",
+    "shaders/ssr.wgsl"
+);
+const REFLECTIONS_SAMPLES: &str = joined!(
+    "shaders/materials.wgsl",
+    "shaders/brick.wgsl",
+    "shaders/depth_samples.wgsl",
+    "shaders/ssr.wgsl"
+);
 const GROUND: &str = joined!("shaders/ground.wgsl");
 const MARKS: &str = joined!("shaders/marks.wgsl");
 
@@ -382,6 +398,18 @@ impl Pipelines {
                 },
             ],
         });
+        let ssr = crate::ssr::Ssr::new(
+            device,
+            if samples > 1 { REFLECTIONS_SAMPLES } else { REFLECTIONS_ONE },
+            format,
+            samples,
+            gpu.software(),
+            crate::ssr::Shared {
+                globals: &globals_layout,
+                tile: &tile_layout,
+                shadow: &shadow_layout,
+            },
+        );
         Pipelines {
             format,
             samples,
@@ -397,6 +425,7 @@ impl Pipelines {
             shadow_view,
             shadow_group,
             post: crate::post::Post::new(device, format, samples),
+            ssr,
         }
     }
 }
@@ -421,5 +450,14 @@ mod tests {
             let line = format!("const MATERIAL_{name} = {number}u;");
             assert!(shader.contains(&line), "brick.wgsl lacks `{line}`");
         }
+    }
+
+    /// The reflections' shader draws the faces of the materials core's
+    /// table says reflect.
+    #[test]
+    fn the_shader_reflects_the_materials_core_says_reflect() {
+        let reflecting = brickwright_core::brick::having(|look| look.reflects);
+        let line = format!("const REFLECTING = {reflecting}u;");
+        assert!(include_str!("shaders/ssr.wgsl").contains(&line), "ssr.wgsl lacks `{line}`");
     }
 }

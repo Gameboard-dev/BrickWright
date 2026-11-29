@@ -12,6 +12,12 @@ pub fn gpu() -> Gpu {
     pollster::block_on(Gpu::hidden(false)).expect("these tests need a graphics card")
 }
 
+/// The software renderer, as a computer with no card draws: WARP on
+/// Windows.
+pub fn software() -> Gpu {
+    pollster::block_on(Gpu::hidden(true)).expect("Windows has a software renderer")
+}
+
 pub fn cube(min: [i32; 3], ext: [u16; 3], colour: [u8; 3]) -> Brick {
     let [r, g, b] = colour;
     Brick { min, ext, shape: 0xff, material: 0, colour: [r, g, b, 255] }

@@ -3,7 +3,7 @@
 
 mod common;
 
-use brickwright_core::brick::{GLOW, PLASTIC};
+use brickwright_core::brick::{GLOW, METALLIC, PLASTIC};
 use brickwright_core::faces::seen;
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat4, Vec3};
@@ -135,4 +135,74 @@ fn the_halo_lights_round_a_glowing_brick_and_nothing_else() {
     );
     assert!(lit(&with, far).abs_diff(lit(&without, far)) <= 3, "far off, no halo");
     assert!(with.chunks(4).all(|pixel| pixel[3] == 255), "the picture is opaque");
+}
+
+/// A mirror floor, white, with a red cube standing on it at `at`, seen
+/// from above and in front: where the floor mirrors the cube's middle.
+fn mirror_floor(intensity: u8, at: [i32; 2]) -> Vec<Brick> {
+    let floor = made_of(cube([-80, -80, 0], [160, 160, 1], [230, 230, 230]), METALLIC, intensity);
+    vec![floor, cube([at[0], at[1], 1], [10, 10, 10], [220, 20, 20])]
+}
+
+/// Looking at the cube's place from the side, low, so that its mirror
+/// image lies on the floor in front of it.
+fn before_the_mirror() -> Camera {
+    Camera::orbit(Vec3::new(0.0, 0.0, 4.0), -1.4, 0.35, 70.0)
+}
+
+/// Where the floor shows the mirror image of the cube's middle: the point
+/// as far under the floor's top as the middle is over it.
+const MIRRORED: Vec3 = Vec3::new(0.0, 0.0, -3.0);
+
+fn reddish(rgb: [u8; 3]) -> bool {
+    rgb[0] as u32 > rgb[1] as u32 + 60 && rgb[0] as u32 > rgb[2] as u32 + 60
+}
+
+/// A metal floor at 0 mirrors a red cube where its reflection falls, and
+/// not once the cube is moved away; at 10 it reflects no picture at all.
+/// The same on Windows' software renderer, which takes fewer steps.
+#[test]
+fn a_mirror_floor_reflects_a_red_cube_where_its_reflection_falls() {
+    let mut cards = vec![gpu()];
+    #[cfg(windows)]
+    cards.push(software());
+    let camera = before_the_mirror();
+    for gpu in &cards {
+        let seen = |intensity, at| {
+            let picture = draw(gpu, &mut holding(gpu, &mirror_floor(intensity, at)), &camera);
+            colour_at(&picture, &camera, MIRRORED)
+        };
+        let mirrored = seen(0, [-5, -5]);
+        assert!(reddish(mirrored), "{}: the floor mirrors the cube: {mirrored:?}", gpu.name);
+        let moved = seen(0, [40, 50]);
+        assert!(!reddish(moved), "{}: moved away: {moved:?}", gpu.name);
+        let rough = seen(10, [-5, -5]);
+        assert!(!reddish(rough), "{}: metal at 10 reflects nothing: {rough:?}", gpu.name);
+    }
+}
+
+/// Plastic beside metal is drawn as it is beside plastic: the passes that
+/// draw the reflections copy every other pixel as it was. (The other cube
+/// is there in both, since the shadow map is fitted to every brick.)
+#[test]
+fn plastic_beside_metal_is_unchanged() {
+    let gpu = gpu();
+    let camera = Camera::orbit(Vec3::ZERO, 0.6, 0.5, 90.0);
+    let plastic = cube([-5, -5, -5], [10, 10, 10], [40, 160, 220]);
+    let other = cube([30, -40, -5], [10, 10, 10], [200, 200, 200]);
+    let metal = made_of(other, METALLIC, 0);
+    let mut alone = holding(&gpu, &[plastic]);
+    alone.set_bricks(&gpu, 1, &[other], &seen(&[other]), Mat4::IDENTITY);
+    let mut beside = holding(&gpu, &[plastic]);
+    beside.set_bricks(&gpu, 1, &[metal], &seen(&[metal]), Mat4::IDENTITY);
+    let (alone, beside) = (draw(&gpu, &mut alone, &camera), draw(&gpu, &mut beside, &camera));
+    // Round the plastic cube's middle, away from the metal one and from
+    // where its shadow could fall.
+    let (cx, cy) = seen_at(&camera, Vec3::ZERO);
+    for y in cy - 15..cy + 15 {
+        for x in cx - 15..cx + 15 {
+            assert_eq!(pixel(&alone, x, y), pixel(&beside, x, y), "at {x}, {y}");
+        }
+    }
+    assert!(alone != beside, "the metal cube is drawn");
 }

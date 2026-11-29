@@ -69,6 +69,15 @@ fn blur_fragment(@builtin(position) pixel: vec4<f32>) -> @location(0) vec4<f32> 
     return vec4<f32>(sum, 1.0);
 }
 
+// The picture as it was drawn, pixel for pixel, where no halo is drawn:
+// for a frame whose passes after the picture are only reflections, and on
+// the software renderer, where the filtered read of the halo below cost
+// as much as the rest of the frame.
+@fragment
+fn copy_fragment(@builtin(position) pixel: vec4<f32>) -> @location(0) vec4<f32> {
+    return vec4<f32>(textureLoad(source, vec2<u32>(pixel.xy), 0).rgb, 1.0);
+}
+
 // The picture as it was drawn, pixel for pixel, with the halo over it.
 // Its alpha is 1: the picture is opaque wherever anything is drawn.
 // The halo is laid round a glowing face and not over it: over the face it

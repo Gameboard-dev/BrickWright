@@ -222,8 +222,20 @@ const PLAIN: Look = Look {
 /// Each material's look, by its number. Glass and Translucent Plastic are
 /// drawn as plastic here for now; how far they are seen through goes by
 /// their alpha (see [`Brick::is_glass`]).
-pub const LOOKS: [Look; MATERIALS] =
-    [PLAIN, PLAIN, PLAIN, Look { unlit: true, halo: true, ..PLAIN }, PLAIN, PLAIN];
+pub const LOOKS: [Look; MATERIALS] = [
+    // Plastic
+    PLAIN,
+    // Glass
+    PLAIN,
+    // Translucent Plastic
+    PLAIN,
+    // Glow
+    Look { unlit: true, halo: true, ..PLAIN },
+    // Metallic
+    Look { reflects: true, ..PLAIN },
+    // Hologram
+    PLAIN,
+];
 
 /// The look of a material by its number; one past the list is drawn plain.
 pub fn look(material: u8) -> Look {

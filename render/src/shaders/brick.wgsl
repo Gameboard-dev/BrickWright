@@ -96,6 +96,12 @@ struct Lit {
 
 @vertex
 fn lit_vertex(@builtin(vertex_index) vertex: u32, @location(0) face: vec4<u32>) -> Lit {
+    return lit(vertex, face);
+}
+
+// A corner of a face as the lit pass draws it, which the passes that draw
+// the same faces again share: an entry point can't be called.
+fn lit(vertex: u32, face: vec4<u32>) -> Lit {
     var out: Lit;
     out.glow = tile.glow.x;
     out.local = corner(face, vertex) + tile.origin.xyz;
@@ -234,6 +240,11 @@ fn lit_fragment(in: Lit) -> @location(0) vec4<f32> {
     switch in.material {
         case MATERIAL_GLOW: {
             shown = glow(in, given);
+        }
+        case MATERIAL_METALLIC: {
+            // What is on screen is mirrored in a pass after this one (see
+            // `ssr.wgsl`); here, what is off the screen.
+            shown = metal(in, given, environment(mirrored(in)));
         }
         default: {
             shown = plastic(in, given);
