@@ -19,7 +19,7 @@ fn picture(
     camera: &Camera,
     skip_unseen: bool,
 ) -> Vec<u8> {
-    let mut renderer = Renderer::new(gpu, Offscreen::FORMAT);
+    let mut renderer = renderer(gpu);
     renderer.skip_unseen = skip_unseen;
     renderer.set_bricks(gpu, 0, bricks, seen, Mat4::IDENTITY);
     draw(gpu, &mut renderer, camera)
@@ -112,6 +112,8 @@ fn skipping_changes_no_pixel(gpu: &Gpu, bricks: &[Brick]) {
 /// shadow falls, in software too, which on Windows is DirectX 12. There the
 /// ground once read the bricks' tile buffer where its shadow map should be
 /// (see `docs/renderer.md`), and came out shadowed all round the brick.
+/// macOS has no software renderer, so the test is not run there.
+#[cfg(not(target_os = "macos"))]
 #[test]
 fn the_ground_after_a_brick_is_shadowed_only_in_its_shadow() {
     let gpu = software();
@@ -186,7 +188,7 @@ fn moving_a_set_moves_its_picture_without_new_bricks() {
     let gpu = gpu();
     let brick = cube([-5, -5, -5], [10, 10, 10], [255, 0, 0]);
     let camera = Camera::orbit(Vec3::ZERO, 0.5, 0.4, 120.0);
-    let mut renderer = Renderer::new(&gpu, Offscreen::FORMAT);
+    let mut renderer = renderer(&gpu);
     renderer.set_bricks(&gpu, 7, &[brick], &seen(&[brick]), Mat4::IDENTITY);
     let target = Offscreen::new(&gpu, SIZE);
     let red_at_centre = |renderer: &mut Renderer| {
@@ -220,7 +222,7 @@ fn a_rest_changes_no_pixel() {
             .map(|brick| Brick { min: [brick.min[0], brick.min[1], brick.min[2] + 40], ..brick }),
     );
     let sides = seen(&bricks);
-    let mut renderer = Renderer::new(&gpu, Offscreen::FORMAT);
+    let mut renderer = renderer(&gpu);
     renderer.set_bricks(&gpu, 3, &bricks, &sides, Mat4::IDENTITY);
     let before = draw(&gpu, &mut renderer, &camera);
     renderer.rest(&gpu, false);
@@ -304,7 +306,10 @@ fn glass_lets_more_through_than_translucent_plastic() {
     for level in 1..=10 {
         let glass = through(GLASS, level);
         let plastic = through(TRANSLUCENT_PLASTIC, level);
-        assert!(glass >= plastic, "at {level}: glass {glass}, translucent plastic {plastic}");
+        // At the faintest levels, little comes through either, and with one
+        // sample a pixel, as on a software renderer, the two can round a
+        // level either way.
+        assert!(glass + 1 >= plastic, "at {level}: glass {glass}, translucent plastic {plastic}");
         if level >= 5 {
             assert!(glass > plastic, "at {level}: glass {glass}, translucent plastic {plastic}");
         }

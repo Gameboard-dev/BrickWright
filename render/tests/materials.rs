@@ -7,14 +7,25 @@ use brickwright_core::brick::{GLOW, HOLOGRAM, METALLIC, PLASTIC};
 use brickwright_core::faces::seen;
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat4, Vec3};
-use brickwright_render::{Camera, Gpu, Offscreen, Renderer, MOVES_EVERY};
+use brickwright_render::{Camera, Gpu, Graphics, Offscreen, Renderer, MOVES_EVERY};
 use common::*;
 
-/// A renderer holding `bricks`.
-fn holding(gpu: &Gpu, bricks: &[Brick]) -> Renderer {
-    let mut renderer = Renderer::new(gpu, Offscreen::FORMAT);
+/// What these tests draw with: [`lit`], with plastic's sheen as `sheen`
+/// says.
+fn graphics(gpu: &Gpu, sheen: bool) -> Graphics {
+    Graphics { sheen, ..lit(gpu) }
+}
+
+/// A renderer holding `bricks`, drawing as [`graphics`] says.
+fn holding_as(gpu: &Gpu, bricks: &[Brick], graphics: Graphics) -> Renderer {
+    let mut renderer = Renderer::with(gpu, Offscreen::FORMAT, graphics);
     renderer.set_bricks(gpu, 0, bricks, &seen(bricks), Mat4::IDENTITY);
     renderer
+}
+
+/// A renderer holding `bricks`, with plastic's sheen.
+fn holding(gpu: &Gpu, bricks: &[Brick]) -> Renderer {
+    holding_as(gpu, bricks, graphics(gpu, true))
 }
 
 /// A cube 10 across standing on a grey floor, with a slab high over it on
@@ -123,20 +134,20 @@ fn paints() -> Vec<(Brick, Vec3)> {
 /// drawn matt is, give or take a few levels, for every paint. Its sheen is
 /// light its surface reflects, uncoloured, and its colour gives only the
 /// light the surface does not reflect, so the sheen neither washes the
-/// colour out nor tints it. The matt top is what the software renderer
-/// draws, which leaves the sheen out; it differs from the paint by up to 26
+/// colour out nor tints it. The matt top is the same top drawn with the
+/// sheen turned off; it differs from the paint by up to 26
 /// levels itself, as the tone curve brightens the middle levels and
 /// darkens the darkest. The sun's highlight is the exception, and from the
 /// sun's side it is not seen.
 #[test]
 fn plastic_facing_the_sun_keeps_its_colour() {
-    let (card, matt) = (gpu(), software());
+    let gpu = gpu();
     let slabs = paints();
     let bricks: Vec<Brick> = slabs.iter().map(|(slab, _)| *slab).collect();
     let eye = brickwright_render::Sun::default().to_sun * 160.0;
     let camera = Camera { eye, target: Vec3::ZERO, up: Vec3::Z, fov: Camera::FOV };
-    let [card_picture, matt_picture] =
-        [&card, &matt].map(|gpu| draw(gpu, &mut holding(gpu, &bricks), &camera));
+    let [card_picture, matt_picture] = [true, false]
+        .map(|sheen| draw(&gpu, &mut holding_as(&gpu, &bricks, graphics(&gpu, sheen)), &camera));
     for (slab, middle) in &slabs {
         let paint = [slab.colour[0], slab.colour[1], slab.colour[2]];
         let shown = colour_at(&card_picture, &camera, *middle);

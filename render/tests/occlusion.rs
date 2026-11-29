@@ -11,10 +11,9 @@ use brickwright_render::{Camera, Gpu, Graphics, Offscreen, Renderer};
 use common::*;
 
 /// The picture of `bricks` from `camera`, with ambient occlusion or
-/// without, and otherwise as a card draws best.
+/// without, and otherwise as [`lit`] says.
 fn drawn(gpu: &Gpu, bricks: &[Brick], camera: &Camera, occlusion: bool) -> Vec<u8> {
-    let best = brickwright_render::Allowed::of(gpu, Offscreen::FORMAT).best();
-    let graphics = Graphics { occlusion, ..best };
+    let graphics = Graphics { occlusion, ..lit(gpu) };
     let mut renderer = Renderer::with(gpu, Offscreen::FORMAT, graphics);
     if !bricks.is_empty() {
         renderer.set_bricks(gpu, 0, bricks, &seen(bricks), Mat4::IDENTITY);

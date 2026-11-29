@@ -142,7 +142,7 @@ fn the_shadow_map_follows_the_bricks_and_not_their_glow() {
     let gpu = gpu();
     let floor = cube([-60, -60, 0], [120, 120, 1], [255, 255, 255]);
     let slab = cube([-10, -10, 30], [20, 20, 2], [255, 0, 0]);
-    let mut renderer = Renderer::new(&gpu, Offscreen::FORMAT);
+    let mut renderer = renderer(&gpu);
     renderer.set_bricks(&gpu, 0, &[floor], &Seen::every_side(&[floor]), Mat4::IDENTITY);
     renderer.set_bricks(&gpu, 1, &[slab], &Seen::every_side(&[slab]), Mat4::IDENTITY);
     let camera = Camera::orbit(Vec3::ZERO, 0.3, 1.2, 160.0);

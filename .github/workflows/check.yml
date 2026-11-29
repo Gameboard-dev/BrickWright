@@ -59,4 +59,4 @@ jobs:
       # Every test, the development parts' too, with overflow checks and
       # debug assertions on, at release speed.
       - name: Tests
-        run: cargo test --locked --profile checked --workspace --features dev
+        run: cargo test --locked --no-fail-fast --profile checked --workspace --features dev

@@ -5,7 +5,7 @@
 use brickwright_core::brick::alpha;
 use brickwright_core::Brick;
 use brickwright_render::glam::Vec3;
-use brickwright_render::{Camera, Gpu, Offscreen, Renderer};
+use brickwright_render::{Allowed, Camera, Gpu, Graphics, Offscreen, Renderer};
 
 pub const SIZE: (u32, u32) = (320, 240);
 
@@ -17,6 +17,20 @@ pub fn gpu() -> Gpu {
 /// Windows.
 pub fn software() -> Gpu {
     pollster::block_on(Gpu::hidden(true)).expect("Windows has a software renderer")
+}
+
+/// What the picture tests draw with: the card's best, with shadows and
+/// plastic's sheen on even where the best leaves them out. The tests are
+/// of how things look in sun and shadow, and they also run where there is
+/// no graphics card, as on GitHub's machines, whose software renderers'
+/// best leaves both out.
+pub fn lit(gpu: &Gpu) -> Graphics {
+    Graphics { shadows: true, sheen: true, ..Allowed::of(gpu, Offscreen::FORMAT).best() }
+}
+
+/// A renderer that draws as [`lit`] says.
+pub fn renderer(gpu: &Gpu) -> Renderer {
+    Renderer::with(gpu, Offscreen::FORMAT, lit(gpu))
 }
 
 pub fn cube(min: [i32; 3], ext: [u16; 3], colour: [u8; 3]) -> Brick {

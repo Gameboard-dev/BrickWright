@@ -5,7 +5,7 @@ mod common;
 
 use brickwright_core::faces::seen;
 use brickwright_render::glam::{Mat4, Vec3};
-use brickwright_render::{Allowed, Camera, Graphics, Offscreen, Renderer, Sun};
+use brickwright_render::{Camera, Graphics, Offscreen, Renderer, Sun};
 use common::*;
 
 /// How wide a shadow's soft edge is on the ground, in microbricks, where
@@ -15,8 +15,7 @@ use common::*;
 fn edge_widths(soft: bool, along: &[f32]) -> Vec<f32> {
     let gpu = gpu();
     let tower = cube([-8, -8, 0], [16, 16, 200], [220, 220, 220]);
-    let graphics = Graphics { soft_shadows: soft, ..Allowed::of(&gpu, Offscreen::FORMAT).best() };
-    assert!(graphics.shadows, "{}: shadows are drawn", gpu.name);
+    let graphics = Graphics { soft_shadows: soft, ..lit(&gpu) };
     let mut renderer = Renderer::with(&gpu, Offscreen::FORMAT, graphics);
     renderer.set_bricks(&gpu, 0, &[tower], &seen(&[tower]), Mat4::IDENTITY);
     let sun = Sun::default().to_sun;
