@@ -20,7 +20,7 @@ Glass and Translucent Plastic are drawn as Unreal Engine draws see-through surfa
 
 The game has an optional exact mode, "Multi Layer Alpha Blending", which its own description says "can be extremely slow", needs DirectX 12, and is unsupported on AMD cards. The editor has no such mode. Exact methods, such as drawing the scene again for each layer of glass (depth peeling) or keeping a list of every layer for each pixel, cost from one extra pass per layer to memory for every layer, and some don't work on every system. The usual drawing works the same everywhere, including drawing on the processor, and is quick. [renderer.md](renderer.md) says how it works.
 
-## Code signing on Windows and macOS
+## Code signing
 
 The release packages are built only by GitHub, from the published code, and each comes with a signed attestation that anyone can check (see [CONTRIBUTING.md](../CONTRIBUTING.md)). They are not signed with a Windows or Apple code-signing certificate. That signature is what Windows SmartScreen and macOS Gatekeeper look for. Getting one costs money every month or year, except through the Microsoft Store, which costs work instead (see below).
 
@@ -47,6 +47,14 @@ If the program ever needs signing, these are the official routes:
 - **macOS, paid:** a [Developer ID](https://developer.apple.com/developer-id/) certificate to sign with, and [notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution), in which Apple checks the signed app. Both come with the [Apple Developer Program](https://developer.apple.com/programs/), at $99 a year.
 
 - **Free, for open-source projects, on Windows:** the [SignPath Foundation](https://signpath.org/) signs open-source software free of charge, for projects it accepts. It suits a project that already has releases and users.
+
+**On Linux,** nothing like SmartScreen or Gatekeeper exists: a downloaded program runs once it is marked as one that may run. What a signature proves there is where a package came from, and the release already proves that with `SHA256SUMS` and its attestation. apt checks signatures on a repository's lists of packages, not on a single `.deb` installed from a file, which is installed with no signature check ([SecureApt](https://wiki.debian.org/SecureApt)). Debian's optional `debsig-verify` checks a signature inside one `.deb`, though Debian notes such signatures "are not widely used". These routes were not taken:
+
+- **A signed apt repository of our own** would let `apt` check every update, for free, but needs a repository to host and a signing key to guard.
+
+- **[Flathub](https://docs.flathub.org/docs/for-app-authors/submission)** takes submissions for free and builds the published copy itself. Its sandbox lets a program write only to its own folder unless it is given more ([Flatpak's permissions](https://docs.flatpak.org/en/latest/sandbox-permissions.html)), so saving worlds into the game's folder would need a permission that Flathub's reviewers look at. Flathub's pages don't say who signs its builds.
+
+- **An AppImage** can carry a GPG signature ([AppImage's page](https://docs.appimage.org/packaging-guide/optional/signatures.html)), but nothing checks it unless the user runs a separate tool.
 
 ## A 32-bit Windows program
 
