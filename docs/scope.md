@@ -4,15 +4,17 @@ Brickwright is an editor for making builds that are then used in Brickadia. Some
 
 ## Advanced lighting in the view
 
-The editor's view shows each material well enough to see what a build will look like, and no more. Three of the game's lighting effects are left out:
+The editor's view shows each material well enough to see what a build will look like, and no more. The game is made with Unreal Engine 5, whose lighting can go much further, at a cost on every frame that only a game needs to pay. These of its lighting features are left out:
 
-- **Light cast by glowing bricks.** In the game, with its global lighting (Unreal Engine's Lumen) switched on, a glowing brick can light the bricks around it. Working out light that bounces between surfaces costs a great deal on every frame, and the game already does it properly.
+- **Proto Lumen,** the game's global lighting: light that bounces from one surface onto another, such as sunlight off the ground onto a wall, and light cast by glowing bricks onto the bricks around them. Working out bounced light costs a great deal on every frame, and the game already does it properly.
 
-- **The halo round glowing bricks.** The game blurs a soft glow over the picture round anything bright (bloom). In the editor it would cost an extra pass of blurring each frame, for a look that tells the builder nothing about their build.
+- **Hardware ray tracing,** which some graphics cards offer to trace shadows, reflections and lighting exactly. It needs such a card, and wgpu, which Brickwright draws with, offers ray tracing only as an experimental feature on some systems. The editor's shadows come from one shadow map of the sun, which works on every card and on the processor.
 
-- **Global illumination in general,** such as light bouncing off the ground onto a wall, or reflections of things that are off the screen.
+- **Real mirrors.** A metallic brick in the editor reflects only what is on the screen, by tracing its reflection across the picture already drawn (screen-space reflection), and a simple sky where that finds nothing. Things behind the camera or off the edge of the picture don't appear in it, as they would in a true mirror. Showing them would mean drawing the scene again from each mirror, or tracing rays.
 
-A glowing brick is drawn flat and bright, as the game draws its surface. A metallic brick reflects what is on the screen and a simple sky; [renderer.md](renderer.md) says how.
+- **The halo round glowing bricks** (bloom). The game blurs a soft glow over the picture round anything bright. In the editor it would cost an extra pass of blurring each frame, for a look that tells the builder nothing about their build.
+
+A glowing brick is drawn flat and bright, as the game draws its surface. [renderer.md](renderer.md) says how each material is drawn.
 
 ## Exact see-through drawing
 
