@@ -198,6 +198,32 @@ fn moving_a_set_moves_its_picture_without_new_bricks() {
     assert!(!red_at_centre(&mut renderer), "removed");
 }
 
+/// A renderer that has rested draws the same picture as before: after
+/// letting go of what it draws into and of the shadow map, and after letting
+/// go of the bricks too and being given them again. Every shape, with its
+/// shadows, and glass, which is drawn in a pass of its own.
+#[test]
+fn a_rest_changes_no_pixel() {
+    let gpu = gpu();
+    let camera = Camera::orbit(Vec3::ZERO, 0.6, 0.5, 260.0);
+    let mut bricks = every_shape();
+    bricks.extend(
+        glass_shapes()
+            .into_iter()
+            .map(|brick| Brick { min: [brick.min[0], brick.min[1], brick.min[2] + 40], ..brick }),
+    );
+    let sides = seen(&bricks);
+    let mut renderer = Renderer::new(&gpu, Offscreen::FORMAT);
+    renderer.set_bricks(&gpu, 3, &bricks, &sides, Mat4::IDENTITY);
+    let before = draw(&gpu, &mut renderer, &camera);
+    renderer.rest(&gpu, false);
+    assert!(draw(&gpu, &mut renderer, &camera) == before, "drawing buffers made again");
+    renderer.rest(&gpu, true);
+    assert!(draw(&gpu, &mut renderer, &camera) != before, "the bricks are let go");
+    renderer.set_bricks(&gpu, 3, &bricks, &sides, Mat4::IDENTITY);
+    assert!(draw(&gpu, &mut renderer, &camera) == before, "the bricks given again");
+}
+
 /// The picture is opaque wherever a brick is, of whatever material and
 /// intensity: a screenshot is a PNG with an alpha, and the colour's alpha,
 /// which is the material's intensity, once made a glowing brick half

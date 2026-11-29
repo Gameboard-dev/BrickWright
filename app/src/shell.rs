@@ -282,6 +282,15 @@ impl Shell {
         Ok(png)
     }
 
+    /// Lets go of what the card holds to draw (see [`crate::rest`]): with
+    /// `bricks`, the forms' bricks too, which the next frame gives again.
+    pub fn rest(&mut self, gpu: &Gpu, renderer: &mut Renderer, bricks: bool) {
+        renderer.rest(gpu, bricks);
+        if bricks {
+            self.stage.forget();
+        }
+    }
+
     /// Draws one frame into `target`, a picture of `size` pixels: the
     /// panel is laid out and its changes made, the renderer is brought up
     /// to date, the scene is drawn, and the panel over it. `input` is the

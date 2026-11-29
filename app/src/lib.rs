@@ -25,6 +25,7 @@ pub mod panel;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod places;
 pub mod previews;
+pub mod rest;
 pub mod ruler;
 pub mod saves;
 pub mod scene;
