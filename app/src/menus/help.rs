@@ -9,10 +9,10 @@
 //! headings, which scroll the page there. The page itself scrolls on the
 //! right, and a page turned to starts at its top. Opened at a heading,
 //! from a ⓘ or the outline, the page scrolls there and that heading's
-//! section flashes twice, faintly. Under each page is room for its last section to scroll to
-//! the top. The pages are the program's own, compiled into it from the
-//! table [`NOTES`], and are read with the little of Markdown the tooltips
-//! read ([`crate::ui::written`]).
+//! section flashes once, faintly. Under each page is room for its last
+//! section to scroll to the top. The pages are the program's own, compiled
+//! into it from the table [`NOTES`], and are read with the little of
+//! Markdown the tooltips read ([`crate::ui::written`]).
 
 use crate::ui;
 use egui::RichText;
@@ -360,21 +360,20 @@ impl Help {
 /// How long a section waits before it flashes, in seconds: long enough
 /// for the page to scroll there.
 const HOLD: f64 = 0.35;
-/// How long each flash takes, in seconds: a slow rise and fall.
-const PULSE: f64 = 0.5;
-/// How many times a section flashes: twice, so never more than the three
-/// flashes in any second that the Web Content Accessibility Guidelines
-/// allow, and each so faint that it is not counted as one (see `LIGHT` in
-/// `ui/written.rs`).
+/// How long the flash takes, in seconds: one slow rise and fall. A section
+/// flashes once, well under the three flashes in any second that the Web
+/// Content Accessibility Guidelines allow, and so faintly that it is not
+/// counted as one (see `LIGHT` in `ui/written.rs`); twice was found
+/// tiresome.
 /// https://www.w3.org/TR/WCAG22/#three-flashes-or-below-threshold
-const FLASHES: f64 = 2.0;
+const PULSE: f64 = 0.5;
 
 /// How brightly a section is lit `elapsed` seconds after its page was
-/// opened at it, from 0 to 1: nothing for [`HOLD`], then [`FLASHES`]
-/// smooth rises and falls of [`PULSE`] each, and `None` once they are done.
+/// opened at it, from 0 to 1: nothing for [`HOLD`], then one smooth rise
+/// and fall over [`PULSE`], and `None` once it is done.
 fn flash(elapsed: f64) -> Option<f32> {
     match elapsed - HOLD {
-        t if t >= FLASHES * PULSE => None,
+        t if t >= PULSE => None,
         t if t < 0.0 => Some(0.0),
         t => Some((std::f64::consts::PI * t / PULSE).sin().powi(2) as f32),
     }
@@ -522,23 +521,19 @@ mod tests {
         assert_eq!(scrolled(&mut help), 0.0, "and starts at its top");
     }
 
-    /// A section waits for the page to scroll to it, then flashes twice,
-    /// smoothly from dark to lit and back, never more than twice in any
-    /// second, and is done.
+    /// A section waits for the page to scroll to it, then flashes once,
+    /// smoothly from dark to lit and back, and is done.
     #[test]
-    fn a_section_flashes_twice_slowly_and_is_done() {
+    fn a_section_flashes_once_slowly_and_is_done() {
         assert_eq!(flash(0.0), Some(0.0), "dark while the page scrolls there");
         let step = 0.005;
         let lit: Vec<f32> = (0..1000).map_while(|i| flash(f64::from(i) * step)).collect();
         let peaks: Vec<usize> = (1..lit.len() - 1)
             .filter(|&i| lit[i] > lit[i - 1] && lit[i] >= lit[i + 1] && lit[i] > 0.9)
             .collect();
-        assert_eq!(peaks.len(), 2, "{lit:?}");
-        // As flashes a second: the gap between the two peaks.
-        let apart = (peaks[1] - peaks[0]) as f64 * step;
-        assert!(apart >= 1.0 / 3.0, "no more than three flashes a second: {apart} s apart");
+        assert_eq!(peaks.len(), 1, "{lit:?}");
         assert!(lit.windows(2).all(|pair| (pair[1] - pair[0]).abs() < 0.1), "smooth: {lit:?}");
-        assert_eq!(flash(HOLD + FLASHES * PULSE), None, "and done");
+        assert_eq!(flash(HOLD + PULSE), None, "and done");
     }
 
     /// Every list, in the help's pages, in the repository's docs and in the

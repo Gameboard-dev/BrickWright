@@ -30,7 +30,7 @@ A change that alters what a user sees or does keeps Brickwright at least as acce
 
 - **Words stay readable:** no smaller than the panel's small text, and light on the panel's dark background.
 
-- **Nothing flashes fast or brightly.** Something that moves, such as a hologram's bands, moves smoothly and slowly, stops while the window is not in use, and will stop when motion is paused (see [Known limitations](#known-limitations)). Nothing may flash more than three times a second, the limit the Web Content Accessibility Guidelines set for flashing that can cause seizures ([WCAG 2.2, 2.3.1](https://www.w3.org/TR/WCAG22/#three-flashes-or-below-threshold)). The one thing that flashes is a section of the help opened from a heading: it is lit twice, half a second each, by a grey that changes the brightness of the help's black by about 3%, under the 10% that the guidelines count as a flash at all. A test checks both.
+- **Nothing flashes fast or brightly.** Something that moves, such as a hologram's bands, moves smoothly and slowly, stops while the window is not in use, and will stop when motion is paused (see [Known limitations](#known-limitations)). Nothing may flash more than three times a second, the limit the Web Content Accessibility Guidelines set for flashing that can cause seizures ([WCAG 2.2, 2.3.1](https://www.w3.org/TR/WCAG22/#three-flashes-or-below-threshold)). The one thing that flashes is a section of the help opened from a heading: it is lit once, over half a second, by a grey that changes the brightness of the help's black by about 3%, under the 10% that the guidelines count as a flash at all. Tests check both.
 
 - **The help pages and docs say how to do the new task,** including the keys.
 

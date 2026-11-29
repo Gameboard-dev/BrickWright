@@ -45,9 +45,9 @@ pub type Picture<'a> = &'a mut dyn FnMut(&mut egui::Ui, &str, &str);
 /// A page of the help, as [`written`] reads it with larger headings,
 /// scrolled to `heading`, if one is given, as it is drawn. With `focus`,
 /// the section under its heading (see [`Focus`]) is lit from behind by as
-/// much as asked, from 0 to 1, as the help flashes it. A line that is all `![words](link)`,
-/// Markdown's picture, is drawn by `picture`; the help knows which files
-/// there are (see [`crate::menus::help::PICTURES`]).
+/// much as asked, from 0 to 1, as the help flashes it. A line that is all
+/// `![words](link)`, Markdown's picture, is drawn by `picture`; the help
+/// knows which files there are (see [`crate::menus::help::PICTURES`]).
 ///
 /// Gives where the page's last heading was drawn, so that the help can
 /// leave room under the page for it to scroll to the top.
