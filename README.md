@@ -80,6 +80,8 @@ Ctrl+C reaches the clipboard on Windows only. On macOS and Linux it saves the pr
 
 - [docs/renderer.md](docs/renderer.md): How millions of bricks are drawn quickly, for the same readers.
 
+- [docs/scope.md](docs/scope.md): What Brickwright deliberately leaves out, such as the game's advanced lighting and paid code signing, and why.
+
 Inside the editor, the small circled i beside a control opens the help window at the page about that control.
 
 ## The source

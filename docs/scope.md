@@ -1,0 +1,47 @@
+# What Brickwright leaves out, and why
+
+Brickwright is an editor for making builds that are then used in Brickadia. Some things the game does, and some things a large commercial program would do, are left out of it on purpose. This page lists each one with the reason, so that the decision can be found again, and remade if the reason ever stops holding.
+
+## Advanced lighting in the view
+
+The editor's view shows each material well enough to see what a build will look like, and no more. Three of the game's lighting effects are left out:
+
+- **Light cast by glowing bricks.** In the game, with its global lighting (Unreal Engine's Lumen) switched on, a glowing brick can light the bricks around it. Working out light that bounces between surfaces costs a great deal on every frame, and the game already does it properly.
+
+- **The halo round glowing bricks.** The game blurs a soft glow over the picture round anything bright (bloom). In the editor it would cost an extra pass of blurring each frame, for a look that tells the builder nothing about their build.
+
+- **Global illumination in general,** such as light bouncing off the ground onto a wall, or reflections of things that are off the screen.
+
+A glowing brick is drawn flat and bright, as the game draws its surface. A metallic brick reflects what is on the screen and a simple sky; [renderer.md](renderer.md) says how.
+
+## Exact see-through drawing
+
+Glass and Translucent Plastic are drawn as Unreal Engine draws see-through surfaces by default, which is also the game's default: each tile of glass is drawn in order from the farthest to the nearest. Where two panes of glass cross inside one tile, the far one can sometimes be drawn over the near one. The game shows the same small faults.
+
+The game has an optional exact mode, "Multi Layer Alpha Blending", which its own description says "can be extremely slow", needs DirectX 12, and is unsupported on AMD cards. The editor has no such mode. Exact methods, such as drawing the scene again for each layer of glass (depth peeling) or keeping a list of every layer for each pixel, cost from one extra pass per layer to memory for every layer, and some don't work on every system. The usual drawing works the same everywhere, including drawing on the processor, and is quick. [renderer.md](renderer.md) says how it works.
+
+## Code signing on Windows and macOS
+
+The release packages are built only by GitHub, from the published code, and each comes with a signed attestation that anyone can check (see [CONTRIBUTING.md](../CONTRIBUTING.md)). They are not signed with a Windows or Apple code-signing certificate. That signature is what Windows SmartScreen and macOS Gatekeeper look for, and getting one costs money every month or year.
+
+For a free, open-source program made by one person, that cost buys little. The program still runs once the user allows it:
+
+- **On Windows,** SmartScreen may show "Windows protected your PC", and the user chooses **More info**, then **Run anyway**. On Windows 11 with Smart App Control turned on, an unsigned program is blocked with no way to allow it, short of turning Smart App Control off ([Microsoft's questions and answers](https://support.microsoft.com/en-us/windows/security/threat-malware-protection/smart-app-control-frequently-asked-questions)).
+
+- **On macOS,** Gatekeeper refuses the app the first time, and the user allows it once in System Settings, under Privacy & Security ([Apple's page](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac)). The app does carry a free ad-hoc signature, which Apple silicon needs to run it at all.
+
+If the program ever needs signing, these are the official routes:
+
+- **Windows:** [Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/overview), formerly Trusted Signing, is Microsoft's own signing service, which Microsoft recommends for programs given out other than through its Store. Its price starts at $9.99 a month. Even signed, a program earns SmartScreen's trust only as people download it ([Microsoft's page on SmartScreen reputation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)).
+
+- **macOS:** a [Developer ID](https://developer.apple.com/developer-id/) certificate to sign with, and [notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution), in which Apple checks the signed app. Both come with the [Apple Developer Program](https://developer.apple.com/programs/), at $99 a year.
+
+- **Free, for open-source projects, on Windows:** the [SignPath Foundation](https://signpath.org/) signs open-source software free of charge, for projects it accepts. It suits a project that already has releases and users.
+
+## A 32-bit Windows program
+
+Only a 64-bit Windows program is built. Windows 11 has no 32-bit edition, 32-bit Windows 10 is rare and past the end of its support, and a 32-bit program could hold fewer bricks. Windows on Arm runs the 64-bit program through its own emulation.
+
+## Saves of older versions
+
+A save from an earlier version of Brickwright is not read. Keeping old formats readable would mean keeping old code for every change, and the editor's builds live in the game, where the prefab or world is the lasting copy.

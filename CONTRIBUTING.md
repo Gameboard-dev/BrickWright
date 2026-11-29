@@ -98,6 +98,8 @@ oxipng -o max --strip safe docs/images/*.png
 
 Keep a pull request to one change, and say what it changes and how you tested it. For a change to what is drawn, add a picture from before and one from after. A maintainer runs the checks on Windows, Linux and macOS.
 
+Some things are left out on purpose, such as the game's advanced lighting and paid code signing. [docs/scope.md](docs/scope.md) lists them with the reasons. A change that adds one should say why the reason no longer holds.
+
 ## How a change reaches a release
 
 Every release is built by GitHub, from the code in this repository, by the release workflow in [.github/workflows/release.yml](.github/workflows/release.yml). Nobody's own build is ever published, the maintainers' included, so that anyone can check that a download was made from the published code and nothing else. A change goes this way:
