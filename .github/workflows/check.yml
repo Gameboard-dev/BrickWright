@@ -104,6 +104,7 @@ jobs:
     permissions:
       pages: write         # to publish the site
       id-token: write      # to prove to Pages that this workflow made it
+      actions: read        # to find the site's artifact in this run
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
