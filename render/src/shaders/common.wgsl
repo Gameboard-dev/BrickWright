@@ -40,6 +40,56 @@ override shadows: bool;
 // made a frame of a plastic cube filling the view 6 ms longer on WARP,
 // 17 ms where it took 11; there plastic is lit as a matt surface.
 override sheen: bool;
+// Whether the light from round the build is lowered where surfaces meet,
+// by the ambient occlusion drawn before the picture (see `occlusion.rs`).
+// Off, `open_at` reads nothing.
+override occlusion: bool;
+
+// The ambient occlusion and the depth it was worked out at, half the
+// scene's size each way (see `occlusion.wgsl`); one texel each when there
+// is none.
+@group(2) @binding(2) var occlusion_map: texture_2d<f32>;
+@group(2) @binding(3) var occlusion_depth: texture_depth_2d;
+
+// How far apart in depth, as a share of a pixel's own, a texel of the
+// occlusion may be and still be taken as the same surface, at the least:
+// more where the surface slants away, as a floor far off does.
+const SAME_DEPTH = 0.01;
+
+// How much of the light from round the build reaches the point drawn at
+// `pixel` of the scene at `depth`: 1 in the open, less in corners. The
+// occlusion is half the scene's size, so each pixel blends the four texels
+// round it, each by how near it is and only where it is on the same
+// surface, so that a brick's occlusion does not spill onto the floor seen
+// past its edge. Where none of the four is, it takes the four as they are.
+fn open_at(pixel: vec2<f32>, depth: f32) -> f32 {
+    if !occlusion {
+        return 1.0;
+    }
+    let last = vec2<i32>(textureDimensions(occlusion_map)) - 1;
+    let at = pixel * 0.5 - 0.5;
+    let low = vec2<i32>(floor(at));
+    let part = at - floor(at);
+    // A floor seen edge on changes depth fast across a pixel: as same a
+    // surface as its own slope across two pixels allows.
+    let slack = max(SAME_DEPTH, 3.0 * fwidth(depth) / max(depth, 1.0e-9));
+    var sum = 0.0;
+    var weights = 0.0;
+    for (var k = 0u; k < 4u; k++) {
+        let corner = vec2<u32>(k & 1u, k >> 1u);
+        let texel = clamp(low + vec2<i32>(corner), vec2<i32>(0), last);
+        let near = select(1.0 - part, part, corner == vec2<u32>(1u));
+        let there = textureLoad(occlusion_depth, texel, 0);
+        let same = 1.0 - smoothstep(slack, 2.0 * slack, abs(there / max(depth, 1.0e-9) - 1.0));
+        let weight = near.x * near.y * (same + 1.0e-3);
+        sum += weight * (1.0 - textureLoad(occlusion_map, texel, 0).r);
+        weights += weight;
+    }
+    // Averaged as how much is shut out, so that four texels open
+    // everywhere give 1 exactly, where an average of the open shares
+    // rounded a level floor a level of 255 darker here and there.
+    return 1.0 - sum / max(weights, 1.0e-6);
+}
 
 // How much of the sun reaches a point: 1 in the open, 0 in shadow, between
 // at a shadow's edge (the sampler compares four texels and blends).

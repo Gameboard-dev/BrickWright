@@ -18,6 +18,12 @@ Whether bricks cast shadows on each other and on the ground.
 
 Shadows do not come out right yet on DirectX 12, so there the box is greyed out and cannot be ticked. A Windows computer without Vulkan, as a virtual machine or a remote desktop often is, draws with DirectX 12.
 
+## Ambient occlusion
+
+Darkens the light from the sky where surfaces meet: in inside corners, under overhangs and round the foot of a brick on the ground. The sun's light and glowing bricks are left as they are. It makes the shapes of a build easier to read.
+
+On a graphics card it adds about 1.4 ms to a frame of a landscape of 1.6 million bricks, and 0.3 ms to a small build. On a computer that draws on its processor it adds about 60 ms to a frame or more, so it is off there unless you tick it.
+
 ## Wait for the screen
 
 Draws a frame only when the screen shows one, which saves power and stops tearing. Unticked, frames are drawn as fast as they can be.

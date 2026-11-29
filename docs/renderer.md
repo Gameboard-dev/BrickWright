@@ -96,6 +96,33 @@ where $`I_0`$, $`I_1`$ and $`I_2`$ are the integrals of the surroundings against
 The light is less blue than the surroundings it comes from. All of their blue made a white sphere's shaded side and the ground in shadow deep blue, because the sky overhead is a deep blue for mirrors to show which way they face. The light keeps a third of it (`sky_light`), so a face looking up is lit 1.6 times as blue as red, as the old editor's blue fill light lit it. Its strength makes a face that looks sideways as bright as the old editor's light from everywhere made it. A face looking down, which sees only the ground, has about two fifths of the light of a face looking sideways; it is darker, and not black (the test `the_sky_lights_every_face_and_an_underside_is_not_black` in [render/tests/materials.rs](../render/tests/materials.rs)).
 
 The light a rough metal face reflects, which is blurred into the average of the half of the world it faces, is the same sum with all its blue (`irradiance`), so that it matches what a smooth metal face mirrors.
+### Ambient occlusion
+
+Where two surfaces meet, each hides part of the sky from the other: the floor round the foot of a brick sees less sky than open floor, and so does the inside corner of a wall. Ambient occlusion darkens the light from round the build there, and only that light. The sun's light is shadowed by the shadow map already, and a glowing brick is lit by nothing. It is a setting in the Graphics menu, on by default on a graphics card and off on the processor.
+
+The method is ground-truth ambient occlusion, GTAO, by Jorge Jimenez and others ([Practical Real-Time Strategies for Accurate Indirect Occlusion](https://www.activision.com/cdn/research/Practical_Real_Time_Strategies_for_Accurate_Indirect_Occlusion_NEW%20VERSION_COLOR.pdf), 2016), in [render/src/shaders/occlusion.wgsl](../render/src/shaders/occlusion.wgsl) and [render/src/occlusion.rs](../render/src/occlusion.rs). For each pixel, a few slices are cut through the point, each a plane that holds the line from the point to the eye. In each slice the depth of the picture is read in steps on either side of the point, out to 8 microbricks in the world, about a brick and a half. The highest point found on each side is the horizon on that side, and what lies between the two horizons is open sky. The light that open sky sheds on the face is worked out exactly by the paper's integral, and the slices' shares are averaged.
+
+It is worked out before the picture, in three passes at half the scene's size each way, a quarter of its pixels:
+
+1. The solid faces and the ground are drawn with only their depth and their normals.
+
+2. The occlusion is worked out from those, two slices a pixel and six steps on each side. Neighbouring pixels turn their slices by a quarter of the angle between them, in squares of four.
+
+3. Each pixel is averaged with the fifteen round it that lie on the same surface, so that every point takes eight slices.
+
+The picture's pass then reads it (`open_at` in [common.wgsl](../render/src/shaders/common.wgsl)), blending the four texels round each pixel that lie on the same surface as the pixel, so that a brick's shade does not spill onto the floor seen past its edge. Working it out afterwards, over the finished picture, would have darkened the sun's light and glowing bricks too, or needed the two kinds of light kept in two pictures. Faces seen through are not in it and do not read it.
+
+A level floor of many bricks shows no seams: nothing at a join between two bricks rises above the floor, so the floor is lit exactly as without occlusion (the test `a_flat_floor_of_many_bricks_and_the_ground_are_evenly_open` in [render/tests/occlusion.rs](../render/tests/occlusion.rs)). Three things made that so. The normals are kept as half floats, since in eight bits a level face leaned by a 256th. Each step reads the face at the pixel it lands in and takes the point where the line of sight meets that face's plane, since the pixel's middle lies off the slice by up to half a pixel. And the light is taken as a share of what the same slices find with nothing round the point, which a few slices do not quite give as 1. The ground far off, seen nearly edge on, can still come out a level of 255 darker in places.
+
+Median frames at 1600 by 900, in hidden mode:
+
+| Scene | Card, off | Card, on | WARP, off | WARP, on |
+|---|---|---|---|---|
+| Generated landscape, 1,600,000 bricks | 1.97 ms | 3.41 ms | | |
+| Generated landscape, 200,000 bricks | | | 52 ms | 172 ms |
+| Sphere 40 across | 0.40 ms | 0.67 ms | 13 ms | 69 ms |
+
+On the card most of the cost of a large scene is drawing its faces a second time, for their depth and normals; the occlusion itself costs about 0.3 ms. On the processor it costs every pixel, so it is off there unless asked for.
 ### Plastic
 
 Plastic is lit as Unreal Engine lights a material it is given no settings for, since the game is made with Unreal: a dielectric whose Specular is 0.5 and whose Roughness is 0.5 ([Unreal's page on physically based materials](https://dev.epicgames.com/documentation/en-us/unreal-engine/physically-based-materials-in-unreal-engine)). A dielectric is a material that does not conduct, such as plastic or glass. Its light has two parts. The light that enters it is scattered by its colour and comes out every way, which is what gives a red brick its red. A little of the light is reflected at its surface before it enters, and that part is not coloured. Unreal takes a Specular of 0.5 as 4% reflected seen square on, the share for a refractive index of 1.5, as most plastics have. Seen more edge on, the surface reflects more, by Schlick's curve (see [Glass](#seen-through-glass-translucent-plastic-and-hologram)).

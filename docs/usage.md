@@ -355,6 +355,8 @@ A build for development also takes:
 
 - `--time <seconds>`: The time a picture drawn with `--hidden` is drawn at, which places what moves: a hologram's bands. The default is 0, so that a picture is the same each time it is drawn. The window's own time runs on from when it opened.
 
+- `--graphics <key>=<value>,...`: Draws with these Graphics menu settings in place of what is best for the card, for pictures and frame times with a setting on or off. Each key is a row of `graphics.json`: `samples`, `shrink`, `shadows`, `soft_shadows`, `occlusion` and `vsync`; each value is a number for `samples` and `shrink`, and `on` or `off` for the rest. What the card cannot draw is held to what it can, as the menu holds it. For example, `--graphics occlusion=off,soft_shadows=off`.
+
 And more scenes:
 
 - `synthetic`: A generated landscape.

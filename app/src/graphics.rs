@@ -47,9 +47,10 @@ enum Kind {
     /// A number, one of those the card allows. The words under its key say
     /// `one` for 1 and `many` for the rest, with `{n}` for the number.
     Number(fn(&Allowed) -> Vec<u32>),
-    /// On or off, where the card allows it. Where not, it is greyed, and
-    /// its help is the words under its key's `unavailable`.
-    Switch(fn(&Allowed) -> bool),
+    /// On or off, where the card allows it with the rest of the choice as
+    /// it is. Where not, it is greyed, shows what is drawn, and its help is
+    /// the words under its key's `unavailable`.
+    Switch(fn(&Allowed, &Graphics) -> bool),
 }
 
 /// One setting: its key in the words file and in the saved file, what it
@@ -62,7 +63,7 @@ struct Row {
 }
 
 /// The settings, in the order of the menu.
-const ROWS: [Row; 4] = [
+const ROWS: [Row; 6] = [
     Row {
         key: "samples",
         kind: Kind::Number(|allowed| allowed.samples.clone()),
@@ -77,13 +78,26 @@ const ROWS: [Row; 4] = [
     },
     Row {
         key: "shadows",
-        kind: Kind::Switch(|allowed| allowed.shadows),
+        kind: Kind::Switch(|allowed, _| allowed.shadows),
         get: |choice| choice.graphics.shadows as u32,
         set: |choice, on| choice.graphics.shadows = on != 0,
     },
     Row {
+        key: "soft_shadows",
+        // Soft shadows are shadows made soft: with none, there are none.
+        kind: Kind::Switch(|allowed, graphics| allowed.shadows && graphics.shadows),
+        get: |choice| choice.graphics.soft_shadows as u32,
+        set: |choice, on| choice.graphics.soft_shadows = on != 0,
+    },
+    Row {
+        key: "occlusion",
+        kind: Kind::Switch(|_, _| true),
+        get: |choice| choice.graphics.occlusion as u32,
+        set: |choice, on| choice.graphics.occlusion = on != 0,
+    },
+    Row {
         key: "vsync",
-        kind: Kind::Switch(|_| true),
+        kind: Kind::Switch(|_, _| true),
         get: |choice| choice.vsync as u32,
         set: |choice, on| choice.vsync = on != 0,
     },
@@ -112,6 +126,28 @@ impl GraphicsMenu {
         menu
     }
 
+    /// Takes settings given at launch (`--graphics`): `key=value` pairs
+    /// with commas between, each key a row's, each value a number or `on`
+    /// or `off`, read as a file of them would be.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn take_pairs(&mut self, pairs: &str) -> Result<(), String> {
+        let keys = ROWS.map(|row| row.key).join(", ");
+        let wrong = || text::words!("launch", "graphics", text = pairs, keys = keys);
+        let mut object = serde_json::Map::new();
+        for pair in pairs.split(',') {
+            let (key, value) = pair.split_once('=').ok_or_else(wrong)?;
+            let value = match value {
+                "on" => true.into(),
+                "off" => false.into(),
+                number => number.parse::<u64>().map_err(|_| wrong())?.into(),
+            };
+            object.insert(key.to_string(), value);
+        }
+        crate::places::Kept::take(self, &serde_json::Value::Object(object).to_string())?;
+        self.changed = true;
+        Ok(())
+    }
+
     fn choice(&self) -> Choice {
         Choice { graphics: self.chosen, vsync: self.vsync }
     }
@@ -136,7 +172,9 @@ impl GraphicsMenu {
             for row in &ROWS {
                 let name = text::graphics(row.key, "name");
                 let help = match row.kind {
-                    Kind::Switch(can) if !can(allowed) => text::graphics(row.key, "unavailable"),
+                    Kind::Switch(can) if !can(allowed, &asked.graphics) => {
+                        text::graphics(row.key, "unavailable")
+                    }
                     _ => text::graphics(row.key, "help"),
                 };
                 ui::setting(ui, (&name, "Menus/Graphics"), &help, |ui| {
@@ -153,7 +191,8 @@ impl GraphicsMenu {
                         }
                         Kind::Switch(can) => {
                             let mut on = value != 0;
-                            ui.add_enabled(can(allowed), egui::Checkbox::without_text(&mut on));
+                            let can = can(allowed, &asked.graphics);
+                            ui.add_enabled(can, egui::Checkbox::without_text(&mut on));
                             value = on as u32;
                         }
                     }
@@ -258,8 +297,18 @@ mod tests {
     #[test]
     fn a_kept_choice_is_held_to_the_card_and_a_hostile_file_is_refused() {
         let mut menu = GraphicsMenu::new(card());
-        menu.take(r#"{"samples": 8, "shrink": 3, "shadows": false, "vsync": false}"#).unwrap();
-        assert_eq!(menu.chosen, Graphics { samples: 4, shrink: 3, shadows: false });
+        let file = r#"{"samples": 8, "shrink": 3, "shadows": false, "soft_shadows": true,
+            "occlusion": false, "vsync": false}"#;
+        menu.take(file).unwrap();
+        // Soft shadows asked for without shadows are not drawn.
+        let held = Graphics {
+            samples: 4,
+            shrink: 3,
+            shadows: false,
+            soft_shadows: false,
+            occlusion: false,
+        };
+        assert_eq!(menu.chosen, held);
         assert!(!menu.vsync);
         let written = menu.to_json();
         assert_eq!(written.as_object().unwrap().len(), ROWS.len(), "every row is written");
@@ -299,6 +348,8 @@ mod tests {
             }
         }
         // Where the card can't do it, a switch says why.
-        assert!(!text::graphics("shadows", "unavailable").starts_with("graphics."));
+        for key in ["shadows", "soft_shadows"] {
+            assert!(!text::graphics(key, "unavailable").starts_with("graphics."), "{key}");
+        }
     }
 }

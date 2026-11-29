@@ -123,7 +123,13 @@ fn the_ground_after_a_brick_is_shadowed_only_in_its_shadow() {
         fov: Camera::FOV,
     };
     let picture = |shadows: bool| {
-        let graphics = brickwright_render::Graphics { samples: 1, shrink: 1, shadows };
+        let graphics = brickwright_render::Graphics {
+            samples: 1,
+            shrink: 1,
+            shadows,
+            soft_shadows: false,
+            occlusion: false,
+        };
         let mut renderer = Renderer::with(&gpu, Offscreen::FORMAT, graphics);
         renderer.set_bricks(&gpu, 0, &[slab], &seen(&[slab]), Mat4::IDENTITY);
         draw(&gpu, &mut renderer, &camera)

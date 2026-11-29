@@ -25,6 +25,9 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
     renderer.time = options.time();
 
     let mut shell = Shell::new(&gpu, Offscreen::FORMAT, editor, options.view);
+    if let Some(pairs) = options.graphics() {
+        shell.graphics.take_pairs(pairs)?;
+    }
     // What was given up to draw at all is logged, and shown in pictures
     // as the window shows it.
     for words in crate::shell::given_up(&gpu, &renderer) {

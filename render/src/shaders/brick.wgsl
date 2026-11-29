@@ -246,18 +246,19 @@ fn line_of(rim: vec4<f32>) -> f32 {
 // inside the materials' branches, they made a frame on Windows' software
 // renderer three times as long, though every pixel took the same branch.
 // The shadow map is read once a pixel: a second read for glass's
-// highlight cost that renderer 30 ms a frame.
-fn lighting(in: Lit) -> Lighting {
+// highlight cost that renderer 30 ms a frame. `open` is how much of the
+// light from round the build reaches the point (see `open_at`).
+fn lighting(in: Lit, open: f32) -> Lighting {
     // The light the selection's glow adds (see `Renderer::set_glow`).
     let edge_on = 1.0 - abs(dot(in.normal, towards_eye(in)));
     let selected = in.glow * (GLOW + GLOW_RIM * edge_on * edge_on);
     let rise = fwidth(in.world.z);
-    return Lighting(line_of(in.rim), sunlight(in.world, in.normal), 1.0, selected, rise);
+    return Lighting(line_of(in.rim), sunlight(in.world, in.normal), open, selected, rise);
 }
 
 @fragment
 fn lit_fragment(in: Lit) -> @location(0) vec4<f32> {
-    let given = lighting(in);
+    let given = lighting(in, open_at(in.clip.xy, in.clip.z));
     var shown: Shown;
     switch in.material {
         case MATERIAL_GLOW: {
@@ -290,7 +291,8 @@ fn see_through_fragment(in: Lit) -> @location(0) vec4<f32> {
     // eye: the inside of the far wall of a glass box.
     var face = in;
     face.normal = select(-in.normal, in.normal, dot(in.normal, towards_eye(in)) >= 0.0);
-    let given = lighting(face);
+    // The occlusion is of the solid surface behind, not of this face.
+    let given = lighting(face, 1.0);
     var shown: Shown;
     switch in.material {
         case MATERIAL_GLASS: {
@@ -305,6 +307,13 @@ fn see_through_fragment(in: Lit) -> @location(0) vec4<f32> {
     }
     return vec4<f32>(sliced(shown.colour, in.local), shown.opaque);
 }
+// The faces' normals, for the ambient occlusion worked out before the
+// picture (see `occlusion.wgsl`).
+@fragment
+fn normal_fragment(in: Lit) -> @location(0) vec4<f32> {
+    return vec4<f32>(in.normal, 1.0);
+}
+
 // The shadow map: the same faces seen from the sun, depth only.
 @vertex
 fn shadow_vertex(@builtin(vertex_index) vertex: u32, @location(0) face: vec4<u32>) -> @builtin(position) vec4<f32> {

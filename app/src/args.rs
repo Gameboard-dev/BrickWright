@@ -53,6 +53,9 @@ pub struct Dev {
     /// The time in seconds that pictures drawn with no window are drawn at,
     /// which places a hologram's moving stripes.
     pub time: f32,
+    /// Graphics settings as `key=value` pairs, for pictures and frame
+    /// times with a setting other than what is best for the card.
+    pub graphics: Option<String>,
 }
 
 #[cfg(feature = "dev")]
@@ -69,14 +72,16 @@ impl Default for Dev {
             software: false,
             material: None,
             time: 0.0,
+            graphics: None,
         }
     }
 }
 
 /// The arguments only a build for development takes.
 #[cfg(not(feature = "dev"))]
-const DEV_ONLY: [&str; 11] = [
+const DEV_ONLY: [&str; 12] = [
     "--material",
+    "--graphics",
     "--time",
     "--bricks",
     "--no-vsync",
@@ -196,6 +201,14 @@ impl Options {
         }
     }
 
+    /// Graphics settings given at launch, as `key=value` pairs.
+    pub fn graphics(&self) -> Option<&str> {
+        #[cfg(feature = "dev")]
+        return self.dev.graphics.as_deref();
+        #[cfg(not(feature = "dev"))]
+        None
+    }
+
     /// The time in seconds a picture drawn with no window is drawn at.
     pub fn time(&self) -> f32 {
         #[cfg(feature = "dev")]
@@ -259,6 +272,10 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
             "--time" => {
                 let text = value(text::words!("launch", "time_value"))?;
                 options.dev.time = number(&text, "--time", 0.0, 1e6)?;
+            }
+            #[cfg(feature = "dev")]
+            "--graphics" => {
+                options.dev.graphics = Some(value(text::words!("launch", "graphics_value"))?);
             }
             #[cfg(feature = "dev")]
             "--material" => {

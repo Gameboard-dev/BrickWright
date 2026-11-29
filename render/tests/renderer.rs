@@ -29,7 +29,7 @@ fn middle(picture: &[u8]) -> [u8; 3] {
 /// Drawn with `samples` samples a pixel and the scene `shrink` times
 /// smaller, with shadows.
 fn graphics(samples: u32, shrink: u32) -> Graphics {
-    Graphics { samples, shrink, shadows: true }
+    Graphics { samples, shrink, shadows: true, soft_shadows: false, occlusion: false }
 }
 
 /// A card that cannot smooth edges draws with one sample a pixel, into
@@ -53,7 +53,8 @@ fn the_software_renderer_draws_the_picture() {
     // As a computer with no card draws: one sample a pixel. The scene
     // drawn smaller and stretched is drawn too, as the menu offers it.
     let renderer = Renderer::new(&gpu, Offscreen::FORMAT);
-    let best = Graphics { samples: 1, shrink: 1, shadows: false };
+    let best =
+        Graphics { samples: 1, shrink: 1, shadows: false, soft_shadows: false, occlusion: false };
     assert_eq!(renderer.graphics(), best, "no shadows on DirectX 12 yet");
     assert!(reddish(middle(&red_cube(&gpu, graphics(1, 2)))), "{}", gpu.name);
 }
@@ -86,7 +87,13 @@ fn every_sample_count_offered_can_be_drawn() {
             let counts = Allowed::of(gpu, format).samples;
             for (samples, shrink) in counts.iter().map(|&n| (n, 1)).chain([(1, 2)]) {
                 for pitch in [0.4, -0.4] {
-                    let graphics = Graphics { samples, shrink, shadows: false };
+                    let graphics = Graphics {
+                        samples,
+                        shrink,
+                        shadows: false,
+                        soft_shadows: false,
+                        occlusion: true,
+                    };
                     let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
                     let mut renderer = Renderer::with(gpu, format, graphics);
                     renderer.set_bricks(gpu, 0, &bricks, &seen, Mat4::IDENTITY);
@@ -204,7 +211,8 @@ fn software_frames_are_quick() {
     let scenes = [("cube", Form::new("cube").unwrap()), ("sphere", sphere), ("ring", ring)];
     for ((name, form), shrink) in scenes.iter().flat_map(|s| [(s, 1), (s, 2)]) {
         let bricks = form.bricks(UNPAINTED);
-        let graphics = Graphics { samples: 1, shrink, shadows: false };
+        let graphics =
+            Graphics { samples: 1, shrink, shadows: false, soft_shadows: false, occlusion: false };
         let mut renderer = Renderer::with(&gpu, Offscreen::FORMAT, graphics);
         renderer.set_bricks(&gpu, 0, &bricks, &seen(&bricks), Mat4::IDENTITY);
         let median = median_frame(&gpu, &mut renderer, (1600, 900), 40, |_, _| {});

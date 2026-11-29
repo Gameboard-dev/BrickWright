@@ -2629,6 +2629,8 @@
     "view_value": "turn,tilt,distance such as 35,30,1",
     "material_value": "a material and its intensity such as 4:5",
     "time_value": "a time in seconds",
+    "graphics_value": "graphics settings as key=value with commas between",
+    "graphics": "--graphics {text}: write each setting as its key, = and a number or on or off, with commas between, such as occlusion=off,samples=4. The keys are those of graphics.json: {keys}.",
     "material": "--material {text}: write the material's number, its intensity from 0 to 10 and, if wanted, a colour as rrggbb, such as 4:5 or 3:5:ffffff.",
     "show": "--show {what}: give any of {shown}, with commas between.",
     "size": "--size {text}: write it as width x height, such as 1600x900.",
@@ -2787,6 +2789,15 @@
       "name": "Shadows",
       "help": "Whether bricks cast shadows on each other and on the ground.",
       "unavailable": "Shadows are not drawn right through DirectX 12 yet, so they are off on this computer."
+    },
+    "soft_shadows": {
+      "name": "Soft shadows",
+      "help": "Shadows sharp near what casts them and softer farther away, as the sun's are.",
+      "unavailable": "Soft shadows are a kind of shadow, so they need Shadows on."
+    },
+    "occlusion": {
+      "name": "Ambient occlusion",
+      "help": "Darkens the light from the sky where surfaces meet: in corners, under overhangs and round the foot of a brick on the ground."
     },
     "vsync": {
       "name": "Wait for the screen",

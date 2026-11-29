@@ -80,7 +80,7 @@ fn dielectric(in: Lit, given: Lighting, roughness: f32) -> Dielectric {
     // a mirror shows which way it faces (`environment`); reflected in its
     // own colour, it turned the sunlit top of a red brick pink, its blue
     // rising from 46 to 75 of 255 where its red stayed.
-    let round = vec3<f32>(luminance(surroundings(in, roughness, environment(mirrored(in)))));
+    let round = vec3<f32>(luminance(surroundings(in, roughness, environment(mirrored(in)) * given.open, given.open)));
     let highlight = specular(in.normal, to_eye, roughness, f0) * given.sun;
     return Dielectric(scattered(in, given) * (1.0 - reflects), round, reflects, highlight);
 }
@@ -311,12 +311,13 @@ fn mirrored(in: Lit) -> vec3<f32> {
 // round a face of `roughness` that it reflects, blurred by its roughness.
 // `mirrored_light` is what it would mirror if it were smooth. A rough
 // face's mirror direction leans towards its normal, and its light towards
-// the average of the half of the world it faces. Metal and the
+// the average of the half of the world it faces. Of the environment, only
+// the share `open` reaches the face (see `open_at`). Metal and the
 // dielectrics share it.
-fn surroundings(in: Lit, roughness: f32, mirrored_light: vec3<f32>) -> vec3<f32> {
+fn surroundings(in: Lit, roughness: f32, mirrored_light: vec3<f32>, open: f32) -> vec3<f32> {
     let leaning = normalize(mix(mirrored(in), in.normal, roughness * roughness));
-    let round = irradiance(in.normal);
-    let sharp = mix(mirrored_light, environment(leaning), roughness);
+    let round = irradiance(in.normal) * open;
+    let sharp = mix(mirrored_light, environment(leaning) * open, roughness);
     return mix(sharp, round, roughness * roughness);
 }
 
@@ -325,7 +326,7 @@ fn metal(in: Lit, given: Lighting, mirrored_light: vec3<f32>) -> Shown {
     let to_eye = towards_eye(in);
     let f0 = in.colour.rgb * SILVER;
     let cosine = max(dot(in.normal, to_eye), 1.0e-4);
-    let seen = surroundings(in, roughness, mirrored_light);
+    let seen = surroundings(in, roughness, mirrored_light, given.open);
     var light = reflectance(f0, roughness, cosine) * seen;
     light += specular(in.normal, to_eye, max(roughness, METAL_SUN_SPREAD), f0) * given.sun;
     // The game shows a metal brick's edges as thin bright lines, where a
