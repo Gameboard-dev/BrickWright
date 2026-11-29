@@ -22,7 +22,7 @@ The panel down the left side holds, from the top:
 
 - **Work on**, which says whether the mouse and keys act on single forms or on whole grids.
 
-- **Grids**: Each grid, with its forms listed beneath it. Click a row to select that form, or Remove to take it away. The arrow by a grid's name folds its list away, and the button beside the word Grids folds every list away.
+- **Grids**: Each grid, with its forms listed beneath it. Click a row to select that form alone, and the camera moves to take it in, as Reset Camera does. Shift and a click on a row adds that form to the selection, or takes it out, as in the view, and leaves the camera where it is. Remove takes a form away. The arrow by a grid's name folds its list away, and the button beside the word Grids folds every list away.
 
 - **The selected form's settings**, its place on its grid, and its colour and material.
 
@@ -134,7 +134,7 @@ The panel's **Work on** chooses what the mouse and keys act on:
 
 The arrows, the box of faces and the rings show only while their key is held, so the view stays clear the rest of the time.
 
-**Selecting.** A click on a form selects it, and a click on nothing selects nothing. Shift and a click adds a form to the selection, or takes it out. The **Multi-select** button turns on a tool for one use: drag a rectangle in the view, and every form whose middle is in it is selected. Forms selected together are moved, turned and resized together. When several are selected, a row of tabs above the settings names each, and a click on a tab shows that form's settings.
+**Selecting.** A click on a form selects it, and a click on nothing selects nothing. Shift and a click adds a form to the selection, or takes it out. A row of the Grids list in the panel selects the same way: a click selects its form alone, and Shift and a click adds it or takes it out. The **Multi-select** button turns on a tool for one use: drag a rectangle in the view, and every form whose middle is in it is selected. Forms selected together are moved, turned and resized together. When several are selected, a row of tabs above the settings names each, and a click on a tab shows that form's settings.
 
 **Moving.** Drag a form by its bricks to slide it along the ground by whole microbricks; hold Shift as the drag starts to move it up and down instead. Hold **M** to show three arrows, red for x, green for y and blue for z, and drag one to move along that axis. Within a grid, the arrows point along the grid's axes and move by whole microbricks. For whole grids, they point along the world's axes, and a turned grid moves by any distance.
 
@@ -143,6 +143,8 @@ The arrows, the box of faces and the rings show only while their key is held, so
 **Resizing.** The blue dots on the sides of the selected form resize it. A cube has one on each of its six sides, and each moves its own side while the opposite side stays where it is, so a floor laid against a wall stays against it. A circle has one on each side, which stretches it into an oval, and one on top for its depth. An arch has dots for its span, rise and depth, and one under each leg, which lengthens both legs while the crown stays where it is. A new arch is set down 8 microbricks above the ground, so that the ground doesn't hide the dots under it.
 
 **Resizing evenly.** Hold Shift while dragging a dot to resize the form about its middle: each side moves out as far as the one opposite it. A pyramid, a cone and a round tube keep their shape as they grow, and a sphere is first made round. Shift can be pressed or let go part-way through a drag.
+
+**Resizing several forms.** While several forms are selected, a drag of one form's dot resizes every selected form on that same side. Each form takes the change through its own dot, as if that dot were dragged: the same number of microbricks is added to its size, and with Shift it grows in the same proportion. For example, two cubes 17 and 10 microbricks wide, with the first one's right-hand dot dragged 5 microbricks out, become 22 and 15 wide, and each keeps its left side where it was. A form takes the change only if it has a dot on that side for a setting of the same name: a sphere has a width, as a cube has, so it grows with the cube, while a circle has none and stays as it is. Each form's new size is held to its own limits, and a size it can't build is passed over, as when its own dot is dragged. Where whole grids are worked on there are no dots, so nothing is resized this way.
 
 A whole drag is one step of undo. Ctrl+Z undoes and Ctrl+Y redoes. Delete removes every selected form.
 

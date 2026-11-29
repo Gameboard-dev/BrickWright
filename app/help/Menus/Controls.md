@@ -66,7 +66,7 @@ The wheel moves the camera nearer to what the pointer is on, or farther from it.
 
 ### Select
 
-A click on a form selects it, and a click on nothing selects nothing. Shift and a click adds a form to the selection, or lets a selected one go. For whole grids, a click selects the form's whole grid.
+A click on a form selects it, and a click on nothing selects nothing. Shift and a click adds a form to the selection, or lets a selected one go. For whole grids, a click selects the form's whole grid. A row of the Grids list in the panel selects the same way, and a click without Shift there also moves the camera to that form.
 
 ### Move a form
 
@@ -108,11 +108,13 @@ Letting go of the key hides the buttons. Let go with the pointer over one and th
 
 Drag a blue dot on the selected form to move that side of it. Each form has its own dots, and its page in the Forms folder says what they do. For example, a cube's dot moves its own side while the opposite side stays where it is, so a floor laid against a wall stays against it. A circle's side dot stretches it into an oval, and an arch's dots set its span, its rise, its depth and its legs.
 
+With several forms selected, the drag resizes each one that has a dot for the same setting on that side, by the same number of microbricks, as if its own dot were dragged. A cube and a sphere both have a width, so they grow together; a circle has no width and stays as it is.
+
 A whole drag is one step of undo. A dot behind the form is hidden and cannot be taken hold of through it.
 
 ### Resize a form evenly
 
-Shift and a blue dot resize the form without stretching it, evenly about its middle.
+Shift and a blue dot resize the form without stretching it, evenly about its middle. The other selected forms with a dot for the same setting on that side grow in the same proportion.
 
 - **A cube** grows along all three axes.
 

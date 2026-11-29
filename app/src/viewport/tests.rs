@@ -1144,6 +1144,69 @@ fn forms_selected_together_move_and_resize_together() {
     assert_eq!(sizes(&rig, second), started, "one step");
 }
 
+/// Two cubes selected together: a side dot of one, dragged out, adds
+/// the same microbricks to the other's size on that side, and each
+/// keeps its own opposite side where it was. The drag is one step of
+/// undo for both.
+#[test]
+fn a_side_of_one_of_two_selected_cubes_resizes_both_by_as_much() {
+    let mut rig = Rig::new();
+    let first = rig.cube().id;
+    let add = Command::Add { form: "cube".into(), grid: Some(0), at: Some([0, 30, 0]) };
+    let second = rig.editor.apply(add).unwrap().unwrap();
+    rig.editor.apply(Command::Set { id: second, key: "width".into(), value: 10 }).unwrap();
+    rig.editor.apply(Command::Choose { ids: vec![first, second], toggle: false }).unwrap();
+    // The low x side of each, and its sizes.
+    let low = |rig: &Rig, id| {
+        let placed = *rig.editor.document.get(id).unwrap();
+        (placed.bounds().0[0] + placed.at[0], [0, 1, 2].map(|i| placed.form.get(i)))
+    };
+    let was = [low(&rig, first), low(&rig, second)];
+    rig.pull(|h| h.axis == 0 && h.high, 5.0, false);
+    let now = [low(&rig, first), low(&rig, second)];
+    for (was, now) in was.iter().zip(&now) {
+        assert_eq!(now.1, [was.1[0] + 5, was.1[1], was.1[2]], "5 wider, and no other size");
+        assert_eq!(now.0, was.0, "the opposite side stayed");
+    }
+    rig.editor.apply(Command::Undo).unwrap();
+    assert_eq!([low(&rig, first), low(&rig, second)], was, "one step");
+}
+
+/// A form selected with the one whose dot is dragged takes the change
+/// only if it has a dot for a setting of the same key on that side: a
+/// sphere has a width, as a cube has, and a circle has none. With
+/// Shift, a sphere grows in the same proportion, and the circle is
+/// still left as it was.
+#[test]
+fn a_selected_form_without_the_dots_setting_is_left_as_it_is() {
+    let mut rig = Rig::new();
+    let first = rig.cube().id;
+    let add = |rig: &mut Rig, form: &str, at| {
+        let add = Command::Add { form: form.into(), grid: Some(0), at: Some(at) };
+        rig.editor.apply(add).unwrap().unwrap()
+    };
+    let sphere = add(&mut rig, "sphere", [0, 40, 0]);
+    let circle = add(&mut rig, "circle", [0, -60, 0]);
+    let all = vec![first, sphere, circle];
+    rig.editor.apply(Command::Choose { ids: all, toggle: false }).unwrap();
+    let form = |rig: &Rig, id| rig.editor.document.get(id).unwrap().form;
+    let (round, ring) = (form(&rig, sphere), form(&rig, circle));
+    rig.pull(|h| h.axis == 0 && h.high, 4.0, false);
+    assert_eq!(form(&rig, sphere).get(0), round.get(0) + 4, "the sphere is 4 wider");
+    assert_eq!(form(&rig, circle), ring, "the circle has no width");
+    let (round, ring) = (form(&rig, sphere), form(&rig, circle));
+    let cube = form(&rig, first).get(0);
+    rig.pull(|h| h.axis == 0 && h.high, 4.0, true);
+    let times = form(&rig, first).get(0) as f64 / cube as f64;
+    let grown = form(&rig, sphere);
+    for setting in 0..3 {
+        // Made round first, from its width, and then grown.
+        let wanted = round.get(0) as f64 * times;
+        assert!((grown.get(setting) as f64 - wanted).abs() <= 0.5, "{setting}: {grown:?}");
+    }
+    assert_eq!(form(&rig, circle), ring, "the circle is left as it was");
+}
+
 /// The slice tool: the pointer over the form puts an X plane at its
 /// middle, which a click keeps; the side under the pointer is then
 /// darkened, and a click cuts it out and ends the tool. A right click

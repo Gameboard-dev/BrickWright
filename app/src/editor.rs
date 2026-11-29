@@ -284,6 +284,27 @@ impl Editor {
         }
     }
 
+    /// What a click on form `id`, or on nothing, selects: the one rule for
+    /// a click in the view and a click on a row of the panel's Grids list.
+    /// With `more` (Shift held, or the Multi-select tool on), the form is
+    /// added to the selection, or taken out if it was in; a click on
+    /// nothing then leaves the selection as it is. Without, the form alone
+    /// is selected, or nothing is. Where whole grids are worked on, a form
+    /// stands for every form on its grid (see [`Editor::group`]).
+    pub fn click(&mut self, id: Option<u32>, more: bool, whole: bool) {
+        let command = match id.map(|id| self.group(id, whole)) {
+            Some(ids) if more => Command::Choose { ids, toggle: true },
+            None if more => return,
+            _ => Command::Select(id),
+        };
+        // Selecting is never refused.
+        let _ = self.apply(command);
+        // A whole grid: the rest of its forms with the one clicked.
+        if let Some(ids) = id.filter(|_| !more && whole).map(|id| self.group(id, true)) {
+            let _ = self.apply(Command::Choose { ids, toggle: false });
+        }
+    }
+
     /// The selected forms alone, as they go to the game.
     pub fn build_chosen(&self) -> Build {
         let chosen = self.chosen();

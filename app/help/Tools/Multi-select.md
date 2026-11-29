@@ -24,12 +24,14 @@ While the tool is on, no dot or form is dragged.
 
 Shift and a click on a form adds it to the selection as well, and Shift and a click on a selected form lets it go. A click without Shift, on a form or on nothing, selects that alone.
 
+The rows of the Grids list in the panel select the same way: Shift and a click on a row adds its form or lets it go, and a click without Shift selects that form alone and moves the camera to it.
+
 ## Working on several forms
 
 - **Moving:** Drag one of them, by its bricks or by an arrow, and they all move as far.
 
 - **Turning:** Within a grid, a tap of {key:rings}, or a choice of face, turns them all in one step of undo. For whole grids, a ring turns every selected grid about the same centre.
 
-- **Resizing:** With Shift, a blue dot of one resizes every one in proportion, each about its own middle.
+- **Resizing:** A blue dot of one resizes every one that has a dot for the same setting on the same side, as if its own dot were dragged. Each grows by the same number of microbricks with its opposite side kept where it was, or with Shift in the same proportion about its own middle. Two cubes grow together, and so do a cube and a sphere, which both have a width; a circle has no width and stays as it is.
 
 Forms selected together show their dots and do not glow. While more than one is selected, a row of tabs above the settings names each one. The panel shows the lit tab's settings: click another tab to show that form's.
