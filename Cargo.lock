@@ -244,7 +244,7 @@ dependencies = [
 [[package]]
 name = "brdb"
 version = "1.0.5"
-source = "git+https://github.com/Gameboard-dev/brdb?rev=bcd567e8e7ab74d279cedee11793f380f9138405#bcd567e8e7ab74d279cedee11793f380f9138405"
+source = "git+https://github.com/Gameboard-dev/brdb?rev=8978d3b5fc3b8196110854d62d2f02a1973de973#8978d3b5fc3b8196110854d62d2f02a1973de973"
 dependencies = [
  "blake3",
  "indexmap",
@@ -809,7 +809,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2377,7 +2377,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2680,7 +2680,7 @@ version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8c27177b12a6399ffc08b98f76f7c9a1f4fe9fc967c784c5a071fa8d93cf7e1"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -3256,7 +3256,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]

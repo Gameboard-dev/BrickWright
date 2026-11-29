@@ -43,10 +43,16 @@ debug-assertions = true
 [profile.dev.package."*"]
 opt-level = 2
 
-# brdb 1.0.5 asks for rusqlite 0.40, whose SQLite has RUSTSEC-2026-0459
-# (CVE-2026-119375). This fork raises it to rusqlite 0.41.1 (SQLite 3.54.1),
-# pinned to its commit; the same change is offered upstream in
-# https://github.com/brickadia-community/brdb/pull/9. Take this out once a
-# brdb release has it.
+# brdb from a fork, pinned to its commit, for two reasons, both offered
+# upstream. Take this out once a brdb release has both.
+#
+# 1. brdb 1.0.5 asks for rusqlite 0.40, whose SQLite has RUSTSEC-2026-0459
+#    (CVE-2026-119375); the fork raises it to rusqlite 0.41.1 (SQLite
+#    3.54.1): https://github.com/brickadia-community/brdb/pull/9.
+# 2. A file made to do harm could abort the program through brdb: sizes and
+#    counts read from it were trusted before anything else checked them,
+#    and a world was opened with SQLite's default trust. The fork's branch
+#    `limits` bounds them, refuses a blob over 256 MiB before expanding it,
+#    and opens a world with SQLite's settings for untrusted files.
 [patch.crates-io]
-brdb = { git = "https://github.com/Gameboard-dev/brdb", rev = "bcd567e8e7ab74d279cedee11793f380f9138405" }
+brdb = { git = "https://github.com/Gameboard-dev/brdb", rev = "8978d3b5fc3b8196110854d62d2f02a1973de973" }
