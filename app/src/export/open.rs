@@ -17,6 +17,7 @@
 
 use super::{alpha, asset, slider, MATERIALS, RECORD};
 use crate::task::Progress;
+use crate::text::words;
 use brdb::{BrFsReader, BrReader, Brdb, BrickType, Brz, IntoReader};
 use brickwright_core::document::Document;
 use brickwright_core::shape::{shape, Mask, ORIENTATIONS};
@@ -57,12 +58,10 @@ pub fn takes(path: &Path) -> bool {
 /// has got as it reads.
 pub fn file(path: &Path, progress: &Progress) -> Result<Opened, String> {
     let name = path.display();
-    let failed = |why: String| format!("{name} could not be opened: {why}.");
+    let failed = |why: String| words!("export", "unopened", file = name, why = why);
     let size = std::fs::metadata(path).map_err(|e| failed(e.to_string()))?.len();
     if size > MOST_BYTES {
-        return Err(failed(format!(
-            "it is {size} bytes, more than the {MOST_BYTES} that are read"
-        )));
+        return Err(failed(words!("export", "large_file", size = size, most = MOST_BYTES)));
     }
     let world = path.extension().is_some_and(|end| end.eq_ignore_ascii_case("brdb"));
     let opened = match world {
@@ -78,7 +77,7 @@ pub fn file(path: &Path, progress: &Progress) -> Result<Opened, String> {
 
 /// Opens a prefab from its bytes.
 pub fn prefab(bytes: &[u8], progress: &Progress) -> Result<Opened, String> {
-    let file = Brz::read_slice(bytes).map_err(|e| format!("it is not a prefab ({e})"))?;
+    let file = Brz::read_slice(bytes).map_err(|e| words!("export", "not_prefab", why = e))?;
     read(&file.into_reader(), progress)
 }
 
@@ -86,14 +85,14 @@ fn read<T: BrFsReader>(file: &BrReader<T>, progress: &Progress) -> Result<Opened
     // Brickwright's own record, if there is one, is the whole of it.
     if let Ok(record) = file.read_file(RECORD) {
         if record.len() as u64 > crate::saves::MOST_BYTES {
-            return Err("its record of forms is larger than a record may be".into());
+            return Err(words!("export", "large_record"));
         }
-        let text = String::from_utf8(record).map_err(|_| "its record of forms is not text")?;
+        let text = String::from_utf8(record).map_err(|_| words!("export", "record_not_text"))?;
         let document = crate::saves::from_text(&text)
-            .map_err(|why| format!("its record of forms cannot be read: {why}"))?;
+            .map_err(|why| words!("export", "unread_record", why = why))?;
         return Ok(Opened { document: Some(document), ..Opened::default() });
     }
-    let unread = |e: brdb::BrError| format!("its bricks cannot be read ({e})");
+    let unread = |e: brdb::BrError| words!("export", "unread_bricks", why = e);
     let data = file.read_global_data().map_err(unread)?;
     let mut opened = Opened::default();
     let mut left: BTreeMap<String, usize> = BTreeMap::new();
@@ -111,7 +110,7 @@ fn read<T: BrFsReader>(file: &BrReader<T>, progress: &Progress) -> Result<Opened
     // The world's own grid is grid 1. A file all on grids of its own has
     // nothing of it.
     let chunks = file.brick_chunk_index(1).unwrap_or_default();
-    let many = format!("it holds more than {MOST_BRICKS} bricks, more than are read");
+    let many = words!("export", "many_bricks", most = MOST_BRICKS);
     let said = chunks.iter().map(|chunk| chunk.num_bricks as usize).fold(0, usize::saturating_add);
     if said > MOST_BRICKS {
         return Err(many);
@@ -248,8 +247,8 @@ mod tests {
         };
         assert_eq!(sorted(opened.bricks), sorted(ours));
         // What is not a prefab is refused in words.
-        assert!(prefab(b"not a prefab; rm -rf & \"quotes\"", &Progress::default())
-            .unwrap_err()
-            .contains("not a prefab"));
+        let said = prefab(b"not a prefab; rm -rf & \"quotes\"", &Progress::default()).unwrap_err();
+        let refused = words!("export", "not_prefab", why = "");
+        assert!(said.starts_with(refused.split('(').next().unwrap()), "{said}");
     }
 }

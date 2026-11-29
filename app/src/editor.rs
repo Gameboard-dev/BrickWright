@@ -6,6 +6,7 @@
 //! written once and is the same from every direction.
 
 use crate::stage::stands;
+use crate::text;
 use brickwright_core::document::{Document, Grid, Placed, Turn, UPRIGHT};
 use brickwright_core::form::{Form, UNPAINTED};
 use brickwright_core::overlap;
@@ -21,8 +22,6 @@ const MOST_UNDO: usize = 200;
 /// The gap left between a new form and the forms already on its grid, in
 /// microbricks.
 const GAP: i32 = 4;
-/// Why a form cannot be added to a document that holds as many as it may.
-const FULL: &str = "the document is full. Remove a form before adding another.";
 /// How far above the ground a new form with dots under its feet is set
 /// down, in microbricks: room for the dots to be seen and taken hold of.
 const LIFT: i32 = 8;
@@ -366,9 +365,8 @@ impl Editor {
 
     fn change(&mut self, command: Command, step: bool) -> Result<Option<u32>, String> {
         let before = self.document.clone();
-        let missing = |id: u32| format!("there is no form {id}. Use an id from the list of forms.");
-        let no_grid =
-            |grid: u32| format!("there is no grid {grid}. Use a grid from the list of forms.");
+        let missing = |id: u32| text::words!("editor", "no_form", id = id);
+        let no_grid = |grid: u32| text::words!("editor", "no_grid", grid = grid);
         let mut added = None;
         match command {
             Command::Select(id) => {
@@ -438,7 +436,7 @@ impl Editor {
                         let at = [placed.at[0] + aside, placed.at[1], placed.at[2]];
                         let Some(id) = self.document.add(placed.form, on, at, placed.colour) else {
                             self.document = before;
-                            return Err(FULL.into());
+                            return Err(text::words!("editor", "full"));
                         };
                         self.document.change(id, |new| {
                             (new.quarter, new.flip, new.material) =
@@ -470,7 +468,7 @@ impl Editor {
             }
             Command::Add { form, grid, at } => {
                 let made = self.previews.form(&form).ok_or_else(|| {
-                    format!("{form} is not a form. The forms are: {}.", Form::KEYS.join(", "))
+                    text::words!("editor", "not_a_form", form = form, forms = Form::KEYS.join(", "))
                 })?;
                 // A form with dots under its feet is set down above the
                 // ground, which would hide them.
@@ -492,7 +490,10 @@ impl Editor {
                         (self.document.add_grid(at, UPRIGHT), [0, 0, lift])
                     }
                 };
-                let id = self.document.add(made, grid, at, UNPAINTED).ok_or(FULL)?;
+                let id = self
+                    .document
+                    .add(made, grid, at, UNPAINTED)
+                    .ok_or_else(|| text::words!("editor", "full"))?;
                 // Set down where others are, it stands on top of them.
                 overlap::raise_clear(&mut self.document, id);
                 (self.selected, self.also) = (Some(id), BTreeSet::new());
@@ -518,14 +519,7 @@ impl Editor {
             }
             Command::Set { id, key, value } => {
                 let form = self.document.get(id).ok_or_else(|| missing(id))?.form;
-                let index = form.index(&key).ok_or_else(|| {
-                    let keys: Vec<&str> = form.settings().iter().map(|s| s.key).collect();
-                    format!(
-                        "a {} has no setting {key}. Its settings are: {}.",
-                        form.key(),
-                        keys.join(", ")
-                    )
-                })?;
+                let index = form.index(&key).ok_or_else(|| no_setting(&form, &key))?;
                 let mut changed = form;
                 changed.set(index, value);
                 // A band's section rounded, by its Cross-Section, is round
@@ -564,7 +558,7 @@ impl Editor {
                 let met = |id: &u32| Some((*id, overlap::clash(&self.document, *id, &ids)?));
                 if let Some((id, met)) = ids.iter().find_map(met) {
                     self.document = before;
-                    return Err(format!("form {id} would overlap form {met}: forms on one grid do not overlap. Move it somewhere clear, or put it on a grid of its own."));
+                    return Err(text::words!("editor", "overlap", id = id, met = met));
                 }
             }
             Command::Turn { id, by } => {
@@ -652,6 +646,13 @@ impl Editor {
         }
         Ok(added)
     }
+}
+
+/// Why a form has no setting `key`, with the settings it has: the same
+/// from the panel's commands and the MCP tools.
+pub fn no_setting(form: &Form, key: &str) -> String {
+    let keys: Vec<&str> = form.settings().iter().map(|s| s.key).collect();
+    text::words!("editor", "no_setting", form = form.key(), key = key, settings = keys.join(", "))
 }
 
 #[cfg(test)]

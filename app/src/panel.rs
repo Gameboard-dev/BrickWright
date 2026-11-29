@@ -277,7 +277,7 @@ impl Panel {
             ui::window(ctx, "Bricks left out", [460.0, 320.0], &mut open, |ui| {
                 let count: usize = kinds.iter().map(|kind| kind.1).sum();
                 if count > 0 {
-                    ui.label(text::panel("left_out").replace("{count}", &count.to_string()));
+                    ui.label(text::words!("panel", "left_out", count = count));
                     egui::ScrollArea::vertical().max_height(200.0).show(ui, |ui| {
                         for (name, bricks) in kinds {
                             ui.monospace(format!("{bricks:>8}  {name}"));
@@ -285,7 +285,7 @@ impl Panel {
                     });
                 }
                 if *apart > 0 {
-                    ui.label(text::panel("left_apart").replace("{count}", &apart.to_string()));
+                    ui.label(text::words!("panel", "left_apart", count = apart));
                 }
             });
             if !open {

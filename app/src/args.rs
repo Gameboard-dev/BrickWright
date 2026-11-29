@@ -1,6 +1,7 @@
 //! The launch arguments. Every one is described in `docs/usage.md`, which
 //! `--help` prints.
 
+use crate::text;
 use brickwright_core::form::{Form, Kind};
 use std::path::PathBuf;
 
@@ -182,8 +183,8 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
     let mut options = Options::default();
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
-        let mut value = |what: &str| {
-            args.next().ok_or_else(|| format!("{arg} needs {what} after it. See --help."))
+        let mut value = |what: String| {
+            args.next().ok_or_else(|| text::words!("launch", "needs", arg = arg, what = what))
         };
         match arg.as_str() {
             "--help" | "-h" => return Ok(None),
@@ -199,7 +200,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
             "--panel" => options.panel = true,
             #[cfg(feature = "dev")]
             "--show" => {
-                let text = value("what to show, such as rulers,arrows")?;
+                let text = value(text::words!("launch", "show_value"))?;
                 for what in text.split(',') {
                     let shown = [
                         "rulers",
@@ -216,7 +217,8 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
                         "help",
                     ];
                     if !shown.contains(&what) {
-                        return Err(format!("--show {what}: give any of rulers, arrows, rings, controls, console, grid, grids, slice, slice-choose, flip, graphics and help, with commas between."));
+                        let shown = shown.join(", ");
+                        return Err(text::words!("launch", "show", what = what, shown = shown));
                     }
                     options.dev.show.push(what.to_string());
                 }
@@ -226,13 +228,13 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
             "--no-secret" => options.no_secret = true,
             "--mcp-headers" => options.mcp_headers = true,
             "--port" => {
-                let text = value("a port number")?;
+                let text = value(text::words!("launch", "port_value"))?;
                 options.port = number(&text, "--port", 0.0, 65535.0)? as u16;
             }
             "--replace" => options.replace = true,
-            "--save-world" => options.save_world = Some(value("a name for the world")?),
+            "--save-world" => options.save_world = Some(value(text::words!("launch", "world_value"))?),
             "--scene" => {
-                let text = value("\"synthetic\", a form or a file's path")?;
+                let text = value(text::words!("launch", "scene_value"))?;
                 let parts: Vec<&str> = text.split(':').collect();
                 options.scene = match (&parts[..], form(&parts)) {
                     #[cfg(feature = "dev")]
@@ -247,28 +249,27 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
             }
             #[cfg(feature = "dev")]
             "--bricks" => {
-                let text = value("a number of bricks")?;
+                let text = value(text::words!("launch", "bricks_value"))?;
                 options.dev.bricks = number(&text, "--bricks", 1.0, 16e6)? as usize;
             }
             #[cfg(feature = "dev")]
             "--bench" => {
-                let text = value("a number of frames")?;
+                let text = value(text::words!("launch", "bench_value"))?;
                 options.dev.bench = Some(number(&text, "--bench", 1.0, 1e6)? as u32);
             }
-            "--screenshot" => options.screenshot = Some(value("a PNG file's path")?.into()),
+            "--screenshot" => options.screenshot = Some(value(text::words!("launch", "screenshot_value"))?.into()),
             "--size" => {
-                let text = value("a size such as 1600x900")?;
-                let (w, h) = text.split_once('x').ok_or_else(|| {
-                    format!("--size {text}: write it as width x height, such as 1600x900.")
-                })?;
+                let text = value(text::words!("launch", "size_value"))?;
+                let (w, h) =
+                    text.split_once('x').ok_or_else(|| text::words!("launch", "size", text = text))?;
                 let side = |text| number(text, "--size", 16.0, 8192.0).map(|n| n as u32);
                 options.size = (side(w)?, side(h)?);
             }
             "--view" => {
-                let text = value("turn,tilt,distance such as 35,30,1")?;
+                let text = value(text::words!("launch", "view_value"))?;
                 let parts: Vec<&str> = text.split(',').collect();
                 let [turn, tilt, distance] = parts[..] else {
-                    return Err(format!("--view {text}: write three numbers, such as 35,30,1."));
+                    return Err(text::words!("launch", "view", text = text));
                 };
                 options.view = [
                     number(turn, "--view", -3600.0, 3600.0)?,
@@ -278,25 +279,21 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
             }
             #[cfg(not(feature = "dev"))]
             other if DEV_ONLY.contains(&other) => return Err(dev_only(other)),
-            other => {
-                return Err(format!("{other} is not an argument Brickwright knows. See --help."))
-            }
+            other => return Err(text::words!("launch", "unknown", arg = other)),
         }
     }
     let exports = options.copy || options.save_world.is_some() || options.claude;
     if options.hidden && options.screenshot.is_none() && options.bench().is_none() && !exports {
-        return Err("--hidden opens no window, so it needs --screenshot <file>, --bench <frames>, --copy, --save-world <name> or --claude to have something to do.".into());
+        return Err(text::words!("launch", "hidden_alone"));
     }
     if options.no_secret && !options.claude {
-        return Err(
-            "--no-secret goes with --claude: it starts the MCP server with no secret.".into()
-        );
+        return Err(text::words!("launch", "no_secret_alone"));
     }
     if options.replace && options.save_world.is_none() {
-        return Err("--replace goes with --save-world <name>: it lets that save write over a world of the same name.".into());
+        return Err(text::words!("launch", "replace_alone"));
     }
     if !options.hidden && (options.screenshot.is_some() || options.bench().is_some()) {
-        return Err("--screenshot and --bench work only with --hidden. Add --hidden.".into());
+        return Err(text::words!("launch", "not_hidden"));
     }
     Ok(Some(options))
 }
@@ -317,7 +314,7 @@ fn form(parts: &[&str]) -> Option<Result<Form, String>> {
         .collect();
     let example = example(&form);
     if values.len() > form.settings().len() {
-        return Some(Err(format!("--scene {key}: too many values. Write it like {example}.")));
+        return Some(Err(text::words!("launch", "many_values", key = key, example = example)));
     }
     for (i, text) in values.iter().enumerate() {
         let setting = form.settings()[i];
@@ -328,16 +325,23 @@ fn form(parts: &[&str]) -> Option<Result<Form, String>> {
         match value {
             Some(value) if setting.kind.clamp(value) == value => form.set(i, value),
             _ => {
+                // As the command line writes it: a choice's word bare, and
+                // a flag as a digit.
                 let allowed = match setting.kind {
-                    Kind::Whole { min, max }
-                    | Kind::Unseen { min, max }
-                    | Kind::Plus { min, max, .. } => format!("a whole number from {min} to {max}"),
-                    Kind::Choice(words) => format!("one of {}", words.join(", ")),
-                    Kind::Flag => "0 or 1".into(),
+                    Kind::Choice(words) => {
+                        text::words!("launch", "choice", words = words.join(", "))
+                    }
+                    Kind::Flag => text::words!("launch", "flag"),
+                    kind => crate::saves::wanted(kind),
                 };
-                return Some(Err(format!(
-                    "--scene {key}: {text} is not a value for {}. Give {allowed}. Write it like {example}.",
-                    setting.key
+                return Some(Err(text::words!(
+                    "launch",
+                    "wrong_value",
+                    key = key,
+                    text = text,
+                    setting = setting.key,
+                    allowed = allowed,
+                    example = example
                 )));
             }
         }
@@ -367,13 +371,20 @@ fn example(form: &Form) -> String {
 /// Why an argument for development is refused by a build made without it.
 #[cfg(not(feature = "dev"))]
 fn dev_only(what: &str) -> String {
-    format!("{what} is for developing Brickwright and is left out of this build. A build made with `cargo run --release --features dev` takes it; see docs/usage.md.")
+    text::words!("launch", "dev_only", arg = what)
 }
 
 fn number(text: &str, arg: &str, least: f32, most: f32) -> Result<f32, String> {
     match text.trim().parse::<f32>() {
         Ok(n) if (least..=most).contains(&n) => Ok(n),
-        _ => Err(format!("{arg} {text}: give a number from {least} to {most}.")),
+        _ => Err(text::words!(
+            "launch",
+            "number",
+            arg = arg,
+            text = text,
+            least = least,
+            most = most
+        )),
     }
 }
 
@@ -421,8 +432,11 @@ mod tests {
     fn arguments_for_development_are_refused_by_other_builds() {
         let lines = ["--spin", "--smoke", "--no-vsync", "--bench 5", "--show rulers", "--software"];
         for line in lines.into_iter().chain(["--bricks 9", "--scene synthetic", "--scene shapes"]) {
+            // The argument refused is the first word, or for a scene the
+            // scene's name.
             let said = parsed(line).unwrap_err();
-            assert!(said.contains("--features dev"), "{line}: {said}");
+            let words: Vec<&str> = line.split(' ').collect();
+            assert!(words.iter().any(|word| said == dev_only(word)), "{line}: {said}");
         }
         let options = parsed("").unwrap().unwrap();
         assert!(

@@ -29,6 +29,7 @@
 //! accepted, each with its own type; a setting's value is held to its range;
 //! and the file's size and the number of forms are bounded.
 
+use crate::text;
 use brickwright_core::document::{Document, Turn};
 use brickwright_core::form::{Form, Kind};
 use serde_json::{json, Map, Value};
@@ -62,13 +63,21 @@ pub fn value_in(kind: Kind, value: &Value) -> Result<i64, String> {
             .map(|at| at as i64),
         Kind::Flag => value.as_bool().map(i64::from),
     };
-    found.ok_or_else(|| match kind {
+    found.ok_or_else(|| wanted(kind))
+}
+
+/// What a setting's value should be, in words, as JSON writes it: in a
+/// save and in the MCP tools.
+pub fn wanted(kind: Kind) -> String {
+    match kind {
         Kind::Whole { min, max } | Kind::Unseen { min, max } | Kind::Plus { min, max, .. } => {
-            format!("a whole number from {min} to {max}")
+            text::words!("saves", "whole", min = min, max = max)
         }
-        Kind::Choice(words) => format!("one of \"{}\"", words.join("\", \"")),
-        Kind::Flag => "true or false".into(),
-    })
+        Kind::Choice(words) => {
+            text::words!("saves", "choice", words = format!("\"{}\"", words.join("\", \"")))
+        }
+        Kind::Flag => text::words!("saves", "flag"),
+    }
 }
 
 /// A colour as `#rrggbbaa`.
@@ -134,12 +143,16 @@ pub fn to_json(document: &Document) -> Value {
 /// grids are given new ids in order; a save's own ids only say which form
 /// is on which grid.
 pub fn from_text(text: &str) -> Result<Document, String> {
-    let value: Value = serde_json::from_str(text).map_err(|e| format!("it is not JSON ({e})"))?;
-    let top = keys(&value, "the save", &["brickwright", "grids", "forms"])?;
+    let value: Value =
+        serde_json::from_str(text).map_err(|e| text::words!("saves", "not_json", why = e))?;
+    let top = keys(&value, &text::words!("saves", "the_save"), &["brickwright", "grids", "forms"])?;
     if top.get("brickwright").and_then(Value::as_i64) != Some(FORMAT) {
-        return Err(format!("it is not a Brickwright save of format {FORMAT}"));
+        return Err(text::words!("saves", "format", format = FORMAT));
     }
-    let forms = top.get("forms").and_then(Value::as_array).ok_or("it has no list of forms")?;
+    let forms = top
+        .get("forms")
+        .and_then(Value::as_array)
+        .ok_or_else(|| text::words!("saves", "no_forms"))?;
     let mut document = Document::default();
     // The save's grid ids, each with the grid made for it.
     let mut grids: BTreeMap<u64, u32> = BTreeMap::new();
@@ -147,39 +160,33 @@ pub fn from_text(text: &str) -> Result<Document, String> {
     for (n, entry) in top
         .get("grids")
         .map_or(Some(&none), Value::as_array)
-        .ok_or("its grids are not a list")?
+        .ok_or_else(|| text::words!("saves", "grids_list"))?
         .iter()
         .enumerate()
     {
-        let what = format!("grid {n}");
+        let what = text::words!("saves", "grid", n = n);
         let entry = keys(entry, &what, &["id", "at", "turn"])?;
-        let id = entry
-            .get("id")
-            .and_then(Value::as_u64)
-            .ok_or_else(|| format!("{what} has no id, a whole number"))?;
+        let id = entry.get("id").and_then(Value::as_u64).ok_or_else(|| text::words!("saves", "no_id", what = what))?;
         let at = match entry.get("at") {
             None => [0.0; 3],
-            Some(at) => {
-                grid_place(at).ok_or_else(|| format!("{what}'s place should be three numbers"))?
-            }
+            Some(at) => grid_place(at).ok_or_else(|| text::words!("saves", "grid_place", what = what))?,
         };
         let turned = match entry.get("turn") {
             None => brickwright_core::document::UPRIGHT,
-            Some(value) => turn(value)
-                .ok_or_else(|| format!("{what}'s turn should be four numbers: x, y, z, w"))?,
+            Some(value) => turn(value).ok_or_else(|| text::words!("saves", "turn", what = what))?,
         };
         // Every grid kept has a form on it, so the forms' bound is the grids'.
         if grids.len() >= brickwright_core::document::MOST_FORMS {
-            return Err("it has more grids than a document may hold".into());
+            return Err(text::words!("saves", "many_grids"));
         }
         let made = document.add_grid(at, turned);
         if grids.insert(id, made).is_some() {
-            return Err(format!("{what} has the id {id}, which another grid has"));
+            return Err(text::words!("saves", "same_id", what = what, id = id));
         }
     }
     let mut used = std::collections::BTreeSet::new();
     for (n, entry) in forms.iter().enumerate() {
-        let what = format!("form {n}");
+        let what = text::words!("saves", "form", n = n);
         let entry = keys(
             entry,
             &what,
@@ -187,55 +194,50 @@ pub fn from_text(text: &str) -> Result<Document, String> {
         )?;
         let key = entry.get("form").and_then(Value::as_str).unwrap_or("");
         let mut form = Form::new(key).ok_or_else(|| {
-            format!("{what} is a \"{key}\", which is not a form ({})", Form::KEYS.join(", "))
+            let forms = Form::KEYS.join(", ");
+            text::words!("saves", "not_a_form", what = what, key = key, forms = forms)
         })?;
         if let Some(settings) = entry.get("settings") {
-            let settings = settings
-                .as_object()
-                .ok_or_else(|| format!("{what}'s settings are not an object"))?;
+            let settings = settings.as_object().ok_or_else(|| text::words!("saves", "settings", what = what))?;
             for (name, value) in settings {
-                let index = form
-                    .index(name)
-                    .ok_or_else(|| format!("{what}, a {key}, has no setting \"{name}\""))?;
-                let value = value_in(form.settings()[index].kind, value)
-                    .map_err(|wanted| format!("{what}'s {name} should be {wanted}"))?;
+                let index = form.index(name).ok_or_else(|| {
+                    text::words!("saves", "no_setting", what = what, key = key, name = name)
+                })?;
+                let value = value_in(form.settings()[index].kind, value).map_err(|wanted| {
+                    text::words!("saves", "should_be", what = what, name = name, wanted = wanted)
+                })?;
                 form.set(index, value);
             }
         }
         let at = match entry.get("at") {
             None => [0; 3],
-            Some(at) => {
-                place(at).ok_or_else(|| format!("{what}'s place should be three whole numbers"))?
-            }
+            Some(at) => place(at).ok_or_else(|| text::words!("saves", "place", what = what))?,
         };
         let colour = match entry.get("colour") {
             None => brickwright_core::form::UNPAINTED,
-            Some(colour) => colour
-                .as_str()
-                .and_then(colour_in)
-                .ok_or_else(|| format!("{what}'s colour should be written as \"#rrggbbaa\""))?,
+            Some(colour) => {
+                colour.as_str().and_then(colour_in).ok_or_else(|| text::words!("saves", "colour", what = what))?
+            }
         };
         let quarter = match entry.get("quarter") {
             None => brickwright_core::shape::UPRIGHT,
-            Some(value) => quarter(value)
-                .ok_or_else(|| format!("{what}'s quarter should be a whole number from 0 to 23"))?,
+            Some(value) => quarter(value).ok_or_else(|| text::words!("saves", "quarter", what = what))?,
         };
         // A form that names no grid stands on a level one of its own.
         let grid = match entry.get("grid") {
             None => document.add_grid([0.0; 3], brickwright_core::document::UPRIGHT),
-            Some(grid) => *grid.as_u64().and_then(|grid| grids.get(&grid)).ok_or_else(|| {
-                format!("{what}'s grid should be the id of one of the save's grids")
-            })?,
+            Some(grid) => *grid
+                .as_u64()
+                .and_then(|grid| grids.get(&grid))
+                .ok_or_else(|| text::words!("saves", "grid_id", what = what))?,
         };
         used.insert(grid);
         let id = document
             .add(form, grid, at, colour)
-            .ok_or("it has more forms than a document may hold")?;
+            .ok_or_else(|| text::words!("saves", "many_forms"))?;
         let flip = match entry.get("flip") {
             None => 0,
-            Some(value) => axes_in(value).ok_or_else(|| {
-                format!("{what}'s flip should be three of true and false: x, y, z")
-            })?,
+            Some(value) => axes_in(value).ok_or_else(|| text::words!("saves", "flip", what = what))?,
         };
         let material = match entry.get("material") {
             None => 0,
@@ -247,7 +249,7 @@ pub fn from_text(text: &str) -> Result<Document, String> {
                 .map(|material| material as u8)
                 .ok_or_else(|| {
                     let most = brickwright_core::brick::MATERIALS - 1;
-                    format!("{what}'s material should be a whole number from 0 to {most}")
+                    text::words!("saves", "material", what = what, most = most)
                 })?,
         };
         document.change(id, |placed| {
@@ -255,7 +257,7 @@ pub fn from_text(text: &str) -> Result<Document, String> {
         });
     }
     if let Some((id, _)) = grids.iter().find(|(_, made)| !used.contains(made)) {
-        return Err(format!("its grid {id} has no form on it"));
+        return Err(text::words!("saves", "empty_grid", id = id));
     }
     Ok(document)
 }
@@ -306,10 +308,12 @@ pub fn keys<'a>(
     what: &str,
     allowed: &[&str],
 ) -> Result<&'a Map<String, Value>, String> {
-    let object = value.as_object().ok_or_else(|| format!("{what} is not an object"))?;
+    let object =
+        value.as_object().ok_or_else(|| text::words!("saves", "not_object", what = what))?;
     match object.keys().find(|key| !allowed.contains(&key.as_str())) {
         Some(key) => {
-            Err(format!("{what} has a key \"{key}\" that is not known ({})", allowed.join(", ")))
+            let allowed = allowed.join(", ");
+            Err(text::words!("saves", "unknown_key", what = what, key = key, allowed = allowed))
         }
         None => Ok(object),
     }

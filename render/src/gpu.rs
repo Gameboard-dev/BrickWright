@@ -22,6 +22,28 @@ pub enum Fallback {
     Software,
 }
 
+/// Why a card could not be opened, with the error wgpu gave. The program
+/// says it in words, with what to do (see `app/src/shell.rs`): this crate
+/// has no words of its own.
+#[derive(Debug)]
+pub enum GpuError {
+    /// The window could not be drawn to: wgpu made no surface for it.
+    Surface(wgpu::CreateSurfaceError),
+    /// No card of the backends tried was found.
+    NoCard(wgpu::RequestAdapterError),
+    /// The card, by name, was found but would not open a device.
+    Refused { card: String, error: wgpu::RequestDeviceError },
+}
+
+/// Why a picture could not be read back from the card.
+#[derive(Debug)]
+pub enum ReadError {
+    /// The card did not finish the copy.
+    Unfinished(wgpu::PollError),
+    /// The copy finished but its bytes could not be reached.
+    Unmapped(wgpu::MapRangeError),
+}
+
 /// A device to draw with and the queue that feeds it.
 pub struct Gpu {
     pub adapter: wgpu::Adapter,
@@ -67,39 +89,40 @@ impl Gpu {
     pub async fn for_window<T>(
         target: T,
         software: bool,
-    ) -> Result<(Gpu, wgpu::Surface<'static>), String>
+    ) -> Result<(Gpu, wgpu::Surface<'static>), GpuError>
     where
         T: Into<wgpu::SurfaceTarget<'static>> + Clone,
     {
-        let mut why = String::new();
+        // Why the last way tried failed: the one said if none works.
+        let mut why = None;
         for (backends, software, fallbacks) in ways(software) {
             let instance = instance(backends);
             let surface = match instance.create_surface(target.clone()) {
                 Ok(surface) => surface,
                 Err(e) => {
-                    why = format!("the window could not be drawn to ({e})");
+                    why = Some(GpuError::Surface(e));
                     continue;
                 }
             };
             match Gpu::open(&instance, Some(&surface), software, fallbacks).await {
                 Ok(gpu) => return Ok((gpu, surface)),
-                Err(e) => why = e,
+                Err(e) => why = Some(e),
             }
         }
-        Err(trouble(&why))
+        Err(why.expect("one way is always tried"))
     }
 
     /// Opens any card, for drawing pictures with no window, trying each way
     /// in turn.
-    pub async fn hidden(software: bool) -> Result<Gpu, String> {
-        let mut why = String::new();
+    pub async fn hidden(software: bool) -> Result<Gpu, GpuError> {
+        let mut why = None;
         for (backends, software, fallbacks) in ways(software) {
             match Gpu::open(&instance(backends), None, software, fallbacks).await {
                 Ok(gpu) => return Ok(gpu),
-                Err(e) => why = e,
+                Err(e) => why = Some(e),
             }
         }
-        Err(trouble(&why))
+        Err(why.expect("one way is always tried"))
     }
 
     pub(crate) async fn open(
@@ -107,7 +130,7 @@ impl Gpu {
         surface: Option<&wgpu::Surface<'_>>,
         software: bool,
         fallbacks: Vec<Fallback>,
-    ) -> Result<Gpu, String> {
+    ) -> Result<Gpu, GpuError> {
         let adapter = instance
             .request_adapter(&wgpu::RequestAdapterOptions {
                 power_preference: wgpu::PowerPreference::HighPerformance,
@@ -116,7 +139,7 @@ impl Gpu {
                 ..Default::default()
             })
             .await
-            .map_err(|e| format!("no graphics card was found ({e})"))?;
+            .map_err(GpuError::NoCard)?;
         let info = adapter.get_info();
         let (device, queue) = adapter
             .request_device(&wgpu::DeviceDescriptor {
@@ -132,7 +155,7 @@ impl Gpu {
                 ..Default::default()
             })
             .await
-            .map_err(|e| format!("the graphics card {} refused to start ({e})", info.name))?;
+            .map_err(|error| GpuError::Refused { card: info.name.clone(), error })?;
         let name = format!("{} ({:?})", info.name, info.backend);
         let mut fallbacks = fallbacks;
         // A card that is the processor, as a Linux computer with no card
@@ -185,7 +208,3 @@ pub(crate) fn instance(backends: wgpu::Backends) -> wgpu::Instance {
     wgpu::Instance::new(descriptor)
 }
 
-/// Why no way of opening a card worked, and what to do about it.
-fn trouble(why: &str) -> String {
-    format!("{why}. Brickwright needs a graphics card it can draw with: Vulkan on Windows and Linux (or DirectX 12 on Windows), Metal on macOS, or WebGPU in the browser. Update the graphics driver or the browser.")
-}

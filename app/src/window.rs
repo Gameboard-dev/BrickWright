@@ -8,6 +8,7 @@
 use crate::args::Options;
 use crate::editor::Editor;
 use crate::shell::Shell;
+use crate::text;
 use brickwright_render::{wgpu, Gpu, Renderer};
 use std::sync::Arc;
 use std::time::Duration;
@@ -26,14 +27,14 @@ const SMOKE_FRAMES: u32 = 60;
 pub fn run(options: Options, editor: Editor) -> Result<(), String> {
     let event_loop = EventLoop::<Wake>::with_user_event()
         .build()
-        .map_err(|e| format!("the window system could not be started ({e})."))?;
+        .map_err(|e| text::words!("run", "no_window_system", why = e))?;
     #[allow(unused_mut)]
     let mut app =
         App { options, editor: Some(editor), ready: event_loop.create_proxy(), live: None };
     #[cfg(not(target_arch = "wasm32"))]
     return event_loop
         .run_app(&mut app)
-        .map_err(|e| format!("the window stopped with an error ({e})."));
+        .map_err(|e| text::words!("run", "window_stopped", why = e));
     #[cfg(target_arch = "wasm32")]
     {
         use winit::platform::web::EventLoopExtWebSys;
@@ -88,11 +89,13 @@ pub struct Live {
 
 impl Live {
     async fn open(window: Arc<Window>, options: Options, editor: Editor) -> Result<Live, String> {
-        let (gpu, surface) = Gpu::for_window(window.clone(), options.software()).await?;
+        let (gpu, surface) = Gpu::for_window(window.clone(), options.software())
+            .await
+            .map_err(|e| crate::shell::trouble(&e))?;
         let size = window.inner_size();
         let mut config = surface
             .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
-            .ok_or("the graphics card cannot draw to this window; update its driver.")?;
+            .ok_or_else(|| text::words!("card", "no_config"))?;
         // The scene's colours are worked out in linear light and stored as
         // sRGB, so it draws through an sRGB view; the panel draws through a
         // plain view of the same frame (see `crate::shell::Views`). A
@@ -128,7 +131,7 @@ impl Live {
             None,
             None,
         );
-        crate::log("info", &format!("card: {}", gpu.name));
+        crate::log("info", &text::words!("run", "card", card = gpu.name));
         // What was given up to draw at all is said, and stays said.
         for words in crate::shell::given_up(&gpu, &renderer) {
             crate::log("warn", &words);
@@ -174,7 +177,7 @@ impl Live {
                         .map_or_else(Answer::Refused, Answer::Picture)
                 }
                 Outcome::Quit => {
-                    let _ = call.answer.send(Answer::Text("Closing.".into()));
+                    let _ = call.answer.send(Answer::Text(text::words!("run", "closing")));
                     return true;
                 }
             };
@@ -274,7 +277,7 @@ impl App {
                         drop(ready.send_event(Wake::Call))
                     }) {
                         Ok((port, calls)) => {
-                            println!("mcp: http://127.0.0.1:{port}/mcp");
+                            println!("{}", text::words!("run", "mcp", port = port));
                             live.calls = Some(calls);
                         }
                         Err(why) => crate::log("error", &why),
@@ -307,7 +310,8 @@ impl App {
         }
         let next = live.frame();
         if live.options.smoke() && live.frames == SMOKE_FRAMES {
-            println!("smoke: {SMOKE_FRAMES} frames, {:.2} ms a frame", live.shell.frame_ms);
+            let ms = format!("{:.2}", live.shell.frame_ms);
+            println!("{}", text::words!("run", "smoke", frames = SMOKE_FRAMES, ms = ms));
             return event_loop.exit();
         }
         // The loop sleeps until something happens, or until the next frame
@@ -360,7 +364,7 @@ impl ApplicationHandler<Wake> for App {
         let window = match event_loop.create_window(attributes) {
             Ok(window) => Arc::new(window),
             Err(e) => {
-                crate::log("error", &format!("the window could not be opened ({e})."));
+                crate::log("error", &text::words!("run", "no_window", why = e));
                 return event_loop.exit();
             }
         };

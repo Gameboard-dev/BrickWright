@@ -8,6 +8,7 @@
 
 use crate::editor::Build;
 use crate::task::Progress;
+use crate::text::words;
 use std::path::{Path, PathBuf};
 
 /// The environment variable that names the folder worlds are saved in, for
@@ -29,8 +30,11 @@ pub fn folder() -> Result<PathBuf, String> {
     let game = set("LOCALAPPDATA").map(|base| base.join("Brickadia").join("Saved").join("Worlds"));
     match game {
         Some(game) if game.is_dir() => Ok(game),
-        Some(game) => Err(format!("Brickadia's worlds folder ({}) was not found. Set the environment variable {FOLDER_VARIABLE} to the folder to save worlds in.", game.display())),
-        None => Err(format!("where Brickadia keeps its worlds on this system is not known. Set the environment variable {FOLDER_VARIABLE} to the folder to save worlds in.")),
+        Some(game) => {
+            let folder = game.display();
+            Err(words!("export", "no_worlds_folder", folder = folder, variable = FOLDER_VARIABLE))
+        }
+        None => Err(words!("export", "unknown_worlds_folder", variable = FOLDER_VARIABLE)),
     }
 }
 
@@ -46,7 +50,7 @@ pub fn file_stem(name: &str) -> String {
     let cut: String = kept.trim().chars().take(LONGEST).collect();
     let stem = cut.trim_matches(|c: char| c == ' ' || c == '.');
     if stem.is_empty() {
-        return "Brickwright world".into();
+        return words!("export", "world_name");
     }
     // A device name is the part before the first dot, in any case.
     let device = stem.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
@@ -139,13 +143,12 @@ pub fn save(
     progress: &Progress,
 ) -> Result<String, String> {
     if build.is_empty() {
-        return Err("there are no bricks to save.".into());
+        return Err(words!("export", "nothing_to_save"));
     }
     let stem = file_stem(name);
     let path = folder.join(format!("{stem}.brdb"));
-    let taken = || {
-        format!("a world is already saved as {}. Tick Replace (--replace on the command line) to write over it, or choose another name.", path.display())
-    };
+    let file = path.display();
+    let taken = || words!("export", "taken", file = file);
     if !replace && path.exists() {
         return Err(taken());
     }
@@ -153,10 +156,9 @@ pub fn save(
     // The game's bricks are made; the entries and the file are to come,
     // and the file is most of the work.
     progress.set(0.2);
-    let failed =
-        |what: &str, at: &Path, e: String| format!("{what} {} failed ({e}).", at.display());
-    std::fs::create_dir_all(folder)
-        .map_err(|e| failed("making the folder", folder, e.to_string()))?;
+    std::fs::create_dir_all(folder).map_err(|e| {
+        words!("export", "folder_failed", folder = folder.display(), why = e)
+    })?;
     // Written under a name the game does not list, then moved into place.
     // Writing into the world's own file would add a revision to the world
     // that is there, not replace it.
@@ -167,16 +169,15 @@ pub fn save(
         progress.set(0.4);
         file.write_pending("Brickwright", entries).map_err(|e| e.to_string())
     });
-    written.map_err(|e| failed("writing the world", &part.0, e))?;
+    written.map_err(|e| words!("export", "write_failed", file = part.0.display(), why = e))?;
     if !replace && path.exists() {
         return Err(taken());
     }
-    std::fs::rename(&part.0, &path).map_err(|e| {
-        format!("the world could not be put in place as {} ({e}). If that world is open in Brickadia, leave it and try again.", path.display())
-    })?;
+    std::fs::rename(&part.0, &path)
+        .map_err(|e| words!("export", "not_in_place", file = file, why = e))?;
     part.1 = true;
     let bytes = std::fs::metadata(&path).map_or(0, |m| m.len());
-    Ok(format!("Saved {} bricks as the world {} ({bytes} bytes).", build.len(), path.display()))
+    Ok(words!("export", "saved", bricks = build.len(), file = file, bytes = bytes))
 }
 
 #[cfg(test)]
@@ -240,7 +241,8 @@ mod tests {
         assert!(lowest >= 1, "lowest centre at {lowest}");
 
         let again = save(&bricks, &folder, "ring: one?", false, &Progress::default()).unwrap_err();
-        assert!(again.contains("Replace"), "{again}");
+        let file = folder.join("ring one.brdb");
+        assert_eq!(again, words!("export", "taken", file = file.display()));
         save(&bricks, &folder, "ring: one?", true, &Progress::default()).unwrap();
         let _ = std::fs::remove_dir_all(&folder);
     }
@@ -251,7 +253,7 @@ mod tests {
         assert_eq!(file_stem("con"), "_con");
         assert_eq!(file_stem("COM1.old"), "_COM1.old");
         assert_eq!(file_stem("../../etc/passwd"), "etcpasswd");
-        assert_eq!(file_stem("***"), "Brickwright world");
+        assert_eq!(file_stem("***"), words!("export", "world_name"));
         assert_eq!(file_stem(&"x".repeat(300)).len(), 100);
         assert_eq!(stamp(1_794_436_553), "2026.11.11-22.35.53");
     }

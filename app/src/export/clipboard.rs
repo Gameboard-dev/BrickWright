@@ -6,13 +6,13 @@
 //! copy: a new name every time would leave a pile of them.
 
 use crate::editor::Build;
+use crate::text::words;
 use std::path::{Path, PathBuf};
 
 /// Where the prefab file is written: `clipboard/brickwright-build.brz` in
 /// the program's own folder (see [`crate::places::data`]).
 pub fn prefab_path() -> Result<PathBuf, String> {
-    let data = crate::places::data()
-        .ok_or("the folder for the prefab file is not known: the system names no home folder.")?;
+    let data = crate::places::data().ok_or_else(|| words!("export", "no_home"))?;
     Ok(data.join("clipboard").join("brickwright-build.brz"))
 }
 
@@ -20,24 +20,17 @@ pub fn prefab_path() -> Result<PathBuf, String> {
 /// Returns what to tell the user.
 pub fn copy(build: &Build) -> Result<String, String> {
     if build.is_empty() {
-        return Err("there are no bricks to copy.".into());
+        return Err(words!("export", "nothing_to_copy"));
     }
     let bytes = super::prefab_bytes(build)?;
     let path = prefab_path()?;
-    let failed = |e: std::io::Error| {
-        format!("the prefab file {} could not be written ({e}). Check that the folder can be written to.", path.display())
-    };
+    let file = path.display();
+    let failed = |e: std::io::Error| words!("export", "unwritten_prefab", file = file, why = e);
     std::fs::create_dir_all(path.parent().expect("the path has a folder")).map_err(failed)?;
     std::fs::write(&path, &bytes).map_err(failed)?;
-    file_on_clipboard(&path).map_err(|why| {
-        format!("the prefab was saved as {} but could not be put on the clipboard ({why}). Copy that file in Explorer and paste it in the game.", path.display())
-    })?;
-    Ok(format!(
-        "Copied {} bricks to the clipboard as {} ({} bytes). Paste in Brickadia with Ctrl+V.",
-        build.len(),
-        path.display(),
-        bytes.len()
-    ))
+    file_on_clipboard(&path)
+        .map_err(|why| words!("export", "not_on_clipboard", file = file, why = why))?;
+    Ok(words!("export", "copied", bricks = build.len(), file = file, bytes = bytes.len()))
 }
 
 /// The first file on the clipboard that the editor opens, if files were
@@ -62,7 +55,7 @@ pub fn file() -> Option<PathBuf> {
 #[cfg(windows)]
 fn file_on_clipboard(path: &Path) -> Result<(), String> {
     use clipboard_win::{options::DoClear, raw, Clipboard};
-    let name = path.to_str().ok_or("its path is not text the clipboard can hold")?;
+    let name = path.to_str().ok_or_else(|| words!("export", "path_not_text"))?;
     // Opening fails while another program holds the clipboard, so it is
     // tried a few times.
     let _open = Clipboard::new_attempts(10).map_err(|e| e.to_string())?;
@@ -71,5 +64,5 @@ fn file_on_clipboard(path: &Path) -> Result<(), String> {
 
 #[cfg(not(windows))]
 fn file_on_clipboard(_: &Path) -> Result<(), String> {
-    Err("the clipboard is only reached on Windows".into())
+    Err(words!("export", "windows_only"))
 }

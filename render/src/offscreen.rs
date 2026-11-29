@@ -1,6 +1,6 @@
 //! A picture drawn with no window: for screenshots, tests and measurements.
 
-use crate::Gpu;
+use crate::{Gpu, ReadError};
 
 /// A texture to draw into and read back.
 pub struct Offscreen {
@@ -43,7 +43,7 @@ impl Offscreen {
 
     /// The picture as rows of red, green, blue, alpha bytes, top row first.
     /// Waits for the card, so it is for hidden runs, not for a live window.
-    pub fn read(&self, gpu: &Gpu) -> Result<Vec<u8>, String> {
+    pub fn read(&self, gpu: &Gpu) -> Result<Vec<u8>, ReadError> {
         let (width, height) = self.size;
         // A copy's rows must start on multiples of 256 bytes.
         let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
@@ -71,10 +71,8 @@ impl Offscreen {
         buffer.map_async(wgpu::MapMode::Read, .., |_| ());
         gpu.device
             .poll(wgpu::PollType::wait_indefinitely())
-            .map_err(|e| format!("the card did not hand the picture back ({e})"))?;
-        let data = buffer
-            .get_mapped_range(..)
-            .map_err(|e| format!("the picture could not be read from the card ({e})"))?;
+            .map_err(ReadError::Unfinished)?;
+        let data = buffer.get_mapped_range(..).map_err(ReadError::Unmapped)?;
         let rows = data.chunks(stride as usize).map(|row| &row[..4 * width as usize]);
         let mut pixels: Vec<u8> = rows.flatten().copied().collect();
         // A window's format may keep blue first; a picture has red first.

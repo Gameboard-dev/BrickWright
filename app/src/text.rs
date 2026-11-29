@@ -114,6 +114,59 @@ pub fn console(key: &str) -> String {
     at(&["console", key])
 }
 
+/// A message's words, by its section and key, with each `{name}` in them
+/// put in for the value given for that name:
+///
+/// ```ignore
+/// text::words!("mcp", "removed", id = 4) // "Removed form 4."
+/// ```
+///
+/// Every message with values to put in is made with this one macro, so that
+/// a test can find each use in the source and check that the message exists
+/// and names exactly the values it is given (see the tests below). A value
+/// is anything that can be written as text; a number to a precision is
+/// written first, as `format!("{ms:.1}")`.
+macro_rules! words {
+    ($section:literal, $key:expr $(, $name:ident = $value:expr)* $(,)?) => {
+        $crate::text::filled(
+            &[$section, $key],
+            &[$((stringify!($name), &$value as &dyn std::fmt::Display)),*],
+        )
+    };
+}
+pub(crate) use words;
+
+/// The words at a path of keys with each `{name}` in them put in for its
+/// value (see [`words`]). The words are read in one pass, so a value that
+/// itself holds braces, as a file's name may, is put in as it is.
+pub fn filled(path: &[&str], values: &[(&str, &dyn std::fmt::Display)]) -> String {
+    use std::fmt::Write;
+    let words = at(path);
+    let mut out = String::with_capacity(words.len());
+    let mut rest = words.as_str();
+    while let Some(open) = rest.find('{') {
+        out.push_str(&rest[..open]);
+        let after = &rest[open + 1..];
+        let named = after.find('}').and_then(|close| {
+            let value = values.iter().find(|(name, _)| *name == &after[..close]);
+            value.map(|(_, value)| (close, value))
+        });
+        match named {
+            Some((close, value)) => {
+                // Writing to a String cannot fail.
+                let _ = write!(out, "{value}");
+                rest = &after[close + 1..];
+            }
+            None => {
+                out.push('{');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -137,5 +190,107 @@ mod tests {
                 assert!(!super::setting(key, setting.key, "help").to_lowercase().contains("stud"));
             }
         }
+    }
+
+    /// The `{name}`s in some words.
+    fn placeholders(words: &str) -> std::collections::BTreeSet<&str> {
+        let named = |name: &&str| !name.is_empty() && name.bytes().all(|b| b == b'_' || b.is_ascii_alphanumeric());
+        words.split('{').skip(1).filter_map(|part| part.split_once('}')).map(|(name, _)| name).filter(named).collect()
+    }
+
+    /// The arguments of a macro or function call, from just after its
+    /// opening bracket: split at its own commas, up to its closing bracket.
+    fn arguments(code: &str) -> Vec<String> {
+        let (mut parts, mut part, mut depth, mut quoted, mut escaped) =
+            (Vec::new(), String::new(), 0, false, false);
+        for c in code.chars() {
+            match (quoted, c) {
+                (true, '\\') if !escaped => escaped = true,
+                (true, '"') if !escaped => quoted = false,
+                (true, _) => escaped = false,
+                (false, '"') => quoted = true,
+                (false, '(' | '[' | '{') => depth += 1,
+                (false, ')') if depth == 0 => break,
+                (false, ')' | ']' | '}') => depth -= 1,
+                (false, ',') if depth == 0 => {
+                    parts.push(std::mem::take(&mut part).trim().to_string());
+                    continue;
+                }
+                _ => {}
+            }
+            part.push(c);
+        }
+        parts.push(part.trim().to_string());
+        parts.retain(|part| !part.is_empty());
+        parts
+    }
+
+    /// The code of every `.rs` file under a folder, without its comment
+    /// lines, by its path.
+    fn sources(folder: &std::path::Path, out: &mut Vec<(String, String)>) {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                sources(&path, out);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                let code = std::fs::read_to_string(&path).unwrap();
+                let lines = code.lines().filter(|line| !line.trim_start().starts_with("//"));
+                out.push((path.display().to_string(), lines.collect::<Vec<_>>().join("\n")));
+            }
+        }
+    }
+
+    /// Every message the code asks for by name is in the language file, and
+    /// one made with [`words`] names in `{braces}` exactly the values it is
+    /// given: a value given and not named would be lost, and a name with no
+    /// value would show as it is.
+    #[test]
+    fn every_message_the_code_names_is_there_with_its_values() {
+        let mut files = Vec::new();
+        sources(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut files);
+        let unquoted = |part: &str| part.strip_prefix('"')?.strip_suffix('"').map(String::from);
+        let mut checked = 0;
+        for (file, code) in &files {
+            for (at, _) in code.match_indices("words!(") {
+                let parts = arguments(&code[at + "words!(".len()..]);
+                // A key worked out as the program runs is not checked, nor
+                // is this test's own search for the macro.
+                let (Some(section), Some(key)) =
+                    (parts.first().and_then(|p| unquoted(p)), parts.get(1).and_then(|p| unquoted(p)))
+                else {
+                    continue;
+                };
+                let words = found(&[&section, &key]);
+                let words = words.unwrap_or_else(|| panic!("{file}: {section}.{key} is not in en.json"));
+                let given: std::collections::BTreeSet<&str> =
+                    parts[2..].iter().map(|part| part.split('=').next().unwrap().trim()).collect();
+                assert_eq!(placeholders(&words), given, "{file}: {section}.{key}");
+                checked += 1;
+            }
+            let plain = [("console", "console"), ("panel", "panel"), ("mcp", "mcp"), ("turning", "turning"), ("notice", "notices")];
+            for (function, section) in plain {
+                let call = format!("text::{function}(\"");
+                for (at, _) in code.match_indices(&call) {
+                    let key = code[at + call.len()..].split('"').next().unwrap();
+                    let words = found(&[section, key]);
+                    let words = words.unwrap_or_else(|| panic!("{file}: {section}.{key} is not in en.json"));
+                    assert!(placeholders(&words).is_empty(), "{file}: {section}.{key} has values to put in");
+                    checked += 1;
+                }
+            }
+        }
+        assert!(checked > 100, "only {checked} messages were found: is the search right?");
+    }
+
+    /// A value is put in as it is, even one that looks like a name, and a
+    /// missing message shows as its path.
+    #[test]
+    fn values_are_put_in_as_they_are() {
+        let values: [(&str, &dyn std::fmt::Display); 4] =
+            [("setting", &"{why}"), ("asked", &1), ("built", &2), ("why", &"held")];
+        let said = filled(&["mcp", "settled"], &values);
+        assert_eq!(said.matches("{why}").count(), 1, "{said}");
+        assert!(placeholders(&said).len() == 1 && said.ends_with("held"), "{said}");
+        assert_eq!(filled(&["no", "such"], &[]), "no.such");
     }
 }

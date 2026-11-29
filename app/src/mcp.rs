@@ -27,7 +27,7 @@
 
 use crate::editor::{Command, Editor};
 use crate::{saves, text};
-use brickwright_core::form::{Form, Kind, Setting};
+use brickwright_core::form::{Form, Setting};
 use serde_json::{json, Value};
 use std::io::Read;
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -80,10 +80,10 @@ pub fn serve(
 ) -> Result<(u16, Receiver<Call>), String> {
     let secret = match open {
         true => {
-            crate::log("warn", "the MCP server is open, with no secret (--no-secret): any program on this computer that can reach 127.0.0.1, including another person's and one in WSL or a container, can drive the editor while it runs. Leave out --no-secret to use the secret kept for it (see docs/mcp.md).");
+            crate::log("warn", &text::words!("mcp", "open"));
             None
         }
-        false => Some(secret().map_err(|why| format!("the MCP server was not started: {why}"))?),
+        false => Some(secret().map_err(|why| text::words!("mcp", "not_started", why = why))?),
     };
     serve_with(port, secret, wake)
 }
@@ -98,7 +98,13 @@ pub fn serve(
 pub fn secret() -> Result<String, String> {
     crate::secret::kept().or_else(|why| match std::env::var(SECRET_VARIABLE).ok() {
         Some(value) => from_variable(value),
-        None => Err(format!("{why}. Where the system has no store for secrets, as WSL and servers often have not, set {SECRET_VARIABLE} to a secret of at least {FEWEST} random characters, or on a computer only you use start with --no-secret (see docs/mcp.md)")),
+        None => Err(text::words!(
+            "mcp",
+            "no_secret",
+            why = why,
+            variable = SECRET_VARIABLE,
+            fewest = FEWEST
+        )),
     })
 }
 
@@ -114,7 +120,9 @@ fn from_variable(value: String) -> Result<String, String> {
     let fit = value.chars().count() >= FEWEST && value.bytes().all(|b| b.is_ascii_graphic());
     match fit {
         true => Ok(value),
-        false => Err(format!("{SECRET_VARIABLE} is shorter than {FEWEST} characters, or has spaces or other characters a header cannot carry. Make it at least {FEWEST} random characters")),
+        false => {
+            Err(text::words!("mcp", "short_secret", variable = SECRET_VARIABLE, fewest = FEWEST))
+        }
     }
 }
 
@@ -132,9 +140,8 @@ fn serve_with(
     secret: Option<String>,
     wake: impl Fn() + Send + 'static,
 ) -> Result<(u16, Receiver<Call>), String> {
-    let server = tiny_http::Server::http(("127.0.0.1", port)).map_err(|e| {
-        format!("the MCP server could not listen on port {port} ({e}). Give --port another number, or 0 for any free port.")
-    })?;
+    let server = tiny_http::Server::http(("127.0.0.1", port))
+        .map_err(|e| text::words!("mcp", "no_port", port = port, why = e))?;
     let port = server.server_addr().to_ip().map_or(port, |address| address.port());
     let (calls, arriving) = channel();
     std::thread::spawn(move || {
@@ -182,40 +189,31 @@ fn received(
         ["127.0.0.1", "localhost"].contains(&name)
     };
     if *request.method() != tiny_http::Method::Post || request.url() != "/mcp" {
-        return Err((404, "post JSON-RPC to /mcp".into()));
+        return Err((404, text::words!("mcp", "post")));
     }
     if !header("host").is_some_and(|host| local(&host)) {
-        return Err((
-            403,
-            format!("the request must name this computer as its host (127.0.0.1:{port})"),
-        ));
+        return Err((403, text::words!("mcp", "host", port = port)));
     }
     if header("origin").is_some_and(|origin| !local(origin.trim_start_matches("http://"))) {
-        return Err((403, "requests from web pages are refused".into()));
+        return Err((403, text::words!("mcp", "origin")));
     }
     let carried = |secret: &str| bearer.is_some_and(|given| is_secret(&given, secret.as_bytes()));
     if !secret.is_none_or(carried) {
-        let why = format!(
-            "the request must carry the secret in {SECRET_VARIABLE} as an Authorization: Bearer header"
-        );
-        return Err((401, why));
+        return Err((401, text::words!("mcp", "unauthorised", variable = SECRET_VARIABLE)));
     }
     if !header("content-type").is_some_and(|kind| kind.starts_with("application/json")) {
-        return Err((415, "the body must be application/json".into()));
+        return Err((415, text::words!("mcp", "json_body")));
     }
     if request.body_length().is_none_or(|length| length > MOST_BYTES) {
-        return Err((
-            413,
-            format!("the body must say its length, and be at most {MOST_BYTES} bytes"),
-        ));
+        return Err((413, text::words!("mcp", "length", most = MOST_BYTES)));
     }
     let mut body = String::new();
     request
         .as_reader()
         .take(MOST_BYTES as u64)
         .read_to_string(&mut body)
-        .map_err(|e| (400, format!("the body could not be read ({e})")))?;
-    serde_json::from_str(&body).map_err(|e| (400, format!("the body is not JSON ({e})")))
+        .map_err(|e| (400, text::words!("mcp", "unread", why = e)))?;
+    serde_json::from_str(&body).map_err(|e| (400, text::words!("mcp", "not_json", why = e)))
 }
 
 /// The answer to one JSON-RPC message, or `None` if it is a notification.
@@ -240,7 +238,7 @@ fn reply(message: &Value, calls: &Sender<Call>, wake: &impl Fn()) -> Option<Valu
             wake();
             let answer = match waiting.recv_timeout(PATIENCE) {
                 Ok(answer) if sent => answer,
-                _ => Answer::Refused("the editor did not answer; it may be closing.".into()),
+                _ => Answer::Refused(text::words!("mcp", "no_answer")),
             };
             Ok(match answer {
                 Answer::Text(text) => {
@@ -257,7 +255,7 @@ fn reply(message: &Value, calls: &Sender<Call>, wake: &impl Fn()) -> Option<Valu
             })
         }
         other => Err(
-            json!({ "code": -32601, "message": format!("{other} is not a method this server has") }),
+            json!({ "code": -32601, "message": text::words!("mcp", "no_method", method = other) }),
         ),
     };
     Some(match result {
@@ -272,24 +270,16 @@ fn reply(message: &Value, calls: &Sender<Call>, wake: &impl Fn()) -> Option<Valu
 pub fn tools() -> Value {
     let mut tools: Value =
         serde_json::from_str(include_str!("../mcp/tools.json")).expect("tools.json parses");
-    let mut forms = String::from(" The forms and their settings:");
+    let mut forms = format!(" {}", text::words!("mcp", "forms"));
     for key in Form::KEYS {
         let form = Form::new(key).expect("a listed form");
         forms += &format!(" {key} ({}):", text::form_help(key));
         for setting in form.settings() {
-            let range = match setting.kind {
-                Kind::Whole { min, max }
-                | Kind::Unseen { min, max }
-                | Kind::Plus { min, max, .. } => {
-                    format!("a whole number from {min} to {max}, usually {}", setting.usual)
-                }
-                Kind::Choice(words) => format!(
-                    "one of \"{}\", usually \"{}\"",
-                    words.join("\", \""),
-                    words[setting.usual as usize]
-                ),
-                Kind::Flag => format!("true or false, usually {}", setting.usual != 0),
-            };
+            // As JSON writes it: a number, a choice's word in quotes, or
+            // true and false.
+            let usual = saves::value_out(setting.kind, setting.usual);
+            let range =
+                text::words!("mcp", "usually", kind = saves::wanted(setting.kind), usual = usual);
             forms +=
                 &format!(" {} ({range}): {}", setting.key, text::setting(key, setting.key, "help"));
         }
@@ -315,7 +305,7 @@ pub fn call(editor: &mut Editor, tool: &str, arguments: &Value) -> Outcome {
         "remove_form" => keys(arguments, &["id"]).and_then(|_| {
             let id = id(arguments)?;
             editor.apply(Command::Remove { id })?;
-            Ok(format!("Removed form {id}."))
+            Ok(text::words!("mcp", "removed", id = id))
         }),
         "undo" | "redo" => keys(arguments, &[]).and_then(|_| {
             let (command, able) = if tool == "undo" {
@@ -324,7 +314,10 @@ pub fn call(editor: &mut Editor, tool: &str, arguments: &Value) -> Outcome {
                 (Command::Redo, editor.can_redo())
             };
             editor.apply(command)?;
-            Ok(if able { format!("Done: {tool}.") } else { format!("There is nothing to {tool}.") })
+            Ok(match able {
+                true => text::words!("mcp", "done", tool = tool),
+                false => text::words!("mcp", "nothing", tool = tool),
+            })
         }),
         "screenshot" => match keys(arguments, &["panel"]) {
             Ok(_) => {
@@ -333,20 +326,20 @@ pub fn call(editor: &mut Editor, tool: &str, arguments: &Value) -> Outcome {
             Err(why) => Err(why),
         },
         "quit" => return Outcome::Quit,
-        other => Err(format!("{other} is not a tool. See tools/list.")),
+        other => Err(text::words!("mcp", "no_tool", tool = other)),
     };
     Outcome::Done(done.map_or_else(Answer::Refused, Answer::Text))
 }
 
 fn keys(arguments: &Value, allowed: &[&str]) -> Result<(), String> {
-    saves::keys(arguments, "the arguments", allowed).map(|_| ())
+    saves::keys(arguments, &text::words!("saves", "the_arguments"), allowed).map(|_| ())
 }
 
 fn id(arguments: &Value) -> Result<u32, String> {
     arguments["id"]
         .as_u64()
         .and_then(|id| u32::try_from(id).ok())
-        .ok_or_else(|| "id should be a form's id, a whole number.".into())
+        .ok_or_else(|| text::words!("mcp", "id"))
 }
 
 /// The workspace as JSON: the document as a save holds it, and what a save
@@ -360,10 +353,10 @@ fn workspace(editor: &Editor) -> Value {
 
 fn add(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
     keys(arguments, &["form", "grid", "at", "quarter", "flip", "colour", "material", "settings"])?;
-    let form = arguments["form"].as_str().ok_or("form should be the kind of form, as a word.")?;
+    let form = arguments["form"].as_str().ok_or_else(|| text::words!("mcp", "form"))?;
     let at = match arguments.get("at") {
         None => None,
-        Some(at) => Some(saves::place(at).ok_or("at should be three whole numbers: x, y, z.")?),
+        Some(at) => Some(saves::place(at).ok_or_else(|| text::words!("mcp", "at"))?),
     };
     let grid = match arguments.get("grid") {
         None => None,
@@ -381,7 +374,7 @@ fn add(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
         }
         Ok((id, before))
     })?;
-    Ok(format!("Added form {id}.{}", settled(editor, id, before, arguments)))
+    Ok(text::words!("mcp", "added", id = id) + &settled(editor, id, before, arguments))
 }
 
 fn update(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
@@ -393,16 +386,16 @@ fn update(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
     let mut commands = changes(editor, id, arguments)?;
     let before = editor.document.get(id).expect("found by changes").form;
     if let Some(at) = arguments.get("at") {
-        let at = saves::place(at).ok_or("at should be three whole numbers: x, y, z.")?;
+        let at = saves::place(at).ok_or_else(|| text::words!("mcp", "at"))?;
         commands.push(Command::Move { id, at });
     }
     match arguments.get("own_grid").map(Value::as_bool) {
         None | Some(Some(false)) => {}
         Some(Some(true)) => commands.push(Command::OwnGrid { id }),
-        Some(None) => return Err("own_grid should be true or false.".into()),
+        Some(None) => return Err(text::words!("mcp", "own_grid")),
     }
     one_step(editor, commands)?;
-    Ok(format!("Changed form {id}.{}", settled(editor, id, before, arguments)))
+    Ok(text::words!("mcp", "changed", id = id) + &settled(editor, id, before, arguments))
 }
 
 fn update_grid(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
@@ -411,19 +404,18 @@ fn update_grid(editor: &mut Editor, arguments: &Value) -> Result<String, String>
     let mut commands = Vec::new();
     // The turn first, then the place, which is exact.
     if let Some(turn) = arguments.get("turn") {
-        let turn = saves::turn(turn)
-            .ok_or("turn should be four numbers, a quaternion x, y, z, w; 0, 0, 0, 1 is level.")?;
+        let turn = saves::turn(turn).ok_or_else(|| text::words!("mcp", "turn"))?;
         commands.push(Command::TurnGrid { grid, turn });
     }
     if let Some(at) = arguments.get("at") {
-        let at = saves::grid_place(at).ok_or("at should be three numbers: x, y, z.")?;
+        let at = saves::grid_place(at).ok_or_else(|| text::words!("mcp", "grid_at"))?;
         commands.push(Command::MoveGrid { grid, at });
     }
     if commands.is_empty() && editor.document.grid(grid).is_none() {
-        return Err(format!("there is no grid {grid}. Use a grid from get_workspace."));
+        return Err(text::words!("mcp", "no_grid", grid = grid));
     }
     one_step(editor, commands)?;
-    Ok(format!("Changed grid {grid}."))
+    Ok(text::words!("mcp", "grid_changed", grid = grid))
 }
 
 /// Carries out commands as one step of undo, all of them or none.
@@ -446,7 +438,7 @@ fn grid_id(value: &Value) -> Result<u32, String> {
     value
         .as_u64()
         .and_then(|grid| u32::try_from(grid).ok())
-        .ok_or_else(|| "grid should be a grid's id, a whole number.".into())
+        .ok_or_else(|| text::words!("mcp", "grid"))
 }
 
 /// The commands that set a form's settings, colour and orientation from a
@@ -455,25 +447,18 @@ fn changes(editor: &Editor, id: u32, arguments: &Value) -> Result<Vec<Command>, 
     let form = editor
         .document
         .get(id)
-        .ok_or_else(|| format!("there is no form {id}. Use an id from get_workspace."))?
+        .ok_or_else(|| text::words!("mcp", "no_form", id = id))?
         .form;
     let mut commands = Vec::new();
     if let Some(settings) = arguments.get("settings") {
         // Every setting asked for is set, then the form is settled once.
         let mut shaped = form;
-        let settings =
-            settings.as_object().ok_or("settings should be an object of settings by key.")?;
+        let settings = settings.as_object().ok_or_else(|| text::words!("mcp", "settings"))?;
         for (key, value) in settings {
-            let index = form.index(key).ok_or_else(|| {
-                let known: Vec<&str> = form.settings().iter().map(|s| s.key).collect();
-                format!(
-                    "a {} has no setting {key}. Its settings are: {}.",
-                    form.key(),
-                    known.join(", ")
-                )
-            })?;
+            let index =
+                form.index(key).ok_or_else(|| crate::editor::no_setting(&form, key))?;
             let value = saves::value_in(form.settings()[index].kind, value)
-                .map_err(|wanted| format!("{key} should be {wanted}."))?;
+                .map_err(|wanted| text::words!("mcp", "should_be", key = key, wanted = wanted))?;
             shaped.set(index, value);
         }
         commands.push(Command::Shape { id, form: shaped });
@@ -482,7 +467,7 @@ fn changes(editor: &Editor, id: u32, arguments: &Value) -> Result<Vec<Command>, 
         let colour = colour
             .as_str()
             .and_then(saves::colour_in)
-            .ok_or("colour should be written as #rrggbb or #rrggbbaa.")?;
+            .ok_or_else(|| text::words!("mcp", "colour"))?;
         commands.push(Command::Paint { id, colour });
     }
     if let Some(material) = arguments.get("material") {
@@ -494,18 +479,16 @@ fn changes(editor: &Editor, id: u32, arguments: &Value) -> Result<Vec<Command>, 
                 .enumerate()
                 .map(|(i, m)| format!("{i} {}", material_name(m.0)))
                 .collect();
-            format!("material should be one of these numbers: {}.", list.join(", "))
+            text::words!("mcp", "material", materials = list.join(", "))
         })?;
         commands.push(Command::Material { id, material: material as u8 });
     }
     if let Some(quarter) = arguments.get("quarter") {
-        let quarter = saves::quarter(quarter)
-            .ok_or("quarter should be a whole number from 0 to 23; 16 is not turned.")?;
+        let quarter = saves::quarter(quarter).ok_or_else(|| text::words!("mcp", "quarter"))?;
         commands.push(Command::Orient { id, quarter });
     }
     if let Some(value) = arguments.get("flip") {
-        let flip = saves::axes_in(value)
-            .ok_or("flip should be three of true and false: for x, y and z.")?;
+        let flip = saves::axes_in(value).ok_or_else(|| text::words!("mcp", "flip"))?;
         commands.push(Command::Fold { id, flip });
     }
     Ok(commands)
@@ -529,11 +512,14 @@ fn settled(editor: &Editor, id: u32, before: Form, arguments: &Value) -> String 
         let asked =
             arguments["settings"].get(setting.key).cloned().unwrap_or_else(|| value(&before));
         let built = value(&form);
-        let words = text::mcp("settled")
-            .replace("{why}", &text::setting(form.key(), setting.key, "limit"))
-            .replace("{setting}", setting.key)
-            .replace("{asked}", &asked.to_string())
-            .replace("{built}", &built.to_string());
+        let words = text::words!(
+            "mcp",
+            "settled",
+            why = text::setting(form.key(), setting.key, "limit"),
+            setting = setting.key,
+            asked = asked,
+            built = built
+        );
         (built != asked).then(|| format!(" {words}"))
     };
     form.settings().iter().enumerate().filter_map(said).collect()
@@ -560,7 +546,7 @@ mod tests {
     fn forms_are_added_changed_and_removed_through_the_tools() {
         let mut editor = Editor::default();
         let said = tool(&mut editor, "add_form", json!({"form": "circle", "at": [5, 0, 0], "colour": "#ff0000", "settings": {"radius": 40, "depth": 4}})).unwrap();
-        assert_eq!(said, "Added form 0.");
+        assert_eq!(said, text::words!("mcp", "added", id = 0));
         let workspace: Value =
             serde_json::from_str(&tool(&mut editor, "get_workspace", json!({})).unwrap()).unwrap();
         let form = &workspace["forms"][0];
@@ -590,9 +576,11 @@ mod tests {
         assert_eq!((placed.at, placed.form.get(2), placed.form.get(0)), ([0, 0, 0], 4, 40));
         tool(&mut editor, "undo", json!({})).unwrap();
         assert!(editor.document.forms().is_empty());
-        assert_eq!(tool(&mut editor, "undo", json!({})).unwrap(), "There is nothing to undo.");
+        let nothing = text::words!("mcp", "nothing", tool = "undo");
+        assert_eq!(tool(&mut editor, "undo", json!({})).unwrap(), nothing);
         tool(&mut editor, "redo", json!({})).unwrap();
-        assert_eq!(tool(&mut editor, "remove_form", json!({"id": 0})).unwrap(), "Removed form 0.");
+        let removed = text::words!("mcp", "removed", id = 0);
+        assert_eq!(tool(&mut editor, "remove_form", json!({"id": 0})).unwrap(), removed);
     }
 
     #[test]
@@ -602,7 +590,7 @@ mod tests {
         let said =
             tool(&mut editor, "add_form", json!({"form": "circle", "grid": 0, "quarter": 2}))
                 .unwrap();
-        assert_eq!(said, "Added form 1.");
+        assert_eq!(said, text::words!("mcp", "added", id = 1));
         let (cube, circle) = (*editor.document.get(0).unwrap(), *editor.document.get(1).unwrap());
         assert_eq!((circle.grid, circle.quarter), (0, 2));
         tool(&mut editor, "update_form", json!({"id": 1, "flip": [false, false, true]})).unwrap();
@@ -650,9 +638,14 @@ mod tests {
             json!({"form": "arch", "settings": {"kind": "pointed", "span": 40, "rise": 12}}),
         )
         .unwrap();
-        assert!(said.contains("Added") && said.contains("rise was asked or left as 12"), "{said}");
-        assert!(said.contains("built as 20") && said.contains("two arcs"), "why, too: {said}");
-        assert!(!said.contains("span was asked"), "and nothing of what was built as asked");
+        // What was built as asked is not said; the rise is, with why.
+        let rise = |asked: i64, built: i64| {
+            let why = text::setting("arch", "rise", "limit");
+            let words =
+                text::words!("mcp", "settled", why = why, setting = "rise", asked = asked, built = built);
+            format!(" {words}")
+        };
+        assert_eq!(said, text::words!("mcp", "added", id = 0) + &rise(12, 20));
         let workspace: Value =
             serde_json::from_str(&tool(&mut editor, "get_workspace", json!({})).unwrap()).unwrap();
         let settings = &workspace["forms"][0]["settings"];
@@ -663,7 +656,7 @@ mod tests {
         // changed, and the rise moves.
         let said =
             tool(&mut editor, "update_form", json!({"id": 0, "settings": {"span": 60}})).unwrap();
-        assert!(said.contains("rise was asked or left as 20 and was built as 30"), "{said}");
+        assert_eq!(said, text::words!("mcp", "changed", id = 0) + &rise(20, 30));
     }
 
     #[test]
@@ -795,7 +788,8 @@ mod tests {
             &good,
             &asked("tools/call", json!({"name": "add_form", "arguments": {"form": "cube"}})),
         );
-        assert!(added.contains("Added form 0.") && added.contains("\"isError\":false"), "{added}");
+        let said = text::words!("mcp", "added", id = 0);
+        assert!(added.contains(&said) && added.contains("\"isError\":false"), "{added}");
         let refused = post(
             port,
             &good,

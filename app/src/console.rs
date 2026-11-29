@@ -83,9 +83,9 @@ pub fn parse(line: &str, selected: Option<&Placed>) -> Result<Asked, String> {
     let word = words.next().unwrap_or("").to_ascii_lowercase();
     let known = commands().find(|(name, _)| *name == word);
     let Some(&(name, takes)) = known else {
-        return Err(text::console("unknown").replace("{word}", &word));
+        return Err(text::words!("console", "unknown", word = word));
     };
-    let wrong = |key: &str| Err(text::console(key).replace("{word}", name));
+    let wrong = |key: &str| Err(text::words!("console", key, word = name));
     let (after, more) = (words.next().map(str::to_ascii_lowercase), words.next().is_some());
     let axis = match (takes, after.as_deref()) {
         _ if more && takes != Takes::Nothing => {
@@ -117,13 +117,13 @@ pub fn parse(line: &str, selected: Option<&Placed>) -> Result<Asked, String> {
         "clear" => return Ok(Asked::Clear),
         #[cfg(feature = "dev")]
         "set_preview" => {
-            selected.ok_or_else(|| text::console("no_form").replace("{word}", name))?;
+            selected.ok_or_else(|| text::words!("console", "no_form", word = name))?;
             return Ok(Asked::SetPreview);
         }
         "brickcount" | "gridcount" => return Ok(Asked::Count(name == "gridcount")),
         _ => {}
     }
-    let placed = selected.ok_or_else(|| text::console("no_form").replace("{word}", name))?;
+    let placed = selected.ok_or_else(|| text::words!("console", "no_form", word = name))?;
     Ok(Asked::Change(flipped(placed, axis)))
 }
 
@@ -306,7 +306,7 @@ impl Console {
                     true => (build.turned.len() + !build.bricks.is_empty() as usize, "grids"),
                     false => (build.bricks.len() + turned, "bricks"),
                 };
-                Err(text::console(key).replace("{count}", &count.to_string()))
+                Err(text::words!("console", key, count = count))
             }
             Err(why) => Err(why),
         };

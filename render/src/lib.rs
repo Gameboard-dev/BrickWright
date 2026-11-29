@@ -20,7 +20,7 @@ pub mod tiles;
 
 pub use camera::{Camera, Sun};
 pub use glam;
-pub use gpu::{Fallback, Gpu};
+pub use gpu::{Fallback, Gpu, GpuError, ReadError};
 pub use graphics::{Allowed, Graphics};
 #[cfg(not(target_arch = "wasm32"))]
 pub use offscreen::Offscreen;

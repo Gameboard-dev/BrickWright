@@ -1735,8 +1735,11 @@ fn faces_of(
         painter.add(egui::Shape::convex_polygon(corners, fill, stroke));
     }
     if let Some(at) = point(face(chosen).0) {
-        let key = if chosen == now { "already" } else { "let_go" };
-        let said = crate::text::turning(key).replace("{face}", FACES[chosen]);
+        let face = FACES[chosen];
+        let said = match chosen == now {
+            true => crate::text::words!("turning", "already", face = face),
+            false => crate::text::words!("turning", "let_go", face = face),
+        };
         // A dark copy under the light one reads against bricks and sky alike.
         let font = egui::FontId::proportional(14.0);
         let above = egui::Align2::CENTER_BOTTOM;

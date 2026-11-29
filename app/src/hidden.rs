@@ -6,6 +6,7 @@ use crate::controls::Action;
 use crate::editor::Editor;
 use crate::mcp::{self, Answer, Outcome};
 use crate::shell::Shell;
+use crate::text;
 #[cfg(feature = "dev")]
 use brickwright_render::{wgpu, Drawn};
 use brickwright_render::{Gpu, Offscreen, Renderer};
@@ -15,7 +16,8 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
     if options.screenshot.is_none() && options.bench().is_none() && !options.claude {
         return Ok(());
     }
-    let gpu = pollster::block_on(Gpu::hidden(options.software()))?;
+    let gpu = pollster::block_on(Gpu::hidden(options.software()))
+        .map_err(|e| crate::shell::trouble(&e))?;
     let mut renderer = Renderer::new(&gpu, Offscreen::FORMAT);
 
     let mut shell = Shell::new(&gpu, Offscreen::FORMAT, editor, options.view);
@@ -54,22 +56,24 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
     let start = Instant::now();
     shell.camera(&gpu, &mut renderer);
     let (bricks, faces) = shell.stage.counts();
-    let ms = start.elapsed().as_secs_f64() * 1000.0;
-    crate::log(
-        "info",
-        &format!(
-            "{bricks} bricks, {faces} faces to draw, built and sent in {ms:.0} ms; card: {}",
-            gpu.name
-        ),
+    let ms = format!("{:.0}", start.elapsed().as_secs_f64() * 1000.0);
+    let built = text::words!(
+        "run",
+        "built",
+        bricks = bricks,
+        faces = faces,
+        ms = ms,
+        card = gpu.name
     );
+    crate::log("info", &built);
 
     if let Some(path) = &options.screenshot {
         let png =
             shell.picture(&gpu, &mut renderer, Offscreen::FORMAT, options.size, options.panel)?;
-        std::fs::write(path, png).map_err(|e| {
-            format!("the screenshot {} could not be written ({e}). Give --screenshot a path in a folder that exists and can be written to.", path.display())
-        })?;
-        println!("screenshot: {}", path.display());
+        let file = path.display();
+        std::fs::write(path, png)
+            .map_err(|e| text::words!("run", "unwritten_screenshot", file = file, why = e))?;
+        println!("{}", text::words!("run", "screenshot", file = file));
     }
     #[cfg(feature = "dev")]
     if let Some(frames) = options.bench() {
@@ -78,7 +82,7 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
     if options.claude {
         // Port 0 takes any free port, and the line printed says which.
         let (port, calls) = mcp::serve(options.port, options.no_secret, || ())?;
-        println!("mcp: http://127.0.0.1:{port}/mcp");
+        println!("{}", text::words!("run", "mcp", port = port));
         for call in calls {
             let answer = match mcp::call(&mut shell.editor, &call.tool, &call.arguments) {
                 Outcome::Done(answer) => answer,
@@ -89,7 +93,7 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
                     .picture(&gpu, &mut renderer, Offscreen::FORMAT, options.size, panel)
                     .map_or_else(Answer::Refused, Answer::Picture),
                 Outcome::Quit => {
-                    let _ = call.answer.send(Answer::Text("Closing.".into()));
+                    let _ = call.answer.send(Answer::Text(text::words!("run", "closing")));
                     // Long enough for the answer to leave before the program does.
                     std::thread::sleep(std::time::Duration::from_millis(200));
                     break;
@@ -138,7 +142,7 @@ fn bench(
         let sent = gpu.queue.submit([encoder.finish()]);
         gpu.device
             .poll(wgpu::PollType::Wait { submission_index: Some(sent), timeout: None })
-            .map_err(|e| format!("the card did not finish a frame ({e}); update its driver."))?;
+            .map_err(|e| text::words!("card", "unfinished_frame", why = e))?;
         Ok((start.elapsed().as_secs_f64() * 1000.0, asked.drawn))
     };
     // The first frames make the shadow map and warm the driver.
@@ -156,18 +160,25 @@ fn bench(
         }
     }
     times.sort_by(f64::total_cmp);
-    let at = |part: f64| times[((times.len() - 1) as f64 * part) as usize];
-    println!(
-        "bench: {frames} frames at {}x{}: median {:.2} ms, 99th percentile {:.2} ms, slowest {:.2} ms",
-        size.0,
-        size.1,
-        at(0.5),
-        at(0.99),
-        at(1.0)
+    let at = |part: f64| format!("{:.2}", times[((times.len() - 1) as f64 * part) as usize]);
+    let timed = text::words!(
+        "run",
+        "bench",
+        frames = frames,
+        width = size.0,
+        height = size.1,
+        median = at(0.5),
+        high = at(0.99),
+        slowest = at(1.0)
     );
-    println!(
-        "bench: the fullest frame drew {} faces in {} tiles with {} draw calls",
-        most.faces, most.tiles, most.draws
+    println!("{timed}");
+    let fullest = text::words!(
+        "run",
+        "bench_fullest",
+        faces = most.faces,
+        tiles = most.tiles,
+        draws = most.draws
     );
+    println!("{fullest}");
     Ok(())
 }

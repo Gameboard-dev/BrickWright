@@ -35,7 +35,7 @@ pub const RECORD: &str = "Brickwright/Forms.json";
 /// A world as the entries of the game's file, with the build's record
 /// among them if it has one.
 fn entries(world: &World, record: &str) -> Result<BrPendingFs, String> {
-    let failed = |e: brdb::BrError| format!("the file could not be made ({e}).");
+    let failed = |e: brdb::BrError| crate::text::words!("export", "unmade_file", why = e);
     let mut entries =
         world.to_unsaved().and_then(|unsaved| unsaved.to_pending()).map_err(failed)?;
     if !record.is_empty() {
@@ -50,7 +50,7 @@ fn entries(world: &World, record: &str) -> Result<BrPendingFs, String> {
 
 /// The build as the bytes of a prefab file, with its record.
 pub fn prefab_bytes(build: &Build) -> Result<Vec<u8>, String> {
-    let failed = |e: String| format!("the prefab could not be made ({e}).");
+    let failed = |e: String| crate::text::words!("export", "unmade_prefab", why = e);
     let archive = entries(&prefab(build)?, &build.record)?;
     let archive = archive.to_brz_data(Some(3)).map_err(|e| failed(e.to_string()))?;
     let mut bytes = Vec::new();
@@ -126,7 +126,7 @@ pub fn alpha(intensity: u8) -> u8 {
 /// One brick as the game's, `raise` units higher.
 fn game_brick(brick: &Brick, raise: i32) -> Result<brdb::Brick, String> {
     let shape = shape(brick.shape).ok_or_else(|| {
-        format!("the brick at {:?} has a shape the game has no brick for", brick.min)
+        crate::text::words!("export", "no_game_shape", at = format!("{:?}", brick.min))
     })?;
     // The game's brick is made in its own frame and then turned, so its
     // size is given in that frame.
@@ -135,7 +135,9 @@ fn game_brick(brick: &Brick, raise: i32) -> Result<brdb::Brick, String> {
     let [r, g, b, alpha] = brick.colour;
     let (material, _) = MATERIALS
         .get(brick.material as usize)
-        .ok_or_else(|| format!("the brick at {:?} has a material the game has not", brick.min))?;
+        .ok_or_else(|| {
+            crate::text::words!("export", "no_game_material", at = format!("{:?}", brick.min))
+        })?;
     Ok(brdb::Brick {
         asset: BrickType::Procedural {
             asset: BString::str(asset(shape.kind)),
@@ -180,7 +182,7 @@ pub fn prefab(build: &Build) -> Result<World, String> {
 /// stands and turned as it is. Its bricks are written as they stand on it.
 fn game_world(build: &Build, raise: i32, most: usize, as_prefab: bool) -> Result<World, String> {
     let mut world = World::new();
-    world.meta.bundle.description = "Made with Brickwright".into();
+    world.meta.bundle.description = crate::text::words!("export", "description");
     world.bricks = build.bricks.iter().map(|b| game_brick(b, raise)).collect::<Result<_, _>>()?;
     if as_prefab {
         // The prefab's pivot and box are those of the world's grid as

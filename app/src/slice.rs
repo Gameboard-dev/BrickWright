@@ -201,7 +201,7 @@ impl Slicing {
     pub fn words(&self, editor: &Editor) -> String {
         let axis = ["X", "Y", "Z"][self.axis];
         if self.choosing {
-            return crate::text::panel("slice_choose").replace("{axis}", axis);
+            return crate::text::panel("slice_choose");
         }
         let side = editor.selected().map(|placed| {
             let (low, high, _) = placed.cutting();
@@ -212,14 +212,11 @@ impl Slicing {
             (_, true) => crate::text::panel("slice_microbricks"),
             (1, false) => crate::text::panel("slice_middle"),
             (power, false) => {
-                crate::text::panel("slice_parts").replace("{parts}", &(1u32 << power).to_string())
+                crate::text::words!("panel", "slice_parts", parts = 1u32 << power)
             }
         };
         let colour = crate::text::panel(&format!("slice_colour_{}", self.axis));
-        crate::text::panel("slice_place")
-            .replace("{axis}", axis)
-            .replace("{colour}", &colour)
-            .replace("{snap}", &snap)
+        crate::text::words!("panel", "slice_place", axis = axis, colour = colour, snap = snap)
     }
 }
 

@@ -269,14 +269,14 @@ impl Shell {
             self.frame(gpu, renderer, &mut encoder, views, size, input, 0.0, panel);
             gpu.queue.submit([encoder.finish()]);
         }
-        let pixels = target.read(gpu)?;
+        let pixels = target.read(gpu).map_err(|e| unread(&e))?;
         let mut png = Vec::new();
         let mut encoder = png::Encoder::new(&mut png, size.0, size.1);
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
         let written =
             encoder.write_header().and_then(|mut writer| writer.write_image_data(&pixels));
-        written.map_err(|e| format!("the picture could not be made into a PNG ({e})."))?;
+        written.map_err(|e| crate::text::words!("card", "png", why = e))?;
         Ok(png)
     }
 
@@ -441,6 +441,27 @@ pub fn given_up(gpu: &Gpu, renderer: &Renderer) -> Vec<String> {
         words.push(crate::text::notice("unsmoothed"));
     }
     words
+}
+
+/// Why no card could be opened, in words, with what to do about it.
+pub fn trouble(error: &brickwright_render::GpuError) -> String {
+    use brickwright_render::GpuError;
+    use crate::text::words;
+    let why = match error {
+        GpuError::Surface(e) => words!("card", "surface", why = e),
+        GpuError::NoCard(e) => words!("card", "no_card", why = e),
+        GpuError::Refused { card, error } => words!("card", "refused", card = card, why = error),
+    };
+    words!("card", "trouble", why = why)
+}
+
+/// Why a picture could not be read back from the card, in words.
+pub fn unread(error: &brickwright_render::ReadError) -> String {
+    use brickwright_render::ReadError;
+    match error {
+        ReadError::Unfinished(e) => crate::text::words!("card", "unfinished_picture", why = e),
+        ReadError::Unmapped(e) => crate::text::words!("card", "unmapped", why = e),
+    }
 }
 
 #[cfg(test)]

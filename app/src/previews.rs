@@ -57,7 +57,7 @@ impl Default for Previews {
     /// a fault of the build, which a test catches.
     fn default() -> Previews {
         Previews::read(BUILT_IN).unwrap_or_else(|why| {
-            crate::log("warn", &format!("the built-in previews were not used: {why}."));
+            crate::log("warn", &crate::text::words!("previews", "unused", why = why));
             Previews(BTreeMap::new())
         })
     }
@@ -150,19 +150,21 @@ impl Previews {
     /// The previews in a file's text. Every form, setting and value must
     /// be one there is, and every camera's place one of a box's.
     pub fn read(text: &str) -> Result<Previews, String> {
+        use crate::text::words;
         if text.len() > MOST_BYTES {
-            return Err(format!("it is larger than {MOST_BYTES} bytes"));
+            return Err(words!("previews", "large", most = MOST_BYTES));
         }
         let file: serde_json::Value =
-            serde_json::from_str(text).map_err(|why| format!("it is not JSON: {why}"))?;
-        let forms = file.as_object().ok_or("it is not an object of forms")?;
+            serde_json::from_str(text).map_err(|why| words!("previews", "not_json", why = why))?;
+        let forms = file.as_object().ok_or_else(|| words!("previews", "not_forms"))?;
         let mut previews = BTreeMap::new();
         for (key, entry) in forms {
-            let form = Form::new(key).ok_or_else(|| format!("{key} is not a form"))?;
-            let entry = entry.as_object().ok_or_else(|| format!("{key} is not an object"))?;
+            let form = Form::new(key).ok_or_else(|| words!("previews", "not_a_form", key = key))?;
+            let entry =
+                entry.as_object().ok_or_else(|| words!("previews", "not_object", key = key))?;
             let fields = ["settings", "view"];
             if let Some(other) = entry.keys().find(|field| !fields.contains(&field.as_str())) {
-                return Err(format!("{key} has {other}, which is neither settings nor view"));
+                return Err(words!("previews", "other_field", key = key, other = other));
             }
             let way =
                 |value: &serde_json::Value| value.as_i64().and_then(|way| i8::try_from(way).ok());
@@ -170,20 +172,18 @@ impl Previews {
             let view = ways.and_then(|ways| ways.iter().map(way).collect::<Option<Vec<i8>>>());
             let view =
                 view.and_then(|view| <[i8; 3]>::try_from(view).ok()).filter(|view| is_view(*view));
-            let view = view.ok_or_else(|| {
-                format!("{key}'s view is not one of its box's faces, edges or corners, such as [1, -1, 1]")
-            })?;
+            let view = view.ok_or_else(|| words!("previews", "view", key = key))?;
             let given = entry.get("settings").map(|given| {
-                given.as_object().ok_or_else(|| format!("{key}'s settings are not an object"))
+                given.as_object().ok_or_else(|| words!("previews", "settings", key = key))
             });
             let mut settings = Vec::new();
             for (name, value) in given.transpose()?.into_iter().flatten() {
                 for name in named_by(name)
-                    .ok_or_else(|| format!("{key} has {name}, which is no range of settings"))?
+                    .ok_or_else(|| words!("previews", "range", key = key, name = name))?
                 {
                     let at = form
                         .index(&name)
-                        .ok_or_else(|| format!("a {key} has no setting {name}"))?;
+                        .ok_or_else(|| words!("previews", "no_setting", key = key, name = name))?;
                     let setting = form.settings()[at];
                     // A choice is written as its word, any other as its number.
                     let value = match (setting.kind, value.as_str()) {
@@ -194,7 +194,7 @@ impl Previews {
                         _ => value.as_i64().filter(|value| setting.kind.clamp(*value) == *value),
                     };
                     let value = value
-                        .ok_or_else(|| format!("{key}'s {name} is not a value it can have"))?;
+                        .ok_or_else(|| words!("previews", "value", key = key, name = name))?;
                     settings.push((at, value));
                 }
             }
@@ -300,12 +300,12 @@ pub fn write(_: &Previews, _: &str) -> Result<String, String> {
 #[cfg(all(feature = "dev", not(target_arch = "wasm32")))]
 fn write_into(previews: &Previews, path: &std::path::Path, key: &str) -> Result<String, String> {
     let file = path.display().to_string();
-    let unwritable = |why: String| {
-        crate::text::console("preview_unwritable").replace("{file}", &file).replace("{why}", &why)
-    };
+    let unwritable =
+        |why: String| crate::text::words!("console", "preview_unwritable", file = file, why = why);
     let text = std::fs::read_to_string(path).map_err(|why| unwritable(why.to_string()))?;
     let mut kept = Previews::read(&text).map_err(unwritable)?;
-    let preview = previews.0.get(key).ok_or_else(|| unwritable(format!("{key} has no preview")))?;
+    let none = || unwritable(crate::text::words!("console", "no_preview", key = key));
+    let preview = previews.0.get(key).ok_or_else(none)?;
     kept.0.insert(Form::new(key).expect("a form's own key").key(), preview.clone());
     std::fs::write(path, kept.text()).map_err(|why| unwritable(why.to_string()))?;
     Ok(file)
@@ -369,17 +369,15 @@ pub fn own_view(placed: &Placed, on_grid: [i8; 3]) -> [i8; 3] {
 #[cfg(feature = "dev")]
 pub fn make(editor: &mut Editor, view: [i8; 3]) -> (usize, String) {
     let Some(placed) = editor.selected().copied() else {
-        return (0, crate::text::console("no_form").replace("{word}", "set_preview"));
+        return (0, crate::text::words!("console", "no_form", word = "set_preview"));
     };
     let view = own_view(&placed, view);
     editor.previews.set(&placed.form, view);
     let key = placed.form.key();
     let index = Form::KEYS.iter().position(|known| *known == key).expect("a form's own key");
     let said = write(&editor.previews, key).map(|file| {
-        crate::text::console("preview_set")
-            .replace("{form}", &crate::text::form_name(key))
-            .replace("{view}", &named(view))
-            .replace("{file}", &file)
+        let form = crate::text::form_name(key);
+        crate::text::words!("console", "preview_set", form = form, view = named(view), file = file)
     });
     (index, said.unwrap_or_else(|why| why))
 }
@@ -387,15 +385,20 @@ pub fn make(editor: &mut Editor, view: [i8; 3]) -> (usize, String) {
 /// A camera's place in words, for saying where a picture is taken from.
 #[cfg(feature = "dev")]
 pub fn named(view: [i8; 3]) -> String {
+    use crate::text::words;
     let side = |a: usize, way: i8| match (a, way) {
-        (2, 1) => "the top".to_string(),
-        (2, _) => "the foot".to_string(),
-        (_, 1) => format!("high {}", ["x", "y"][a]),
-        (_, _) => format!("low {}", ["x", "y"][a]),
+        (2, 1) => words!("console", "view_top"),
+        (2, _) => words!("console", "view_foot"),
+        (_, 1) => words!("console", "view_high", axis = ["x", "y"][a]),
+        (_, _) => words!("console", "view_low", axis = ["x", "y"][a]),
     };
     let sides: Vec<String> = (0..3).filter(|a| view[*a] != 0).map(|a| side(a, view[a])).collect();
-    let place = ["the middle of the face", "the middle of the edge", "the corner"][sides.len() - 1];
-    format!("{place} at {}", sides.join(", "))
+    let place = match sides.len() {
+        1 => words!("console", "view_face"),
+        2 => words!("console", "view_edge"),
+        _ => words!("console", "view_corner"),
+    };
+    words!("console", "view_at", place = place, sides = sides.join(", "))
 }
 
 #[cfg(test)]
