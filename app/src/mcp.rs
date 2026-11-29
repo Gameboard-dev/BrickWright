@@ -96,10 +96,24 @@ pub fn serve(port: u16, open: bool, wake: impl Fn() + Send + 'static) -> Result<
 /// whatever their environments hold: Claude Code takes variables that look
 /// like credentials out of a project helper's environment.
 pub fn secret() -> Result<String, String> {
-    crate::secret::kept().or_else(|why| match std::env::var(SECRET_VARIABLE).ok() {
-        Some(value) => from_variable(value),
-        None => Err(text::words!("mcp", "no_secret", why = why, variable = SECRET_VARIABLE, fewest = FEWEST)),
-    })
+    chosen(crate::secret::kept(), std::env::var(SECRET_VARIABLE).ok())
+}
+
+/// The secret from the store's answer, `kept`, or else from the variable's
+/// value. Each must be long enough (see [`fit`]): another program running
+/// as the user could have put an empty secret in the store, which an empty
+/// `Bearer ` would match. A short one in the store is refused, rather than
+/// passed over for the variable, so that the user hears of it.
+fn chosen(kept: Result<String, String>, variable: Option<String>) -> Result<String, String> {
+    match (kept, variable) {
+        (Ok(kept), _) => fit(kept).ok_or_else(|| text::words!("mcp", "short_kept", fewest = FEWEST)),
+        (Err(_), Some(value)) => {
+            fit(value).ok_or_else(|| text::words!("mcp", "short_secret", variable = SECRET_VARIABLE, fewest = FEWEST))
+        },
+        (Err(why), None) => {
+            Err(text::words!("mcp", "no_secret", why = why, variable = SECRET_VARIABLE, fewest = FEWEST))
+        },
+    }
 }
 
 /// The headers an AI model's client sends with every request, as JSON:
@@ -108,14 +122,10 @@ pub fn headers() -> Result<String, String> {
     Ok(json!({ "Authorization": format!("Bearer {}", secret()?) }).to_string())
 }
 
-/// The secret from [`SECRET_VARIABLE`]'s value: at least [`FEWEST`]
-/// characters, none of them a space or a control character. Or why not.
-fn from_variable(value: String) -> Result<String, String> {
-    let fit = value.chars().count() >= FEWEST && value.bytes().all(|b| b.is_ascii_graphic());
-    match fit {
-        true => Ok(value),
-        false => Err(text::words!("mcp", "short_secret", variable = SECRET_VARIABLE, fewest = FEWEST)),
-    }
+/// `secret` if it can be one: at least [`FEWEST`] characters, none of them
+/// a space or a control character, which a header could not carry.
+fn fit(secret: String) -> Option<String> {
+    (secret.chars().count() >= FEWEST && secret.bytes().all(|b| b.is_ascii_graphic())).then_some(secret)
 }
 
 /// Whether `given` is the secret, compared in time that does not depend on
@@ -675,16 +685,33 @@ mod tests {
     /// only the secret itself, whole and in its own case, is taken.
     #[test]
     fn the_secret_must_be_long_and_whole() {
-        assert!(from_variable("short".into()).is_err());
-        assert!(from_variable(format!("{} ", "a".repeat(40))).is_err(), "a space");
-        assert!(from_variable(format!("{}\r\nX: y", "a".repeat(40))).is_err(), "a line break");
+        assert!(fit("short".into()).is_none());
+        assert!(fit(format!("{} ", "a".repeat(40))).is_none(), "a space");
+        assert!(fit(format!("{}\r\nX: y", "a".repeat(40))).is_none(), "a line break");
         let good = "0123456789abcdef0123456789ABCDEF";
-        assert_eq!(from_variable(good.into()).unwrap(), good);
+        assert_eq!(fit(good.into()).unwrap(), good);
         assert!(is_secret(good.as_bytes(), good.as_bytes()));
         for wrong in ["", "0123456789abcdef0123456789abcdef", "0123456789abcdef0123456789ABCDE"] {
             assert!(!is_secret(wrong.as_bytes(), good.as_bytes()), "{wrong}");
         }
         assert!(!is_secret(format!("{good}x").as_bytes(), good.as_bytes()), "longer");
+    }
+
+    /// The secret in the system's store is held to the variable's rule: a
+    /// short or empty one there refuses to start, whatever the variable
+    /// holds (audit finding 11).
+    #[test]
+    fn a_short_secret_in_the_store_is_refused() {
+        let good = "0123456789abcdef0123456789ABCDEF".to_string();
+        let store = |kept: &str| Ok(kept.to_string());
+        for short in ["", "short", "0123456789abcdef0123456789ABCDE"] {
+            assert!(chosen(store(short), None).is_err(), "{short:?}");
+            assert!(chosen(store(short), Some(good.clone())).is_err(), "{short:?} with the variable set");
+        }
+        assert_eq!(chosen(store(&good), Some("other".into())).unwrap(), good, "the store comes first");
+        assert_eq!(chosen(Err("no store".into()), Some(good.clone())).unwrap(), good);
+        assert!(chosen(Err("no store".into()), Some("short".into())).is_err());
+        assert!(chosen(Err("no store".into()), None).is_err());
     }
 
     #[test]

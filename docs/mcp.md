@@ -437,6 +437,8 @@ The line says why. The usual reasons:
 
 - **It could not listen on port 7878.** Another program has the port, most often a second Brickwright started with `--claude`. Close that one, or start this one with another port, such as `--claude --port 7879`, and change the `url` in `.mcp.json` to match. If the program on the port is not Brickwright, it may have been collecting the secret (see [Why there is one](#why-there-is-one)): stop it and change the secret.
 
+- **The secret kept in the store is too short.** A secret there must be at least 32 characters with no spaces, as Brickwright makes it. A shorter one means another program has changed it. Remove it from the store, as [Where each system keeps it](#where-each-system-keeps-it) says, and Brickwright makes a new one.
+
 ### macOS asks whether brickwright may use your keychain
 
 macOS asks this when a program other than the one that stored the secret reads it. A new version of Brickwright can count as another program. Enter your password and choose **Always Allow**, then reconnect in `/mcp`. Claude Code gives up on a `headersHelper` command after 10 seconds, so a question left unanswered for longer makes the connection fail.

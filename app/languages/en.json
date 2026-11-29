@@ -2550,6 +2550,7 @@
     "not_started": "the MCP server was not started: {why}",
     "no_secret": "{why}. Where the system has no store for secrets, as WSL and servers often have not, set {variable} to a secret of at least {fewest} random characters, or on a computer only you use start with --no-secret (see docs/mcp.md)",
     "short_secret": "{variable} is shorter than {fewest} characters, or has spaces or other characters a header cannot carry. Make it at least {fewest} random characters",
+    "short_kept": "the secret kept in the system's store is shorter than {fewest} characters, or has spaces or other characters a header cannot carry, so another program may have changed it. Remove it from the store, and Brickwright makes a new one (see docs/mcp.md, The secret)",
     "no_port": "the MCP server could not listen on port {port} ({why}). Give --port another number, or 0 for any free port.",
     "port_taken": "the MCP server could not listen on port {port}, because another program holds it ({why}). Most often that is a second Brickwright started with --claude: close it, or give --port another number. If it is not, the program on the port may be collecting the secret that Claude Code sends there: find and stop it, then change the secret (see docs/mcp.md, The secret).",
     "post": "post JSON-RPC to /mcp",
