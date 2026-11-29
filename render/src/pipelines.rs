@@ -96,6 +96,12 @@ impl Pipelines {
         };
         let shader = module("brick", BRICK);
         let ground_shader = module("ground", GROUND);
+        // The `shadows` override that `common.wgsl` reads, for every
+        // fragment shader made with that file: fixed here, so that with no
+        // shadows the shadow map's read is compiled out of the shader.
+        let shadows = [("shadows", graphics.shadows as u8 as f64)];
+        let with_shadows =
+            || wgpu::PipelineCompilationOptions { constants: &shadows, ..Default::default() };
         let uniform = |binding, visibility, has_dynamic_offset| wgpu::BindGroupLayoutEntry {
             binding,
             visibility,
@@ -192,7 +198,7 @@ impl Pipelines {
             Some(wgpu::FragmentState {
                 module: &shader,
                 entry_point: Some("lit_fragment"),
-                compilation_options: Default::default(),
+                compilation_options: with_shadows(),
                 targets: &[Some(format.into())],
             }),
             // reversed depth: nearer is greater (see `Camera::view_proj`)
@@ -253,7 +259,7 @@ impl Pipelines {
                 fragment: Some(wgpu::FragmentState {
                     module: &ground_shader,
                     entry_point: Some("ground_fragment"),
-                    compilation_options: Default::default(),
+                    compilation_options: with_shadows(),
                     targets: &[Some(blended.clone())],
                 }),
                 multiview_mask: None,
@@ -275,7 +281,7 @@ impl Pipelines {
                 Some(wgpu::FragmentState {
                     module: &shader,
                     entry_point: Some("see_through_fragment"),
-                    compilation_options: Default::default(),
+                    compilation_options: with_shadows(),
                     targets: &[Some(blended.clone())],
                 }),
                 (wgpu::CompareFunction::Greater, false),
@@ -323,7 +329,7 @@ impl Pipelines {
             fragment: Some(wgpu::FragmentState {
                 module: &marks_shader,
                 entry_point: Some("mark_fragment"),
-                compilation_options: Default::default(),
+                compilation_options: with_shadows(),
                 targets: &[Some(blended)],
             }),
             multiview_mask: None,
@@ -440,6 +446,7 @@ impl Pipelines {
                 globals: &globals_layout,
                 tile: &tile_layout,
                 shadow: &shadow_layout,
+                shadows: graphics.shadows,
             },
         );
         Pipelines {

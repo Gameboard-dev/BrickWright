@@ -633,8 +633,6 @@ impl Renderer {
         globals[56] = self.grid;
         // The scene's own size: the picture's, or smaller in software.
         let inner = shrunk(size, self.graphics.shrink);
-        // Whether the shadow map is read: none is drawn without shadows.
-        globals[59] = self.graphics.shadows as u32 as f32;
         (globals[57], globals[58]) = (inner.0 as f32, inner.1 as f32);
         // The share of the minute the moving looks repeat in.
         globals[60] = self.time.rem_euclid(MOVES_EVERY) / MOVES_EVERY;

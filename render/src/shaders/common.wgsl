@@ -13,7 +13,6 @@ struct Globals {
     eye: vec4<f32>,
     // x: the size of the ground's grid cells in microbricks, 0 for no grid.
     // yz: the size of the scene in pixels.
-    // w: 1 where bricks cast shadows, 0 where no shadow map is drawn.
     grid: vec4<f32>,
     // x: the time in seconds, which moves a hologram's stripes; fixed in
     // pictures drawn with no window, so that they are the same each time.
@@ -24,10 +23,19 @@ struct Globals {
 @group(2) @binding(0) var shadow_map: texture_depth_2d;
 @group(2) @binding(1) var shadow_sampler: sampler_comparison;
 
+// Whether bricks cast shadows: whether a shadow map is drawn to read. It is
+// fixed when the pipelines are made, which they are again when the setting
+// changes, so that with no shadows the read is not in the compiled shader
+// at all. Windows' software renderer, WARP, makes the read with the branch
+// round it skipped or not: a uniform flag in the frame's globals left the
+// ground's read in, at 120 ms a frame at 1600 by 900 (see `docs/renderer.md`).
+// https://www.w3.org/TR/WGSL/#override-decls
+override shadows: bool;
+
 // How much of the sun reaches a point: 1 in the open, 0 in shadow, between
 // at a shadow's edge (the sampler compares four texels and blends).
 fn sunlight(at: vec3<f32>, normal: vec3<f32>) -> f32 {
-    if globals.grid.w < 0.5 {
+    if !shadows {
         return 1.0;
     }
     // Stepping off the face along its normal keeps a face from shadowing
