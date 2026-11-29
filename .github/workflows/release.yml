@@ -64,7 +64,7 @@ jobs:
       # The C runtime is linked in (.cargo/config.toml): no Visual C++
       # runtime is needed to run it.
       - name: Build
-        run: cargo build --profile dist -p brickwright-app
+        run: cargo build --locked --profile dist -p brickwright-app
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: notices
@@ -99,7 +99,7 @@ jobs:
       - name: libdbus
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
       - name: Build
-        run: cargo build --profile dist -p brickwright-app
+        run: cargo build --locked --profile dist -p brickwright-app
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: notices
@@ -164,8 +164,8 @@ jobs:
       # 11, is set in .cargo/config.toml.
       - name: Build
         run: |
-          cargo build --profile dist -p brickwright-app --target aarch64-apple-darwin
-          cargo build --profile dist -p brickwright-app --target x86_64-apple-darwin
+          cargo build --locked --profile dist -p brickwright-app --target aarch64-apple-darwin
+          cargo build --locked --profile dist -p brickwright-app --target x86_64-apple-darwin
           lipo -create -output brickwright \
             target/aarch64-apple-darwin/dist/brickwright \
             target/x86_64-apple-darwin/dist/brickwright

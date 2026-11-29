@@ -96,7 +96,7 @@ oxipng -o max --strip safe docs/images/*.png
 
 ## Pull requests
 
-A change made with an AI agent, such as Claude Code, is welcome on the same terms as any other. [CLAUDE.md](CLAUDE.md) is written for the agent: it says how to run the editor and check a change, and which of these rules agents most often miss.
+A change made with an AI agent, such as Claude Code, is welcome on the same terms as any other. [AGENTS.md](AGENTS.md) is written for the agent: it says how to run the editor and check a change, and which of these rules agents most often miss.
 
 Keep a pull request to one change, and say what it changes and how you tested it. For a change to what is drawn, add a picture from before and one from after. The checks run by themselves on Windows, Linux and macOS, and a pull request is merged only once they pass. The first pull request of someone new waits for a maintainer to approve the run, as GitHub does for every public repository.
 

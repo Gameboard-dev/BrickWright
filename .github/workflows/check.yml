@@ -54,9 +54,9 @@ jobs:
 
       # The program as users get it: no code for development in it.
       - name: Release build
-        run: cargo build --release -p brickwright-app
+        run: cargo build --locked --release -p brickwright-app
 
       # Every test, the development parts' too, with overflow checks and
       # debug assertions on, at release speed.
       - name: Tests
-        run: cargo test --profile checked --workspace --features dev
+        run: cargo test --locked --profile checked --workspace --features dev
