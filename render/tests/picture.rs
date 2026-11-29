@@ -129,6 +129,7 @@ fn the_ground_after_a_brick_is_shadowed_only_in_its_shadow() {
             shadows,
             soft_shadows: false,
             occlusion: false,
+            sheen: false,
         };
         let mut renderer = Renderer::with(&gpu, Offscreen::FORMAT, graphics);
         renderer.set_bricks(&gpu, 0, &[slab], &seen(&[slab]), Mat4::IDENTITY);

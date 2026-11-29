@@ -1,13 +1,14 @@
 //! How the picture is drawn: what the editor's Graphics menu chooses among,
 //! within what the card can do.
 //!
-//! Five things can be chosen. How many samples a pixel has, which smooths
+//! Six things can be chosen. How many samples a pixel has, which smooths
 //! the edges of bricks: more costs a graphics card little and a processor a
 //! great deal. How many times smaller each way than the picture the scene
 //! is drawn and then stretched over it: a quarter of the pixels is a
 //! quarter of the work for a processor, at the cost of a coarser picture.
-//! Whether bricks cast shadows, and whether those shadows are soft. And
-//! whether corners are darkened by ambient occlusion.
+//! Whether bricks cast shadows, and whether those shadows are soft. Whether
+//! corners are darkened by ambient occlusion. And whether plastic has its
+//! sheen.
 //!
 //! What the card can do is found when it is opened ([`Allowed::of`]): the
 //! sample counts it can draw into the picture's format and the depth's,
@@ -37,6 +38,9 @@ pub struct Graphics {
     /// Whether the light from round the build is darkened where surfaces
     /// meet, in corners and under overhangs (see `occlusion.rs`).
     pub occlusion: bool,
+    /// Whether plastic reflects a little light, as real plastic does (see
+    /// `plastic` in `shaders/materials.wgsl`); without it, it is lit matt.
+    pub sheen: bool,
 }
 
 /// The most times smaller each way the scene may be drawn: a sixteenth of
@@ -81,8 +85,8 @@ impl Allowed {
     /// on Windows' software renderer takes 11 ms a frame at 1600 by 900,
     /// where four took 50. Drawing the scene half as large each way would
     /// save another 6 ms, too little for how much coarser it looks. Soft
-    /// shadows and ambient occlusion on a graphics card, and not on the
-    /// processor, where each costs every pixel time.
+    /// shadows, ambient occlusion and plastic's sheen on a graphics card,
+    /// and not on the processor, where each costs every pixel time.
     pub fn best(&self) -> Graphics {
         let most = match (self.software, self.discrete) {
             (true, _) => 1,
@@ -97,6 +101,7 @@ impl Allowed {
             shadows: self.shadows,
             soft_shadows: self.shadows && card,
             occlusion: card,
+            sheen: card,
         }
     }
 
@@ -111,6 +116,7 @@ impl Allowed {
             shadows: asked.shadows && self.shadows,
             soft_shadows: asked.soft_shadows && asked.shadows && self.shadows,
             occlusion: asked.occlusion,
+            sheen: asked.sheen,
         }
     }
 }
@@ -120,7 +126,7 @@ mod tests {
     use super::*;
 
     fn graphics(samples: u32, shrink: u32, shadows: bool) -> Graphics {
-        Graphics { samples, shrink, shadows, soft_shadows: shadows, occlusion: true }
+        Graphics { samples, shrink, shadows, soft_shadows: shadows, occlusion: true, sheen: true }
     }
 
     #[test]
@@ -140,12 +146,14 @@ mod tests {
         let asked = Graphics { shadows: false, ..graphics(4, 1, true) };
         assert!(!card.hold(asked).soft_shadows);
         // Windows' software renderer: no samples to spare, shadows not
-        // right, and neither soft shadows nor occlusion unless asked for.
+        // right, and neither soft shadows, occlusion nor sheen unless asked
+        // for.
         let warp = Allowed { samples: vec![1, 4], shadows: false, software: true, discrete: false };
-        let plain = Graphics { occlusion: false, ..graphics(1, 1, false) };
+        let plain = Graphics { occlusion: false, sheen: false, ..graphics(1, 1, false) };
         assert_eq!(warp.best(), plain);
         assert!(!warp.hold(graphics(4, 1, true)).shadows);
         assert!(!warp.hold(graphics(4, 1, true)).soft_shadows);
         assert!(warp.hold(graphics(4, 1, true)).occlusion, "asked for, it is drawn");
+        assert!(warp.hold(graphics(4, 1, true)).sheen, "asked for, it is drawn");
     }
 }

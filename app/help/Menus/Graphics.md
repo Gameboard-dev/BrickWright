@@ -30,6 +30,12 @@ Darkens the light from the sky where surfaces meet: in inside corners, under ove
 
 On a graphics card it adds about 1.4 ms to a frame of a landscape of 1.6 million bricks, and 0.3 ms to a small build. On a computer that draws on its processor it adds about 60 ms to a frame or more, so it is off there unless you tick it.
 
+## Plastic sheen
+
+Lets plastic reflect a little light, as real plastic does: a soft highlight where the sun glances off it, and a faint reflection of the sky toward its edges, which grows stronger as a face turns away from you. The colour of each brick stays true. Unticked, plastic is lit flat, with no highlight.
+
+On a graphics card it costs no time that could be measured. On a computer that draws on its processor it made a cube filling the view take 17 ms a frame where it took 11, so it is off there unless you tick it.
+
 ## Wait for the screen
 
 Draws a frame only when the screen shows one, which saves power and stops tearing. Unticked, frames are drawn as fast as they can be.
@@ -44,7 +50,7 @@ The button at the foot of the menu sets each setting to what suits this computer
 
 - **Drawing on the processor:** No smoothing, so that drawing keeps up.
 
-In every case the view is drawn at full size, frames wait for the screen, and shadows are on wherever they come out right. Soft shadows and ambient occlusion are on with a graphics card, and off when drawing on the processor.
+In every case the view is drawn at full size, frames wait for the screen, and shadows are on wherever they come out right. Soft shadows, ambient occlusion and plastic sheen are on with a graphics card, and off when drawing on the processor.
 
 ## Resting in the background
 

@@ -36,9 +36,10 @@ struct Globals {
 // https://www.w3.org/TR/WGSL/#override-decls
 override shadows: bool;
 // Whether plastic shows its sheen, the light its surface reflects (see
-// `plastic` in `materials.wgsl`). Off on the software renderers, where it
-// made a frame of a plastic cube filling the view 6 ms longer on WARP,
-// 17 ms where it took 11; there plastic is lit as a matt surface.
+// `plastic` in `materials.wgsl`), a Graphics setting. Off by default on the
+// software renderers, where it made a frame of a plastic cube filling the
+// view 6 ms longer on WARP, 17 ms where it took 11; off, plastic is lit as
+// a matt surface.
 override sheen: bool;
 // Whether the light from round the build is lowered where surfaces meet,
 // by the ambient occlusion drawn before the picture (see `occlusion.rs`).

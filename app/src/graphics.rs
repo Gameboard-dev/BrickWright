@@ -63,7 +63,7 @@ struct Row {
 }
 
 /// The settings, in the order of the menu.
-const ROWS: [Row; 6] = [
+const ROWS: [Row; 7] = [
     Row {
         key: "samples",
         kind: Kind::Number(|allowed| allowed.samples.clone()),
@@ -94,6 +94,12 @@ const ROWS: [Row; 6] = [
         kind: Kind::Switch(|_, _| true),
         get: |choice| choice.graphics.occlusion as u32,
         set: |choice, on| choice.graphics.occlusion = on != 0,
+    },
+    Row {
+        key: "sheen",
+        kind: Kind::Switch(|_, _| true),
+        get: |choice| choice.graphics.sheen as u32,
+        set: |choice, on| choice.graphics.sheen = on != 0,
     },
     Row {
         key: "vsync",
@@ -298,7 +304,7 @@ mod tests {
     fn a_kept_choice_is_held_to_the_card_and_a_hostile_file_is_refused() {
         let mut menu = GraphicsMenu::new(card());
         let file = r#"{"samples": 8, "shrink": 3, "shadows": false, "soft_shadows": true,
-            "occlusion": false, "vsync": false}"#;
+            "occlusion": false, "sheen": false, "vsync": false}"#;
         menu.take(file).unwrap();
         // Soft shadows asked for without shadows are not drawn.
         let held = Graphics {
@@ -307,6 +313,7 @@ mod tests {
             shadows: false,
             soft_shadows: false,
             occlusion: false,
+            sheen: false,
         };
         assert_eq!(menu.chosen, held);
         assert!(!menu.vsync);
