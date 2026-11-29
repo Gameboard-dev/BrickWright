@@ -232,7 +232,9 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
                 options.port = number(&text, "--port", 0.0, 65535.0)? as u16;
             }
             "--replace" => options.replace = true,
-            "--save-world" => options.save_world = Some(value(text::words!("launch", "world_value"))?),
+            "--save-world" => {
+                options.save_world = Some(value(text::words!("launch", "world_value"))?)
+            }
             "--scene" => {
                 let text = value(text::words!("launch", "scene_value"))?;
                 let parts: Vec<&str> = text.split(':').collect();
@@ -257,11 +259,14 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
                 let text = value(text::words!("launch", "bench_value"))?;
                 options.dev.bench = Some(number(&text, "--bench", 1.0, 1e6)? as u32);
             }
-            "--screenshot" => options.screenshot = Some(value(text::words!("launch", "screenshot_value"))?.into()),
+            "--screenshot" => {
+                options.screenshot = Some(value(text::words!("launch", "screenshot_value"))?.into())
+            }
             "--size" => {
                 let text = value(text::words!("launch", "size_value"))?;
-                let (w, h) =
-                    text.split_once('x').ok_or_else(|| text::words!("launch", "size", text = text))?;
+                let (w, h) = text
+                    .split_once('x')
+                    .ok_or_else(|| text::words!("launch", "size", text = text))?;
                 let side = |text| number(text, "--size", 16.0, 8192.0).map(|n| n as u32);
                 options.size = (side(w)?, side(h)?);
             }

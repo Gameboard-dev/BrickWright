@@ -89,13 +89,25 @@ const BELOW_TOOLS: f32 = 86.0;
 /// A length of time in words, from seconds: hours, minutes and seconds,
 /// each only if it is not nothing. "5 secs", "2 mins, 5 secs", "1 hr".
 pub fn span(seconds: u64) -> String {
-    let parts = [(seconds / 3600, "hr"), (seconds / 60 % 60, "min"), (seconds % 60, "sec")];
-    let said = |(count, unit): &(u64, &str)| {
-        format!("{count} {unit}{}", if *count == 1 { "" } else { "s" })
-    };
-    let shown: Vec<String> = parts.iter().filter(|part| part.0 > 0).map(said).collect();
+    use crate::text::words;
+    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+    let parts = [
+        (hours, words!("panel", "hour", count = hours), words!("panel", "hours", count = hours)),
+        (
+            minutes,
+            words!("panel", "minute", count = minutes),
+            words!("panel", "minutes", count = minutes),
+        ),
+        (
+            seconds,
+            words!("panel", "second", count = seconds),
+            words!("panel", "seconds", count = seconds),
+        ),
+    ];
+    let said = |(count, one, many): (u64, String, String)| if count == 1 { one } else { many };
+    let shown: Vec<String> = parts.into_iter().filter(|part| part.0 > 0).map(said).collect();
     match shown.is_empty() {
-        true => "0 secs".into(),
+        true => words!("panel", "seconds", count = 0),
         false => shown.join(", "),
     }
 }
@@ -106,12 +118,18 @@ mod tests {
 
     #[test]
     fn a_span_names_only_the_units_it_has() {
-        assert_eq!(span(5), "5 secs");
-        assert_eq!(span(1), "1 sec");
-        assert_eq!(span(125), "2 mins, 5 secs");
-        assert_eq!(span(3600), "1 hr");
-        assert_eq!(span(2 * 3600 + 61), "2 hrs, 1 min, 1 sec");
-        assert_eq!(span(0), "0 secs");
+        use crate::text::words;
+        assert_eq!(span(5), words!("panel", "seconds", count = 5));
+        assert_eq!(span(1), words!("panel", "second", count = 1));
+        let (two, five) =
+            (words!("panel", "minutes", count = 2), words!("panel", "seconds", count = 5));
+        assert_eq!(span(125), format!("{two}, {five}"));
+        assert_eq!(span(3600), words!("panel", "hour", count = 1));
+        let (hours, one) =
+            (words!("panel", "hours", count = 2), words!("panel", "minute", count = 1));
+        let second = words!("panel", "second", count = 1);
+        assert_eq!(span(2 * 3600 + 61), format!("{hours}, {one}, {second}"));
+        assert_eq!(span(0), words!("panel", "seconds", count = 0));
     }
 
     #[test]

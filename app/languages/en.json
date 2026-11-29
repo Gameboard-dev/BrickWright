@@ -2353,6 +2353,20 @@
     "slice_middle": "to the middle of the form",
     "slice_parts": "to {parts} equal parts of the form",
     "slice_microbricks": "to whole microbricks",
+    "shrink_part": "1/{n} each way",
+    "count_line": "{bricks} bricks, {faces} faces, {ms} ms a frame",
+    "not_done": "Not done: {why}",
+    "opened_forms": "Opened {name}: {forms} forms.",
+    "opened_bricks": "Opened {name}: {bricks} bricks. It was not made here, so they are bricks and not forms.",
+    "saving": "Saving the world {name}",
+    "opening": "Opening {name}",
+    "samples": "{n} samples",
+    "hour": "{count} hr",
+    "hours": "{count} hrs",
+    "minute": "{count} min",
+    "minutes": "{count} mins",
+    "second": "{count} sec",
+    "seconds": "{count} secs",
     "slice_colour_0": "red",
     "slice_colour_1": "green",
     "slice_colour_2": "blue",
@@ -2573,7 +2587,9 @@
     "colour": "colour should be written as #rrggbb or #rrggbbaa.",
     "material": "material should be one of these numbers: {materials}.",
     "quarter": "quarter should be a whole number from 0 to 23; 16 is not turned.",
-    "flip": "flip should be three of true and false: for x, y and z."
+    "flip": "flip should be three of true and false: for x, y and z.",
+    "no_store": "the system's store for secrets could not be used ({why})",
+    "no_random": "the system gave no random bytes for a secret ({why})"
   },
   "run": {
     "no_window_system": "the window system could not be started ({why}).",
@@ -2624,7 +2640,14 @@
     "flag": "0 or 1",
     "wrong_value": "--scene {key}: {text} is not a value for {setting}. Give {allowed}. Write it like {example}.",
     "dev_only": "{arg} is for developing Brickwright and is left out of this build. A build made with `cargo run --release --features dev` takes it; see docs/usage.md.",
-    "number": "{arg} {text}: give a number from {least} to {most}."
+    "number": "{arg} {text}: give a number from {least} to {most}.",
+    "scene_unopened": "the scene {file} could not be opened: {why}. Give --scene a form's name, such as cube, or the path of a raw brick file.",
+    "scene_unopened_dev": "the scene {file} could not be opened: {why}. Give --scene a form's name, such as cube, the path of a raw brick file, or \"synthetic\".",
+    "large_scene": "it is {length} bytes, more than the {most} allowed",
+    "raw_header": "it does not start with the raw brick header BWRAW1",
+    "raw_many": "it claims {count} bricks, more than the {most} allowed",
+    "raw_length": "it claims {count} bricks but holds {bytes} bytes of them, not {wanted}",
+    "raw_brick": "brick {index} has an unknown shape, an empty box or a place out of range"
   },
   "saves": {
     "whole": "a whole number from {min} to {max}",
@@ -2657,6 +2680,32 @@
     "empty_grid": "its grid {id} has no form on it",
     "not_object": "{what} is not an object",
     "unknown_key": "{what} has a key \"{key}\" that is not known ({allowed})"
+  },
+  "pack": {
+    "error": "error: {why}",
+    "not_cargo": "run this with cargo: cargo run --release -p brickwright-pack",
+    "no_cargo_home": "cargo's home folder is not known. Set CARGO_HOME to it.",
+    "no_wasm_bindgen": "{file} was not found. Install it once with: cargo install wasm-bindgen-cli --version 0.2.129 (the version pinned in app/Cargo.toml).",
+    "unread": "{file} could not be read ({why}).",
+    "no_tag": "app/web/index.html no longer has the tag {tag}, which this program replaces.",
+    "unwritten": "{file} could not be written ({why}).",
+    "page": "page: {file} ({bytes} bytes). Open it in Chrome or Edge.",
+    "unstarted": "{program} could not be started ({why}).",
+    "failed": "{program} failed ({status}). Its own messages are above."
+  },
+  "files": {
+    "large": "it is more than {most} bytes",
+    "not_json": "it is not JSON ({why})",
+    "not_object": "it is not an object",
+    "the_file": "the file",
+    "not_a_key": "its {row} should be a key such as \"{usual}\"",
+    "one_key_twice": "it gives one key to two controls",
+    "controls_unwritten": "the controls file {file} could not be written ({why}), so changed controls last only until the program closes. Check that the folder can be written to.",
+    "controls_unused": "the controls file {file} was not used: {why}. The usual controls are in use; change one in the Controls menu to write the file again.",
+    "wrong_kind": "{key} is not of its kind",
+    "not_graphics": "{key} is not a graphics setting",
+    "graphics_unused": "the graphics file {file} was not used: {why}. What is best for this computer is in use; change a setting in the Graphics menu to write the file again.",
+    "graphics_unwritten": "the graphics file {file} could not be written ({why}), so the graphics settings last only until the program closes. Check that the folder can be written to."
   },
   "export": {
     "no_home": "the folder for the prefab file is not known: the system names no home folder.",

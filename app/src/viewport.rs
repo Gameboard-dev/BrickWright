@@ -43,14 +43,14 @@ use crate::editor::{Command, Editor};
 use crate::fly::Fly;
 use crate::panel::Panel;
 use crate::slice::{Slicing, Step};
-use crate::stage::{CARRIED, Hit, Stage};
-use crate::turning::{FACES, HOLD, about_upright, along, face_at, standing, up_of};
+use crate::stage::{Hit, Stage, CARRIED};
+use crate::turning::{about_upright, along, face_at, standing, up_of, FACES, HOLD};
 use crate::view::View;
-use brickwright_core::document::{Document, Grid, Placed, UPRIGHT, kept};
+use brickwright_core::document::{kept, Document, Grid, Placed, UPRIGHT};
 use brickwright_core::form::{Form, Handle, Kind};
 use brickwright_core::overlap::raised;
 use brickwright_render::glam::{Quat, Vec2, Vec3};
-use brickwright_render::{Mark, ball, line};
+use brickwright_render::{ball, line, Mark};
 
 /// How near a press must be to a dot, an arrow or a ring to take hold of
 /// it, in points.
@@ -1185,7 +1185,9 @@ impl Viewport {
                     #[cfg(not(target_arch = "wasm32"))]
                     if !editor.chosen().is_empty() {
                         let copied = crate::export::clipboard::copy(&editor.build_chosen());
-                        panel.notices.result(copied.map_err(|why| format!("Not done: {why}")));
+                        let refused =
+                            |why: String| crate::text::words!("panel", "not_done", why = why);
+                        panel.notices.result(copied.map_err(refused));
                     }
                     continue;
                 }

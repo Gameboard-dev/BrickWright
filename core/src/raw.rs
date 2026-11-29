@@ -23,29 +23,40 @@ pub fn encode(bricks: &[Brick]) -> Vec<u8> {
     out
 }
 
-/// Reads a raw brick file, or says in words why it is not one.
-pub fn decode(bytes: &[u8]) -> Result<Vec<Brick>, String> {
+/// Why bytes are not a raw brick file. The program says it in words; this
+/// crate has none of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RawError {
+    /// It does not start with [`MAGIC`].
+    Header,
+    /// It claims `count` bricks, more than [`MOST`].
+    TooMany { count: usize },
+    /// It claims `count` bricks, but holds `bytes` bytes of them where
+    /// that many take `wanted`.
+    Length { count: usize, bytes: usize, wanted: usize },
+    /// The brick at `index` has an unknown shape, an empty box or a place
+    /// out of range.
+    Brick { index: usize },
+}
+
+/// Reads a raw brick file, or says why it is not one.
+pub fn decode(bytes: &[u8]) -> Result<Vec<Brick>, RawError> {
     if bytes.len() < HEADER || &bytes[..8] != MAGIC {
-        return Err("it does not start with the raw brick header BWRAW1".into());
+        return Err(RawError::Header);
     }
     let count = u32::from_le_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]) as usize;
     let body = &bytes[HEADER..];
     if count > MOST {
-        return Err(format!("it claims {count} bricks, more than the {MOST} allowed"));
+        return Err(RawError::TooMany { count });
     }
     if body.len() != count * Brick::BYTES {
-        return Err(format!(
-            "it claims {count} bricks but holds {} bytes of them, not {}",
-            body.len(),
-            count * Brick::BYTES
-        ));
+        return Err(RawError::Length { count, bytes: body.len(), wanted: count * Brick::BYTES });
     }
     body.chunks_exact(Brick::BYTES)
         .enumerate()
-        .map(|(i, b)| {
-            Brick::from_bytes(b.try_into().expect("chunks are one brick long")).ok_or_else(|| {
-                format!("brick {i} has an unknown shape, an empty box or a place out of range")
-            })
+        .map(|(index, b)| {
+            Brick::from_bytes(b.try_into().expect("chunks are one brick long"))
+                .ok_or(RawError::Brick { index })
         })
         .collect()
 }
@@ -73,7 +84,7 @@ mod tests {
     }
 
     #[test]
-    fn damaged_files_are_refused_in_words() {
+    fn damaged_files_are_refused_with_what_is_wrong() {
         let good = encode(&bricks());
         let mut wrong_magic = good.clone();
         wrong_magic[0] = b'X';
@@ -81,8 +92,17 @@ mod tests {
         huge[8..12].copy_from_slice(&u32::MAX.to_le_bytes());
         let mut bad_shape = good.clone();
         bad_shape[HEADER + 18] = 0x01;
-        for bad in [&good[..5], &good[..good.len() - 1], &wrong_magic, &huge, &bad_shape] {
-            assert!(decode(bad).is_err());
+        let short =
+            RawError::Length { count: 5, bytes: 5 * Brick::BYTES - 1, wanted: 5 * Brick::BYTES };
+        let refused = [
+            (&good[..5], RawError::Header),
+            (&good[..good.len() - 1], short),
+            (&wrong_magic[..], RawError::Header),
+            (&huge[..], RawError::TooMany { count: u32::MAX as usize }),
+            (&bad_shape[..], RawError::Brick { index: 0 }),
+        ];
+        for (bad, why) in refused {
+            assert_eq!(decode(bad), Err(why));
         }
     }
 }

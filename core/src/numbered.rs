@@ -253,7 +253,7 @@ pub fn bricks(
                 // A hollow with no brick's shape is flat: it takes nothing.
                 let brick = match shape(hollow) {
                     Some(_) => {
-                        debug_assert_eq!(outer, CUBE, "the wall is too thin for the cuts");
+                        debug_assert_eq!(outer, CUBE, "the wall is thinner than the cuts");
                         rest(hollow)
                     }
                     None => Some(outer),

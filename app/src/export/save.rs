@@ -156,9 +156,8 @@ pub fn save(
     // The game's bricks are made; the entries and the file are to come,
     // and the file is most of the work.
     progress.set(0.2);
-    std::fs::create_dir_all(folder).map_err(|e| {
-        words!("export", "folder_failed", folder = folder.display(), why = e)
-    })?;
+    std::fs::create_dir_all(folder)
+        .map_err(|e| words!("export", "folder_failed", folder = folder.display(), why = e))?;
     // Written under a name the game does not list, then moved into place.
     // Writing into the world's own file would add a revision to the world
     // that is there, not replace it.

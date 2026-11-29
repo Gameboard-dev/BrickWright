@@ -335,7 +335,9 @@ impl Panel {
             }
         });
         ui.heading("Brickwright");
-        ui.label(format!("{} bricks, {} faces, {frame_ms:.1} ms a frame", counts.0, counts.1))
+        let ms = format!("{frame_ms:.1}");
+        let (bricks, faces) = counts;
+        ui.label(text::words!("panel", "count_line", bricks = bricks, faces = faces, ms = ms))
             .tip(text::panel("counts"));
         ui.separator();
 
@@ -835,7 +837,7 @@ impl Panel {
     pub fn open(&mut self, path: &std::path::Path) {
         let (path, name) =
             (path.to_owned(), path.file_name().unwrap_or_default().to_string_lossy().into_owned());
-        self.start(format!("Opening {name}"), move |progress| {
+        self.start(text::words!("panel", "opening", name = name), move |progress| {
             Worked::Opened(name, crate::export::open::file(&path, progress))
         });
     }
@@ -861,19 +863,21 @@ impl Panel {
     fn finish(&mut self, editor: &mut Editor, worked: Worked) {
         let (name, opened) = match worked {
             Worked::Said(said) => return self.notices.done(said),
-            Worked::Opened(_, Err(why)) => return self.notices.refused(format!("Not done: {why}")),
+            Worked::Opened(_, Err(why)) => {
+                return self.notices.refused(text::words!("panel", "not_done", why = why))
+            }
             Worked::Opened(name, Ok(opened)) => (name, opened),
         };
         let said = match opened.document {
             Some(document) => {
                 let forms = document.forms().len();
                 self.apply(editor, Command::Insert(document), true);
-                format!("Opened {name}: {forms} forms.")
+                text::words!("panel", "opened_forms", name = name, forms = forms)
             }
             None => {
                 let bricks = opened.bricks.len();
                 editor.backdrop.extend(opened.bricks);
-                format!("Opened {name}: {bricks} bricks. It was not made here, so they are bricks and not forms.")
+                text::words!("panel", "opened_bricks", name = name, bricks = bricks)
             }
         };
         self.notices.done(said);
@@ -886,8 +890,9 @@ impl Panel {
     #[cfg(not(target_arch = "wasm32"))]
     fn files(&mut self, ui: &mut egui::Ui, editor: &mut Editor) {
         use crate::export;
-        let said =
-            |done: Result<String, String>| done.unwrap_or_else(|why| format!("Not done: {why}"));
+        let said = |done: Result<String, String>| {
+            done.unwrap_or_else(|why| text::words!("panel", "not_done", why = why))
+        };
         ui.horizontal(|ui| {
             ui.strong("To Brickadia").tip(text::panel("to_brickadia"));
             ui::info(ui, "Editor/To Brickadia", None);
@@ -903,7 +908,7 @@ impl Panel {
         });
         if ui.button("Save as World").tip(text::panel("world")).clicked() {
             let (build, name, replace) = (editor.build(), self.world_name.clone(), self.replace);
-            self.start(format!("Saving the world {name}"), move |progress| {
+            self.start(text::words!("panel", "saving", name = name), move |progress| {
                 let folder = export::save::folder();
                 Worked::Said(said(folder.and_then(|folder| {
                     export::save::save(&build, &folder, &name, replace, progress)

@@ -193,8 +193,8 @@ impl Previews {
                         (Kind::Choice(_), None) => None,
                         _ => value.as_i64().filter(|value| setting.kind.clamp(*value) == *value),
                     };
-                    let value = value
-                        .ok_or_else(|| words!("previews", "value", key = key, name = name))?;
+                    let value =
+                        value.ok_or_else(|| words!("previews", "value", key = key, name = name))?;
                     settings.push((at, value));
                 }
             }

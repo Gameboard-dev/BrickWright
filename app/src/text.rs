@@ -194,8 +194,16 @@ mod tests {
 
     /// The `{name}`s in some words.
     fn placeholders(words: &str) -> std::collections::BTreeSet<&str> {
-        let named = |name: &&str| !name.is_empty() && name.bytes().all(|b| b == b'_' || b.is_ascii_alphanumeric());
-        words.split('{').skip(1).filter_map(|part| part.split_once('}')).map(|(name, _)| name).filter(named).collect()
+        let named = |name: &&str| {
+            !name.is_empty() && name.bytes().all(|b| b == b'_' || b.is_ascii_alphanumeric())
+        };
+        words
+            .split('{')
+            .skip(1)
+            .filter_map(|part| part.split_once('}'))
+            .map(|(name, _)| name)
+            .filter(named)
+            .collect()
     }
 
     /// The arguments of a macro or function call, from just after its
@@ -255,26 +263,38 @@ mod tests {
                 let parts = arguments(&code[at + "words!(".len()..]);
                 // A key worked out as the program runs is not checked, nor
                 // is this test's own search for the macro.
-                let (Some(section), Some(key)) =
-                    (parts.first().and_then(|p| unquoted(p)), parts.get(1).and_then(|p| unquoted(p)))
-                else {
+                let (Some(section), Some(key)) = (
+                    parts.first().and_then(|p| unquoted(p)),
+                    parts.get(1).and_then(|p| unquoted(p)),
+                ) else {
                     continue;
                 };
                 let words = found(&[&section, &key]);
-                let words = words.unwrap_or_else(|| panic!("{file}: {section}.{key} is not in en.json"));
+                let words =
+                    words.unwrap_or_else(|| panic!("{file}: {section}.{key} is not in en.json"));
                 let given: std::collections::BTreeSet<&str> =
                     parts[2..].iter().map(|part| part.split('=').next().unwrap().trim()).collect();
                 assert_eq!(placeholders(&words), given, "{file}: {section}.{key}");
                 checked += 1;
             }
-            let plain = [("console", "console"), ("panel", "panel"), ("mcp", "mcp"), ("turning", "turning"), ("notice", "notices")];
+            let plain = [
+                ("console", "console"),
+                ("panel", "panel"),
+                ("mcp", "mcp"),
+                ("turning", "turning"),
+                ("notice", "notices"),
+            ];
             for (function, section) in plain {
                 let call = format!("text::{function}(\"");
                 for (at, _) in code.match_indices(&call) {
                     let key = code[at + call.len()..].split('"').next().unwrap();
                     let words = found(&[section, key]);
-                    let words = words.unwrap_or_else(|| panic!("{file}: {section}.{key} is not in en.json"));
-                    assert!(placeholders(&words).is_empty(), "{file}: {section}.{key} has values to put in");
+                    let words = words
+                        .unwrap_or_else(|| panic!("{file}: {section}.{key} is not in en.json"));
+                    assert!(
+                        placeholders(&words).is_empty(),
+                        "{file}: {section}.{key} has values to put in"
+                    );
                     checked += 1;
                 }
             }

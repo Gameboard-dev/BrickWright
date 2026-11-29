@@ -207,4 +207,3 @@ pub(crate) fn instance(backends: wgpu::Backends) -> wgpu::Instance {
     descriptor.backends = backends;
     wgpu::Instance::new(descriptor)
 }
-

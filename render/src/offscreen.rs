@@ -69,9 +69,7 @@ impl Offscreen {
         );
         gpu.queue.submit([encoder.finish()]);
         buffer.map_async(wgpu::MapMode::Read, .., |_| ());
-        gpu.device
-            .poll(wgpu::PollType::wait_indefinitely())
-            .map_err(ReadError::Unfinished)?;
+        gpu.device.poll(wgpu::PollType::wait_indefinitely()).map_err(ReadError::Unfinished)?;
         let data = buffer.get_mapped_range(..).map_err(ReadError::Unmapped)?;
         let rows = data.chunks(stride as usize).map(|row| &row[..4 * width as usize]);
         let mut pixels: Vec<u8> = rows.flatten().copied().collect();

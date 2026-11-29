@@ -59,7 +59,11 @@ impl GraphicsMenu {
         };
         if let Some(text) = crate::places::read_kept(&file, MOST_BYTES) {
             if let Err(why) = text.and_then(|text| menu.take(&text)) {
-                crate::log("warn", &format!("the graphics file {} was not used: {why}. What is best for this computer is in use; change a setting in the Graphics menu to write the file again.", file.display()));
+                let file = file.display();
+                crate::log(
+                    "warn",
+                    &text::words!("files", "graphics_unused", file = file, why = why),
+                );
             }
         }
         menu.file = Some(file);
@@ -70,19 +74,19 @@ impl GraphicsMenu {
     /// keys, each of its own type, any of them left out.
     fn take(&mut self, text: &str) -> Result<(), String> {
         let value: Value =
-            serde_json::from_str(text).map_err(|e| format!("it is not JSON ({e})"))?;
-        let object = value.as_object().ok_or("it is not an object")?;
+            serde_json::from_str(text).map_err(|e| text::words!("files", "not_json", why = e))?;
+        let object = value.as_object().ok_or_else(|| text::words!("files", "not_object"))?;
         let mut asked = self.chosen;
         let mut vsync = self.vsync;
         for (key, value) in object {
             let whole = || value.as_u64().filter(|n| *n <= 64).map(|n| n as u32);
-            let wrong = || format!("{key} is not of its kind");
+            let wrong = || text::words!("files", "wrong_kind", key = key);
             match key.as_str() {
                 "samples" => asked.samples = whole().ok_or_else(wrong)?,
                 "shrink" => asked.shrink = whole().ok_or_else(wrong)?,
                 "shadows" => asked.shadows = value.as_bool().ok_or_else(wrong)?,
                 "vsync" => vsync = value.as_bool().ok_or_else(wrong)?,
-                other => return Err(format!("{other} is not a graphics setting")),
+                other => return Err(text::words!("files", "not_graphics", key = other)),
             }
         }
         (self.chosen, self.vsync) = (self.allowed.hold(asked), vsync);
@@ -112,7 +116,7 @@ impl GraphicsMenu {
                 |ui| {
                     let named = |n: u32| match n {
                         1 => text::graphics("samples", "off"),
-                        n => format!("{n} samples"),
+                        n => text::words!("panel", "samples", n = n),
                     };
                     egui::ComboBox::from_id_salt("samples")
                         .selected_text(named(asked.samples))
@@ -130,7 +134,7 @@ impl GraphicsMenu {
                 |ui| {
                     let named = |n: u32| match n {
                         1 => text::graphics("shrink", "full"),
-                        n => format!("1/{n} each way"),
+                        n => text::words!("panel", "shrink_part", n = n),
                     };
                     egui::ComboBox::from_id_salt("shrink")
                         .selected_text(named(asked.shrink))
@@ -183,7 +187,11 @@ impl GraphicsMenu {
         if let Some(file) = &self.file {
             let text = serde_json::to_string_pretty(&self.to_json()).expect("settings are JSON");
             if let Err(e) = crate::places::write_kept(file, &text) {
-                crate::log("warn", &format!("the graphics file {} could not be written ({e}), so the graphics settings last only until the program closes. Check that the folder can be written to.", file.display()));
+                let file = file.display();
+                crate::log(
+                    "warn",
+                    &text::words!("files", "graphics_unwritten", file = file, why = e),
+                );
             }
         }
     }

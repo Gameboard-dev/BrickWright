@@ -444,19 +444,14 @@ fn grid_id(value: &Value) -> Result<u32, String> {
 /// The commands that set a form's settings, colour and orientation from a
 /// call's arguments. Every value is checked here, before any command is made.
 fn changes(editor: &Editor, id: u32, arguments: &Value) -> Result<Vec<Command>, String> {
-    let form = editor
-        .document
-        .get(id)
-        .ok_or_else(|| text::words!("mcp", "no_form", id = id))?
-        .form;
+    let form = editor.document.get(id).ok_or_else(|| text::words!("mcp", "no_form", id = id))?.form;
     let mut commands = Vec::new();
     if let Some(settings) = arguments.get("settings") {
         // Every setting asked for is set, then the form is settled once.
         let mut shaped = form;
         let settings = settings.as_object().ok_or_else(|| text::words!("mcp", "settings"))?;
         for (key, value) in settings {
-            let index =
-                form.index(key).ok_or_else(|| crate::editor::no_setting(&form, key))?;
+            let index = form.index(key).ok_or_else(|| crate::editor::no_setting(&form, key))?;
             let value = saves::value_in(form.settings()[index].kind, value)
                 .map_err(|wanted| text::words!("mcp", "should_be", key = key, wanted = wanted))?;
             shaped.set(index, value);
@@ -641,8 +636,14 @@ mod tests {
         // What was built as asked is not said; the rise is, with why.
         let rise = |asked: i64, built: i64| {
             let why = text::setting("arch", "rise", "limit");
-            let words =
-                text::words!("mcp", "settled", why = why, setting = "rise", asked = asked, built = built);
+            let words = text::words!(
+                "mcp",
+                "settled",
+                why = why,
+                setting = "rise",
+                asked = asked,
+                built = built
+            );
             format!(" {words}")
         };
         assert_eq!(said, text::words!("mcp", "added", id = 0) + &rise(12, 20));

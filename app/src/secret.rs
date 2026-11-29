@@ -44,7 +44,7 @@ fn store() -> Result<Arc<keyring_core::CredentialStore>, Error> {
 /// The secret in the system's store, made and kept there first if there is
 /// none yet. Or why the store could not be used.
 pub fn kept() -> Result<String, String> {
-    let unusable = |e: Error| format!("the system's store for secrets could not be used ({e})");
+    let unusable = |e: Error| crate::text::words!("mcp", "no_store", why = e);
     let entry = store().and_then(|store| store.build(SERVICE, USER, None)).map_err(unusable)?;
     match entry.get_password() {
         Ok(secret) => Ok(secret),
@@ -61,8 +61,7 @@ pub fn kept() -> Result<String, String> {
 /// written as hex.
 fn made() -> Result<String, String> {
     let mut bytes = [0u8; BYTES];
-    getrandom::fill(&mut bytes)
-        .map_err(|e| format!("the system gave no random bytes for a secret ({e})"))?;
+    getrandom::fill(&mut bytes).map_err(|e| crate::text::words!("mcp", "no_random", why = e))?;
     Ok(hex(&bytes))
 }
 

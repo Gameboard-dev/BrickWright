@@ -224,20 +224,21 @@ impl Controls {
     #[cfg(any(not(target_arch = "wasm32"), test))]
     fn take(&mut self, text: &str) -> Result<(), String> {
         let value: serde_json::Value =
-            serde_json::from_str(text).map_err(|e| format!("it is not JSON ({e})"))?;
+            serde_json::from_str(text).map_err(|e| text::words!("files", "not_json", why = e))?;
         let known: Vec<&str> = ROWS.iter().map(|row| row.key).collect();
-        let object = crate::saves::keys(&value, "the file", &known)?;
+        let object = crate::saves::keys(&value, &text::words!("files", "the_file"), &known)?;
         let mut binds = self.binds;
         for (at, row) in ROWS.iter().enumerate() {
             let Some(value) = object.get(row.key) else { continue };
             let bind =
                 value.as_str().and_then(read).filter(|bind| !row.held || *bind == plain(bind.key));
             binds[at] = bind.ok_or_else(|| {
-                format!("its {} should be a key such as \"{}\"", row.key, written(row.usual))
+                let usual = written(row.usual);
+                text::words!("files", "not_a_key", row = row.key, usual = usual)
             })?;
         }
         if (0..ROWS.len()).any(|a| (0..a).any(|b| binds[a] == binds[b])) {
-            return Err("it gives one key to two controls".into());
+            return Err(text::words!("files", "one_key_twice"));
         }
         self.binds = binds;
         Ok(())
@@ -321,12 +322,10 @@ impl Controls {
         if let Some(file) = &self.file {
             let text = serde_json::to_string_pretty(&self.to_json()).expect("bindings are JSON");
             if let Err(e) = crate::places::write_kept(file, &text) {
+                let file = file.display();
                 crate::log(
                     "warn",
-                    &format!(
-                        "the controls file {} could not be written ({e}), so changed controls last only until the program closes. Check that the folder can be written to.",
-                        file.display()
-                    ),
+                    &text::words!("files", "controls_unwritten", file = file, why = e),
                 );
             }
         }
@@ -342,12 +341,10 @@ impl Controls {
         };
         if let Some(text) = crate::places::read_kept(&file, MOST_BYTES) {
             if let Err(why) = text.and_then(|text| controls.take(&text)) {
+                let file = file.display();
                 crate::log(
                     "warn",
-                    &format!(
-                        "the controls file {} was not used: {why}. The usual controls are in use; change one in the Controls menu to write the file again.",
-                        file.display()
-                    ),
+                    &text::words!("files", "controls_unused", file = file, why = why),
                 );
             }
         }

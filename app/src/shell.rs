@@ -13,7 +13,7 @@ use crate::stage::Stage;
 use crate::thumbs::Thumbs;
 use crate::viewport::Viewport;
 use brickwright_render::glam::{Quat, Vec3};
-use brickwright_render::{Drawn, Gpu, Renderer, wgpu};
+use brickwright_render::{wgpu, Drawn, Gpu, Renderer};
 use std::time::Duration;
 
 pub struct Shell {
@@ -445,8 +445,8 @@ pub fn given_up(gpu: &Gpu, renderer: &Renderer) -> Vec<String> {
 
 /// Why no card could be opened, in words, with what to do about it.
 pub fn trouble(error: &brickwright_render::GpuError) -> String {
-    use brickwright_render::GpuError;
     use crate::text::words;
+    use brickwright_render::GpuError;
     let why = match error {
         GpuError::Surface(e) => words!("card", "surface", why = e),
         GpuError::NoCard(e) => words!("card", "no_card", why = e),

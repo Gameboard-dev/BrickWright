@@ -30,7 +30,7 @@ pub fn read_kept(file: &std::path::Path, most: u64) -> Option<Result<String, Str
     let found = std::fs::metadata(file).ok()?;
     Some(match found.len() <= most {
         true => std::fs::read_to_string(file).map_err(|e| e.to_string()),
-        false => Err(format!("it is more than {most} bytes")),
+        false => Err(crate::text::words!("files", "large", most = most)),
     })
 }
 

@@ -133,11 +133,9 @@ fn game_brick(brick: &Brick, raise: i32) -> Result<brdb::Brick, String> {
     let size = ORIENTATIONS[shape.orientation as usize].local_size(brick.ext);
     let centre: [i32; 3] = std::array::from_fn(|a| 2 * brick.min[a] + brick.ext[a] as i32);
     let [r, g, b, alpha] = brick.colour;
-    let (material, _) = MATERIALS
-        .get(brick.material as usize)
-        .ok_or_else(|| {
-            crate::text::words!("export", "no_game_material", at = format!("{:?}", brick.min))
-        })?;
+    let (material, _) = MATERIALS.get(brick.material as usize).ok_or_else(|| {
+        crate::text::words!("export", "no_game_material", at = format!("{:?}", brick.min))
+    })?;
     Ok(brdb::Brick {
         asset: BrickType::Procedural {
             asset: BString::str(asset(shape.kind)),

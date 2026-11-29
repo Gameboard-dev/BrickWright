@@ -57,14 +57,8 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
     shell.camera(&gpu, &mut renderer);
     let (bricks, faces) = shell.stage.counts();
     let ms = format!("{:.0}", start.elapsed().as_secs_f64() * 1000.0);
-    let built = text::words!(
-        "run",
-        "built",
-        bricks = bricks,
-        faces = faces,
-        ms = ms,
-        card = gpu.name
-    );
+    let built =
+        text::words!("run", "built", bricks = bricks, faces = faces, ms = ms, card = gpu.name);
     crate::log("info", &built);
 
     if let Some(path) = &options.screenshot {

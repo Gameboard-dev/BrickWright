@@ -94,22 +94,31 @@ fn hash(x: u32, y: u32) -> u32 {
 /// checked before it is read, and its contents by `raw::decode`.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn load(path: &std::path::Path) -> Result<Vec<Brick>, String> {
-    use brickwright_core::raw;
+    use crate::text::words;
+    use brickwright_core::raw::{self, RawError};
+    let file = path.display();
     // Only a build for development takes the generated landscape.
-    let or = if cfg!(feature = "dev") { ", or \"synthetic\"" } else { "" };
-    let failed = |why: String| {
-        format!(
-            "the scene {} could not be opened: {why}. Give --scene a form's name, such as cube, or the path of a raw brick file{or}.",
-            path.display()
-        )
+    let failed = |why: String| match cfg!(feature = "dev") {
+        true => words!("launch", "scene_unopened_dev", file = file, why = why),
+        false => words!("launch", "scene_unopened", file = file, why = why),
     };
     let length = std::fs::metadata(path).map_err(|e| failed(e.to_string()))?.len();
     let most = (16 + raw::MOST * Brick::BYTES) as u64;
     if length > most {
-        return Err(failed(format!("it is {length} bytes, more than the {most} allowed")));
+        return Err(failed(words!("launch", "large_scene", length = length, most = most)));
     }
     let bytes = std::fs::read(path).map_err(|e| failed(e.to_string()))?;
-    raw::decode(&bytes).map_err(failed)
+    let unraw = |error: RawError| match error {
+        RawError::Header => words!("launch", "raw_header"),
+        RawError::TooMany { count } => {
+            words!("launch", "raw_many", count = count, most = raw::MOST)
+        }
+        RawError::Length { count, bytes, wanted } => {
+            words!("launch", "raw_length", count = count, bytes = bytes, wanted = wanted)
+        }
+        RawError::Brick { index } => words!("launch", "raw_brick", index = index),
+    };
+    raw::decode(&bytes).map_err(|error| failed(unraw(error)))
 }
 
 #[cfg(test)]
