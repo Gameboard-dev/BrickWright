@@ -982,7 +982,9 @@ mod tests {
             let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 4000.0));
             let input = egui::RawInput { screen_rect: Some(rect), events, ..Default::default() };
             let Rig { context, panel, editor, .. } = self;
-            let output = context.run_ui(input, |ui| panel.show(ui, editor, (0, 0), 0.0));
+            let mut output = context.run_ui(input, |ui| panel.show(ui, editor, (0, 0), 0.0));
+            // No card here: the panel's textures are not made.
+            output.textures_delta.clear();
             self.shapes = output.shapes;
         }
 
