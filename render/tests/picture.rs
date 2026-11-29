@@ -108,6 +108,39 @@ fn skipping_changes_no_pixel(gpu: &Gpu, bricks: &[Brick]) {
     }
 }
 
+/// The ground, drawn after a brick, is shadowed only where the brick's
+/// shadow falls, in software too, which on Windows is DirectX 12. There the
+/// ground once read the bricks' tile buffer where its shadow map should be
+/// (see `docs/renderer.md`), and came out shadowed all round the brick.
+#[test]
+fn the_ground_after_a_brick_is_shadowed_only_in_its_shadow() {
+    let gpu = software();
+    let slab = cube([-10, -10, 30], [20, 20, 2], [255, 0, 0]);
+    let camera = Camera {
+        eye: Vec3::new(0.0, -1.0, 200.0),
+        target: Vec3::ZERO,
+        up: Vec3::Z,
+        fov: Camera::FOV,
+    };
+    let picture = |shadows: bool| {
+        let graphics = brickwright_render::Graphics { samples: 1, shrink: 1, shadows };
+        let mut renderer = Renderer::with(&gpu, Offscreen::FORMAT, graphics);
+        renderer.set_bricks(&gpu, 0, &[slab], &seen(&[slab]), Mat4::IDENTITY);
+        draw(&gpu, &mut renderer, &camera)
+    };
+    let (shadowed, open) = (picture(true), picture(false));
+    // The slab's shadow on the ground, as in the test above, and a spot of
+    // ground just past the slab's edge on the sun's side, which the shadow
+    // map covers (it reaches about 22 from the middle) and nothing shadows.
+    let sun = Sun::default().to_sun;
+    let shadow = -sun * (31.0 / sun.z) * Vec3::new(1.0, 1.0, 0.0);
+    let sunny = (sun * Vec3::new(1.0, 1.0, 0.0)).normalize() * 15.0;
+    let at = |picture: &[u8], world: Vec3| colour_at(picture, &camera, world);
+    let (lit, dark) = (at(&shadowed, sunny), at(&shadowed, shadow));
+    assert!(apart(lit, at(&open, sunny)) <= 2, "sunny ground: {lit:?}, {:?}", at(&open, sunny));
+    assert!(brightness(dark) * 100 < brightness(lit) * 87, "shadow {dark:?}, open {lit:?}");
+}
+
 #[test]
 fn a_brick_is_lit_by_the_sun_and_casts_a_shadow() {
     let gpu = gpu();

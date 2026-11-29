@@ -10,9 +10,10 @@
 //!
 //! What the card can do is found when it is opened ([`Allowed::of`]): the
 //! sample counts it can draw into the picture's format and the depth's,
-//! and whether its shadows come out right. They do not on DirectX 12 yet:
-//! the ground there comes out shadowed where nothing casts a shadow, so
-//! shadows are not offered on it.
+//! and whether its shadows are offered. They are not on DirectX 12 yet: the
+//! ground there came out shadowed where nothing casts a shadow, a binding
+//! fault since fixed (see `docs/renderer.md`), and they wait on a check on
+//! a DirectX 12 card.
 
 use crate::Gpu;
 

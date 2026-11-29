@@ -790,6 +790,9 @@ impl Renderer {
             if self.ground {
                 pass.set_pipeline(&self.fixed.ground[beneath as usize]);
                 pass.set_bind_group(0, &self.fixed.globals_group, &[]);
+                // Unread, but in its layout (see the ground's in `pipelines.rs`).
+                let slots = self.slots.as_ref().expect("made with the first frame");
+                pass.set_bind_group(1, &slots.group, &[0]);
                 pass.set_bind_group(2, &self.fixed.shadow_group, &[]);
                 pass.draw(0..3, 0..1);
             }

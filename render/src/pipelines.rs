@@ -222,10 +222,16 @@ impl Pipelines {
 
         // The ground: one triangle over the screen, with no instances and
         // no tile. It is tested against the bricks' depths and writes its
-        // own.
+        // own. It reads no tile, but its layout has the bricks' groups all
+        // the same. wgpu does not bind a group again for a pipeline of
+        // another layout that expects the group already bound at that
+        // number; but its DirectX 12 backend places each group after those
+        // before it, so with no group 1 the ground looked for its shadow map
+        // where the bricks keep their tile buffer, and drawn after a brick
+        // it read that buffer as its shadow map (see `docs/renderer.md`).
         let ground_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("ground"),
-            bind_group_layouts: &[Some(&globals_layout), None, Some(&shadow_layout)],
+            bind_group_layouts: &[Some(&globals_layout), Some(&tile_layout), Some(&shadow_layout)],
             immediate_size: 0,
         });
         // What is drawn over the picture and seen through in part: its
