@@ -36,6 +36,9 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
     }
     shell.panel.controls = options.shows("controls");
     shell.panel.graphics = options.shows("graphics");
+    if options.shows("help") {
+        shell.help.open_at("Editor/Grids", Some("Work on"));
+    }
     shell.panel.grid.1 = options.shows("grid");
     shell.panel.debug = options.shows("grids");
     // The slice tool on the selected form, pointed at the middle of the

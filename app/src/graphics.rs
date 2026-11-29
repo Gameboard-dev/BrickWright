@@ -107,7 +107,7 @@ impl GraphicsMenu {
             ui.add_space(6.0);
             ui::setting(
                 ui,
-                &text::graphics("samples", "name"),
+                (&text::graphics("samples", "name"), "Menus/Graphics"),
                 &text::graphics("samples", "help"),
                 |ui| {
                     let named = |n: u32| match n {
@@ -125,7 +125,7 @@ impl GraphicsMenu {
             );
             ui::setting(
                 ui,
-                &text::graphics("shrink", "name"),
+                (&text::graphics("shrink", "name"), "Menus/Graphics"),
                 &text::graphics("shrink", "help"),
                 |ui| {
                     let named = |n: u32| match n {
@@ -145,15 +145,20 @@ impl GraphicsMenu {
                 true => text::graphics("shadows", "help"),
                 false => text::graphics("shadows", "unavailable"),
             };
-            ui::setting(ui, &text::graphics("shadows", "name"), &shadows_help, |ui| {
-                ui.add_enabled(
-                    self.allowed.shadows,
-                    egui::Checkbox::without_text(&mut asked.shadows),
-                );
-            });
             ui::setting(
                 ui,
-                &text::graphics("vsync", "name"),
+                (&text::graphics("shadows", "name"), "Menus/Graphics"),
+                &shadows_help,
+                |ui| {
+                    ui.add_enabled(
+                        self.allowed.shadows,
+                        egui::Checkbox::without_text(&mut asked.shadows),
+                    );
+                },
+            );
+            ui::setting(
+                ui,
+                (&text::graphics("vsync", "name"), "Menus/Graphics"),
                 &text::graphics("vsync", "help"),
                 |ui| {
                     ui.checkbox(&mut self.vsync, "");

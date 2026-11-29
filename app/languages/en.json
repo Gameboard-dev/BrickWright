@@ -2321,7 +2321,7 @@
     "add": "**Click** to add this form and select it: it goes where New forms go on says. Or **drag** it into the view and let go where it should stand.\n\nThe list scrolls, and dragging its bottom right corner down shows more rows at once.",
     "search": "Type part of a form's name to list only the forms with that in their names.",
     "no_forms": "No form has that in its name.",
-    "add_where": "Where a form you add is put: on the selected form's grid, or on a new grid of its own. With no form selected, a new form always gets a new grid.",
+    "add_where": "Where a form you add is put: on the same grid (the selected form's, or the one last worked on), or on a new grid of its own.",
     "close": "Closes this and changes nothing.",
     "unstretch": "Takes away the stretch, so that the circle is round again: as wide both ways as it is now along its longer side.",
     "drag_upright": "Hold Shift to move it up and down instead.",
@@ -2361,7 +2361,9 @@
     "graphics_how": "Only what this computer can do is offered. A change is seen at once and kept for next time.",
     "graphics_best": "Best for this computer",
     "graphics_best_help": "Sets each setting to what suits this computer.\n- **On a graphics card of its own:** 8 samples, or the most the card offers, the view at full size, and shadows.\n- **On graphics built into the processor:** the same with up to 4 samples.\n- **Drawing on the processor:** the view at full size with no smoothing, so that it keeps up.",
-    "flip_title": "FLIP"
+    "flip_title": "FLIP",
+    "help_title": "Help",
+    "help_open": "Opens the help at this."
   },
   "controls": {
     "forward": {

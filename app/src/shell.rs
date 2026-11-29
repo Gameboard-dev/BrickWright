@@ -25,6 +25,8 @@ pub struct Shell {
     pub controls: Controls,
     /// How the picture is drawn, which the Graphics menu changes.
     pub graphics: crate::graphics::GraphicsMenu,
+    /// The help's window, which a ⓘ opens (see [`crate::help`]).
+    pub help: crate::help::Help,
     viewport: Viewport,
     /// What draws the pictures of the panel's list of forms, while any is
     /// still to be drawn.
@@ -105,6 +107,7 @@ impl Shell {
             stage: Stage::default(),
             panel: Panel::default(),
             controls: Controls::default(),
+            help: crate::help::Help::default(),
             graphics: crate::graphics::GraphicsMenu::new(brickwright_render::Allowed::of(
                 gpu, format,
             )),
@@ -323,6 +326,7 @@ impl Shell {
             (&mut self.editor, &self.stage, &mut self.panel, &mut self.viewport);
         let controls = &mut self.controls;
         let graphics = &mut self.graphics;
+        let help = &mut self.help;
         let (counts, frame_ms) = (stage.counts(), self.shown_ms.0);
         let mut flying = false;
         let mut output = self.context.run_ui(input, |ui| {
@@ -341,6 +345,7 @@ impl Shell {
             if shown.graphics {
                 graphics.show(ui.ctx(), &mut shown.graphics);
             }
+            help.show(ui.ctx());
             if shown.controls {
                 controls.show(ui.ctx(), &mut shown.controls);
             }

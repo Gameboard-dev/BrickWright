@@ -47,31 +47,65 @@ impl Tip for egui::Response {
 /// https://spec.commonmark.org/
 pub fn written(ui: &mut egui::Ui, words: &str) {
     ui.set_max_width(TIP_WIDTH);
-    write(ui, words, false);
+    write(ui, words, Look::Tip, None);
 }
 
 /// Words written as [`written`] reads them, in the small grey of a menu
 /// row's help (see [`setting`]).
 pub fn written_small(ui: &mut egui::Ui, words: &str) {
-    write(ui, words, true);
+    write(ui, words, Look::Small, None);
 }
 
-fn write(ui: &mut egui::Ui, words: &str, small: bool) {
+/// A page of the help, as [`written`] reads it with larger headings,
+/// scrolled to `heading`, if one is given, as it is drawn.
+pub fn written_at(ui: &mut egui::Ui, words: &str, heading: Option<&str>) {
+    write(ui, words, Look::Page, heading);
+}
+
+/// How large words are written: in a tooltip, under a menu row, or on a
+/// page of the help.
+#[derive(Clone, Copy, PartialEq)]
+enum Look {
+    Tip,
+    Small,
+    Page,
+}
+
+fn write(ui: &mut egui::Ui, words: &str, look: Look, scroll_to: Option<&str>) {
+    let small = look == Look::Small;
     ui.spacing_mut().item_spacing.y = 2.0;
-    let gap = if small { TIP_GAP / 2.0 } else { TIP_GAP };
+    let gap = match look {
+        Look::Small => TIP_GAP / 2.0,
+        Look::Tip => TIP_GAP,
+        Look::Page => TIP_GAP * 1.5,
+    };
     // Headings a step and two steps larger than the words under them.
-    let size = |step: f32| if small { SMALL + step } else { 12.0 + 1.5 * step };
+    let size = |step: f32| match look {
+        Look::Small => SMALL + step,
+        Look::Tip => 12.0 + 1.5 * step,
+        Look::Page => 13.0 + 3.5 * step,
+    };
+    let heading = |ui: &mut egui::Ui, words: &str, step: f32| {
+        let shown = ui.label(RichText::new(words).strong().size(size(step)));
+        if scroll_to == Some(words) {
+            shown.scroll_to_me(Some(egui::Align::TOP));
+        }
+    };
     for (at, block) in words.split("\n\n").map(str::trim).enumerate() {
         if at > 0 {
             ui.add_space(gap);
         }
         for line in block.lines().map(str::trim) {
-            if let Some(heading) = line.strip_prefix("## ") {
-                ui.label(RichText::new(heading).strong().size(size(1.0)));
+            if let Some(words) = line.strip_prefix("### ") {
+                heading(ui, words, 0.5);
                 continue;
             }
-            if let Some(heading) = line.strip_prefix("# ") {
-                ui.label(RichText::new(heading).strong().size(size(2.0)));
+            if let Some(words) = line.strip_prefix("## ") {
+                heading(ui, words, 1.0);
+                continue;
+            }
+            if let Some(words) = line.strip_prefix("# ") {
+                heading(ui, words, 2.0);
                 continue;
             }
             match line.strip_prefix("- ") {
@@ -277,6 +311,17 @@ pub fn tool(ui: &mut egui::Ui, word: &str, on: bool) -> egui::Response {
     tool_sized(ui, word, on, TOOL)
 }
 
+/// A tool's button with a ⓘ beside it, to the help's page about the tool,
+/// `Tools/<word>`, where there is one. Returns the button's response.
+pub fn tool_noted(ui: &mut egui::Ui, word: &str, on: bool) -> egui::Response {
+    ui.horizontal(|ui| {
+        let button = tool(ui, word, on);
+        info(ui, &format!("Tools/{word}"), None);
+        button
+    })
+    .inner
+}
+
 /// A button as a tool's is, white or lit blue while `on`, a third as wide:
 /// for one of three choices in a row, as the axes are.
 pub fn choice(ui: &mut egui::Ui, word: &str, on: bool) -> egui::Response {
@@ -402,7 +447,7 @@ fn dark(
 /// right what `right` draws. Returns what `right` returns.
 pub fn setting<T>(
     ui: &mut egui::Ui,
-    name: &str,
+    (name, page): (&str, &str),
     help: &str,
     right: impl FnOnce(&mut egui::Ui) -> T,
 ) -> T {
@@ -410,7 +455,10 @@ pub fn setting<T>(
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
             ui.set_width(ui.available_width() - 150.0);
-            ui.label(RichText::new(name).size(15.0).strong());
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(name).size(15.0).strong());
+                info(ui, page, Some(name));
+            });
             written_small(ui, help);
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -470,8 +518,6 @@ fn window_at(
     open: &mut bool,
     body: impl FnOnce(&mut egui::Ui),
 ) {
-    let frame =
-        egui::Frame::new().fill(Color32::from_black_alpha(235)).corner_radius(14).inner_margin(16);
     let window = egui::Window::new(title)
         .title_bar(false)
         .resizable(false)
@@ -481,19 +527,54 @@ fn window_at(
         .fade_out(false)
         .anchor(anchor.0, anchor.1)
         .fixed_size(size)
-        .frame(frame);
+        .frame(window_frame());
     window.show(ctx, |ui| {
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(title).size(20.0).strong());
-            // Room between the title and the X, however short the title.
-            ui.add_space(24.0);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let close = ui.button(RichText::new("X").strong());
-                if close.tip(crate::text::panel("close")).clicked() {
-                    *open = false;
-                }
-            });
-        });
+        window_title(ui, title, open);
         body(ui);
     });
+}
+
+/// The ground of the program's windows: black the view shows a little
+/// through, with round corners.
+pub fn window_frame() -> egui::Frame {
+    egui::Frame::new().fill(Color32::from_black_alpha(235)).corner_radius(14).inner_margin(16)
+}
+
+/// A window's title, large, with an X at the right that sets `open` false.
+pub fn window_title(ui: &mut egui::Ui, title: &str, open: &mut bool) {
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(title).size(20.0).strong());
+        // Room between the title and the X, however short the title.
+        ui.add_space(24.0);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let close = ui.button(RichText::new("X").strong());
+            if close.tip(crate::text::panel("close")).clicked() {
+                *open = false;
+            }
+        });
+    });
+}
+
+/// A ⓘ that opens the help at a page, and at a heading of it, where the
+/// help has one: nothing is drawn where it has none, so a ⓘ never leads to
+/// an empty page. A circle with an i in it, drawn here, as fonts differ in
+/// whether they have the sign.
+pub fn info(ui: &mut egui::Ui, page: &str, heading: Option<&str>) {
+    if !crate::help::has(page, heading) {
+        return;
+    }
+    let side = ui.text_style_height(&egui::TextStyle::Body);
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::click());
+    let colour = match response.hovered() {
+        true => Color32::WHITE,
+        false => Color32::from_gray(170),
+    };
+    let painter = ui.painter();
+    painter.circle_stroke(rect.center(), side * 0.42, egui::Stroke::new(1.3, colour));
+    let font = egui::FontId::proportional(side * 0.7);
+    painter.text(rect.center(), egui::Align2::CENTER_CENTER, "i", font, colour);
+    let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
+    if response.tip(crate::text::panel("help_open")).clicked() {
+        crate::help::ask(ui.ctx(), page, heading);
+    }
 }

@@ -256,18 +256,19 @@ impl Panel {
         }
         // The view's own tools, at its top right.
         ui::tools(ctx, view, |ui| {
-            let ruler = ui::tool(ui, "Ruler", self.rulers).tip(text::panel("rulers"));
+            let ruler = ui::tool_noted(ui, "Ruler", self.rulers).tip(text::panel("rulers"));
             self.rulers ^= ruler.clicked();
             let fit = ui::tool(ui, "Reset Camera", false).tip(text::panel("fit"));
             self.fit |= fit.clicked();
             let multi =
-                ui::tool(ui, "Multi-select", self.selecting).tip(text::panel("multi_select"));
+                ui::tool_noted(ui, "Multi-select", self.selecting).tip(text::panel("multi_select"));
             self.selecting ^= multi.clicked();
             // The slice tool cuts the selected form, which must have room
             // for another cut. On, it can always be turned off.
             let room = editor.selected().is_some_and(|placed| placed.form.cuts() < BLOCKS);
-            let slice =
-                ui.add_enabled_ui(room || self.slicing, |ui| ui::tool(ui, "Box Cut", self.slicing));
+            let slice = ui.add_enabled_ui(room || self.slicing, |ui| {
+                ui::tool_noted(ui, "Box Cut", self.slicing)
+            });
             self.slicing ^= slice.inner.tip(text::panel("slice")).clicked();
         });
         // What a file opened had that the editor could not take.
@@ -341,6 +342,7 @@ impl Panel {
         self.forms(ui, editor);
         ui.horizontal(|ui| {
             ui.label("New forms go on").tip(text::panel("add_where"));
+            ui::info(ui, "Editor/Grids", Some("New forms go on"));
             let words = |new_grid: bool| if new_grid { "A new grid" } else { "The same grid" };
             egui::ComboBox::from_id_salt("new forms go on")
                 .selected_text(words(self.new_grid))
@@ -355,6 +357,7 @@ impl Panel {
         });
         ui.horizontal(|ui| {
             ui.label("Work on").tip(text::panel("work_on"));
+            ui::info(ui, "Editor/Grids", Some("Work on"));
             let words = |whole: bool| if whole { "Whole grids" } else { "Within a grid" };
             egui::ComboBox::from_id_salt("work on")
                 .selected_text(words(self.whole))
@@ -384,6 +387,7 @@ impl Panel {
         let all = ui
             .horizontal(|ui| {
                 ui.label("Grids").tip(text::panel("grid"));
+                ui::info(ui, "Editor/Grids", None);
                 let right = egui::Layout::right_to_left(egui::Align::Center);
                 let pressed = ui
                     .with_layout(right, |ui| ui::collapse(ui).tip(text::panel("fold")).clicked())
@@ -579,7 +583,10 @@ impl Panel {
 
     /// One row for each setting of the form's table.
     fn settings(&mut self, ui: &mut egui::Ui, editor: &mut Editor, id: u32, form: Form) {
-        ui.strong(text::form_name(form.called()));
+        ui.horizontal(|ui| {
+            ui.strong(text::form_name(form.called()));
+            ui::info(ui, &form_page(form.key()), None);
+        });
         // A revolve's outlines to start from: choosing one sets its
         // control points and its wall's thickness, which are then changed
         // as before.
@@ -662,7 +669,14 @@ impl Panel {
         }
         ui.horizontal(|ui| {
             let words = |what: &str| text::setting(form.key(), setting.key, what);
-            ui.label(words("label")).tip(words("help"));
+            let label = words("label");
+            ui.label(&label).tip(words("help"));
+            // Its form's page, at its heading; or, for a setting several
+            // forms have, its own page.
+            match crate::help::has(&form_page(form.key()), Some(&label)) {
+                true => ui::info(ui, &form_page(form.key()), Some(&label)),
+                false => ui::info(ui, &format!("Settings/{label}"), None),
+            }
             self.control(ui, editor, id, form, i);
         });
     }
@@ -746,6 +760,7 @@ impl Panel {
         });
         ui.horizontal(|ui| {
             ui.label("Colour").tip(text::panel("colour"));
+            ui::info(ui, "Editor/Colour and material", Some("Colour"));
             // Red, green and blue alone: how far a form is seen through is
             // its material's, as in the game.
             let [r, g, b, alpha] = colour;
@@ -776,6 +791,7 @@ impl Panel {
         };
         ui.horizontal(|ui| {
             ui.label("Material").tip(text::panel("material"));
+            ui::info(ui, "Editor/Colour and material", Some("Material"));
             let mut material = was;
             egui::ComboBox::from_id_salt((id, "material"))
                 .selected_text(name(was))
@@ -872,7 +888,10 @@ impl Panel {
         use crate::export;
         let said =
             |done: Result<String, String>| done.unwrap_or_else(|why| format!("Not done: {why}"));
-        ui.strong("To Brickadia").tip(text::panel("to_brickadia"));
+        ui.horizontal(|ui| {
+            ui.strong("To Brickadia").tip(text::panel("to_brickadia"));
+            ui::info(ui, "Editor/To Brickadia", None);
+        });
         ui.horizontal(|ui| {
             ui.add(
                 egui::TextEdit::singleline(&mut self.world_name)
@@ -892,4 +911,9 @@ impl Panel {
             });
         }
     }
+}
+
+/// The help's page about a form, as `Forms/Arch`.
+fn form_page(key: &str) -> String {
+    format!("Forms/{}", text::form_name(key))
 }

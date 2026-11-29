@@ -265,7 +265,7 @@ impl Controls {
                             };
                             let (name, help) =
                                 (text::control(row.key, "name"), text::control(row.key, "help"));
-                            let clicked = ui::setting(ui, &name, &help, |ui| {
+                            let clicked = ui::setting(ui, (&name, "Menus/Controls"), &help, |ui| {
                                 ui.add(egui::Button::new(key).min_size(egui::vec2(96.0, 24.0)))
                                     .clicked()
                             });
@@ -276,7 +276,7 @@ impl Controls {
                         for key in MOUSE {
                             let (name, help) =
                                 (text::control(key, "name"), text::control(key, "help"));
-                            ui::setting(ui, &name, &help, |ui| {
+                            ui::setting(ui, (&name, "Menus/Controls"), &help, |ui| {
                                 ui.label(text::control(key, "how"));
                             });
                         }
