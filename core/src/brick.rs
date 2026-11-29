@@ -130,78 +130,6 @@ impl Brick {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_brick_survives_its_bytes() {
-        let brick = Brick {
-            min: [-5, 70_000, 3],
-            ext: [1, 300, 65_535],
-            shape: 0x77,
-            material: 2,
-            colour: [1, 2, 3, 128],
-        };
-        assert_eq!(Brick::from_bytes(&brick.to_bytes()), Some(brick));
-        assert_eq!(std::mem::size_of::<Brick>(), Brick::BYTES);
-    }
-
-    /// Glass and Translucent Plastic are seen through only below full alpha,
-    /// a hologram at every alpha, and nothing else at any: the other
-    /// materials keep their intensity in the alpha too.
-    #[test]
-    fn only_glass_translucent_plastic_and_hologram_are_seen_through() {
-        let brick = |material, alpha| Brick {
-            min: [0; 3],
-            ext: [1; 3],
-            shape: 0xff,
-            material,
-            colour: [9, 9, 9, alpha],
-        };
-        for material in 0..MATERIALS as u8 {
-            let through = [GLASS, TRANSLUCENT_PLASTIC, HOLOGRAM].contains(&material);
-            assert_eq!(brick(material, 127).seen_through(), through, "material {material}");
-            let at_full = brick(material, 255).seen_through();
-            assert_eq!(at_full, material == HOLOGRAM, "material {material} at full alpha");
-        }
-    }
-
-    /// A material past the list is drawn plain, and `having` gives one bit
-    /// for each material with the property.
-    #[test]
-    fn each_material_has_its_look() {
-        assert_eq!(look(MATERIALS as u8), look(PLASTIC));
-        assert_eq!(having(|look| look.reflects), 1 << METALLIC);
-        assert_eq!(having(|look| look.animated), 1 << HOLOGRAM);
-        let through = LOOKS.iter().filter(|look| look.seen_through != SeenThrough::Never).count();
-        let bits = having(|look| look.seen_through != SeenThrough::Never);
-        assert_eq!(bits.count_ones() as usize, through);
-    }
-
-    /// Every intensity comes back from its alpha as it was set, and the
-    /// ends are where the game has them.
-    #[test]
-    fn an_intensity_survives_its_alpha() {
-        assert!((0..=MOST_INTENSE).all(|level| intensity(alpha(level)) == level));
-        assert_eq!((alpha(0), alpha(MOST_INTENSE)), (255, 0));
-        assert_eq!(intensity(128), 5);
-    }
-
-    #[test]
-    fn hostile_bytes_are_refused() {
-        let good = Brick { min: [0; 3], ext: [1; 3], shape: 0xff, material: 0, colour: [0; 4] };
-        let bad = [
-            Brick { shape: 0x03, ..good },           // a flat mask is no shape
-            Brick { ext: [1, 0, 1], ..good },        // an empty box
-            Brick { min: [i32::MAX, 0, 0], ..good }, // would overflow min + ext
-        ];
-        for brick in bad {
-            assert_eq!(Brick::from_bytes(&brick.to_bytes()), None, "{brick:?}");
-        }
-    }
-}
-
 /// How many materials the game has. A brick's material is its place in
 /// the list of them that export has, which is this long, so anything read
 /// from outside, as a save is, must be under it.
@@ -295,4 +223,76 @@ pub fn look(material: u8) -> Look {
 /// at once whether any of a tile's materials has it.
 pub fn having(property: impl Fn(&Look) -> bool) -> u8 {
     (0..MATERIALS).filter(|&m| property(&LOOKS[m])).fold(0, |bits, m| bits | 1 << m)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_brick_survives_its_bytes() {
+        let brick = Brick {
+            min: [-5, 70_000, 3],
+            ext: [1, 300, 65_535],
+            shape: 0x77,
+            material: 2,
+            colour: [1, 2, 3, 128],
+        };
+        assert_eq!(Brick::from_bytes(&brick.to_bytes()), Some(brick));
+        assert_eq!(std::mem::size_of::<Brick>(), Brick::BYTES);
+    }
+
+    /// Glass and Translucent Plastic are seen through only below full alpha,
+    /// a hologram at every alpha, and nothing else at any: the other
+    /// materials keep their intensity in the alpha too.
+    #[test]
+    fn only_glass_translucent_plastic_and_hologram_are_seen_through() {
+        let brick = |material, alpha| Brick {
+            min: [0; 3],
+            ext: [1; 3],
+            shape: 0xff,
+            material,
+            colour: [9, 9, 9, alpha],
+        };
+        for material in 0..MATERIALS as u8 {
+            let through = [GLASS, TRANSLUCENT_PLASTIC, HOLOGRAM].contains(&material);
+            assert_eq!(brick(material, 127).seen_through(), through, "material {material}");
+            let at_full = brick(material, 255).seen_through();
+            assert_eq!(at_full, material == HOLOGRAM, "material {material} at full alpha");
+        }
+    }
+
+    /// A material past the list is drawn plain, and `having` gives one bit
+    /// for each material with the property.
+    #[test]
+    fn each_material_has_its_look() {
+        assert_eq!(look(MATERIALS as u8), look(PLASTIC));
+        assert_eq!(having(|look| look.reflects), 1 << METALLIC);
+        assert_eq!(having(|look| look.animated), 1 << HOLOGRAM);
+        let through = LOOKS.iter().filter(|look| look.seen_through != SeenThrough::Never).count();
+        let bits = having(|look| look.seen_through != SeenThrough::Never);
+        assert_eq!(bits.count_ones() as usize, through);
+    }
+
+    /// Every intensity comes back from its alpha as it was set, and the
+    /// ends are where the game has them.
+    #[test]
+    fn an_intensity_survives_its_alpha() {
+        assert!((0..=MOST_INTENSE).all(|level| intensity(alpha(level)) == level));
+        assert_eq!((alpha(0), alpha(MOST_INTENSE)), (255, 0));
+        assert_eq!(intensity(128), 5);
+    }
+
+    #[test]
+    fn hostile_bytes_are_refused() {
+        let good = Brick { min: [0; 3], ext: [1; 3], shape: 0xff, material: 0, colour: [0; 4] };
+        let bad = [
+            Brick { shape: 0x03, ..good },           // a flat mask is no shape
+            Brick { ext: [1, 0, 1], ..good },        // an empty box
+            Brick { min: [i32::MAX, 0, 0], ..good }, // would overflow min + ext
+        ];
+        for brick in bad {
+            assert_eq!(Brick::from_bytes(&brick.to_bytes()), None, "{brick:?}");
+        }
+    }
 }
