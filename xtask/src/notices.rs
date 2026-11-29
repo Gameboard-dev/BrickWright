@@ -50,16 +50,18 @@ pub fn write() -> Result<(), String> {
 /// [`CARGO_ABOUT`]. `--locked` builds each with the crates its own
 /// `Cargo.lock` names, so that what is installed is what was released.
 pub fn install(tool: &str) -> Result<(), String> {
-    let (package, version) = match tool {
-        "wasm-bindgen" => ("wasm-bindgen-cli", workspace::workspace()?.wasm_bindgen),
-        "cargo-about" => ("cargo-about", CARGO_ABOUT.to_string()),
+    // cargo-about builds its program only with its `cli` feature, which is
+    // not among its defaults: without it, `cargo install` builds the crate,
+    // installs nothing, and only warns.
+    let (package, version, features) = match tool {
+        "wasm-bindgen" => ("wasm-bindgen-cli", workspace::workspace()?.wasm_bindgen, None),
+        "cargo-about" => ("cargo-about", CARGO_ABOUT.to_string(), Some("cli")),
         _ => return Err(words("unknown_tool", &[("tool", &tool)])),
     };
-    run(Command::new(programs::cargo()?).args([
-        "install",
-        package,
-        "--version",
-        &version,
-        "--locked",
-    ]))
+    let mut install = Command::new(programs::cargo()?);
+    install.args(["install", package, "--version", &version, "--locked"]);
+    if let Some(features) = features {
+        install.args(["--features", features]);
+    }
+    run(&mut install)
 }
