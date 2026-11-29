@@ -185,6 +185,14 @@ jobs:
             sips -z $side $side app/assets/icon-256.png --out "icon.iconset/icon_${side}x${side}.png"
           done
           iconutil -c icns icon.iconset -o "$app/Resources/Brickwright.icns"
+          # An ad-hoc signature (`--sign -`, see `man codesign`): it names
+          # no developer, so Gatekeeper still asks the user to allow the
+          # app once, and it costs nothing. Apple silicon runs only signed
+          # code, and an app whose signature does not seal its Info.plist
+          # and resources can be refused as "damaged", which the user cannot
+          # click past. Signed last, once the bundle is complete.
+          codesign --force --sign - Brickwright.app
+          codesign --verify --strict --verbose=2 Brickwright.app
           mkdir dmg && mv Brickwright.app dmg/ && ln -s /Applications dmg/Applications
           hdiutil create -volname Brickwright -srcfolder dmg -ov -format UDZO "out/Brickwright-$VERSION-macos-universal.dmg"
       - uses: actions/upload-artifact@v4

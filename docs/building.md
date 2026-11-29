@@ -178,7 +178,7 @@ On Windows the program file carries its own icon, which File Explorer and a pinn
 
 * a `.zip` for Windows;
 
-* a `.dmg` holding `Brickwright.app`, for both kinds of Mac;
+* a `.dmg` holding `Brickwright.app`, for both kinds of Mac, with an ad-hoc signature: one that names no developer and costs nothing, which Apple silicon Macs need to run it at all, though macOS still asks the user to allow it once;
 
 * a `.deb` for Debian, Ubuntu and Mint, and a `.tar.gz` for other Linux distributions;
 
