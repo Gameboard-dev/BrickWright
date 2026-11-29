@@ -45,6 +45,11 @@ pub struct Panel {
     /// being saved.
     #[cfg(not(target_arch = "wasm32"))]
     task: Option<crate::task::Task<Worked>>,
+    /// The forms of a file just opened as they were built to count their
+    /// bricks, for whoever draws the panel to hand to the stage (see
+    /// [`crate::editor::stage::Stage::take_built`]).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub built: Vec<crate::editor::stage::Built>,
     #[cfg(not(target_arch = "wasm32"))]
     replace: bool,
     /// Whether the selected form's sizes are drawn beside it.
@@ -112,6 +117,8 @@ impl Default for Panel {
             left_out: None,
             #[cfg(not(target_arch = "wasm32"))]
             task: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            built: Vec::new(),
             world_name: String::new(),
             #[cfg(not(target_arch = "wasm32"))]
             replace: false,
@@ -851,6 +858,7 @@ impl Panel {
             Some(document) => {
                 let forms = document.forms().len();
                 self.apply(editor, Command::Insert(document), true);
+                self.built = opened.built;
                 text::words!("panel", "opened_forms", name = name, forms = forms)
             },
             None => {

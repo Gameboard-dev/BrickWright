@@ -374,6 +374,8 @@ impl Shell {
         self.stage.glowing = std::mem::take(&mut self.viewport.glowing);
         self.stage.sliced = self.viewport.sliced.take();
         self.stage.carried = self.viewport.carried.take();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.stage.take_built(std::mem::take(&mut self.panel.built));
         self.stage.sync(&self.editor, gpu, renderer);
         let camera = fly.camera();
         if std::mem::take(&mut self.panel.fit) {
