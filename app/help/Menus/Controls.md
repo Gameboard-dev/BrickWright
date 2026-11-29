@@ -52,7 +52,7 @@ While Shift is held with a fly key, the camera flies four times as fast.
 
 ### Turn the camera
 
-A right-button drag turns the camera where it stands. Dragged far enough up or down, it goes right over backwards.
+A right-button drag turns the camera where it stands. Dragged up or down, it stops when it looks straight up or straight down.
 
 ### Slide the camera
 

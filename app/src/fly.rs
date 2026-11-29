@@ -6,13 +6,15 @@
 //! point happens to be.
 //!
 //! Its direction is kept as a heading about the upright and a tilt from
-//! level. The tilt is not held within a quarter turn, so the camera can be
-//! tilted right over backwards. Its own "up" is worked out from the two
-//! and is not fixed at the world's: with a fixed up, a view cannot pass
-//! straight up or down, where it would have no way to tell left from right.
+//! level. The tilt stops at straight up and straight down: a camera that
+//! went on over onto its back turned the world upside down, and the drags
+//! that move and turn forms then went the wrong way. Its own "up" is
+//! worked out from the two and is not fixed at the world's: with a fixed
+//! up, a view straight up or down would have no way to tell left from
+//! right.
 
-use brickwright_render::glam::Vec3;
 use brickwright_render::Camera;
+use brickwright_render::glam::Vec3;
 
 /// Its usual speed, in microbricks a second, and how many times faster it
 /// goes with Shift held: across a large build in a few seconds.
@@ -130,14 +132,13 @@ impl Fly {
         Camera { eye: self.eye, target: self.eye + view, up, fov: Camera::FOV }
     }
 
-    /// Turns it where it stands by a drag of `dx`, `dy` points. On its
-    /// back, the camera sees the heading turn the other way, so the
-    /// mouse's sideways travel is taken the other way too and the view
-    /// still follows the hand.
+    /// Turns it where it stands by a drag of `dx`, `dy` points. Its tilt
+    /// stops at straight up and straight down, however far the drag goes
+    /// on (see the top of this file).
     pub fn turn_by(&mut self, dx: f32, dy: f32) {
-        let upright = if self.tilt.cos() < 0.0 { -1.0 } else { 1.0 };
-        self.heading -= TURN * dx * upright;
-        self.tilt -= TURN * dy;
+        const STRAIGHT: f32 = std::f32::consts::FRAC_PI_2;
+        self.heading -= TURN * dx;
+        self.tilt = (self.tilt - TURN * dy).clamp(-STRAIGHT, STRAIGHT);
     }
 
     /// Slides it sideways and up and down by a drag of `dx`, `dy` points
@@ -307,27 +308,33 @@ mod tests {
     }
 
     #[test]
-    fn it_turns_right_over_and_the_hand_still_leads() {
-        let mut camera = fly();
-        // Dragged up and up, it passes straight up and goes on its back.
-        for _ in 0..80 {
-            camera.turn_by(0.0, -10.0);
-            let (view, up) = camera.facing();
-            assert!(view.dot(up).abs() < 1e-5 && (up.length() - 1.0).abs() < 1e-5);
+    fn it_stops_at_straight_up_and_down_and_the_hand_leads() {
+        // Dragged up and up, or down and down, it stops looking straight up
+        // or straight down, never on its back: its up never points down.
+        for (dy, straight) in [(-10.0, Vec3::Z), (10.0, -Vec3::Z)] {
+            let mut camera = fly();
+            for _ in 0..200 {
+                camera.turn_by(0.0, dy);
+                let (view, up) = camera.facing();
+                assert!(view.dot(up).abs() < 1e-5 && (up.length() - 1.0).abs() < 1e-5);
+                assert!(up.z > -1e-5, "on its back: up is {up}");
+            }
+            assert!(camera.facing().0.dot(straight) > 1.0 - 1e-5, "{}", camera.tilt);
+            // Straight up or down, a drag sideways turns its heading as it
+            // does level, so the turn carries on smoothly as it tilts back.
+            let heading = camera.heading;
+            camera.turn_by(10.0, 0.0);
+            assert_eq!(camera.heading, heading - TURN * 10.0);
+            // And a drag back the other way tilts it back at once.
+            camera.turn_by(0.0, -dy);
+            assert!(camera.facing().0.dot(straight) < 1.0 - 1e-5);
         }
-        assert!(camera.tilt > std::f32::consts::PI, "{}", camera.tilt);
-        // Upright, a drag to the right turns the view to the right.
-        let mut upright = fly();
-        let right = upright.facing().0.cross(upright.facing().1);
-        let before = upright.facing().0;
-        upright.turn_by(10.0, 0.0);
-        assert!((upright.facing().0 - before).dot(right) > 0.0);
-        // On its back, the same drag still turns the view to its right.
-        let mut on_its_back = fly();
-        on_its_back.tilt = 2.5;
-        let (before, up) = on_its_back.facing();
-        on_its_back.turn_by(10.0, 0.0);
-        assert!((on_its_back.facing().0 - before).dot(before.cross(up)) > 0.0);
+        // Level, a drag to the right turns the view to the right.
+        let mut level = fly();
+        let right = level.facing().0.cross(level.facing().1);
+        let before = level.facing().0;
+        level.turn_by(10.0, 0.0);
+        assert!((level.facing().0 - before).dot(right) > 0.0);
     }
 
     #[test]

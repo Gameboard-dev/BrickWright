@@ -43,14 +43,14 @@ use crate::editor::{Command, Editor};
 use crate::fly::Fly;
 use crate::panel::Panel;
 use crate::slice::{Slicing, Step};
-use crate::stage::{Hit, Stage, CARRIED};
-use crate::turning::{about_upright, along, face_at, standing, up_of, FACES, HOLD};
+use crate::stage::{CARRIED, Hit, Stage};
+use crate::turning::{FACES, HOLD, about_upright, along, face_at, standing, up_of};
 use crate::view::View;
-use brickwright_core::document::{kept, Document, Grid, Placed, UPRIGHT};
+use brickwright_core::document::{Document, Grid, Placed, UPRIGHT, kept};
 use brickwright_core::form::{Form, Handle, Kind};
 use brickwright_core::overlap::raised;
 use brickwright_render::glam::{Quat, Vec2, Vec3};
-use brickwright_render::{ball, line, Mark};
+use brickwright_render::{Mark, ball, line};
 
 /// How near a press must be to a dot, an arrow or a ring to take hold of
 /// it, in points.
@@ -2743,13 +2743,20 @@ mod tests {
     fn the_right_button_turns_the_camera_and_the_middle_one_slides_it() {
         let mut rig = Rig::new();
         let (document, start) = (rig.editor.document.clone(), rig.fly);
-        // Dragged up the screen again and again, it tilts right over.
+        // Dragged up the screen again and again, it tilts up and stops at
+        // straight up.
         let (low, high) = (egui::pos2(900.0, 700.0), egui::pos2(900.0, 100.0));
         for _ in 0..6 {
             rig.drag_with(egui::PointerButton::Secondary, low, high);
         }
         assert_eq!(rig.fly.eye, start.eye, "it turns where it stands");
-        assert!(rig.fly.tilt - start.tilt > std::f32::consts::PI, "over the top: {}", rig.fly.tilt);
+        let straight_up = std::f32::consts::FRAC_PI_2;
+        assert_eq!(
+            rig.fly.tilt.abs(),
+            straight_up,
+            "it stops straight up or down: {}",
+            rig.fly.tilt
+        );
 
         // The middle button, pressed on the cube's top: that point follows
         // the pointer.

@@ -2445,7 +2445,7 @@
     "turn_camera": {
       "name": "Turn the camera",
       "how": "Right-button drag",
-      "help": "Turns the camera where it stands. Dragged far enough up or down, it goes right over."
+      "help": "Turns the camera where it stands, up to looking straight up or straight down."
     },
     "slide_camera": {
       "name": "Slide the camera",
