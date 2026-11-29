@@ -73,7 +73,7 @@ const ROWS: [Row; 15] = [
     row(Action::Back, "back", true, plain(Key::S)),
     row(Action::Left, "left", true, plain(Key::A)),
     row(Action::Right, "right", true, plain(Key::D)),
-    row(Action::Up, "up", true, plain(Key::E)),
+    row(Action::Up, "up", true, plain(Key::Space)),
     row(Action::Down, "down", true, plain(Key::Q)),
     row(Action::Arrows, "arrows", true, plain(Key::M)),
     row(Action::Rings, "rings", true, plain(Key::R)),
@@ -385,8 +385,8 @@ mod tests {
         assert_eq!(controls.bind(Action::Flip), plain(Key::R));
         assert_eq!(controls.bind(Action::Rings), plain(Key::F));
         // A held control is a key alone, whatever was held when it was set.
-        controls.set(at(Action::Up), Bind { key: Key::Space, ctrl: true, shift: true });
-        assert_eq!(controls.bind(Action::Up), plain(Key::Space));
+        controls.set(at(Action::Up), Bind { key: Key::E, ctrl: true, shift: true });
+        assert_eq!(controls.bind(Action::Up), plain(Key::E));
         let binds = controls.binds;
         assert!((0..binds.len()).all(|a| (0..a).all(|b| binds[a] != binds[b])));
     }

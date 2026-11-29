@@ -283,7 +283,7 @@ The camera:
 
 - W, A, S, D: Fly forward, left, back and right. Forward is the way the camera looks.
 
-- E, Q: Fly up and down.
+- Space, Q: Fly up and down.
 
 - Shift with a fly key: Flies four times as fast.
 

@@ -197,7 +197,7 @@ The development version has one more, `/set_preview`, described under [How it is
 
 ## The camera
 
-The camera flies, as in the game. W, A, S and D fly it forward, left, back and right, and E and Q raise and lower it; forward is the way the camera looks. It flies 80 microbricks a second, and four times as fast with Shift held. A right drag turns the camera where it stands, a middle drag slides it sideways and up and down, and the wheel moves it nearer to what the pointer is on.
+The camera flies, as in the game. W, A, S and D fly it forward, left, back and right, and Space and Q raise and lower it; forward is the way the camera looks. It flies 80 microbricks a second, and four times as fast with Shift held. A right drag turns the camera where it stands, a middle drag slides it sideways and up and down, and the wheel moves it nearer to what the pointer is on.
 
 ## The menus
 
