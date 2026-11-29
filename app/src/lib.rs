@@ -17,6 +17,7 @@ pub mod help;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod hidden;
 // The MCP server listens on a socket, which a web page cannot.
+pub mod materials;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mcp;
 pub mod notices;

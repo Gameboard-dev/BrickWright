@@ -22,7 +22,7 @@
 //! `quarter` is one of the game's 24 orientations (16 is not turned). Its
 //! `flip` says, for its own x, y and z, whether it is flipped along that
 //! axis: made its mirror image about the middle of its box. Its `material`
-//! is its place in the game's list of materials (`crate::export::MATERIALS`),
+//! is its place in the game's list of materials (`crate::materials::MATERIALS`),
 //! 0 for plastic.
 //!
 //! A save is input from outside the program. Only the keys above are

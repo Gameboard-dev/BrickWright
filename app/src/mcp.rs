@@ -438,11 +438,10 @@ fn changes(editor: &Editor, id: u32, arguments: &Value) -> Result<Vec<Command>, 
         commands.push(Command::Paint { id, colour });
     }
     if let Some(material) = arguments.get("material") {
-        use crate::export::{material_name, MATERIALS};
+        use crate::materials::{name, MATERIALS};
         let known = |material: &u64| (*material as usize) < MATERIALS.len();
         let material = material.as_u64().filter(known).ok_or_else(|| {
-            let list: Vec<String> =
-                MATERIALS.iter().enumerate().map(|(i, m)| format!("{i} {}", material_name(m.0))).collect();
+            let list: Vec<String> = (0..MATERIALS.len() as u8).map(|m| format!("{m} {}", name(m))).collect();
             text::words!("mcp", "material", materials = list.join(", "))
         })?;
         commands.push(Command::Material { id, material: material as u8 });

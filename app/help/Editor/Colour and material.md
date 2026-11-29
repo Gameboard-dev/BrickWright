@@ -36,4 +36,4 @@ The view draws a glowing form's faces as the game does: its own colour, unlit an
 
 The view draws Metallic as the game does too: a metal form mirrors what is round it, tinted by its colour, with the sun's highlight on it. At 0 it is a mirror. Higher, the mirrored picture fades and blurs into an even sheen, and at 10 nothing is mirrored. Brick edges show as faint bright lines. Bricks seen through are not mirrored.
 
-The web page has no Material list, since it makes nothing for the game.
+The web page has the Material list too, so that every material can be tried there, though the page can't save or export what you build.

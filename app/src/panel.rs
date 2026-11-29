@@ -762,18 +762,15 @@ impl Panel {
             }
             ui.toggle_value(&mut self.picking, "Pick").tip(text::panel("pick"));
         });
-        #[cfg(not(target_arch = "wasm32"))]
         self.material(ui, editor, id, colour);
     }
 
     /// The form's material, from the game's own list, and how far it is
     /// seen through where the material is one that is.
-    #[cfg(not(target_arch = "wasm32"))]
     fn material(&mut self, ui: &mut egui::Ui, editor: &mut Editor, id: u32, colour: [u8; 4]) {
-        use crate::export::{material_name, slider, MATERIALS, USUAL};
+        use crate::materials::{name, slider, MATERIALS, USUAL};
         use brickwright_core::brick::{alpha, intensity, MOST_INTENSE};
         let Some(was) = editor.document.get(id).map(|placed| placed.material) else { return };
-        let name = |material: u8| MATERIALS.get(material as usize).map_or(String::new(), |m| material_name(m.0));
         ui.horizontal(|ui| {
             ui.label("Material").tip(text::panel("material"));
             ui::info(ui, "Editor/Colour and material", Some("Material"));

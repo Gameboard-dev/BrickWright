@@ -141,7 +141,7 @@ A raw brick file (`.bwraw`) is a plain list of bricks, for carrying a scene from
 
 The same editor runs as a web page, in a browser with WebGPU, such as current Chrome and Edge. The page is one file, `dist/index.html`, which opens straight from disk with a double-click and needs no web server.
 
-The page has no saves and no export, because a web page can write no files and put none on the clipboard. Since it makes nothing for the game, it has no Material list either. Its Graphics menu starts with what is best each time, and a change lasts until the page is closed. A browser without WebGPU shows a message saying so.
+The page has no saves and no export, because a web page can write no files and put none on the clipboard. It still has the Material list, so that every material can be seen as the game shows it. Its Graphics menu starts with what is best each time, and a change lasts until the page is closed. A browser without WebGPU shows a message saying so.
 
 Building it needs two more tools, installed once:
 

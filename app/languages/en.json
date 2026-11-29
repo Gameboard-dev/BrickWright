@@ -2534,15 +2534,15 @@
     },
     "glow": {
       "label": "Glow",
-      "help": "How brightly the material glows in the game: 0 is not at all and 10 is the brightest. The editor's view does not show it yet."
+      "help": "How brightly the material glows in the game: 0 is not at all and 10 is the brightest."
     },
     "reflectivity": {
       "label": "Reflectivity",
-      "help": "How the metal reflects in the game: 0 is like a mirror and 10 does not reflect at all, as the game's own scale runs. The editor's view does not show it yet."
+      "help": "How the metal reflects in the game: 0 is like a mirror and 10 does not reflect at all, as the game's own scale runs."
     },
     "opaqueness": {
       "label": "Opaqueness",
-      "help": "How opaque the hologram effect is in the game: 0 is the faintest and 10 the most opaque. The editor's view does not show it yet."
+      "help": "How opaque the hologram effect is in the game: 0 is the faintest and 10 the most opaque."
     }
   },
   "mcp": {

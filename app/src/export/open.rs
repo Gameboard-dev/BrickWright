@@ -15,7 +15,8 @@
 //! bricks read from it are bounded, and the record in it is read as any
 //! save is, by an allowlist of keys.
 
-use super::{asset, slider, MATERIALS, RECORD};
+use super::{asset, MATERIALS, RECORD};
+use crate::materials::slider;
 use crate::places::{read_at_most, Unread};
 use crate::task::Progress;
 use crate::text::words;
@@ -211,7 +212,7 @@ fn ours(brick: &brdb::Brick) -> Option<Brick> {
     if twice.iter().any(|v| v % 2 != 0) || !within_reach(min) {
         return None;
     }
-    let material = MATERIALS.iter().position(|material| *material.0 == brick.material)? as u8;
+    let material = MATERIALS.iter().position(|material| **material == brick.material)? as u8;
     let clear = slider(material).map_or(255, |_| alpha(brick.material_intensity));
     Some(Brick {
         min,

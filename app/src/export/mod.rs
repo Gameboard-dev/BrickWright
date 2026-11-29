@@ -15,6 +15,7 @@ pub mod open;
 pub mod save;
 
 use crate::editor::Build;
+use crate::materials::{slider, USUAL};
 use brdb::assets::materials::{GLASS, GLOW, HOLOGRAM, METALLIC, PLASTIC, TRANSLUCENT_PLASTIC};
 use brdb::pending::BrPendingFs;
 use brdb::{BString, BrickSize, BrickType, Direction, Entity, Position, Rotation, World};
@@ -72,42 +73,11 @@ fn asset(kind: Kind) -> &'static str {
     }
 }
 
-/// The game's materials, as `brdb` names them, each with what its
-/// intensity is called: the key of its slider's words in
-/// `languages/en.json` under `materials`. Plastic has no intensity. A
-/// brick's material is its place here, so plastic is first: what a brick
-/// is unless told otherwise.
-pub const MATERIALS: [(&BString, Option<&str>); brickwright_core::brick::MATERIALS] = [
-    (&PLASTIC, None),
-    (&GLASS, Some("transparency")),
-    (&TRANSLUCENT_PLASTIC, Some("transparency")),
-    (&GLOW, Some("glow")),
-    (&METALLIC, Some("reflectivity")),
-    (&HOLOGRAM, Some("opaqueness")),
-];
-
-/// A material's name as the panel shows it, from the game's own name for
-/// it: `BMC_TranslucentPlastic` is "Translucent Plastic".
-pub fn material_name(material: &BString) -> String {
-    let name: &str = material.as_ref();
-    let mut words = String::new();
-    for letter in name.trim_start_matches("BMC_").chars() {
-        if letter.is_uppercase() && !words.is_empty() {
-            words.push(' ');
-        }
-        words.push(letter);
-    }
-    words
-}
-
-/// What a material's intensity is called, if it has one.
-pub fn slider(material: u8) -> Option<&'static str> {
-    MATERIALS.get(material as usize).and_then(|material| material.1)
-}
-
-/// The intensity the game gives a material that is told none, and a
-/// form whose material is first given one.
-pub const USUAL: u8 = 5;
+/// The game's materials, as `brdb` names them, in the order of
+/// [`crate::materials::MATERIALS`], whose names a test checks against
+/// these: a brick's material is its place in both.
+pub const MATERIALS: [&BString; brickwright_core::brick::MATERIALS] =
+    [&PLASTIC, &GLASS, &TRANSLUCENT_PLASTIC, &GLOW, &METALLIC, &HOLOGRAM];
 
 /// One brick as the game's, `raise` units higher.
 fn game_brick(brick: &Brick, raise: i32) -> Result<brdb::Brick, String> {
@@ -118,7 +88,7 @@ fn game_brick(brick: &Brick, raise: i32) -> Result<brdb::Brick, String> {
     let size = ORIENTATIONS[shape.orientation as usize].local_size(brick.ext);
     let centre: [i32; 3] = std::array::from_fn(|a| 2 * brick.min[a] + brick.ext[a] as i32);
     let [r, g, b, alpha] = brick.colour;
-    let (material, _) = MATERIALS
+    let material = MATERIALS
         .get(brick.material as usize)
         .ok_or_else(|| crate::text::words!("export", "no_game_material", at = format!("{:?}", brick.min)))?;
     Ok(brdb::Brick {
@@ -316,7 +286,7 @@ mod tests {
             let brick = Brick { min: [0; 3], ext: [1; 3], shape: 0xff, material, colour: [1, 2, 3, alpha] };
             game_brick(&brick, 0).map(|made| (made.material, made.material_intensity))
         };
-        let glass = MATERIALS.iter().position(|material| *material.0 == GLASS).unwrap() as u8;
+        let glass = MATERIALS.iter().position(|material| **material == GLASS).unwrap() as u8;
         assert_eq!(made(0, 255).unwrap(), (PLASTIC, 5));
         assert_eq!(made(0, 10).unwrap(), (PLASTIC, USUAL), "plastic has no intensity");
         assert_eq!(made(glass, 128).unwrap(), (GLASS, 5));
@@ -336,15 +306,17 @@ mod tests {
             (at::METALLIC, &METALLIC),
             (at::HOLOGRAM, &HOLOGRAM),
         ];
-        assert!(named.iter().all(|(place, name)| MATERIALS[*place as usize].0 == *name));
+        assert!(named.iter().all(|(place, name)| MATERIALS[*place as usize] == *name));
         let through: Vec<_> = (0..MATERIALS.len())
             .filter(|&m| at::LOOKS[m].seen_through == at::SeenThrough::ByTransparency)
-            .map(|m| MATERIALS[m].0)
+            .map(|m| MATERIALS[m])
             .collect();
         assert_eq!(through, [&GLASS, &TRANSLUCENT_PLASTIC]);
         assert!(slider(glass).is_some() && slider(0).is_none());
-        let names: Vec<String> = MATERIALS.iter().map(|material| material_name(material.0)).collect();
-        assert_eq!(names[..3], ["Plastic", "Glass", "Translucent Plastic"]);
+        // The panel's list, which the web page has too, names each as brdb does.
+        let game: Vec<&str> = MATERIALS.iter().map(|material| material.as_ref()).collect();
+        let panel: Vec<&str> = crate::materials::MATERIALS.iter().map(|material| material.0).collect();
+        assert_eq!(game, panel);
     }
 
     #[test]
