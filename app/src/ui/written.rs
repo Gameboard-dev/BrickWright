@@ -67,9 +67,9 @@ const DIMMED: f32 = 0.35;
 
 /// Where a line of a page lies against the section it was opened at: the
 /// section is its heading and the lines under it, up to the next heading
-/// as large or larger. A `[?]` opens the help at the heading of the
-/// setting it explains, and the section stands out until the page is
-/// scrolled.
+/// as large or larger. A ⓘ opens the help at the heading of the setting
+/// it explains, as a heading of the help's outline does, and the section
+/// stands out until the page is scrolled.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Focus<'a> {
     /// No section was asked for: every line is drawn in full.

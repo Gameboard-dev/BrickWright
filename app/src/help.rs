@@ -7,8 +7,9 @@
 //! and resized. Down its left side is an outline, as a notes app has one:
 //! the folders, the pages in them, and under the page being read, its
 //! headings, which scroll the page there. The page itself scrolls on the
-//! right. Opened at a heading from a ⓘ, the page shows that heading's
-//! section in full and the rest dimmed, until the wheel scrolls the page;
+//! right. Opened at a heading, from a ⓘ or the outline, the page shows
+//! that heading's section in full and the rest dimmed, until the wheel
+//! scrolls the page or another page is turned to;
 //! under each page is room for its last section to scroll to the top. The pages are the program's own, compiled into it from the table
 //! [`NOTES`], and are read with the little of Markdown the tooltips read
 //! ([`crate::ui::written`]).
@@ -182,7 +183,8 @@ pub struct Help {
     page: String,
     scroll_to: Option<String>,
     /// The heading whose section stands out, the rest of the page dimmed,
-    /// from when the window is opened at it until the page is scrolled.
+    /// from when the page is opened at it until the page is scrolled or
+    /// another is turned to.
     focus: Option<String>,
     /// Where the page was drawn last frame, to know whether the wheel
     /// scrolls it.
@@ -308,10 +310,10 @@ impl Help {
         (self.page, self.scroll_to, self.focus, self.to_top) = (path, None, None, true);
     }
 
-    /// Scrolls the page to one of its headings, as the heading in the
-    /// outline does when clicked.
+    /// Scrolls the page to one of its headings, with its section standing
+    /// out as a ⓘ shows it, as the heading in the outline does when clicked.
     fn go_to(&mut self, heading: String) {
-        (self.scroll_to, self.focus) = (Some(heading), None);
+        (self.scroll_to, self.focus) = (Some(heading.clone()), Some(heading));
     }
 
     /// The folders and pages under `folder` ("" for all), folders first,
@@ -461,8 +463,9 @@ mod tests {
     }
 
     /// A page turned to in the outline is shown from its top, wherever the
-    /// page before was scrolled; a heading in the outline, or a ⓘ, shows
-    /// the page scrolled to that heading, even the last.
+    /// page before was scrolled, with nothing dimmed; a heading in the
+    /// outline, or a ⓘ, shows the page scrolled to that heading, even the
+    /// last, with its section standing out.
     #[test]
     fn a_page_opens_at_its_top_and_a_heading_at_the_heading() {
         let ctx = egui::Context::default();
@@ -489,8 +492,10 @@ mod tests {
         let heading = headings(page("Forms/Circle").unwrap()).filter(|(level, _)| *level == 2).last().unwrap().1;
         help.go_to(heading.into());
         assert!(scrolled(&mut help) > 100.0, "a heading of the outline scrolls to it");
+        assert_eq!(help.focus.as_deref(), Some(heading), "and its section stands out, as a ⓘ's does");
         help.turn_to("Editor/Grids".into());
         assert_eq!(scrolled(&mut help), 0.0, "and a page turned to again starts at its top");
+        assert_eq!(help.focus, None, "with nothing dimmed");
     }
 
     /// Every list, in the help's pages, in the repository's docs and in the
