@@ -26,7 +26,7 @@ Every material but Plastic has a slider beneath it, from 0 to 10, as in the game
 
 A form first given one of these materials starts at 5, the game's usual.
 
-The editor's view shows Glass and Translucent Plastic seen through by their Transparency, tinted by the form's colour. At 0 they look as Plastic does. At 10 a pane is nearly clear, and only its outline and a faint tint show. Glass is a little clearer than Translucent Plastic at the same Transparency, as in the game. Glass casts no shadow in the view unless its Transparency is 0.
+The editor's view shows Glass and Translucent Plastic seen through by their Transparency, tinted by the form's colour. At 0 they look as Plastic does. At 10 a pane is nearly clear, and only its outline and a faint tint show. Glass is a little clearer than Translucent Plastic at the same Transparency, as in the game. Glass is glossy: it shows the sun's highlight, and grows less clear towards the outline of a form, where it is seen edge on. Translucent Plastic is milky, with a pale haze and no highlight. A form of either is drawn as one shell, with no panes between its bricks. Glass casts no shadow in the view unless its Transparency is 0.
 
 Panes are drawn from the farthest to the nearest, as the game draws them. Two panes that cross, or bricks of glass close together, can sometimes be drawn in the wrong order where they overlap, which the game can show too.
 

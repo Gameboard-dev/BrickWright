@@ -91,6 +91,18 @@ Within a tile, the faces turned away from the camera are drawn before the faces 
 
 How opaque a face is follows from its Transparency. Translucent Plastic at 10, its clearest, is still 0.12 opaque, so that a clear pane can be seen. Glass lets through 1.1 times the light Translucent Plastic does at the same Transparency, because the game's Glass is a little clearer, so Glass at 10 is 0.03 opaque. At 0 both let nothing through, and a brick of either at 0 is drawn as a solid brick: it looks as plastic does, hides its neighbours' sides and casts a shadow. The line round each face of glass is drawn more opaque than the rest of the face, so that the panes of a clear form can be told apart.
 
+The two materials also look different, as they do in the game. Each has its own function in [render/src/shaders/materials.wgsl](../render/src/shaders/materials.wgsl), and both are worked out for each pixel, with no texture and no extra pass:
+
+- Glass is clear and glossy. Where a face mirrors the sun into the eye it shows the sun's highlight, white in its middle, by the Blinn-Phong model ([Blinn-Phong reflection model](https://en.wikipedia.org/wiki/Blinn%E2%80%93Phong_reflection_model)). Seen edge on it reflects more and lets less through, as real glass does: towards the outline of a form it is darker and less clear. How much more follows Schlick's approximation of the Fresnel equations ([Schlick, 1994](https://doi.org/10.1111/1467-8659.1330233)):
+
+  ```math
+  R(\theta) = R_0 + (1 - R_0)(1 - \cos\theta)^5
+  ```
+
+  In words: a surface seen square on, where $`\theta`$ is 0, reflects $`R_0`$, which is 0.04 for glass, and seen ever more edge on it reflects ever more, all the light at a grazing angle. Seen square on, Glass is as opaque as its Transparency says; only what it reflects beyond $`R_0`$ is added, as a dim reflection of the sky.
+
+- Translucent Plastic is milky and matt. Light is scattered inside it, so it lays a pale haze of its own colour over what is behind it, shows no highlight, and the line round each face is paler than the haze where other faces have a dark line.
+
 Glass at any Transparency above 0 casts no shadow. The shadow map holds one depth for each of its texels, so a shadow is all or nothing: a pane that lets most of the light through would cast as dark a shadow as a wall.
 
 A form of glass is drawn as one shell, as the game draws it: from outside you see its near surface and, through it, the inside of its far surface, and no panes between the bricks it is built of. Where two bricks of one glass touch, of the same material and the same colour and Transparency, neither side between them is drawn ([core/src/faces.rs](../core/src/faces.rs)). Where they touch over part of a side, only the rest of that side is drawn, as described in [Hidden sides are found once](#hidden-sides-are-found-once). Without this a sphere of glass 40 across drew 3,086 faces of glass, most of them inside it, and each laid another layer of tint over what was behind, so the sphere looked nearly solid. Now it draws 512, all on its surface.

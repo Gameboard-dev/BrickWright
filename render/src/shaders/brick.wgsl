@@ -13,7 +13,7 @@
 //      material's intensity (see `intensity_of`)
 //
 // `common.wgsl` is put before this file: the globals, the lights and the
-// shadow map.
+// shadow map. `materials.wgsl`, the looks of the materials, is put after it.
 
 struct Tile {
     // the tile's cells to the world: the grid's own matrix and the tile's place in it
@@ -209,39 +209,40 @@ fn lit_fragment(in: Lit) -> @location(0) vec4<f32> {
     return vec4<f32>(shade(in, in.normal).rgb, 1.0);
 }
 
-// How opaque Translucent Plastic is at transparency 10, its clearest: still
-// faintly seen, as in the game, where the clearest pane still shows.
-const CLEAREST = 0.12;
-// "Glass is slightly more transparent than translucent plastic at the same
-// transparency" (the user, of the game). So Glass lets through this many
-// times the light Translucent Plastic does at the same setting. What is let
-// through is 0 at transparency 0, so both are opaque there, and Glass at 10
-// is this much clearer than CLEAREST: opacity 0.03.
-const GLASS_CLEARER = 1.1;
-// The line round each face is this much more opaque than the rest of it, so
-// the panes of a clear form can be told apart.
-const LINE_OPACITY = 0.5;
-
-// A face seen through: lit as a solid face is, and laid over what is behind
-// it by its opacity, by the blend of its pipeline.
+// A face seen through: the one way every such material is drawn. Each
+// material's look (in `materials.wgsl`) gives a colour and how opaque it
+// is, and the blend of its pipeline lays it over what is behind.
 @fragment
 fn glass_fragment(in: Lit) -> @location(0) vec4<f32> {
     // Seen from inside its brick, the face is lit as the side turned to the
     // eye: the inside of the far wall of a glass box.
-    let towards = dot(in.normal, globals.eye.xyz - in.world) >= 0.0;
-    let shaded = shade(in, select(-in.normal, in.normal, towards));
-    let clearer = select(1.0, GLASS_CLEARER, in.material == MATERIAL_GLASS);
-    let through = in.intensity / 10.0 * (1.0 - CLEAREST) * clearer;
-    return vec4<f32>(shaded.rgb, mix(1.0 - through, 1.0, shaded.a * LINE_OPACITY));
+    let to_eye = normalize(globals.eye.xyz - in.world);
+    let normal = select(-in.normal, in.normal, dot(in.normal, to_eye) >= 0.0);
+    // Lit here, before the material is asked: the line round the face is
+    // found from screen derivatives, which WGSL allows only where every
+    // pixel takes the same path.
+    let sunlit = sunlight(in.world, normal);
+    let shaded = shade_in(in, normal, sunlit);
+    if in.material == MATERIAL_GLASS {
+        return glass(in, shaded, sunlit, normal, to_eye);
+    }
+    return translucent_plastic(in, shaded);
 }
 
 // A face lit by the sun and the sky, as a surface with `normal`, with its
 // line and its set's glow and slice: the colour, and in w how much of it is
 // the line round its edge.
 fn shade(in: Lit, normal: vec3<f32>) -> vec4<f32> {
+    return shade_in(in, normal, sunlight(in.world, normal));
+}
+
+// The same, with how much of the sun reaches the point (`sunlight`) given:
+// a caller that needs it again reads the shadow map only once, which in
+// software is a large part of a face's cost.
+fn shade_in(in: Lit, normal: vec3<f32>, sunlit: f32) -> vec4<f32> {
     // A matt surface returns a light's strength times the cosine of its
     // angle, over pi.
-    let sun = max(dot(normal, globals.to_sun.xyz), 0.0) * sunlight(in.world, normal);
+    let sun = max(dot(normal, globals.to_sun.xyz), 0.0) * sunlit;
     let fill = max(dot(normal, TO_FILL), 0.0);
     var lit = in.colour.rgb * ((SUN * sun + FILL * fill) / 3.14159 + AMBIENT);
     // A little darker underneath, as under an open sky.

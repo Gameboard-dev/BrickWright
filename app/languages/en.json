@@ -2532,7 +2532,7 @@
   "materials": {
     "transparency": {
       "label": "Transparency",
-      "help": "How far the material is seen through: 0 is not at all and 10 is wholly clear. Glass is a little clearer than Translucent Plastic at the same setting."
+      "help": "How far the material is seen through: 0 is not at all and 10 is wholly clear. Glass is a little clearer than Translucent Plastic at the same setting, and glossy; Translucent Plastic is milky."
     },
     "glow": {
       "label": "Glow",

@@ -267,14 +267,20 @@ fn transparency_lets_more_through_from_none_at_0() {
 }
 
 /// "Glass is slightly more transparent than translucent plastic at the
-/// same transparency" (the user, of the game).
+/// same transparency" (the user, of the game). What comes through a pane
+/// is how much redder the red cube behind it makes it, so that the colour
+/// of the pane itself, milky or clear, is left out.
 #[test]
 fn glass_lets_more_through_than_translucent_plastic() {
     let gpu = gpu();
+    let through = |material, level| {
+        let [red, pane] = pane_over_red(material, level);
+        redness(seen_along_y(&gpu, &[red, pane], -80.0))
+            - redness(seen_along_y(&gpu, &[pane], -80.0))
+    };
     for level in 1..=10 {
-        let glass = redness(seen_along_y(&gpu, &pane_over_red(GLASS, level), -80.0));
-        let plastic =
-            redness(seen_along_y(&gpu, &pane_over_red(TRANSLUCENT_PLASTIC, level), -80.0));
+        let glass = through(GLASS, level);
+        let plastic = through(TRANSLUCENT_PLASTIC, level);
         assert!(glass >= plastic, "at {level}: glass {glass}, translucent plastic {plastic}");
         if level >= 5 {
             assert!(glass > plastic, "at {level}: glass {glass}, translucent plastic {plastic}");
@@ -357,4 +363,50 @@ fn glass_of_triangles_tints_as_glass_of_whole_bricks() {
         let off = (0..3).map(|c| block[c].abs_diff(ramp[c])).max().unwrap();
         assert!(off <= 6, "the block's half {block:?}, the ramps' {ramp:?}");
     }
+}
+
+/// The middle pixel of `bricks` seen from `eye`, looking at `target`.
+fn middle_from(gpu: &Gpu, bricks: &[Brick], eye: Vec3, target: Vec3) -> [u8; 3] {
+    let camera = Camera { eye, target, up: Vec3::Z, fov: Camera::FOV };
+    let picture = picture(gpu, bricks, &seen(bricks), &camera, true);
+    pixel(&picture, SIZE.0 / 2, SIZE.1 / 2)
+}
+
+/// Glass is glossy: a pane lying flat, seen where it mirrors the sun into
+/// the eye, is white there; seen from elsewhere it is not. Translucent
+/// Plastic is matt and shows no highlight.
+#[test]
+fn glass_shows_the_suns_highlight_and_translucent_plastic_does_not() {
+    let gpu = gpu();
+    let centre = Vec3::new(0.0, 0.0, 12.0);
+    let pane =
+        |material| made_of(cube([-30, -30, 10], [60, 60, 2], [120, 140, 200]), material, alpha(5));
+    // The sun's direction mirrored in the pane's top.
+    let sun = Sun::default().to_sun;
+    let mirror = centre + Vec3::new(-sun.x, -sun.y, sun.z) * 90.0;
+    let aside = centre + Vec3::new(sun.y, -sun.x, sun.z).normalize() * 90.0;
+    let glass = middle_from(&gpu, &[pane(GLASS)], mirror, centre);
+    assert!(glass.iter().all(|&c| c > 235), "glass mirrors the sun: {glass:?}");
+    let away = middle_from(&gpu, &[pane(GLASS)], aside, centre);
+    assert!(brightness(away) + 150 < brightness(glass), "no highlight aside: {away:?}");
+    let plastic = middle_from(&gpu, &[pane(TRANSLUCENT_PLASTIC)], mirror, centre);
+    assert!(brightness(plastic) + 150 < brightness(glass), "translucent plastic: {plastic:?}");
+}
+
+/// Glass reflects more seen edge on, as glass does (Schlick's
+/// approximation of the Fresnel equations), so less of a red wall behind
+/// a pane comes through it seen at a slant than seen square on.
+#[test]
+fn glass_is_more_opaque_seen_edge_on() {
+    let gpu = gpu();
+    let pane = made_of(cube([-40, 0, 0], [80, 2, 20], [210, 225, 240]), GLASS, alpha(5));
+    let wall = cube([-100, 10, 0], [200, 4, 20], [210, 30, 30]);
+    let target = Vec3::new(0.0, 0.0, 10.0);
+    let through = |eye: Vec3| {
+        redness(middle_from(&gpu, &[pane, wall], eye, target))
+            - redness(middle_from(&gpu, &[pane], eye, target))
+    };
+    let square = through(Vec3::new(0.0, -80.0, 10.0));
+    let slant = through(Vec3::new(-80.0, -12.0, 10.0));
+    assert!(slant * 10 < square * 8, "seen square on {square}, at a slant {slant}");
 }

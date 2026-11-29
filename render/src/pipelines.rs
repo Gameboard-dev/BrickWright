@@ -65,7 +65,14 @@ impl Pipelines {
                 source: wgpu::ShaderSource::Wgsl(whole.into()),
             })
         };
-        let shader = module("brick", include_str!("shaders/brick.wgsl"));
+        // The bricks' shader is followed by the looks of the materials it
+        // draws, which use its pieces.
+        let bricks = concat!(
+            include_str!("shaders/brick.wgsl"),
+            "\n",
+            include_str!("shaders/materials.wgsl")
+        );
+        let shader = module("brick", bricks);
         let ground_shader = module("ground", include_str!("shaders/ground.wgsl"));
         let uniform = |binding, visibility, has_dynamic_offset| wgpu::BindGroupLayoutEntry {
             binding,
