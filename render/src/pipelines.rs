@@ -96,6 +96,12 @@ impl Pipelines {
         };
         let shader = module("brick", BRICK);
         let ground_shader = module("ground", GROUND);
+        // The `shadows` override that `common.wgsl` reads, for every
+        // fragment shader made with that file: fixed here, so that with no
+        // shadows the shadow map's read is compiled out of the shader.
+        let shadows = [("shadows", graphics.shadows as u8 as f64)];
+        let with_shadows =
+            || wgpu::PipelineCompilationOptions { constants: &shadows, ..Default::default() };
         let uniform = |binding, visibility, has_dynamic_offset| wgpu::BindGroupLayoutEntry {
             binding,
             visibility,
@@ -192,7 +198,7 @@ impl Pipelines {
             Some(wgpu::FragmentState {
                 module: &shader,
                 entry_point: Some("lit_fragment"),
-                compilation_options: Default::default(),
+                compilation_options: with_shadows(),
                 targets: &[Some(format.into())],
             }),
             // reversed depth: nearer is greater (see `Camera::view_proj`)
@@ -216,10 +222,16 @@ impl Pipelines {
 
         // The ground: one triangle over the screen, with no instances and
         // no tile. It is tested against the bricks' depths and writes its
-        // own.
+        // own. It reads no tile, but its layout has the bricks' groups all
+        // the same. wgpu does not bind a group again for a pipeline of
+        // another layout that expects the group already bound at that
+        // number; but its DirectX 12 backend places each group after those
+        // before it, so with no group 1 the ground looked for its shadow map
+        // where the bricks keep their tile buffer, and drawn after a brick
+        // it read that buffer as its shadow map (see `docs/renderer.md`).
         let ground_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("ground"),
-            bind_group_layouts: &[Some(&globals_layout), None, Some(&shadow_layout)],
+            bind_group_layouts: &[Some(&globals_layout), Some(&tile_layout), Some(&shadow_layout)],
             immediate_size: 0,
         });
         // What is drawn over the picture and seen through in part: its
@@ -253,7 +265,7 @@ impl Pipelines {
                 fragment: Some(wgpu::FragmentState {
                     module: &ground_shader,
                     entry_point: Some("ground_fragment"),
-                    compilation_options: Default::default(),
+                    compilation_options: with_shadows(),
                     targets: &[Some(blended.clone())],
                 }),
                 multiview_mask: None,
@@ -275,7 +287,7 @@ impl Pipelines {
                 Some(wgpu::FragmentState {
                     module: &shader,
                     entry_point: Some("see_through_fragment"),
-                    compilation_options: Default::default(),
+                    compilation_options: with_shadows(),
                     targets: &[Some(blended.clone())],
                 }),
                 (wgpu::CompareFunction::Greater, false),
@@ -323,7 +335,7 @@ impl Pipelines {
             fragment: Some(wgpu::FragmentState {
                 module: &marks_shader,
                 entry_point: Some("mark_fragment"),
-                compilation_options: Default::default(),
+                compilation_options: with_shadows(),
                 targets: &[Some(blended)],
             }),
             multiview_mask: None,
@@ -440,6 +452,7 @@ impl Pipelines {
                 globals: &globals_layout,
                 tile: &tile_layout,
                 shadow: &shadow_layout,
+                shadows: graphics.shadows,
             },
         );
         Pipelines {

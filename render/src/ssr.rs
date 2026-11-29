@@ -51,6 +51,9 @@ pub(crate) struct Shared<'a> {
     pub globals: &'a wgpu::BindGroupLayout,
     pub tile: &'a wgpu::BindGroupLayout,
     pub shadow: &'a wgpu::BindGroupLayout,
+    /// Whether bricks cast shadows: the `shadows` override of
+    /// `common.wgsl`, as the bricks' pipelines have it.
+    pub shadows: bool,
 }
 
 impl Ssr {
@@ -128,7 +131,7 @@ impl Ssr {
                     module: &shader,
                     entry_point: Some(fragment),
                     compilation_options: wgpu::PipelineCompilationOptions {
-                        constants: &[("steps", steps)],
+                        constants: &[("steps", steps), ("shadows", shared.shadows as u8 as f64)],
                         ..Default::default()
                     },
                     targets: &[Some(target)],

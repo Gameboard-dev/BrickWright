@@ -130,10 +130,14 @@ A scene with nothing seen through costs what it did. Glass costs for every pixel
 | Generated landscape, 200,000 bricks | | 63 to 72 ms |
 | The same, its top layer Glass | | 167 to 174 ms |
 | Sphere 40 across, plastic | 0.43 to 0.47 ms | 9 to 10 ms |
-| The same, Glass (`--scene glass:sphere`) | 0.45 ms | 127 to 128 ms |
-| Three panes before three cubes (`--scene glass:panes`) | 0.44 to 0.46 ms | 10 to 12 ms |
+| The same, Glass (`--scene glass:sphere`) | 0.45 ms | 11 to 15 ms |
+| Three panes before three cubes (`--scene glass:panes`) | 0.44 to 0.46 ms | 9 to 12 ms |
 
-Drawing a form of glass as one shell made the glass sphere faster on the card: 0.75 ms a frame when every side between its bricks was drawn, 0.45 ms now. On WARP it made no difference, 128 to 132 ms then and 127 to 128 now. There the time follows the picture's size, not the number of faces: at 800 by 450 the sphere takes 33 ms with either. A glass face that only returns one colour costs as much, so the time is not in the shader either. Nor is it in drawing the faces seen through: with them left out of the frame, the glass sphere still takes 127 ms on WARP and the three panes 15 ms. A scene of no bricks at all, only the ground, takes 127 ms too, and the same with one small plastic brick 7 ms. What WARP spends that time on is not yet known. A hologram is drawn as glass is, so a hologram sphere also takes 126 ms there; drawn apart and unsorted, as it was at first, it took 15 ms. The landscape's turf is glass of 64 shades of green, and neighbours rarely share one, so it keeps nearly all its faces (2,990,604 of 3,005,163) and its frames are as before.
+Drawing a form of glass as one shell made the glass sphere faster on the card: 0.75 ms a frame when every side between its bricks was drawn, 0.45 ms now. The landscape's turf is glass of 64 shades of green, and neighbours rarely share one, so it keeps nearly all its faces (2,990,604 of 3,005,163) and its frames are as before.
+
+The glass sphere once took WARP 127 ms a frame, and so did the ground with no bricks at all, while the same ground with one small plastic brick took 7 ms. The time went on the ground's read of the shadow map. The ground reads the map at every pixel it covers, to know whether the sun reaches it. On WARP that read made a frame 1600 by 900 about 120 ms longer, some 85 ns for each of its 1.44 million pixels, and a frame 800 by 450 a quarter as much. Shadows are off on DirectX 12 (see below), so the read's result was never used: a number in the frame's settings said so, and the shader returned full sun before reaching the read. WARP made the read all the same. The shadow setting is now a constant fixed when the pipelines are made (an [override](https://www.w3.org/TR/WGSL/#override-decls), `shadows` in [render/src/shaders/common.wgsl](../render/src/shaders/common.wgsl)), and the pipelines are made again when it changes. With shadows off, the read is not in the compiled shader at all, and the glass sphere takes 11 to 15 ms. A hologram sphere takes 14 ms, where it took 126.
+
+The frames with a plastic brick were quick because of a separate fault. The bricks' pipeline reads three groups of bindings and the ground's reads two of them, the first and the third. wgpu's DirectX 12 backend lays a pipeline's bindings out in a list, and the ground's third group sits one place earlier in the list than the bricks' does. When the ground followed a brick in the same pass, wgpu saw the same shadow group bound at the same group number, did not bind it again, and the ground's place for it was left holding the bricks' own buffer of tiles. So the ground read no shadow map, which was quick and wrong. It is why the ground came out shadowed where nothing casts a shadow on DirectX 12. The ground's layout now has the bricks' three groups, the tile buffer unread, so each group is in the same place for both pipelines; the test `the_ground_after_a_brick_is_shadowed_only_in_its_shadow` in [render/tests/picture.rs](../render/tests/picture.rs) draws shadows in software and checks the ground next to a brick is as bright as with no shadows.
 
 ### Glow
 
@@ -203,7 +207,7 @@ On WARP or lavapipe every pixel costs the processor time, so what is best there 
 
 - **The view at full size.** Drawing it half as large each way saves only about 6 ms more, too little for how much coarser it looks. View size still offers smaller sizes, for a slower processor.
 
-- **No shadows on DirectX 12.** WARP is a DirectX 12 device, where shadows don't come out right yet: the ground comes out shadowed where nothing casts a shadow. So Shadows isn't offered on DirectX 12.
+- **No shadows on DirectX 12.** WARP is a DirectX 12 device, and Shadows isn't offered on DirectX 12. It was held back because the ground came out shadowed where nothing casts a shadow, the binding fault above, which is now fixed: WARP's shadows now match the card's. Offering them there waits on a check on a DirectX 12 card. On WARP they cost the ground's read of the shadow map, about 120 ms a frame at 1600 by 900.
 
 The panel, which the egui library draws, was once slower on WARP than the scene. Three choices make it quick, and none costs a graphics card anything:
 

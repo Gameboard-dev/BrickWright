@@ -106,7 +106,7 @@ cargo test --profile checked --workspace --features dev
 
 The first line runs every test, those of the development parts too. The second runs them again with overflow checks and debug assertions on, at release speed. A number too large for its type then fails a test, where in a release build it would wrap round unseen.
 
-The renderer's picture tests, in [render/tests/picture.rs](../render/tests/picture.rs) and [render/src/renderer.rs](../render/src/renderer.rs), draw pictures with no window and check their pixels. They need a graphics card or a software renderer. One of them, `software_frames_are_quick`, measures how long a frame takes on Windows' software renderer. A measurement depends on the computer, so it runs only when asked for:
+The renderer's picture tests, in [render/tests/picture.rs](../render/tests/picture.rs) and [render/src/renderer.rs](../render/src/renderer.rs), draw pictures with no window and check their pixels. They need a graphics card or a software renderer. On Windows, `the_ground_without_shadows_reads_no_shadow_map_in_software` in [render/tests/software_ground.rs](../render/tests/software_ground.rs) compares the processor time of two frames on Windows' software renderer, with shadows and without, so it holds on any processor and runs with the others. Another, `software_frames_are_quick`, measures how long a frame takes on Windows' software renderer. A measurement depends on the computer, so it runs only when asked for:
 
 ```sh
 cargo test --release -p brickwright-render software_frames -- --ignored --nocapture
