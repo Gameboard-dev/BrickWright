@@ -41,7 +41,7 @@ The renderer's tests draw pictures, so they need a graphics card or a software r
 
 These rules keep the program small, quick to build, and safe to give files from strangers. A change that breaks one will be asked to change.
 
-* **Rust for everything that runs on the processor.** The program, its tests and its tools are Rust, and the web page is Rust compiled to WebAssembly. Other languages are used only where a platform takes nothing else: WGSL for the shaders that run on the graphics card, a small HTML, CSS and JavaScript shell that starts the web page, YAML for GitHub's workflows, and the files packaging asks for. There is no unsafe code: every crate forbids it, apart from one small, marked block in [app/src/main.rs](app/src/main.rs) that joins the terminal the program was started from on Windows.
+* **Rust for everything that runs on the processor.** The program, its tests and its tools are Rust, and the web page is Rust compiled to WebAssembly. Other languages are used only where a platform takes nothing else: WGSL for the shaders that run on the graphics card, a small HTML, CSS and JavaScript shell that starts the web page, YAML for GitHub's workflows, and the files packaging asks for. Each step of a workflow is one line; the work of building and packing is done by `cargo xtask <job>`, a Rust program in [xtask/](xtask/) ([docs/building.md](docs/building.md#the-build-and-release-jobs-xtask)). There is no unsafe code: every crate forbids it, apart from one small, marked block in [app/src/main.rs](app/src/main.rs) that joins the terminal the program was started from on Windows.
 
 * **Few dependencies.** A new crate must be worth its compile time and its size in the program. Turn off its default features and turn on only what is used. A proven crate is better than writing the same thing by hand, but don't add a crate of procedural macros.
 
@@ -110,7 +110,7 @@ Every release is built by GitHub, from the code in this repository, by the relea
 
 2. **You open a pull request.** The checks in [.github/workflows/check.yml](.github/workflows/check.yml) build and test it on GitHub's Windows, Linux and macOS machines, and a maintainer reviews it.
 
-3. **Once it is merged,** it is in the next release. A release starts when a maintainer pushes a version tag, such as `v0.5.0`. The release workflow then builds every package from the tagged code, lists their checksums in `SHA256SUMS`, and signs a build provenance attestation for each file, a record of which workflow built it from which commit.
+3. **Once it is merged,** it is in the next release. A release starts when a maintainer pushes a version tag, such as `v0.5.0`. The release workflow then builds every package and the web page from the tagged code, lists their checksums in `SHA256SUMS`, and signs a build provenance attestation for each file, a record of which workflow built it from which commit.
 
 4. **Anyone can check a download** with the GitHub CLI, which confirms that the file was built by that workflow from this repository ([GitHub's page on it](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations/using-artifact-attestations-to-establish-provenance-for-builds)):
 

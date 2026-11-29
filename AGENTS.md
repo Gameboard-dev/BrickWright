@@ -13,7 +13,7 @@ Brickwright is an editor that turns shapes into bricks for the game Brickadia, a
 | `app/` | The program: the window, the panel, export, the MCP server, the launch arguments. |
 | `app/languages/en.json` | Every word the program shows. |
 | `app/help/` | The help window's pages, in Markdown. |
-| `pack/` | Builds the web page. |
+| `xtask/` | The build and release jobs, run as `cargo xtask <job>`: the web page, the packages, the notices and the checksums. |
 | `docs/` | How the program works and is used, for readers new to the code. |
 
 Read the doc for the area before changing it: [docs/renderer.md](docs/renderer.md) for drawing, [docs/pipeline.md](docs/pipeline.md) for how forms become bricks, [docs/usage.md](docs/usage.md) for the launch arguments, and [docs/scope.md](docs/scope.md) for what is left out on purpose and why.
@@ -158,7 +158,7 @@ The code is read far more often than it is written, by people and agents who don
 
   - **HTML, CSS and JavaScript** for the web page's shell (`app/web/`). A browser starts WebAssembly only from JavaScript, so `loader.js` does that and shows a message where WebGPU is missing, and nothing more.
 
-  - **YAML** for GitHub's workflows, and the formats that packaging asks for (`packaging/`).
+  - **YAML** for GitHub's workflows, and the formats that packaging asks for (`packaging/`). A workflow's step is one line: it installs a toolchain or a system package, or runs a job of xtask (`cargo xtask <job>`). Anything longer is a job in `xtask/`, in Rust, never a script in the YAML.
 
   No TypeScript, no Python, and no scripts of other languages in the repository.
 
@@ -282,7 +282,7 @@ Files, the clipboard, saves, settings files and MCP requests.
 
 ### Other programs and the network
 
-- **Start programs with an argument array,** never through a shell, and never with command text built from data. Resolve each program to a full trusted path. Only `pack/` starts programs, `cargo` and `wasm-bindgen`, found as [docs/building.md](docs/building.md) says.
+- **Start programs with an argument array,** never through a shell, and never with command text built from data. Resolve each program to a full trusted path. Only `xtask/` starts programs, each found as [docs/building.md](docs/building.md#the-build-and-release-jobs-xtask) says.
 
 - **Never take a program's path or command line from synced settings.**
 

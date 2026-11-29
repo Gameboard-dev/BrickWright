@@ -147,24 +147,58 @@ Building it needs two more tools, installed once:
 
 ```sh
 rustup target add wasm32-unknown-unknown
-cargo install wasm-bindgen-cli --version 0.2.129
+cargo xtask install wasm-bindgen
 ```
 
-The version of `wasm-bindgen-cli` must be exactly the version of `wasm-bindgen` in [app/Cargo.toml](../app/Cargo.toml), or the build is refused. Then:
+The second installs the program `wasm-bindgen` at exactly the version of the `wasm-bindgen` crate in [app/Cargo.toml](../app/Cargo.toml), which it reads from there; any other version refuses the build. Then:
 
 ```sh
-cargo run --release -p brickwright-pack
+cargo xtask web
 ```
 
-`brickwright-pack` ([pack/src/main.rs](../pack/src/main.rs)) compiles the editor to WebAssembly and writes `dist/index.html` from [app/web/index.html](../app/web/index.html), with the style, the icon, the scripts and the compiled program all inside it. It makes one file because a page opened from disk may not fetch other files. It is built only when asked for by name, as above.
+This job compiles the editor to WebAssembly and writes `dist/index.html` from [app/web/index.html](../app/web/index.html), with the style, the icon, the scripts and the compiled program all inside it ([xtask/src/web.rs](../xtask/src/web.rs)). It makes one file because a page opened from disk may not fetch other files. The Check workflow builds the page for every change, and publishes it on [GitHub Pages](https://gameboard-dev.github.io/BrickWright/) for every push to `master`.
 
-It finds the two programs it runs through these environment variables:
+## The build and release jobs: xtask
 
-- `CARGO`: the path of the `cargo` that runs it, which cargo sets for every program it runs. The page is compiled with that same `cargo`. Started some other way, `brickwright-pack` stops and says to start it with `cargo run`.
+The jobs that build and pack Brickwright are a Rust program in the workspace, [xtask/](../xtask/), after the [cargo-xtask pattern](https://github.com/matklad/cargo-xtask). `cargo xtask` is an alias, set in [.cargo/config.toml](../.cargo/config.toml), for `cargo run --locked --package xtask --`: cargo builds xtask from the committed `Cargo.lock`, then runs it with the job's name. The release workflow runs these same jobs, one to a step, so each step of a release can be run and checked on any computer. `cargo xtask --help` lists them:
 
-- `CARGO_HOME`: cargo's own folder, where `cargo install` put `wasm-bindgen`, in its `bin` folder. Where it is not set or is empty, the folder is `.cargo` in the home folder.
+| Job | What it does |
+|---|---|
+| `cargo xtask web` | Builds the web page, `dist/index.html`. |
+| `cargo xtask notices` | Writes `THIRD-PARTY-NOTICES.txt`, the licences of what is built into the program (see [Releases](#releases)). |
+| `cargo xtask package windows` | Builds the program with the `dist` profile and packs it into `out/` as a `.zip`. |
+| `cargo xtask package linux` | The same, as a `.tar.gz` and a `.deb`. |
+| `cargo xtask package macos` | The same for both kinds of Mac, joined into one program, as a `.dmg`. |
+| `cargo xtask package web` | Builds the web page and copies it into `out/`, named for the version. |
+| `cargo xtask checksums` | Writes `out/SHA256SUMS`, the SHA-256 checksum of every file in `out/`. |
+| `cargo xtask install wasm-bindgen` | Installs `wasm-bindgen` at the version the web page needs. |
+| `cargo xtask install cargo-about` | Installs cargo-about at the version the notices are written with. |
 
-- `USERPROFILE`, then `HOME`: the home folder, for that `.cargo`. Windows sets the first and other systems the second. Where none of the three is set, it stops and says to set `CARGO_HOME`.
+Each package is made on its own system, with that system's own tools. Every package holds the notices, so `cargo xtask notices` runs first. What each package holds is one table in [xtask/src/package/](../xtask/src/package/), which the packing follows and the tests check. The `.deb`'s control file and the Mac app's `Info.plist` are templates in [packaging/](../packaging/), in which xtask fills in `{version}` and `{installed_size}`. xtask's messages are in [xtask/words.json](../xtask/words.json), kept out of the editor's language file, which users download.
+
+xtask starts other programs only with their arguments as a list, never through a shell, and finds each by a full path:
+
+- `cargo`, by the path cargo gives it;
+
+- `wasm-bindgen` and cargo-about, in cargo's own `bin` folder;
+
+- on Windows, Windows' own `tar.exe` in System32, which writes the `.zip`;
+
+- on Linux and macOS, the system's tools in `/usr/bin`: `tar`, `du` and `dpkg-deb` on Linux, and `lipo`, `sips`, `iconutil`, `codesign` and `hdiutil` on macOS.
+
+It learns cargo's target folder, the version and the pinned version of `wasm-bindgen` from `cargo metadata`.
+
+xtask reads these environment variables:
+
+- `CARGO`: the path of the `cargo` that runs it, which cargo sets for every program it runs. Every build is made with that same `cargo`. Started some other way, xtask stops and says to start it with `cargo xtask`.
+
+- `CARGO_HOME`: cargo's own folder, where `cargo install` puts programs, in its `bin` folder. Where it is not set or is empty, the folder is `.cargo` in the home folder.
+
+- `USERPROFILE`, then `HOME`: the home folder, for that `.cargo`. Windows sets the first and other systems the second. Where none of the three is set, xtask stops and says to set `CARGO_HOME`.
+
+- `SystemRoot`: the Windows folder, usually `C:\Windows`, which Windows sets. xtask finds `tar.exe` in its `System32` folder.
+
+- `GITHUB_REF_TYPE` and `GITHUB_REF_NAME`: what started a workflow, which GitHub sets. Where the first is `tag`, the second is the tag's name, and every package job stops unless the tag is `v` followed by the version in `Cargo.toml` exactly, such as `v0.4.0`. Anywhere else, such as a dry run on a branch, the version is used as it is.
 
 ## Other systems
 
@@ -179,7 +213,11 @@ cargo check --workspace --all-targets --target aarch64-apple-darwin
 
 A check runs the build scripts of SQLite and zstd, which need a C compiler for the system checked for. Where there is none, a stand-in that makes empty files will do, since a check links nothing.
 
-To build and test on all three systems for real, [.github/workflows/check.yml](../.github/workflows/check.yml) does so on GitHub's machines. It runs on every pull request and every push to `master`, and can also be [started by hand](https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-workflow-runs/manually-running-a-workflow), from the Actions tab or with `gh workflow run check.yml`. GitHub's machines are free for a public repository ([GitHub Actions billing](https://docs.github.com/en/billing/managing-billing-for-github-actions/about-billing-for-github-actions)).
+To build and test on all three systems for real, [.github/workflows/check.yml](../.github/workflows/check.yml) does so on GitHub's machines. It also checks the web page's code for warnings, with and without the development parts, and builds the page. It runs on every pull request and every push to `master`, and can also be [started by hand](https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-workflow-runs/manually-running-a-workflow), from the Actions tab or with `gh workflow run check.yml`. GitHub's machines are free for a public repository ([GitHub Actions billing](https://docs.github.com/en/billing/managing-billing-for-github-actions/about-billing-for-github-actions)).
+
+GitHub's machines have no graphics card, so there the picture tests draw in software or on virtual graphics. Windows draws on WARP, Windows' own software renderer, through DirectX 12, since it has no Vulkan. Linux draws on lavapipe, Mesa's Vulkan in software. macOS draws with Metal on the virtual machine's graphics. Drawing on a real graphics card is tested only where the tests are run on a computer that has one.
+
+Once every check has passed on a push to `master`, the workflow's last job publishes the web page on GitHub Pages, at [gameboard-dev.github.io/BrickWright](https://gameboard-dev.github.io/BrickWright/), with GitHub's own actions for it. That job alone may write to Pages, and it runs none of the repository's code: it takes the page that the web job built. For it to work, the repository's Pages settings must name GitHub Actions as the source.
 
 Each step of the workflows names the action it uses by the full commit it was made from, such as `actions/checkout@11d5960...`, with its version in a comment. A version's name, such as `v4`, can be moved to other code by whoever owns the action; a commit can't, so the code that builds a release is the code that was checked ([GitHub's security guide for Actions](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions#using-third-party-actions)). Dependabot ([.github/dependabot.yml](../.github/dependabot.yml)) opens a pull request each week for a newer version of an action or a crate, and its checks run like any other's.
 
@@ -203,12 +241,19 @@ On Windows the program file carries its own icon, which File Explorer and a pinn
 
 * a `.deb` for Debian, Ubuntu and Mint, and a `.tar.gz` for other Linux distributions;
 
+* the web page as one file, `Brickwright-<version>-web.html`;
+
+* `THIRD-PARTY-NOTICES.txt`, the notices described below;
+
 * `SHA256SUMS`, the checksum of each, and a signed record of how each was built, which `gh attestation verify <file> --repo <owner>/<repo>` checks.
+
+Each step of the workflow is one line: it installs a toolchain or a system package, or runs one of the [xtask jobs](#the-build-and-release-jobs-xtask), so the release can be made step by step on a computer of each system. The checksums are made in a job of their own. The job that writes the draft release and signs the records then builds and runs none of the repository's code.
+
+The release can be tried before a tag is pushed. Started by hand, from the Actions tab or with `gh workflow run release.yml --ref <branch>`, the workflow is a dry run: it builds every package and keeps them as the run's artifacts, to download from the run's page, and makes no release and no signed record.
 
 Each package carries `LICENSE` and `THIRD-PARTY-NOTICES.txt`. The notices are the licences of everything built into the program, which the MIT and Apache licences of its crates ask to be given with it. [cargo-about](https://embarkstudios.github.io/cargo-about/) writes them from the crates' own licence files, at the versions in `Cargo.lock`, as [packaging/notices/about.toml](../packaging/notices/about.toml) sets up. It stops the release if a crate's licence can't be read or isn't one listed there, so that a new dependency's licence is looked at before it ships. To write the file by hand:
 
 ```sh
-cargo install cargo-about --version 0.9.3 --locked
-cargo fetch --locked
-cargo about generate --frozen --fail -c packaging/notices/about.toml -m app/Cargo.toml packaging/notices/notices.hbs -o THIRD-PARTY-NOTICES.txt
+cargo xtask install cargo-about
+cargo xtask notices
 ```

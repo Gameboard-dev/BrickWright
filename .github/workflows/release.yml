@@ -1,12 +1,22 @@
-# Builds Brickwright for Windows, macOS and Linux and makes a draft GitHub
-# release of it, when a version tag such as v0.4.0 is pushed. The draft is
-# looked over and published by hand: nothing is published by itself.
+# Builds Brickwright for Windows, macOS and Linux, and its web page, and
+# makes a draft GitHub release of them when a version tag such as v0.4.0 is
+# pushed. The draft is looked over and published by hand: nothing is
+# published by itself.
+#
+# Started by hand instead (Actions, then Release, then Run workflow, on any
+# branch), it is a dry run: it builds every package and keeps them as the
+# run's artifacts, but makes no release and no attestation.
+#
+# Each step is one line: installing a toolchain or a system package, or a
+# job of xtask (xtask/), the Rust program that builds and packs, which
+# `cargo xtask --help` describes and which runs the same on any computer.
 #
 # What it makes:
 #   Brickwright-<version>-windows-x86_64.zip    the program, Windows 10 and later
 #   Brickwright-<version>-macos-universal.dmg   Brickwright.app, Apple silicon and Intel, macOS 11 and later
 #   brickwright_<version>_amd64.deb             Debian, Ubuntu, Mint: a menu entry and an icon
 #   Brickwright-<version>-linux-x86_64.tar.gz   the program, its .desktop file and icon, for other distributions
+#   Brickwright-<version>-web.html              the web page, one file that opens from disk in Chrome or Edge
 #   THIRD-PARTY-NOTICES.txt                     the licences of what is built in, also in each package
 #   SHA256SUMS                                  the checksum of each
 # and a signed build provenance attestation for each file, which anyone can
@@ -16,6 +26,7 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -23,6 +34,8 @@ permissions:
 env:
   RUST: "1.99.1"
 
+# Every package job checks, in xtask, that a tag it runs for is `v` and the
+# version in Cargo.toml, and stops the release where it isn't.
 jobs:
   # The licences of everything built into the program, from the crates' own
   # licence files at the versions in Cargo.lock (packaging/notices/). It
@@ -36,11 +49,10 @@ jobs:
           persist-credentials: false
       - name: Rust
         run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
+      - name: cargo-about
+        run: cargo xtask install cargo-about
       - name: Notices
-        run: |
-          cargo install cargo-about --version 0.9.3 --locked
-          cargo fetch --locked
-          cargo about generate --frozen --fail -c packaging/notices/about.toml -m app/Cargo.toml packaging/notices/notices.hbs -o THIRD-PARTY-NOTICES.txt
+        run: cargo xtask notices
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: notices
@@ -53,26 +65,15 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Version
-        shell: bash
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          grep -q "^version = \"$version\"" Cargo.toml || { echo "the tag $GITHUB_REF_NAME is not the version in Cargo.toml"; exit 1; }
-          echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Rust
         run: rustup toolchain install $env:RUST --profile minimal; rustup default $env:RUST
-      # The C runtime is linked in (.cargo/config.toml): no Visual C++
-      # runtime is needed to run it.
-      - name: Build
-        run: cargo build --locked --profile dist -p brickwright-app
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: notices
+      # The C runtime is linked in (.cargo/config.toml): no Visual C++
+      # runtime is needed to run it.
       - name: Package
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force out | Out-Null
-          Compress-Archive -Path target/dist/brickwright.exe, README.md, LICENSE, THIRD-PARTY-NOTICES.txt -DestinationPath "out/Brickwright-$env:VERSION-windows-x86_64.zip"
+        run: cargo xtask package windows
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows
@@ -87,57 +88,17 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Version
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          grep -q "^version = \"$version\"" Cargo.toml || { echo "the tag $GITHUB_REF_NAME is not the version in Cargo.toml"; exit 1; }
-          echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Rust
         run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
       # libdbus's files, for the way to the Secret Service, where the MCP
       # secret is kept (app/src/secret.rs).
       - name: libdbus
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
-      - name: Build
-        run: cargo build --locked --profile dist -p brickwright-app
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: notices
       - name: Package
-        run: |
-          mkdir -p out
-          # The .tar.gz: the program, its desktop entry and its icon.
-          dir="Brickwright-$VERSION-linux-x86_64"
-          mkdir -p "$dir"
-          install -m 755 target/dist/brickwright "$dir/brickwright"
-          install -m 644 packaging/linux/brickwright.desktop app/assets/icon-256.png README.md LICENSE THIRD-PARTY-NOTICES.txt "$dir/"
-          tar -czf "out/$dir.tar.gz" "$dir"
-          # The .deb: the same, where Debian puts them. Vulkan's loader is
-          # what it needs besides the C library; the window systems and
-          # the driver are the system's own, opened as it runs.
-          root="deb/brickwright_${VERSION}_amd64"
-          install -D -m 755 target/dist/brickwright "$root/usr/bin/brickwright"
-          install -D -m 644 packaging/linux/brickwright.desktop "$root/usr/share/applications/brickwright.desktop"
-          install -D -m 644 app/assets/icon-256.png "$root/usr/share/icons/hicolor/256x256/apps/brickwright.png"
-          install -D -m 644 LICENSE "$root/usr/share/doc/brickwright/copyright"
-          install -D -m 644 THIRD-PARTY-NOTICES.txt "$root/usr/share/doc/brickwright/THIRD-PARTY-NOTICES.txt"
-          mkdir -p "$root/DEBIAN"
-          size=$(du -sk "$root/usr" | cut -f1)
-          printf '%s\n' \
-            "Package: brickwright" \
-            "Version: $VERSION" \
-            "Architecture: amd64" \
-            "Maintainer: Gameboard-dev <adam.sixsmith@proton.me>" \
-            "Installed-Size: $size" \
-            "Depends: libc6 (>= 2.35), libvulkan1, libdbus-1-3" \
-            "Recommends: mesa-vulkan-drivers" \
-            "Section: graphics" \
-            "Priority: optional" \
-            "Homepage: https://github.com/Gameboard-dev/BrickWright" \
-            "Description: Turns shapes into Brickadia bricks" \
-            " An editor for arches, spheres, revolves and other forms, built as" \
-            " Brickadia's own bricks and saved as prefabs and worlds." > "$root/DEBIAN/control"
-          dpkg-deb --root-owner-group --build "$root" out/
+        run: cargo xtask package linux
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linux
@@ -150,58 +111,64 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Version
-        run: |
-          version="${GITHUB_REF_NAME#v}"
-          grep -q "^version = \"$version\"" Cargo.toml || { echo "the tag $GITHUB_REF_NAME is not the version in Cargo.toml"; exit 1; }
-          echo "VERSION=$version" >> "$GITHUB_ENV"
+      # Both kinds of Mac, which xtask builds and makes one program.
       - name: Rust
-        run: |
-          rustup toolchain install "$RUST" --profile minimal
-          rustup default "$RUST"
-          rustup target add aarch64-apple-darwin x86_64-apple-darwin
-      # Both kinds of Mac, made one program. The oldest macOS it runs on,
-      # 11, is set in .cargo/config.toml.
-      - name: Build
-        run: |
-          cargo build --locked --profile dist -p brickwright-app --target aarch64-apple-darwin
-          cargo build --locked --profile dist -p brickwright-app --target x86_64-apple-darwin
-          lipo -create -output brickwright \
-            target/aarch64-apple-darwin/dist/brickwright \
-            target/x86_64-apple-darwin/dist/brickwright
+        run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST" && rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: notices
       - name: Package
-        run: |
-          app="Brickwright.app/Contents"
-          mkdir -p "$app/MacOS" "$app/Resources" out
-          install -m 755 brickwright "$app/MacOS/brickwright"
-          install -m 644 LICENSE THIRD-PARTY-NOTICES.txt "$app/Resources/"
-          sed "s/VERSION/$VERSION/g" packaging/macos/Info.plist > "$app/Info.plist"
-          # The icon, at each size macOS asks for, from the largest picture.
-          mkdir icon.iconset
-          for side in 16 32 128 256; do
-            sips -z $side $side app/assets/icon-256.png --out "icon.iconset/icon_${side}x${side}.png"
-          done
-          iconutil -c icns icon.iconset -o "$app/Resources/Brickwright.icns"
-          # An ad-hoc signature (`--sign -`, see `man codesign`): it names
-          # no developer, so Gatekeeper still asks the user to allow the
-          # app once, and it costs nothing. Apple silicon runs only signed
-          # code, and an app whose signature does not seal its Info.plist
-          # and resources can be refused as "damaged", which the user cannot
-          # click past. Signed last, once the bundle is complete.
-          codesign --force --sign - Brickwright.app
-          codesign --verify --strict --verbose=2 Brickwright.app
-          mkdir dmg && mv Brickwright.app dmg/ && ln -s /Applications dmg/Applications
-          hdiutil create -volname Brickwright -srcfolder dmg -ov -format UDZO "out/Brickwright-$VERSION-macos-universal.dmg"
+        run: cargo xtask package macos
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: macos
           path: out/*
 
+  # The web page, the editor compiled to WebAssembly in one HTML file.
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Rust
+        run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST" && rustup target add wasm32-unknown-unknown
+      # At exactly the version of the wasm-bindgen crate in app/Cargo.toml.
+      - name: wasm-bindgen
+        run: cargo xtask install wasm-bindgen
+      - name: Package
+        run: cargo xtask package web
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: web
+          path: out/*
+
+  # The checksum of every file, made apart from the release job, so that the
+  # job that may write the release builds and runs no code of its own.
+  checksums:
+    needs: [notices, windows, linux, macos, web]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Rust
+        run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST"
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: out
+          merge-multiple: true
+      - name: Checksums
+        run: cargo xtask checksums
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: checksums
+          path: out/SHA256SUMS
+
+  # Only for a pushed tag: a dry run stops before this.
   release:
-    needs: [windows, linux, macos]
+    needs: checksums
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write      # to make the draft release
@@ -212,8 +179,6 @@ jobs:
         with:
           path: out
           merge-multiple: true
-      - name: Checksums
-        run: cd out && sha256sum * > SHA256SUMS && cat SHA256SUMS
       - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
         with:
           subject-path: "out/*"
