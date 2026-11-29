@@ -17,7 +17,8 @@
 //! this computer could also try to post to it, so a request is refused
 //! unless it names this computer as its host, comes from no web origin but
 //! a local one, and is JSON (which a page cannot send across origins
-//! without asking first). Requests are bounded in size.
+//! without asking first). Requests are bounded in size and in time, and
+//! a refused request's body is never read ([`http`]).
 //! https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#security-warning
 //!
 //! **Threads.** A server thread takes requests and answers the protocol's
@@ -29,9 +30,12 @@ use crate::editor::{Command, Editor};
 use crate::{saves, text};
 use brickwright_core::form::{Form, Setting};
 use serde_json::{json, Value};
-use std::io::Read;
+use std::io::{Read, Write};
+use std::net::TcpListener;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
+
+mod http;
 
 /// The largest request body read, in bytes.
 const MOST_BYTES: usize = 1 << 20;
@@ -128,13 +132,25 @@ fn serve_with(
     secret: Option<String>,
     wake: impl Fn() + Send + 'static,
 ) -> Result<(u16, Receiver<Call>), String> {
-    let server = tiny_http::Server::http(("127.0.0.1", port))
-        .map_err(|e| text::words!("mcp", "no_port", port = port, why = e))?;
-    let port = server.server_addr().to_ip().map_or(port, |address| address.port());
+    let listener = TcpListener::bind(("127.0.0.1", port)).map_err(|e| match e.kind() {
+        std::io::ErrorKind::AddrInUse => text::words!("mcp", "port_taken", port = port, why = e),
+        _ => text::words!("mcp", "no_port", port = port, why = e),
+    })?;
+    let port = listener.local_addr().map_or(port, |address| address.port());
     let (calls, arriving) = channel();
     std::thread::spawn(move || {
-        for mut request in server.incoming_requests() {
-            let (status, body) = match received(&mut request, port, secret.as_deref()) {
+        // One connection at a time, on this one thread: answers are quick,
+        // the server has one client, and a connection that sends nothing
+        // holds it for at most `http::TIMELY`. Others wait in the system's
+        // queue of connections, which is bounded, so no number of them
+        // makes threads or memory grow.
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { continue };
+            // The head and the body go out as two writes, which Nagle's
+            // algorithm would hold back until the first is acknowledged.
+            let _ = stream.set_nodelay(true);
+            let mut timed = http::Timed::new(&stream);
+            let (status, body) = match received(&mut timed, port, secret.as_deref()) {
                 Err((status, why)) => (status, json!({ "error": why }).to_string()),
                 Ok(message) => match reply(&message, &calls, &wake) {
                     Some(reply) => (200, reply.to_string()),
@@ -142,34 +158,26 @@ fn serve_with(
                     None => (202, String::new()),
                 },
             };
-            let json = tiny_http::Header::from_bytes("Content-Type", "application/json").expect("a fixed header");
-            let _ = request.respond(tiny_http::Response::from_string(body).with_status_code(status).with_header(json));
+            timed.renew();
+            let _ = http::answer(&mut timed, status, &body);
         }
     });
     Ok((port, arriving))
 }
 
-/// A request's JSON, or the HTTP status and reason it is refused with.
-fn received(request: &mut tiny_http::Request, port: u16, secret: Option<&str>) -> Result<Value, (u16, String)> {
+/// A request's JSON, read from `stream`, or the HTTP status and reason it
+/// is refused with. Its body is read only once everything else is checked.
+fn received(stream: &mut (impl Read + Write), port: u16, secret: Option<&str>) -> Result<Value, (u16, String)> {
+    let head = http::head(stream)?;
     // The secret as it was sent: its case matters, so it is not lowered.
-    let bearer = request
-        .headers()
-        .iter()
-        .find(|h| h.field.as_str().as_str().eq_ignore_ascii_case("authorization"))
-        .and_then(|h| h.value.as_str().strip_prefix("Bearer "))
-        .map(|given| given.as_bytes().to_vec());
-    let header = |name: &str| {
-        request
-            .headers()
-            .iter()
-            .find(|h| h.field.as_str().as_str().eq_ignore_ascii_case(name))
-            .map(|h| h.value.as_str().to_ascii_lowercase())
-    };
+    let bearer = head.header("authorization").and_then(|value| value.strip_prefix(b"Bearer "));
+    let header =
+        |name: &str| head.header(name).and_then(|value| std::str::from_utf8(value).ok()).map(str::to_ascii_lowercase);
     let local = |host: &str| {
         let name = host.rsplit_once(':').map_or(host, |(name, _)| name);
         ["127.0.0.1", "localhost"].contains(&name)
     };
-    if *request.method() != tiny_http::Method::Post || request.url() != "/mcp" {
+    if head.method != "POST" || head.path != "/mcp" {
         return Err((404, text::words!("mcp", "post")));
     }
     if !header("host").is_some_and(|host| local(&host)) {
@@ -178,23 +186,17 @@ fn received(request: &mut tiny_http::Request, port: u16, secret: Option<&str>) -
     if header("origin").is_some_and(|origin| !local(origin.trim_start_matches("http://"))) {
         return Err((403, text::words!("mcp", "origin")));
     }
-    let carried = |secret: &str| bearer.is_some_and(|given| is_secret(&given, secret.as_bytes()));
+    let carried = |secret: &str| bearer.is_some_and(|given| is_secret(given, secret.as_bytes()));
     if !secret.is_none_or(carried) {
         return Err((401, text::words!("mcp", "unauthorised")));
     }
     if !header("content-type").is_some_and(|kind| kind.starts_with("application/json")) {
         return Err((415, text::words!("mcp", "json_body")));
     }
-    if request.body_length().is_none_or(|length| length > MOST_BYTES) {
-        return Err((413, text::words!("mcp", "length", most = MOST_BYTES)));
-    }
-    let mut body = String::new();
-    request
-        .as_reader()
-        .take(MOST_BYTES as u64)
-        .read_to_string(&mut body)
-        .map_err(|e| (400, text::words!("mcp", "unread", why = e)))?;
-    serde_json::from_str(&body).map_err(|e| (400, text::words!("mcp", "not_json", why = e)))
+    let length = head.length().filter(|&length| length <= MOST_BYTES);
+    let length = length.ok_or_else(|| (413, text::words!("mcp", "length", most = MOST_BYTES)))?;
+    let body = http::body(head, stream, length).map_err(|e| (400, text::words!("mcp", "unread", why = e)))?;
+    serde_json::from_slice(&body).map_err(|e| (400, text::words!("mcp", "not_json", why = e)))
 }
 
 /// The answer to one JSON-RPC message, or `None` if it is a notification.
@@ -651,15 +653,21 @@ mod tests {
 
     /// One HTTP request to the server, written by hand, and its answer.
     fn post(port: u16, headers: &str, body: &str) -> String {
-        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
-        write!(
-            stream,
-            "POST /mcp HTTP/1.1\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
-            body.len()
+        let length = body.len();
+        sent(
+            port,
+            &format!("POST /mcp HTTP/1.1\r\n{headers}Content-Length: {length}\r\nConnection: close\r\n\r\n{body}"),
         )
-        .unwrap();
+    }
+
+    /// `request` sent as it is on a connection of its own, and the answer,
+    /// or as much of it as came within 10 seconds.
+    fn sent(port: u16, request: &str) -> String {
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        stream.write_all(request.as_bytes()).unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
         let mut answer = String::new();
-        stream.read_to_string(&mut answer).unwrap();
+        let _ = stream.read_to_string(&mut answer);
         answer
     }
 
@@ -726,8 +734,92 @@ mod tests {
         let as_a_form = format!("{host}{bearer}Content-Type: text/plain\r\n");
         assert!(post(port, &as_a_form, &body).starts_with("HTTP/1.1 415"));
         assert!(post(port, &good, "{not json").starts_with("HTTP/1.1 400"));
-        let huge = format!("\"{}\"", "x".repeat(MOST_BYTES + 10));
-        assert!(post(port, &good, &huge).starts_with("HTTP/1.1 413"));
+        // A body too large is refused from its stated length, unread.
+        let too_long = format!("{good}Content-Length: {}\r\n", MOST_BYTES + 1);
+        assert!(sent(port, &format!("POST /mcp HTTP/1.1\r\n{too_long}\r\n")).starts_with("HTTP/1.1 413"));
+        let unsaid = format!("POST /mcp HTTP/1.1\r\n{good}Transfer-Encoding: chunked\r\n\r\n");
+        assert!(sent(port, &unsaid).starts_with("HTTP/1.1 413"), "a length the head does not say");
+        let twice = format!("POST /mcp HTTP/1.1\r\n{good}Content-Length: 2\r\nContent-Length: 2\r\n\r\n{{}}");
+        assert!(sent(port, &twice).starts_with("HTTP/1.1 413"), "two lengths");
+    }
+
+    /// Requests made to use up the server's memory or hold it, with no
+    /// secret and with it (audit findings 1 and 4). Each is answered at
+    /// once or cut off within the time limit, and the server goes on
+    /// answering others.
+    #[test]
+    fn hostile_requests_neither_stop_nor_hold_the_server() {
+        const SECRET: &str = "0123456789abcdef0123456789abcdef";
+        let (port, _calls) = serve_with(0, Some(SECRET.into()), || ()).unwrap();
+        let host = format!("Host: 127.0.0.1:{port}\r\nContent-Type: application/json\r\n");
+        let bearer = format!("Authorization: Bearer {SECRET}\r\n");
+        let ping = json!({"jsonrpc": "2.0", "id": 1, "method": "ping"}).to_string();
+        let alive = || post(port, &format!("{host}{bearer}"), &ping).starts_with("HTTP/1.1 200");
+
+        // A body of 1 TiB declared and never sent: tiny_http allocated it
+        // to drain it after the refusal, and the editor aborted.
+        for headers in [host.clone(), format!("{host}{bearer}")] {
+            let huge = format!("POST /mcp HTTP/1.1\r\n{headers}Content-Length: 1099511627776\r\n\r\n");
+            let answer = sent(port, &huge);
+            assert!(answer.starts_with("HTTP/1.1 401") || answer.starts_with("HTTP/1.1 413"), "{answer}");
+            assert!(alive());
+        }
+
+        // A refused request whose body never comes, on a connection left
+        // open: answered at once, and nothing waits on it.
+        let started = std::time::Instant::now();
+        let mut held = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        write!(held, "POST /mcp HTTP/1.1\r\n{host}Content-Length: 5000\r\n\r\n").unwrap();
+        held.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        let mut answer = [0u8; 12];
+        held.read_exact(&mut answer).unwrap();
+        assert_eq!(&answer, b"HTTP/1.1 401");
+        assert!(alive());
+        assert!(started.elapsed() < http::TIMELY, "{:?}", started.elapsed());
+
+        // With the secret, a body that never comes is waited for only until
+        // the time limit, and then the connection is closed.
+        let started = std::time::Instant::now();
+        let mut slow = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        write!(slow, "POST /mcp HTTP/1.1\r\n{host}{bearer}Content-Length: 100000\r\n\r\n{{\"").unwrap();
+        assert!(alive());
+        let waited = started.elapsed();
+        assert!(waited >= http::TIMELY - Duration::from_millis(100) && waited < 3 * http::TIMELY, "{waited:?}");
+        drop((held, slow));
+
+        // A head with no end: refused once it fills the buffer, so that its
+        // memory is bounded. Exactly the buffer is sent, so that nothing is
+        // left unread when the connection closes.
+        let endless = format!("POST /{}", "a".repeat(http::MOST_HEAD - 6));
+        assert!(sent(port, &endless).starts_with("HTTP/1.1 431"));
+        let many = (0..40).map(|i| format!("X-{i}: y\r\n")).collect::<String>();
+        assert!(sent(port, &format!("POST /mcp HTTP/1.1\r\n{host}{many}\r\n")).starts_with("HTTP/1.1 431"));
+        // Not HTTP: refused at once. (Not a TLS handshake, which a security
+        // program's filter may hold back before it reaches the server.)
+        let started = std::time::Instant::now();
+        assert!(sent(port, "P\x01ST /mcp HTTP/1.1\r\n\r\n").starts_with("HTTP/1.1 400"));
+        assert!(started.elapsed() < http::TIMELY, "{:?}", started.elapsed());
+        assert!(alive());
+    }
+
+    /// A client that asks to be told to go on before it sends its body, as
+    /// curl does for a body over 1 KiB, is told so and answered.
+    #[test]
+    fn a_client_that_waits_to_go_on_is_told_to() {
+        let (port, _calls) = serve_with(0, None, || ()).unwrap();
+        let body = json!({"jsonrpc": "2.0", "id": 1, "method": "ping"}).to_string();
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+        let length = body.len();
+        let head = "POST /mcp HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n";
+        write!(stream, "{head}Content-Length: {length}\r\nExpect: 100-continue\r\n\r\n").unwrap();
+        stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        let mut go_on = [0u8; 25];
+        stream.read_exact(&mut go_on).unwrap();
+        assert_eq!(&go_on, b"HTTP/1.1 100 Continue\r\n\r\n");
+        stream.write_all(body.as_bytes()).unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).unwrap();
+        assert!(answer.starts_with("HTTP/1.1 200") && answer.contains("Connection: close"), "{answer}");
     }
 
     /// Started open, with --no-secret, the server takes a request with no

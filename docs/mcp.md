@@ -286,6 +286,10 @@ Web pages are kept out by three further checks in [app/src/mcp.rs](../app/src/mc
 
 The secret can't protect against harmful software that already runs as you. Such software can read anything you can, the secret included.
 
+The secret also can't protect against a program that takes the port first. Claude Code sends the secret to whatever answers at the `url` in `.mcp.json`, and it can't tell Brickwright from another program there. If another person signed in to the same computer starts a program on port 7878 while Brickwright is closed, Claude Code sends that program the secret when it connects. The program can then drive Brickwright the next time it runs, until you change the secret. Brickwright can't take a port another program holds, so when this happens its terminal says that the MCP server could not listen on the port because another program holds it. If that program is not a second Brickwright, find and stop it, then change the secret as the next section says.
+
+The server's own limits keep any program that reaches it from stopping it or filling its memory, with the secret or without it ([app/src/mcp/http.rs](../app/src/mcp/http.rs)). A request's first line and headers must fit in 16 KiB, its body must say its length and be at most 1 MiB, and a body the server refuses is never read. The server takes one connection at a time, and a connection has 3 seconds to send its request and 3 seconds to take its answer. A program that keeps opening connections and sending nothing can only make Claude Code's requests wait their turn.
+
 ### Where each system keeps it
 
 The secret is 32 random bytes from the system's own random source, written as 64 letters and digits. Brickwright keeps it in the system's own store for secrets, which encrypts it and unlocks it when you sign in ([app/src/secret.rs](../app/src/secret.rs)). On every system, `brickwright --mcp-headers` prints it.
@@ -379,7 +383,7 @@ Give that address to the client in place of the one in `.mcp.json`. A hidden edi
 
 ### Using another client
 
-Any program that sends the MCP's JSON-RPC requests over HTTP can drive the editor ([the MCP's transport](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports)). Each request is a `POST` to `/mcp` with the header `Content-Type: application/json`, the header that `--mcp-headers` prints, and a body of at most 1 MB. The server answers `initialize`, `ping`, `tools/list` and `tools/call`.
+Any program that sends the MCP's JSON-RPC requests over HTTP can drive the editor ([the MCP's transport](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports)). Each request is a `POST` to `/mcp` with the header `Content-Type: application/json`, the header that `--mcp-headers` prints, and a body of at most 1 MiB whose length a `Content-Length` header gives. A body sent in chunks, with no length, is refused. The server answers `initialize`, `ping`, `tools/list` and `tools/call`, one request on each connection, which it closes after the answer.
 
 For example, this asks a running editor for its forms. In PowerShell on Windows:
 
@@ -431,7 +435,7 @@ The line says why. The usual reasons:
 
 - **The system's store for secrets could not be used.** On Linux this means no Secret Service is running: start your desktop's keyring (GNOME Keyring or KDE Wallet), or follow [Linux with no password store](#linux-with-no-password-store). On macOS, check that your login keychain is unlocked in Keychain Access.
 
-- **It could not listen on port 7878.** Another program has the port, most often a second Brickwright started with `--claude`. Close that one, or start this one with another port, such as `--claude --port 7879`, and change the `url` in `.mcp.json` to match.
+- **It could not listen on port 7878.** Another program has the port, most often a second Brickwright started with `--claude`. Close that one, or start this one with another port, such as `--claude --port 7879`, and change the `url` in `.mcp.json` to match. If the program on the port is not Brickwright, it may have been collecting the secret (see [Why there is one](#why-there-is-one)): stop it and change the secret.
 
 ### macOS asks whether brickwright may use your keychain
 
