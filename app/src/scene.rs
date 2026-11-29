@@ -81,8 +81,20 @@ pub fn shapes() -> Vec<Brick> {
 /// The scenes of bricks seen through, by the word after `glass:`, for
 /// pictures and timings of glass (see docs/usage.md).
 #[cfg(feature = "dev")]
-pub const GLASS_SCENES: [&str; 10] =
-    ["panes", "cross", "sphere", "mixed", "landscape", "white", "frosted", "cone", "torus", "pair"];
+pub const GLASS_SCENES: [&str; 12] = [
+    "panes",
+    "cross",
+    "sphere",
+    "mixed",
+    "landscape",
+    "white",
+    "frosted",
+    "cone",
+    "torus",
+    "pair",
+    "layers",
+    "materials",
+];
 
 /// A scene of bricks seen through (see [`GLASS_SCENES`]):
 /// - `panes`: a red, a green and a blue cube, each behind a pane of Glass,
@@ -103,11 +115,18 @@ pub const GLASS_SCENES: [&str; 10] =
 /// - `cone`, `torus`: a cone 40 across and high, and the usual torus, of
 ///   blue Glass at 5;
 /// - `pair`: two blocks of Glass at 5 that touch, one red and one blue, so
-///   that each keeps its pane where they meet.
+///   that each keeps its pane where they meet;
+/// - `layers`: a block of Hologram at 5 behind a pane of red Glass at 5, and
+///   beside it a block of blue Glass at 5 behind a pane of Hologram at 5, to
+///   see that both are drawn from the farthest to the nearest;
+/// - `materials`: a white block of each of the six materials in a row, at 5,
+///   on a floor of Metallic at 2, behind a pane of Glass at 7.
 #[cfg(feature = "dev")]
 pub fn glass(subject: &str, bricks: usize) -> Vec<Brick> {
     use crate::export::alpha;
-    use brickwright_core::brick::{GLASS, PLASTIC, TRANSLUCENT_PLASTIC};
+    use brickwright_core::brick::{
+        GLASS, HOLOGRAM, MATERIALS, METALLIC, PLASTIC, TRANSLUCENT_PLASTIC,
+    };
     let block = |min: [i32; 3], ext: [u16; 3], [r, g, b]: [u8; 3], material, level| Brick {
         min,
         ext,
@@ -190,6 +209,22 @@ pub fn glass(subject: &str, bricks: usize) -> Vec<Brick> {
             block([-12, -6, 0], [12, 12, 12], [230, 60, 60], GLASS, 5),
             block([0, -6, 0], [12, 12, 12], blue, GLASS, 5),
         ],
+        "layers" => vec![
+            block([-24, 12, 0], [16, 16, 16], [120, 200, 255], HOLOGRAM, 5),
+            block([-30, 0, 0], [28, 2, 22], [230, 60, 60], GLASS, 5),
+            block([8, 12, 0], [16, 16, 16], blue, GLASS, 5),
+            block([2, 0, 0], [28, 2, 22], [120, 200, 255], HOLOGRAM, 5),
+        ],
+        "materials" => {
+            let white = [235, 235, 240];
+            let mut out = vec![block([-40, -20, 0], [80, 50, 2], [200, 200, 205], METALLIC, 2)];
+            for material in 0..MATERIALS as u8 {
+                let x = 13 * material as i32 - 38;
+                out.push(block([x, 6, 2], [10, 10, 10], white, material, 5));
+            }
+            out.push(block([-10, -14, 2], [20, 2, 16], pale, GLASS, 7));
+            out
+        }
         "landscape" => {
             let mut out = synthetic(bricks);
             for turf in out.iter_mut().skip(1).step_by(2) {
@@ -199,6 +234,30 @@ pub fn glass(subject: &str, bricks: usize) -> Vec<Brick> {
         }
         _ => Vec::new(),
     }
+}
+
+/// What `--material` asks for: a material, its intensity from 0 to 10,
+/// and a colour, or none to keep each brick's own.
+#[cfg(feature = "dev")]
+pub type Paint = (u8, u8, Option<[u8; 3]>);
+
+/// `bricks`, all of them painted as `--material` asks, or as they are.
+#[cfg(feature = "dev")]
+pub fn painted(mut bricks: Vec<Brick>, material: Option<Paint>) -> Vec<Brick> {
+    if let Some(material) = material {
+        for brick in &mut bricks {
+            (brick.material, brick.colour) = paint(material, brick.colour);
+        }
+    }
+    bricks
+}
+
+/// The material and colour of a brick of `colour` painted with `paint`:
+/// the intensity goes in the colour's alpha, as the editor keeps it.
+#[cfg(feature = "dev")]
+pub fn paint((material, intensity, rgb): Paint, colour: [u8; 4]) -> (u8, [u8; 4]) {
+    let [r, g, b] = rgb.unwrap_or([colour[0], colour[1], colour[2]]);
+    (material, [r, g, b, crate::export::alpha(intensity)])
 }
 
 /// A well-mixed number from two coordinates.

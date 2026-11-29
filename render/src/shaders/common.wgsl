@@ -15,6 +15,9 @@ struct Globals {
     // yz: the size of the scene in pixels.
     // w: 1 where bricks cast shadows, 0 where no shadow map is drawn.
     grid: vec4<f32>,
+    // x: the time in seconds, which moves a hologram's stripes; fixed in
+    // pictures drawn with no window, so that they are the same each time.
+    look: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> globals: Globals;
@@ -47,6 +50,19 @@ const AMBIENT = 0.32;
 // https://knarkowicz.wordpress.com/2016/01/06/aces-filmic-tone-mapping-curve/
 fn tone_map(c: vec3<f32>) -> vec3<f32> {
     return saturate((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14));
+}
+
+// The light that `tone_map` shows as `y`: what a picture's colour was as
+// light, so that light seen in a mirror is added to light before the
+// curve, as light is. The curve is a ratio of two quadratics, so its
+// inverse is the root of one: (2.43 y - 2.51) c² + (0.59 y - 0.03) c +
+// 0.14 y = 0. The curve tops out at about 1.03, so 1 is about 7.2.
+fn untone(y: vec3<f32>) -> vec3<f32> {
+    let v = clamp(y, vec3<f32>(0.0), vec3<f32>(0.999));
+    let a = 2.43 * v - 2.51;
+    let b = 0.59 * v - 0.03;
+    let c = 0.14 * v;
+    return (-b - sqrt(b * b - 4.0 * a * c)) / (2.0 * a);
 }
 
 // The same for a point that may lie outside the shadow map, as the ground

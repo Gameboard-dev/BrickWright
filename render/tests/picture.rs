@@ -1,23 +1,15 @@
 //! The renderer checked by its pictures, drawn with no window. These tests
 //! need a graphics card.
 
+mod common;
+
 use brickwright_core::brick::{GLASS, PLASTIC, TRANSLUCENT_PLASTIC};
 use brickwright_core::faces::{seen, Seen};
 use brickwright_core::shape::shape;
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat4, Vec3};
 use brickwright_render::{Camera, Gpu, Offscreen, Renderer, Sun};
-
-const SIZE: (u32, u32) = (320, 240);
-
-fn gpu() -> Gpu {
-    pollster::block_on(Gpu::hidden(false)).expect("these tests need a graphics card")
-}
-
-fn cube(min: [i32; 3], ext: [u16; 3], colour: [u8; 3]) -> Brick {
-    let [r, g, b] = colour;
-    Brick { min, ext, shape: 0xff, material: 0, colour: [r, g, b, 255] }
-}
+use common::*;
 
 /// The picture of `bricks` from `camera`, as rows of RGBA.
 fn picture(
@@ -30,20 +22,7 @@ fn picture(
     let mut renderer = Renderer::new(gpu, Offscreen::FORMAT);
     renderer.skip_unseen = skip_unseen;
     renderer.set_bricks(gpu, 0, bricks, seen, Mat4::IDENTITY);
-    let target = Offscreen::new(gpu, SIZE);
-    let mut encoder = gpu.device.create_command_encoder(&Default::default());
-    renderer.draw(gpu, &mut encoder, &target.view, SIZE, camera);
-    gpu.queue.submit([encoder.finish()]);
-    target.read(gpu).expect("the picture is read back")
-}
-
-fn pixel(picture: &[u8], x: u32, y: u32) -> [u8; 3] {
-    let at = 4 * (y * SIZE.0 + x) as usize;
-    [picture[at], picture[at + 1], picture[at + 2]]
-}
-
-fn brightness(rgb: [u8; 3]) -> u32 {
-    rgb.iter().map(|&c| c as u32).sum()
+    draw(gpu, &mut renderer, camera)
 }
 
 /// Every shape in every pose, stretched, beside a solid block and two large
@@ -155,11 +134,7 @@ fn a_brick_is_lit_by_the_sun_and_casts_a_shadow() {
     let sun = Sun::default().to_sun;
     let shadow = Vec3::new(0.0, 0.0, 1.0) - sun * (30.0 / sun.z) * Vec3::new(1.0, 1.0, 0.0);
     let open = Vec3::new(40.0, -40.0, 1.0);
-    let at = |world: Vec3| {
-        let clip = camera.view_proj(SIZE.0 as f32 / SIZE.1 as f32) * world.extend(1.0);
-        let (x, y) = (clip.x / clip.w * 0.5 + 0.5, 0.5 - clip.y / clip.w * 0.5);
-        brightness(pixel(&picture, (x * SIZE.0 as f32) as u32, (y * SIZE.1 as f32) as u32))
-    };
+    let at = |world: Vec3| brightness(colour_at(&picture, &camera, world));
     // In shadow the floor keeps the sky's light, which the screen shows as
     // about four fifths as bright.
     assert!(at(shadow) * 100 < at(open) * 87, "shadow {}, open {}", at(shadow), at(open));
@@ -209,19 +184,6 @@ fn every_material_leaves_the_picture_opaque() {
     }
 }
 
-/// A brick of `material` at alpha `alpha`, the editor's keeping of its
-/// transparency (255 is 0, 0 is 10).
-fn made_of(brick: Brick, material: u8, alpha: u8) -> Brick {
-    let [r, g, b, _] = brick.colour;
-    Brick { material, colour: [r, g, b, alpha], ..brick }
-}
-
-/// The alpha the editor keeps for a transparency from 0 to 10 (as
-/// `export::alpha` in the app).
-fn alpha(level: u8) -> u8 {
-    255 - ((level as u32 * 255 + 5) / 10) as u8
-}
-
 /// The middle pixel of `bricks` seen from in front, along y.
 fn seen_along_y(gpu: &Gpu, bricks: &[Brick], from: f32) -> [u8; 3] {
     let camera = Camera {
@@ -242,7 +204,7 @@ fn redness(rgb: [u8; 3]) -> i32 {
 /// A red cube with a pale pane before it, in front as seen from -y.
 fn pane_over_red(material: u8, level: u8) -> [Brick; 2] {
     let red = cube([-6, 10, 4], [12, 12, 12], [210, 30, 30]);
-    let pane = made_of(cube([-15, 0, 0], [30, 2, 20], [210, 225, 240]), material, alpha(level));
+    let pane = made_of(cube([-15, 0, 0], [30, 2, 20], [210, 225, 240]), material, level);
     [red, pane]
 }
 
@@ -294,7 +256,7 @@ fn glass_lets_more_through_than_translucent_plastic() {
 #[test]
 fn the_nearer_pane_tints_the_more_from_either_side() {
     let gpu = gpu();
-    let pane = |y, colour| made_of(cube([-15, y, 0], [30, 2, 20], colour), GLASS, alpha(3));
+    let pane = |y, colour| made_of(cube([-15, y, 0], [30, 2, 20], colour), GLASS, 3);
     let panes = [pane(0, [230, 20, 20]), pane(100, [20, 20, 230])];
     let [r, _, b] = seen_along_y(&gpu, &panes, -100.0);
     assert!(r > b + 40, "the red pane is nearer: {:?}", [r, b]);
@@ -308,7 +270,7 @@ fn the_nearer_pane_tints_the_more_from_either_side() {
 fn a_solid_face_behind_glass_is_drawn() {
     let gpu = gpu();
     let floor = cube([-20, -20, 0], [40, 40, 2], [210, 30, 30]);
-    let pane = made_of(cube([-20, -20, 2], [40, 40, 2], [210, 225, 240]), GLASS, alpha(8));
+    let pane = made_of(cube([-20, -20, 2], [40, 40, 2], [210, 225, 240]), GLASS, 8);
     let camera = Camera {
         eye: Vec3::new(0.0, -1.0, 120.0),
         target: Vec3::ZERO,
@@ -332,10 +294,8 @@ fn a_solid_face_behind_glass_is_drawn() {
 #[test]
 fn glass_of_triangles_tints_as_glass_of_whole_bricks() {
     let gpu = gpu();
-    let glass = |min, ext, shape| Brick {
-        shape,
-        ..made_of(cube(min, ext, [40, 70, 220]), GLASS, alpha(5))
-    };
+    let glass =
+        |min, ext, shape| Brick { shape, ..made_of(cube(min, ext, [40, 70, 220]), GLASS, 5) };
     // A ramp running up z, solid where x + y is under its box's diagonal,
     // and the ramp that fills the rest of its box.
     let bricks = [
@@ -379,8 +339,7 @@ fn middle_from(gpu: &Gpu, bricks: &[Brick], eye: Vec3, target: Vec3) -> [u8; 3] 
 fn glass_shows_the_suns_highlight_and_translucent_plastic_does_not() {
     let gpu = gpu();
     let centre = Vec3::new(0.0, 0.0, 12.0);
-    let pane =
-        |material| made_of(cube([-30, -30, 10], [60, 60, 2], [120, 140, 200]), material, alpha(5));
+    let pane = |material| made_of(cube([-30, -30, 10], [60, 60, 2], [120, 140, 200]), material, 5);
     // The sun's direction mirrored in the pane's top.
     let sun = Sun::default().to_sun;
     let mirror = centre + Vec3::new(-sun.x, -sun.y, sun.z) * 90.0;
@@ -406,7 +365,7 @@ fn translucent_plastic_keeps_the_dark_lines_of_glass() {
         fov: Camera::FOV,
     };
     let darkest = |material| {
-        let pane = [made_of(cube([-15, 0, 0], [30, 2, 20], [210, 225, 240]), material, alpha(5))];
+        let pane = [made_of(cube([-15, 0, 0], [30, 2, 20], [210, 225, 240]), material, 5)];
         let picture = picture(&gpu, &pane, &seen(&pane), &camera, true);
         let pixels = picture.chunks_exact(4).map(|p| brightness([p[0], p[1], p[2]]));
         pixels.min().expect("a picture has pixels")
@@ -421,7 +380,7 @@ fn translucent_plastic_keeps_the_dark_lines_of_glass() {
 #[test]
 fn glass_is_more_opaque_seen_edge_on() {
     let gpu = gpu();
-    let pane = made_of(cube([-40, 0, 0], [80, 2, 20], [210, 225, 240]), GLASS, alpha(5));
+    let pane = made_of(cube([-40, 0, 0], [80, 2, 20], [210, 225, 240]), GLASS, 5);
     let wall = cube([-100, 10, 0], [200, 4, 20], [210, 30, 30]);
     let target = Vec3::new(0.0, 0.0, 10.0);
     let through = |eye: Vec3| {

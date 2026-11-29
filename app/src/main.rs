@@ -72,6 +72,8 @@ fn run() -> Result<(), String> {
         Scene::File(path) => scene::load(path)?,
         Scene::Form(_) => Vec::new(),
     };
+    #[cfg(feature = "dev")]
+    let backdrop = scene::painted(backdrop, options.dev.material);
     let editor = options.editor(backdrop);
     if options.copy {
         log("info", &export::clipboard::copy(&editor.build())?);

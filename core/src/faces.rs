@@ -16,13 +16,15 @@
 //! looks only at the few rectangles near it, and a side with nothing
 //! against it is known at its first empty bucket.
 //!
-//! Glass (see [`Brick::is_glass`]) covers nothing of a solid brick, which
-//! is seen through it. A form of glass is drawn as one shell, as Brickadia
-//! draws it: where glass touches glass of its own kind ([`Brick::one_glass`])
-//! or a solid brick, only the part of its side that nothing touches is
-//! drawn. That part is worked out from the sides against it, triangles
-//! too, by [`left`]: a square side with a triangle against half of it
-//! keeps the other half, which is drawn as a [`Part`]. Without this each
+//! Here "glass" is any brick seen through ([`Brick::seen_through`]): Glass
+//! and Translucent Plastic above transparency 0, and a hologram. Glass
+//! covers nothing of a solid brick, which is seen through it. A form of
+//! glass is drawn as one shell, as Brickadia draws it: where glass touches
+//! glass of its own kind ([`Brick::one_kind_seen_through`]) or a solid
+//! brick, only the part of its side that nothing touches is drawn. That
+//! part is worked out from the sides against it, triangles too, by
+//! [`left`]: a square side with a triangle against half of it keeps the
+//! other half, which is drawn as a [`Part`]. Without this each
 //! side between two bricks inside the form would be a pane, and a glass
 //! sphere would look nearly solid. A scene with no glass skips this.
 //!
@@ -234,7 +236,7 @@ fn on_side(bricks: &[Brick], side: u8) -> Side {
     // whole and not glass.
     let covers = |brick: &&Brick| {
         let whole = shape(brick.shape).is_some_and(|s| s.full_sides >> (side ^ 1) & 1 == 1);
-        whole && !brick.is_glass()
+        whole && !brick.seen_through()
     };
     let covering = || {
         bricks.iter().filter(covers).map(|brick| {
@@ -266,19 +268,19 @@ fn on_side(bricks: &[Brick], side: u8) -> Side {
     // leaves most out.
     let open = |&i: &usize| {
         let brick = &bricks[i];
-        !hidden[i] && brick.is_glass() && half_on(brick, side).is_some()
+        !hidden[i] && brick.seen_through() && half_on(brick, side).is_some()
     };
     let glass: Vec<usize> = (0..bricks.len()).filter(open).collect();
     if !glass.is_empty() {
         let planes: FxHashSet<i32> = glass.iter().map(|&i| face(&bricks[i], high).0).collect();
         let kinds: FxHashSet<(i32, u64)> = glass
             .iter()
-            .map(|&i| (face(&bricks[i], high).0, bricks[i].glass().unwrap_or(0)))
+            .map(|&i| (face(&bricks[i], high).0, bricks[i].kind_seen_through().unwrap_or(0)))
             .collect();
         let against = || {
             bricks.iter().enumerate().filter_map(|(i, brick)| {
                 let (plane, rect) = face(brick, !high);
-                let wanted = match brick.glass() {
+                let wanted = match brick.kind_seen_through() {
                     Some(glass) => kinds.contains(&(plane, glass)),
                     None => planes.contains(&plane) && !covers(&brick),
                 };
@@ -298,7 +300,7 @@ fn on_side(bricks: &[Brick], side: u8) -> Side {
             });
             let touching = |&&(piece, j): &&(Piece, u32)| {
                 let other = &bricks[j as usize];
-                meets(&piece.rect) && (!other.is_glass() || brick.one_glass(other))
+                meets(&piece.rect) && (!other.seen_through() || brick.one_kind_seen_through(other))
             };
             let others = near.width(plane).into_iter().flat_map(|width| {
                 let found = touched(rect, width).filter_map(|(key, _)| near.get(plane, key));
@@ -614,7 +616,7 @@ fn add(remains: &mut Remains, rect: Rect, half: u8) -> Result<(), Rough> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::brick::{GLASS, GLOW, TRANSLUCENT_PLASTIC};
+    use crate::brick::{GLASS, GLOW, HOLOGRAM, TRANSLUCENT_PLASTIC};
     use crate::shape::CUBE;
 
     fn cube(min: [i32; 3], ext: [u16; 3]) -> Brick {
@@ -737,27 +739,36 @@ mod tests {
         // A glowing brick keeps its intensity in its alpha, and is solid.
         let glow = Brick { material: GLOW, ..pane };
         assert_eq!(seen(&[floor, glow]).sides[0] >> 5 & 1, 0, "the floor's top, under glow");
+        // A hologram is seen through at every intensity, alpha 255 too.
+        let hologram = Brick { material: HOLOGRAM, colour: [9, 9, 9, 255], ..pane };
+        let bits = seen(&[floor, hologram]).sides;
+        assert_eq!(bits[0] >> 5 & 1, 1, "the floor's top, under a hologram");
+        assert_eq!(bits[1] >> 4 & 1, 0, "the hologram's underside, on the floor");
     }
 
-    /// Two glass blocks side by side: of one glass, the sides between them
-    /// are hidden; of another colour, another transparency or another
-    /// material, both are kept, a pane of each glass.
+    /// Two blocks seen through side by side: of one kind, the sides between
+    /// them are hidden; of another colour, another intensity or another
+    /// material, both are kept, a pane of each. Every material seen through
+    /// keeps this one rule, a hologram as glass.
     #[test]
     fn glass_hides_only_glass_of_its_own_kind() {
-        let a = glass(cube([0, 0, 0], [4, 4, 4]));
-        let b = Brick { min: [4, 0, 0], ..a };
         let between = |a: Brick, b: Brick| {
             let bits = seen(&[a, b]).sides;
             (bits[0] >> 1 & 1, bits[1] & 1)
         };
-        assert_eq!(between(a, b), (0, 0), "one glass");
-        let others = [
-            Brick { colour: [255, 0, 0, 100], ..b },
-            Brick { colour: [0, 0, 255, 101], ..b },
-            Brick { material: TRANSLUCENT_PLASTIC, ..b },
-        ];
-        for other in others {
-            assert_eq!(between(a, other), (1, 1), "{other:?}");
+        for material in [GLASS, TRANSLUCENT_PLASTIC, HOLOGRAM] {
+            let a = Brick { material, ..glass(cube([0, 0, 0], [4, 4, 4])) };
+            let b = Brick { min: [4, 0, 0], ..a };
+            assert_eq!(between(a, b), (0, 0), "one kind of material {material}");
+            let other = if material == GLASS { TRANSLUCENT_PLASTIC } else { GLASS };
+            let others = [
+                Brick { colour: [255, 0, 0, 100], ..b },
+                Brick { colour: [0, 0, 255, 101], ..b },
+                Brick { material: other, ..b },
+            ];
+            for other in others {
+                assert_eq!(between(a, other), (1, 1), "{a:?} beside {other:?}");
+            }
         }
     }
 
@@ -805,10 +816,16 @@ mod tests {
         let mut sphere = form("sphere", &[("width", 40), ("depth", 40), ("height", 40)]);
         // A solid cube inside, which the glass against it does not draw.
         sphere.push(cube([-6, -6, 14], [12, 12, 12]));
+        // A hologram, seen through at full alpha, is drawn as one shell too.
+        let mut hologram = sphere.clone();
+        for brick in hologram.iter_mut().filter(|brick| brick.material == GLASS) {
+            (brick.material, brick.colour[3]) = (HOLOGRAM, 255);
+        }
         // Each form, and the most of its sides' points that may be drawn
         // inside it, in thousandths.
         let scenes = [
             ("sphere", sphere, 0),
+            ("hologram sphere", hologram, 0),
             ("ellipsoid", form("sphere", &[("width", 60), ("depth", 40), ("height", 26)]), 0),
             ("arch", form("arch", &[("profile", 1)]), 0),
             ("torus", form("torus", &[]), 0),
@@ -835,7 +852,7 @@ mod tests {
         // keep `Shape::holds` far inside an i64.
         const NUDGE: i64 = 64;
         let (mut points, mut inside_drawn) = (0, 0);
-        for (i, brick) in bricks.iter().enumerate().filter(|(_, b)| b.is_glass()) {
+        for (i, brick) in bricks.iter().enumerate().filter(|(_, b)| b.seen_through()) {
             for side in 0..6u8 {
                 let Some(half) = half_on(brick, side) else { continue };
                 let (axis, high) = ((side / 2) as usize, side % 2);
@@ -857,7 +874,7 @@ mod tests {
                         p[axis] = plane as i64 * FINE * NUDGE + if high == 1 { 1 } else { -1 };
                         (p[u], p[v]) = (at.0 * NUDGE, at.1 * NUDGE);
                         let beyond = bricks.iter().enumerate().any(|(j, other)| {
-                            let kind = !other.is_glass() || brick.one_glass(other);
+                            let kind = !other.seen_through() || brick.one_kind_seen_through(other);
                             j != i && kind && inside(other, FINE * NUDGE, p)
                         });
                         let parts = found.parts.iter().filter(|part| {

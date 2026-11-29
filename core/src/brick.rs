@@ -67,28 +67,34 @@ impl Brick {
         }
     }
 
-    /// Whether other bricks can be seen through this one: it is of a
-    /// material that is seen through, at a transparency above 0. The alpha
-    /// alone does not say so, since the other materials keep their own
-    /// intensity there: a Glow brick at 5 has an alpha of 127, and is solid.
-    pub fn is_glass(&self) -> bool {
-        properties(self.material).sees_through && self.colour[3] < 255
+    /// Whether other bricks can be seen through this one, as its material's
+    /// [`Look::seen_through`] says: Glass and Translucent Plastic at a
+    /// transparency above 0, a hologram always. The alpha alone does not say
+    /// so, since the other materials keep their own intensity there: a Glow
+    /// brick at 5 has an alpha of 127, and is solid.
+    pub fn seen_through(&self) -> bool {
+        match look(self.material).seen_through {
+            SeenThrough::Never => false,
+            SeenThrough::ByTransparency => self.colour[3] < 255,
+            SeenThrough::Always => true,
+        }
     }
 
-    /// Whether this brick and `other` are one glass: both seen through, of
-    /// one material and one colour, intensity and all. Where two such bricks
+    /// Whether this brick and `other` are seen through and of one kind: one
+    /// material and one colour, intensity and all. Where two such bricks
     /// touch there is no pane between them, so a form of them is drawn as
     /// one shell (see [`crate::faces`]).
-    pub fn one_glass(&self, other: &Brick) -> bool {
-        self.glass().is_some_and(|glass| other.glass() == Some(glass))
+    pub fn one_kind_seen_through(&self, other: &Brick) -> bool {
+        self.kind_seen_through().is_some_and(|kind| other.kind_seen_through() == Some(kind))
     }
 
-    /// Which glass the brick is, as one number, if it is seen through: its
-    /// material and its colour. Two bricks are [`Brick::one_glass`] when
-    /// this is the same for both, and it can be kept in a set.
-    pub fn glass(&self) -> Option<u64> {
+    /// Which kind of brick seen through this is, as one number, if it is
+    /// seen through: its material and its colour. Two bricks are
+    /// [`Brick::one_kind_seen_through`] when this is the same for both, and
+    /// it can be kept in a set.
+    pub fn kind_seen_through(&self) -> Option<u64> {
         let colour = u32::from_le_bytes(self.colour) as u64;
-        self.is_glass().then_some((self.material as u64) << 32 | colour)
+        self.seen_through().then_some((self.material as u64) << 32 | colour)
     }
 
     /// The brick as it is stored in a raw brick file: little-endian fields in
@@ -140,10 +146,11 @@ mod tests {
         assert_eq!(std::mem::size_of::<Brick>(), Brick::BYTES);
     }
 
-    /// Only a material that is seen through is, and only below full alpha:
-    /// the other materials keep their intensity in the alpha too.
+    /// Glass and Translucent Plastic are seen through only below full alpha,
+    /// a hologram at every alpha, and nothing else at any: the other
+    /// materials keep their intensity in the alpha too.
     #[test]
-    fn only_glass_and_translucent_plastic_are_seen_through() {
+    fn only_glass_translucent_plastic_and_hologram_are_seen_through() {
         let brick = |material, alpha| Brick {
             min: [0; 3],
             ext: [1; 3],
@@ -152,10 +159,23 @@ mod tests {
             colour: [9, 9, 9, alpha],
         };
         for material in 0..MATERIALS as u8 {
-            let through = [GLASS, TRANSLUCENT_PLASTIC].contains(&material);
-            assert_eq!(brick(material, 127).is_glass(), through, "material {material}");
-            assert!(!brick(material, 255).is_glass(), "material {material} at full alpha");
+            let through = [GLASS, TRANSLUCENT_PLASTIC, HOLOGRAM].contains(&material);
+            assert_eq!(brick(material, 127).seen_through(), through, "material {material}");
+            let at_full = brick(material, 255).seen_through();
+            assert_eq!(at_full, material == HOLOGRAM, "material {material} at full alpha");
         }
+    }
+
+    /// A material past the list is drawn plain, and `having` gives one bit
+    /// for each material with the property.
+    #[test]
+    fn each_material_has_its_look() {
+        assert_eq!(look(MATERIALS as u8), look(PLASTIC));
+        assert_eq!(having(|look| look.reflects), 1 << METALLIC);
+        assert_eq!(having(|look| look.animated), 1 << HOLOGRAM);
+        let through = LOOKS.iter().filter(|look| look.seen_through != SeenThrough::Never).count();
+        let bits = having(|look| look.seen_through != SeenThrough::Never);
+        assert_eq!(bits.count_ones() as usize, through);
     }
 
     #[test]
@@ -188,26 +208,63 @@ pub const GLOW: u8 = 3;
 pub const METALLIC: u8 = 4;
 pub const HOLOGRAM: u8 = 5;
 
-/// What a material does, wherever that matters: one row of [`PROPERTIES`].
+/// What a material does, wherever that matters: one row of [`LOOKS`]. Code
+/// that depends on what a material does asks this, and never names
+/// materials, so each property is decided here once. Each material's own
+/// colours are its shader's (`render/src/shaders/materials.wgsl`); this
+/// says which bricks are seen through and what passes and frames a
+/// material needs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Properties {
-    /// Bricks behind it can be seen through it, by its intensity, which is
-    /// its transparency. At transparency 0 it is solid.
-    pub sees_through: bool,
+pub struct Look {
+    /// Whether, and when, bricks behind it are seen through it.
+    pub seen_through: SeenThrough,
+    /// It mirrors what is round it, which can be drawn only from the
+    /// picture of everything else: a pass after the picture.
+    pub reflects: bool,
+    /// Its look moves, so frames are drawn over time while it is in view.
+    pub animated: bool,
 }
 
-/// Each material's properties, by its place in the list. Code that
-/// depends on what a material does asks these, and never names materials,
-/// so a property is decided here once.
-pub const PROPERTIES: [Properties; MATERIALS] = {
-    let plain = Properties { sees_through: false };
-    let through = Properties { sees_through: true };
-    [plain, through, through, plain, plain, plain]
-};
+/// When bricks of a material are seen through (see [`Brick::seen_through`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SeenThrough {
+    /// Never: the material is solid.
+    Never,
+    /// By its intensity, which is its transparency: at 0 it is solid, as
+    /// Glass and Translucent Plastic are.
+    ByTransparency,
+    /// At every intensity, which is how opaque it is: a hologram is light
+    /// with no body.
+    Always,
+}
 
-/// The properties of a material, by its place; those of plastic for a
-/// place past the list, which nothing read from outside has (see
-/// [`MATERIALS`]).
-pub fn properties(material: u8) -> Properties {
-    PROPERTIES.get(material as usize).copied().unwrap_or(PROPERTIES[PLASTIC as usize])
+/// The plain look: solid and still.
+const PLAIN: Look = Look { seen_through: SeenThrough::Never, reflects: false, animated: false };
+
+/// Each material's look, by its place in the list.
+pub const LOOKS: [Look; MATERIALS] = [
+    // Plastic
+    PLAIN,
+    // Glass
+    Look { seen_through: SeenThrough::ByTransparency, ..PLAIN },
+    // Translucent Plastic
+    Look { seen_through: SeenThrough::ByTransparency, ..PLAIN },
+    // Glow
+    PLAIN,
+    // Metallic
+    Look { reflects: true, ..PLAIN },
+    // Hologram: seen through, and its bands move.
+    Look { seen_through: SeenThrough::Always, animated: true, ..PLAIN },
+];
+
+/// The look of a material by its place; plastic's for a place past the
+/// list, which nothing read from outside has (see [`MATERIALS`]).
+pub fn look(material: u8) -> Look {
+    LOOKS.get(material as usize).copied().unwrap_or(PLAIN)
+}
+
+/// The materials whose look has `property`, one bit each by place: to ask
+/// at once whether any of a tile's materials has it.
+pub fn having(property: impl Fn(&Look) -> bool) -> u8 {
+    (0..MATERIALS).filter(|&m| property(&LOOKS[m])).fold(0, |bits, m| bits | 1 << m)
 }

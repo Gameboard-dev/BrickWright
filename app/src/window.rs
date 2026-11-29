@@ -81,6 +81,9 @@ pub struct Live {
     input: egui_winit::State,
     options: Options,
     last_frame: Instant,
+    /// When the window opened: what moves, as a hologram's stripes, moves
+    /// with the time since.
+    opened: Instant,
     frames: u32,
     /// Where MCP calls arrive, if the server was asked for.
     #[cfg(not(target_arch = "wasm32"))]
@@ -154,6 +157,7 @@ impl Live {
             input,
             options,
             last_frame: Instant::now(),
+            opened: Instant::now(),
             frames: 0,
             #[cfg(not(target_arch = "wasm32"))]
             calls: None,
@@ -198,6 +202,7 @@ impl Live {
         let now = Instant::now();
         let seconds = (now - self.last_frame).as_secs_f32();
         self.last_frame = now;
+        self.renderer.time = (now - self.opened).as_secs_f32() % brickwright_render::MOVES_EVERY;
         let spinning = self.options.spin() || self.options.smoke();
         if spinning {
             self.shell.turn(0.3 * seconds.min(0.1));

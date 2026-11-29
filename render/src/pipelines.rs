@@ -29,7 +29,7 @@ pub(crate) struct Pipelines {
     pub lit: wgpu::RenderPipeline,
     /// Draws the faces seen through over the picture: those turned away
     /// from the camera, then those turned towards it.
-    pub glass: [wgpu::RenderPipeline; 2],
+    pub see_through: [wgpu::RenderPipeline; 2],
     /// Draws the shadow map: the same faces from the sun, depth only.
     pub shadow: wgpu::RenderPipeline,
     /// The camera's and the sun's matrices, written every frame.
@@ -45,35 +45,57 @@ pub(crate) struct Pipelines {
     /// Draws the marks: lines and dots over the scene (see
     /// `shaders/marks.wgsl`).
     pub marks: wgpu::RenderPipeline,
+    /// The picture drawn into a texture, and copied back after the passes that read it.
+    pub post: crate::post::Post,
+    /// What metal faces mirror of the picture.
+    pub ssr: crate::ssr::Ssr,
 }
 
 /// How many numbers the frame's globals are (see `Globals` in
 /// `shaders/common.wgsl`), and their size on the card.
-pub const GLOBALS: usize = 60;
+pub const GLOBALS: usize = 64;
 const GLOBALS_BYTES: u64 = 4 * GLOBALS as u64;
+
+/// Shader files joined into one when the program is built, after the file
+/// of what the scene's shaders share: WGSL has no way for one file to name
+/// another, and WGSL finds a function wherever in the module it is.
+macro_rules! joined {
+    ($($file:literal),+) => {
+        concat!(include_str!("shaders/common.wgsl") $(, "\n", include_str!($file))+)
+    };
+}
+
+/// The bricks' shader: each material's look, and the faces that use them.
+pub(crate) const BRICK: &str = joined!("shaders/materials.wgsl", "shaders/brick.wgsl");
+/// The same with the screen-space reflections (see `ssr.rs`), reading the
+/// picture's depth drawn with one sample a pixel, or with several.
+const REFLECTIONS_ONE: &str = joined!(
+    "shaders/materials.wgsl",
+    "shaders/brick.wgsl",
+    "shaders/depth_one.wgsl",
+    "shaders/ssr.wgsl"
+);
+const REFLECTIONS_SAMPLES: &str = joined!(
+    "shaders/materials.wgsl",
+    "shaders/brick.wgsl",
+    "shaders/depth_samples.wgsl",
+    "shaders/ssr.wgsl"
+);
+const GROUND: &str = joined!("shaders/ground.wgsl");
+const MARKS: &str = joined!("shaders/marks.wgsl");
 
 impl Pipelines {
     pub fn new(gpu: &Gpu, format: wgpu::TextureFormat, graphics: crate::Graphics) -> Pipelines {
         let samples = graphics.samples;
         let device = &gpu.device;
-        // Each shader is its own file, with the file of what they share put
-        // before it: WGSL has no way for one file to name another.
-        let module = |label, source: &str| {
-            let whole = concat!(include_str!("shaders/common.wgsl"), "\n").to_string() + source;
+        let module = |label, source: &'static str| {
             device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some(label),
-                source: wgpu::ShaderSource::Wgsl(whole.into()),
+                source: wgpu::ShaderSource::Wgsl(source.into()),
             })
         };
-        // The bricks' shader is followed by the looks of the materials it
-        // draws, which use its pieces.
-        let bricks = concat!(
-            include_str!("shaders/brick.wgsl"),
-            "\n",
-            include_str!("shaders/materials.wgsl")
-        );
-        let shader = module("brick", bricks);
-        let ground_shader = module("ground", include_str!("shaders/ground.wgsl"));
+        let shader = module("brick", BRICK);
+        let ground_shader = module("ground", GROUND);
         let uniform = |binding, visibility, has_dynamic_offset| wgpu::BindGroupLayoutEntry {
             binding,
             visibility,
@@ -192,6 +214,14 @@ impl Pipelines {
             1,
         );
 
+        // The ground: one triangle over the screen, with no instances and
+        // no tile. It is tested against the bricks' depths and writes its
+        // own.
+        let ground_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("ground"),
+            bind_group_layouts: &[Some(&globals_layout), None, Some(&shadow_layout)],
+            immediate_size: 0,
+        });
         // What is drawn over the picture and seen through in part: its
         // colour is mixed with what is there by how opaque it is. Ordinary
         // blending, which every card has, so nothing seen through needs a
@@ -201,38 +231,6 @@ impl Pipelines {
             blend: Some(wgpu::BlendState::ALPHA_BLENDING),
             write_mask: wgpu::ColorWrites::ALL,
         };
-        // Faces seen through, drawn after every solid face: tested against
-        // the solid faces' depth, so what is in front hides them, and
-        // writing none, so that they hide nothing behind them. One
-        // pipeline draws the faces turned away from the camera (their
-        // fronts culled), the other those turned towards it (see
-        // `Renderer::draw` for the order).
-        let glass = [wgpu::Face::Front, wgpu::Face::Back].map(|culled| {
-            pipeline(
-                "glass",
-                &[Some(&globals_layout), Some(&tile_layout), Some(&shadow_layout)],
-                "lit_vertex",
-                Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some("glass_fragment"),
-                    compilation_options: Default::default(),
-                    targets: &[Some(blended.clone())],
-                }),
-                (wgpu::CompareFunction::Greater, false),
-                culled,
-                Default::default(),
-                samples,
-            )
-        });
-
-        // The ground: one triangle over the screen, with no instances and
-        // no tile. It is tested against the bricks' depths and writes its
-        // own.
-        let ground_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("ground"),
-            bind_group_layouts: &[Some(&globals_layout), None, Some(&shadow_layout)],
-            immediate_size: 0,
-        });
         let ground = [true, false].map(|writes| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("ground"),
@@ -263,10 +261,33 @@ impl Pipelines {
             })
         });
 
+        // Faces seen through, drawn after every solid face: tested against
+        // the solid faces' depth, so what is in front hides them, and
+        // writing none, so that they hide nothing behind them. One
+        // pipeline draws the faces turned away from the camera (their
+        // fronts culled), the other those turned towards it (see
+        // `Renderer::draw_seen_through` for the order).
+        let see_through = [wgpu::Face::Front, wgpu::Face::Back].map(|culled| {
+            pipeline(
+                "see through",
+                &[Some(&globals_layout), Some(&tile_layout), Some(&shadow_layout)],
+                "lit_vertex",
+                Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("see_through_fragment"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(blended.clone())],
+                }),
+                (wgpu::CompareFunction::Greater, false),
+                culled,
+                Default::default(),
+                samples,
+            )
+        });
         // The marks: lines and dots over the scene, tested against the
         // bricks' depths and writing none of their own, so that one mark
         // never hides another.
-        let marks_shader = module("marks", include_str!("shaders/marks.wgsl"));
+        let marks_shader = module("marks", MARKS);
         let marks_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("marks"),
             bind_group_layouts: &[Some(&globals_layout)],
@@ -409,13 +430,25 @@ impl Pipelines {
                 },
             ],
         });
+        let ssr = crate::ssr::Ssr::new(
+            device,
+            if samples > 1 { REFLECTIONS_SAMPLES } else { REFLECTIONS_ONE },
+            format,
+            samples,
+            gpu.software(),
+            crate::ssr::Shared {
+                globals: &globals_layout,
+                tile: &tile_layout,
+                shadow: &shadow_layout,
+            },
+        );
         Pipelines {
             format,
             samples,
             upscale,
             upscale_layout,
             lit,
-            glass,
+            see_through,
             shadow,
             ground,
             marks,
@@ -424,6 +457,8 @@ impl Pipelines {
             tile_layout,
             shadow_view,
             shadow_group,
+            post: crate::post::Post::new(device, format, samples),
+            ssr,
         }
     }
 }
@@ -434,7 +469,7 @@ mod tests {
     #[test]
     fn the_shader_numbers_the_materials_as_core_does() {
         use brickwright_core::brick::*;
-        let shader = include_str!("shaders/brick.wgsl");
+        let shader = super::BRICK;
         let named = [
             ("PLASTIC", PLASTIC),
             ("GLASS", GLASS),
@@ -448,5 +483,14 @@ mod tests {
             let line = format!("const MATERIAL_{name} = {number}u;");
             assert!(shader.contains(&line), "brick.wgsl lacks `{line}`");
         }
+    }
+
+    /// The reflections' shader draws the faces of the materials core's
+    /// table says reflect.
+    #[test]
+    fn the_shader_reflects_the_materials_core_says_reflect() {
+        let reflecting = brickwright_core::brick::having(|look| look.reflects);
+        let line = format!("const REFLECTING = {reflecting}u;");
+        assert!(include_str!("shaders/ssr.wgsl").contains(&line), "ssr.wgsl lacks `{line}`");
     }
 }

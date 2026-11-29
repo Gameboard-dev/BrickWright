@@ -323,6 +323,10 @@ A build for development also takes:
 
 - `--software`: Draws on the processor, as a computer with no graphics card does, to check that the editor still works there: with WARP on Windows and Mesa's lavapipe on Linux. macOS has no software renderer for Metal, so there it stops with a message.
 
+- `--material <number>:<intensity>[:<rrggbb>]`: Makes the scene of one material, and of one colour if one is given: the form given with `--scene`, or every brick of the `synthetic` or `shapes` scene or of a raw brick file. The material is given by its number in the game's list (0 is Plastic, 1 Glass, 2 Translucent Plastic, 3 Glow, 4 Metallic, 5 Hologram), at an intensity from 0 to 10 as its slider has it. For example, `--scene synthetic --material 4:0` is a landscape of mirror metal, to measure a material's frame time over a large scene.
+
+- `--time <seconds>`: The time a picture drawn with `--hidden` is drawn at, which places what moves: a hologram's bands. The default is 0, so that a picture is the same each time it is drawn. The window's own time runs on from when it opened.
+
 And more scenes:
 
 - `synthetic`: A generated landscape.
@@ -350,3 +354,7 @@ And more scenes:
   - `torus`: A torus of blue Glass.
 
   - `pair`: Two blocks of Glass side by side, one red and one blue. Each keeps its side where they touch, since they are different glass.
+
+  - `layers`: A block of Hologram behind a pane of red Glass, and beside it a block of blue Glass behind a pane of Hologram, to check that bricks seen through are drawn from the farthest to the nearest.
+
+  - `materials`: A white block of each of the six materials in a row, on a floor of Metallic, behind a pane of Glass.

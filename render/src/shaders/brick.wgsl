@@ -13,7 +13,8 @@
 //      material's intensity (see `intensity_of`)
 //
 // `common.wgsl` is put before this file: the globals, the lights and the
-// shadow map. `materials.wgsl`, the looks of the materials, is put after it.
+// shadow map; then `materials.wgsl`, each material's look (see
+// `pipelines.rs`).
 
 struct Tile {
     // the tile's cells to the world: the grid's own matrix and the tile's place in it
@@ -45,6 +46,17 @@ const MATERIAL_TRANSLUCENT_PLASTIC = 2u;
 const MATERIAL_GLOW = 3u;
 const MATERIAL_METALLIC = 4u;
 const MATERIAL_HOLOGRAM = 5u;
+
+// Whether `material` is one of `materials`, given one bit each by number,
+// as `brickwright_core::brick::having` gives them: for a pass that draws
+// the faces of some materials of a tile only (see `ssr.wgsl`).
+fn one_of(material: u32, materials: u32) -> bool {
+    return material < 32u && ((materials >> material) & 1u) == 1u;
+}
+
+// Where a pass puts the corners of a face it leaves out: all four behind
+// the eye at one point, so that the face covers no pixel.
+const LEFT_OUT = vec4<f32>(0.0, 0.0, -1.0, 1.0);
 
 // A material's intensity, from 0 to 10 as its slider in the panel has it,
 // from the colour's alpha byte, where the editor keeps it: 255 is 0 and 0
@@ -94,8 +106,19 @@ struct Lit {
     @location(7) @interpolate(flat) intensity: f32,
 }
 
+// The direction from a point of a face to the eye.
+fn towards_eye(in: Lit) -> vec3<f32> {
+    return normalize(globals.eye.xyz - in.world);
+}
+
 @vertex
 fn lit_vertex(@builtin(vertex_index) vertex: u32, @location(0) face: vec4<u32>) -> Lit {
+    return lit(vertex, face);
+}
+
+// A corner of a face as the lit pass draws it, which the passes that draw
+// the same faces again share: an entry point can't be called.
+fn lit(vertex: u32, face: vec4<u32>) -> Lit {
     var out: Lit;
     out.glow = tile.glow.x;
     out.local = corner(face, vertex) + tile.origin.xyz;
@@ -201,67 +224,85 @@ fn sliced(lit: vec3<f32>, local: vec3<f32>) -> vec3<f32> {
     return out;
 }
 
-@fragment
-fn lit_fragment(in: Lit) -> @location(0) vec4<f32> {
-    // A solid face hides what is behind it, so the picture's alpha is 1.
-    // The colour's alpha is the material's intensity, and written here it
-    // left a glowing brick half see-through in a screenshot.
-    return vec4<f32>(shade(in, in.normal).rgb, 1.0);
-}
-
-// A face seen through: the one way every such material is drawn. Each
-// material's look (in `materials.wgsl`) gives a colour and how opaque it
-// is, and the blend of its pipeline lays it over what is behind.
-@fragment
-fn glass_fragment(in: Lit) -> @location(0) vec4<f32> {
-    // Seen from inside its brick, the face is lit as the side turned to the
-    // eye: the inside of the far wall of a glass box.
-    let to_eye = normalize(globals.eye.xyz - in.world);
-    let normal = select(-in.normal, in.normal, dot(in.normal, to_eye) >= 0.0);
-    // Lit here, before the material is asked: the line round the face is
-    // found from screen derivatives, which WGSL allows only where every
-    // pixel takes the same path.
-    let sunlit = sunlight(in.world, normal);
-    let shaded = shade_in(in, normal, sunlit);
-    if in.material == MATERIAL_GLASS {
-        return glass(in, shaded, sunlit, normal, to_eye);
-    }
-    return translucent_plastic(in, shaded);
-}
-
-// A face lit by the sun and the sky, as a surface with `normal`, with its
-// line and its set's glow and slice: the colour, and in w how much of it is
-// the line round its edge.
-fn shade(in: Lit, normal: vec3<f32>) -> vec4<f32> {
-    return shade_in(in, normal, sunlight(in.world, normal));
-}
-
-// The same, with how much of the sun reaches the point (`sunlight`) given:
-// a caller that needs it again reads the shadow map only once, which in
-// software is a large part of a face's cost.
-fn shade_in(in: Lit, normal: vec3<f32>, sunlit: f32) -> vec4<f32> {
-    // A matt surface returns a light's strength times the cosine of its
-    // angle, over pi.
-    let sun = max(dot(normal, globals.to_sun.xyz), 0.0) * sunlit;
-    let fill = max(dot(normal, TO_FILL), 0.0);
-    var lit = in.colour.rgb * ((SUN * sun + FILL * fill) / 3.14159 + AMBIENT);
-    // A little darker underneath, as under an open sky.
-    lit *= mix(0.72, 1.0, normal.z * 0.5 + 0.5);
+// How much of a point is the dark line round its face, from 0 away from
+// the face's edges to 1 on them.
+fn line_of(rim: vec4<f32>) -> f32 {
     // The line: dark within LINE_WIDTH pixels of the nearest edge.
-    let pixel = fwidth(in.rim);
-    let inside = smoothstep(pixel * (LINE_WIDTH - 0.5), pixel * (LINE_WIDTH + 0.5), in.rim);
+    let pixel = fwidth(rim);
+    let inside = smoothstep(pixel * (LINE_WIDTH - 0.5), pixel * (LINE_WIDTH + 0.5), rim);
     let line = 1.0 - min(min(inside.x, inside.y), min(inside.z, inside.w));
     // A face only a few pixels across would be all line, and a distant
     // lawn would turn dark. The line fades out as the face shrinks: gone
     // when the face is under about three pixels across.
     let small = smoothstep(0.1, 0.35, max(max(pixel.x, pixel.y), max(pixel.z, pixel.w)));
-    let drawn_line = line * (1.0 - small);
-    lit *= mix(1.0, LINE_SHADE, drawn_line);
-    let edge_on = 1.0 - abs(dot(normal, normalize(globals.eye.xyz - in.world)));
-    lit += in.glow * (GLOW + GLOW_RIM * edge_on * edge_on);
-    return vec4<f32>(sliced(tone_map(lit), in.local), drawn_line);
+    return line * (1.0 - small);
 }
 
+// What every material's function is given (see `materials.wgsl`), worked
+// out before the materials part ways. The line is measured across pixels
+// and the shadow map is read, which every pixel must do together; read
+// inside the materials' branches, they made a frame on Windows' software
+// renderer three times as long, though every pixel took the same branch.
+// The shadow map is read once a pixel: a second read for glass's
+// highlight cost that renderer 30 ms a frame.
+fn lighting(in: Lit) -> Lighting {
+    // The light the selection's glow adds (see `Renderer::set_glow`).
+    let edge_on = 1.0 - abs(dot(in.normal, towards_eye(in)));
+    let selected = in.glow * (GLOW + GLOW_RIM * edge_on * edge_on);
+    let rise = fwidth(in.world.z);
+    return Lighting(line_of(in.rim), sunlight(in.world, in.normal), selected, rise);
+}
+
+@fragment
+fn lit_fragment(in: Lit) -> @location(0) vec4<f32> {
+    let given = lighting(in);
+    var shown: Shown;
+    switch in.material {
+        case MATERIAL_GLOW: {
+            shown = glow(in, given);
+        }
+        // Metal is drawn as plastic here, and over every pixel of it by the
+        // reflections' pass after this one (see `ssr.wgsl`). The bricks'
+        // pass would draw it only for a reflection of it in other metal to
+        // show; and a case for it here, though no pixel of a frame without
+        // metal took it, made every frame of Windows' software renderer a
+        // third longer, a cheap stand-in a tenth. Glass and Translucent
+        // Plastic at transparency 0 are solid, and drawn as plastic.
+        default: {
+            shown = plastic(in, given);
+        }
+    }
+    // A solid face hides what is behind it, so the picture's alpha is 1.
+    // The colour's alpha is the material's intensity, and written here it
+    // left a glowing brick half see-through in a screenshot.
+    return vec4<f32>(sliced(shown.colour, in.local), 1.0);
+}
+
+// A face seen through, drawn after everything solid and blended over it by
+// how opaque it is: the one way into the picture for every material seen
+// through (see `Renderer::draw_seen_through`). Each material's function
+// gives its colour and how opaque it is (see `materials.wgsl`).
+@fragment
+fn see_through_fragment(in: Lit) -> @location(0) vec4<f32> {
+    // Seen from inside its brick, the face is lit as the side turned to the
+    // eye: the inside of the far wall of a glass box.
+    var face = in;
+    face.normal = select(-in.normal, in.normal, dot(in.normal, towards_eye(in)) >= 0.0);
+    let given = lighting(face);
+    var shown: Shown;
+    switch in.material {
+        case MATERIAL_GLASS: {
+            shown = glass(face, given);
+        }
+        case MATERIAL_HOLOGRAM: {
+            shown = hologram(face, given);
+        }
+        default: {
+            shown = translucent_plastic(face, given);
+        }
+    }
+    return vec4<f32>(sliced(shown.colour, in.local), shown.opaque);
+}
 // The shadow map: the same faces seen from the sun, depth only.
 @vertex
 fn shadow_vertex(@builtin(vertex_index) vertex: u32, @location(0) face: vec4<u32>) -> @builtin(position) vec4<f32> {

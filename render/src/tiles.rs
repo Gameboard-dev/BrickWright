@@ -11,10 +11,10 @@
 //! - within a tile by **side**, so the faces looking away from the camera
 //!   are skipped. A camera above a landscape never draws an underside.
 //!
-//! A tile's faces seen through (see `Brick::is_glass`) are kept apart from
+//! A tile's faces seen through (see `Brick::seen_through`) are kept apart from
 //! its solid ones, after them in the same buffer and grouped by side the
 //! same way, because they are drawn after every solid face (see
-//! `Renderer::draw_glass`).
+//! `Renderer::draw_seen_through`).
 
 use brickwright_core::faces::Seen;
 use brickwright_core::shape::shape;
@@ -46,21 +46,25 @@ pub struct Tile {
     /// The box round its bricks seen through, by which it is sorted among
     /// the other tiles with such bricks; empty (low above high) if it has
     /// none.
-    pub glass_low: [i32; 3],
-    pub glass_high: [i32; 3],
+    pub through_low: [i32; 3],
+    pub through_high: [i32; 3],
     /// Every face, group after group.
     pub faces: Vec<Face>,
     /// Where each group starts in `faces`, and where the last ends.
     pub starts: [u32; ALL_GROUPS + 1],
+    /// The materials of its faces, one bit each by the material's number:
+    /// a frame pays for a material's passes only where its tiles are seen.
+    pub materials: u8,
 }
 
 /// A tile being filled.
 struct Open {
     low: [i32; 3],
     high: [i32; 3],
-    glass_low: [i32; 3],
-    glass_high: [i32; 3],
+    through_low: [i32; 3],
+    through_high: [i32; 3],
     groups: [Vec<Face>; ALL_GROUPS],
+    materials: u8,
 }
 
 impl Open {
@@ -69,8 +73,10 @@ impl Open {
     fn take_in(&mut self, (min, ext): ([i32; 3], [u16; 3]), brick: &Brick) {
         let max = std::array::from_fn(|a| min[a] + ext[a] as i32);
         take_in(&mut self.low, &mut self.high, min, max);
-        if brick.is_glass() {
-            take_in(&mut self.glass_low, &mut self.glass_high, min, max);
+        // A number past the list is drawn as plastic, and has no bit.
+        self.materials |= 1u8.checked_shl(brick.material as u32).unwrap_or(0);
+        if brick.seen_through() {
+            take_in(&mut self.through_low, &mut self.through_high, min, max);
         }
     }
 
@@ -85,11 +91,11 @@ impl Open {
         side: u8,
         brick: &Brick,
     ) {
-        let glass = brick.is_glass();
+        let through = brick.seen_through();
         let at = [0, 1, 2].map(|a| (min[a] - origin[a]) as u32);
         let [x, y, z] = ext.map(u32::from);
         let corners = (0..4).fold(0, |bits, i| bits | (corners[i] as u32) << (3 * i));
-        self.groups[side as usize + glass as usize * GROUPS].push([
+        self.groups[side as usize + through as usize * GROUPS].push([
             at[0] | at[1] << 6 | at[2] << 12 | corners << 18,
             x | y << 16,
             // The material rides above the size: each material's look
@@ -111,7 +117,7 @@ fn take_in(low: &mut [i32; 3], high: &mut [i32; 3], min: [i32; 3], max: [i32; 3]
 /// Sorts the faces of `bricks` into tiles, as `seen` says which can be seen
 /// (see `brickwright_core::faces::seen`).
 ///
-/// A part of a glass side is drawn as a face of its own box (see
+/// A part of a side seen through is drawn as a face of its own box (see
 /// `Part::face`), which goes in the tile its low corner is in: a large
 /// brick's side may reach many tiles past the brick's own.
 pub fn tiles(bricks: &[Brick], seen: &Seen) -> Vec<Tile> {
@@ -122,9 +128,10 @@ pub fn tiles(bricks: &[Brick], seen: &Seen) -> Vec<Tile> {
         let tile = open.entry(origin).or_insert_with(|| Open {
             low: [i32::MAX; 3],
             high: [i32::MIN; 3],
-            glass_low: [i32::MAX; 3],
-            glass_high: [i32::MIN; 3],
+            through_low: [i32::MAX; 3],
+            through_high: [i32::MIN; 3],
             groups: Default::default(),
+            materials: 0,
         });
         (origin, tile)
     }
@@ -155,10 +162,11 @@ pub fn tiles(bricks: &[Brick], seen: &Seen) -> Vec<Tile> {
                 origin,
                 low: tile.low,
                 high: tile.high,
-                glass_low: tile.glass_low,
-                glass_high: tile.glass_high,
+                through_low: tile.through_low,
+                through_high: tile.through_high,
                 faces: tile.groups.concat(),
                 starts,
+                materials: tile.materials,
             }
         })
         .collect();
@@ -199,9 +207,13 @@ mod tests {
         // Each material reaches the card, over a size as large as it gets.
         for material in 0..brickwright_core::brick::MATERIALS as u8 {
             let brick = Brick { material, ext: [1, 1, u16::MAX], ..ramp };
-            let face = super::tiles(&[brick], &seen(&[brick]))[0].faces[0];
+            let tile = &super::tiles(&[brick], &seen(&[brick]))[0];
+            let face = tile.faces[0];
             assert_eq!([face[2] & 0xffff, face[2] >> 16], [u16::MAX as u32, material as u32]);
+            assert_eq!(tile.materials, 1 << material, "the tile knows its materials");
         }
+        let both = [ramp, Brick { material: 4, min: [-3, 72, 129], ..ramp }];
+        assert_eq!(super::tiles(&both, &seen(&both))[0].materials, 0b1_0001);
     }
 
     /// A brick seen through has its faces in the groups after the solid
@@ -218,7 +230,7 @@ mod tests {
         assert!((0..GROUPS).all(|g| count(g) == (g < 6) as u32), "each side of the solid cube");
         let through: Vec<u32> = (GROUPS..ALL_GROUPS).map(count).collect();
         assert_eq!(through, [1, 0, 0, 0, 0, 1, 0], "the glass's low x side and its top");
-        assert_eq!((tile.glass_low, tile.glass_high), (glass.min, glass.max()));
+        assert_eq!((tile.through_low, tile.through_high), (glass.min, glass.max()));
         assert_eq!((tile.low, tile.high), (solid.min, glass.max()));
     }
 
@@ -239,7 +251,7 @@ mod tests {
         assert_eq!(seen.parts.len(), 1);
         let tiles = tiles(&[slab, block], &seen);
         let far = tiles.iter().find(|t| t.origin == [64, 0, 0]).expect("a tile for the part");
-        assert_eq!((far.glass_low, far.glass_high), ([100, 0, 1], [200, 4, 2]));
+        assert_eq!((far.through_low, far.through_high), ([100, 0, 1], [200, 4, 2]));
         assert_eq!(far.faces.len(), 1);
         let top = GROUPS + 5;
         assert_eq!(far.starts[top + 1] - far.starts[top], 1, "a top seen through");

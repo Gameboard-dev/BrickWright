@@ -8,9 +8,11 @@
 //! A frame is two passes over the same tiles with the same vertex code: the
 //! shadow map from the sun (only when the scene changed), then the picture
 //! from the camera. Each pass skips the tiles outside its view and, in every
-//! tile, the sides that face away. In the picture, the faces seen through
-//! (glass and translucent plastic) are drawn last, blended over the solid
-//! ones from back to front (see [`Renderer::draw_glass`]).
+//! tile, the sides that face away. Where a metal face is in view, the
+//! picture is drawn into a texture, and its reflections are traced in it
+//! and drawn over it (see `ssr.rs`). The faces seen through (Glass,
+//! Translucent Plastic and Hologram) are drawn last, blended over the
+//! solid ones from back to front (see [`Renderer::draw_seen_through`]).
 
 use crate::camera::out_of_view;
 use crate::pipelines::{Pipelines, DEPTH, GLOBALS, TILE_BYTES};
@@ -18,7 +20,7 @@ use crate::tiles::{tiles, ALL_GROUPS, GROUPS};
 use crate::{Allowed, Graphics};
 use crate::{Camera, Gpu, Sun};
 use brickwright_core::faces::Seen;
-use brickwright_core::Brick;
+use brickwright_core::{brick, Brick};
 use glam::{Mat4, Vec3};
 use std::collections::BTreeMap;
 use wgpu::util::DeviceExt;
@@ -56,17 +58,51 @@ pub struct Drawn {
     pub tiles: u32,
     pub draws: u32,
     pub faces: u64,
+    /// The materials of the tiles drawn, one bit each by the material's
+    /// number.
+    pub materials: u8,
 }
+
+impl std::ops::Add for Drawn {
+    type Output = Drawn;
+
+    /// What two passes drew together.
+    fn add(self, other: Drawn) -> Drawn {
+        Drawn {
+            tiles: self.tiles + other.tiles,
+            draws: self.draws + other.draws,
+            faces: self.faces + other.faces,
+            materials: self.materials | other.materials,
+        }
+    }
+}
+
+impl Drawn {
+    /// Whether something drawn moves ([`brickwright_core::brick::Look::animated`]),
+    /// as a hologram's bands do: then frames are wanted over time, and
+    /// only then.
+    pub fn moving(&self) -> bool {
+        self.materials & brick::having(|look| look.animated) != 0
+    }
+}
+
+/// How many seconds what moves takes to come back to where it was: a
+/// hologram's bands each move a whole number of times in it (see
+/// `shaders/materials.wgsl`), so time can start again from 0 there with
+/// no jump, and stays small enough for a float to hold it to a hair.
+pub const MOVES_EVERY: f32 = 60.0;
 
 struct Tile {
     faces: wgpu::Buffer,
     starts: [u32; ALL_GROUPS + 1],
+    /// Its faces' materials, one bit each (see `tiles::Tile::materials`).
+    materials: u8,
     /// The tile's low corner and the box round its bricks, on the set's grid.
     origin: Vec3,
     low: Vec3,
     high: Vec3,
     /// The box round its bricks seen through, if it has any.
-    glass: Option<(Vec3, Vec3)>,
+    through: Option<(Vec3, Vec3)>,
 }
 
 /// A set as it is being cut: lines where planes cross it, and a box of it
@@ -114,6 +150,8 @@ struct Set {
     layer: f32,
     slice: Slice,
     tiles: Vec<Tile>,
+    /// The materials of all its tiles, one bit each.
+    materials: u8,
 }
 
 /// What the picture is drawn into before it is averaged into the target:
@@ -131,7 +169,24 @@ struct Targets {
     /// size, straight into it.
     smaller: Option<(wgpu::TextureView, wgpu::BindGroup)>,
     depth: wgpu::TextureView,
+    /// What the passes drawn from the finished picture draw into and read,
+    /// made the first time one is drawn (see `post.rs`).
+    post: Option<crate::post::Pictures>,
+    /// Whether `depth` can be read as a texture, as reflections read it.
+    readable: bool,
+    /// What reflections are traced into (see `ssr.rs`), made the first
+    /// time a reflecting face is in view.
+    traced: Option<crate::ssr::Traced>,
+    /// How many frames in a row have not wanted `post`.
+    idle: u32,
 }
+
+/// How many frames in a row the pictures of the passes after the picture
+/// are kept unused before they are let go: a few seconds of turning the
+/// camera, so that a brick going in and out of view at a frame's edge does
+/// not make them again and again, and a scene with none of those materials
+/// left holds no memory for them for long.
+const KEEP_UNUSED: u32 = 240;
 
 /// A picture's size made `shrink` times smaller each way, rounded up, so
 /// that stretched back it covers the whole picture.
@@ -176,6 +231,10 @@ pub struct Renderer {
     /// What the picture is drawn with (see [`crate::graphics`]). The panel
     /// over a scene drawn smaller is drawn at the picture's own size.
     graphics: Graphics,
+    /// The time in seconds, which moves what moves: a hologram's bands.
+    /// Only the window moves it on; pictures drawn with no window keep
+    /// what they are given, so that they are the same each time.
+    pub time: f32,
 }
 
 impl Renderer {
@@ -203,6 +262,7 @@ impl Renderer {
             grid: 0.0,
             marks: Vec::new(),
             graphics,
+            time: 0.0,
         }
     }
 
@@ -222,7 +282,7 @@ impl Renderer {
             .into_iter()
             .map(|tile| {
                 let point = |v: [i32; 3]| Vec3::from(v.map(|v| v as f32));
-                let glass = tile.starts[ALL_GROUPS] > tile.starts[GROUPS];
+                let through = tile.starts[ALL_GROUPS] > tile.starts[GROUPS];
                 Tile {
                     faces: gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                         label: Some("tile faces"),
@@ -230,10 +290,11 @@ impl Renderer {
                         usage: wgpu::BufferUsages::VERTEX,
                     }),
                     starts: tile.starts,
+                    materials: tile.materials,
                     origin: point(tile.origin),
                     low: point(tile.low),
                     high: point(tile.high),
-                    glass: glass.then(|| (point(tile.glass_low), point(tile.glass_high))),
+                    through: through.then(|| (point(tile.through_low), point(tile.through_high))),
                 }
             })
             .collect();
@@ -241,7 +302,8 @@ impl Renderer {
         // A set given bricks again glows, and is cut, as it was.
         let kept = |set: &Set| (set.glow, set.layer, set.slice);
         let (glow, layer, slice) = self.sets.get(&id).map_or(Default::default(), kept);
-        self.sets.insert(id, Set { model, glow, layer, slice, tiles });
+        let materials = tiles.iter().fold(0, |bits, tile| bits | tile.materials);
+        self.sets.insert(id, Set { model, glow, layer, slice, tiles, materials });
         self.stale = true;
         faces
     }
@@ -413,6 +475,7 @@ impl Renderer {
         };
         pass.set_bind_group(1, &slots.group, &[(slot * self.stride) as u32]);
         pass.set_vertex_buffer(0, tile.faces.slice(..));
+        drawn.materials |= tile.materials;
         // Groups next to each other in the buffer go out as one draw.
         let mut g = 0;
         while g < ALL_GROUPS {
@@ -430,10 +493,38 @@ impl Renderer {
         }
     }
 
-    /// Draws the faces seen through into `pass`, over the solid ones, as
-    /// the game does: by ordinary blending, each tile with such faces in
-    /// turn from the farthest to the nearest, and in each tile its faces
-    /// turned away from the camera before those turned towards it.
+    /// The groups of a tile to draw from the camera at `eye`, as bits:
+    /// none for a tile out of view, and only the sides that can face the
+    /// camera. Every group where skipping is off.
+    fn seen_sides(&self, set: &Set, tile: &Tile, view_proj: Mat4, eye: Vec3) -> u8 {
+        if !self.skip_unseen {
+            return u8::MAX;
+        }
+        if out_of_view(view_proj * set.model, tile.low, tile.high) {
+            return 0;
+        }
+        // A side looking down an axis can be seen only from beyond it:
+        // the low sides from below the tile's high edge, the high sides
+        // from above its low edge.
+        let eye = set.model.inverse().transform_point3(eye);
+        facing([0, 1, 2].map(|a| (eye[a] < tile.high[a], eye[a] > tile.low[a])))
+    }
+
+    /// Whether a tile with any of `materials` (one bit each) is in view:
+    /// whether the frame needs the passes those materials have. Each tile
+    /// and each set knows its materials from when its bricks were given, so
+    /// no brick is looked at; and a scene with none of them anywhere looks
+    /// at no tile at all, so it costs a frame nothing.
+    fn in_view(&self, materials: u8, view_proj: Mat4, eye: Vec3) -> bool {
+        let sets = self.sets.values().filter(|set| set.materials & materials != 0);
+        sets.flat_map(|set| set.tiles.iter().map(move |tile| (set, tile))).any(|(set, tile)| {
+            tile.materials & materials != 0 && self.seen_sides(set, tile, view_proj, eye) != 0
+        })
+    }
+
+    /// The tiles with faces seen through that are in view, in the order
+    /// they are drawn in (see [`Renderer::draw_seen_through`]): their slots,
+    /// their tiles and the camera in their set's frame.
     ///
     /// This is Unreal Engine's usual translucency, which Brickadia is made
     /// with: each translucent object is sorted by the distance from the
@@ -446,19 +537,10 @@ impl Renderer {
     /// nothing again, where sorting bricks would mean writing faces anew
     /// at every move of the camera. A tile is also small, 64 microbricks,
     /// so two forms of glass side by side are in order to that size.
-    ///
-    /// Within a tile, the faces turned away go first: through one convex
-    /// brick or form the eye meets its far side behind its near side, so
-    /// that form is right from any side. Bricks within one tile that are
-    /// in front of one another, or a form that is hollow towards the eye,
-    /// can be wrong where their faces overlap, which the game can show too.
-    /// Without the two draws, a box of glass would show its far wall in
-    /// front of its near one from half the ways it is seen.
-    fn draw_glass(&self, pass: &mut wgpu::RenderPass, camera: &Camera, view_proj: Mat4) -> Drawn {
-        let mut drawn = Drawn::default();
+    fn seen_through_order(&self, camera: &Camera, view_proj: Mat4) -> Vec<(u64, &Tile, Vec3)> {
         let mut order: Vec<(f32, u64, &Tile, Vec3)> = Vec::new();
         self.each_tile(|slot, set, tile| {
-            let Some((low, high)) = tile.glass else { return };
+            let Some((low, high)) = tile.through else { return };
             if self.skip_unseen && out_of_view(view_proj * set.model, low, high) {
                 return;
             }
@@ -469,15 +551,39 @@ impl Renderer {
         // Farthest first; ties in a fixed order, so that a frame drawn
         // again is the same.
         order.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        order.into_iter().map(|(_, slot, tile, eye)| (slot, tile, eye)).collect()
+    }
+
+    /// Draws the faces seen through into `pass`, over the solid ones, as
+    /// the game does: by ordinary blending, each tile with such faces in
+    /// turn in `order` (see [`Renderer::seen_through_order`]), and in each
+    /// tile its faces turned away from the camera before those turned
+    /// towards it. Every material seen through is drawn this one way: each
+    /// face's colour and how opaque it is come from its material's function
+    /// in `materials.wgsl`.
+    ///
+    /// Within a tile, the faces turned away go first: through one convex
+    /// brick or form the eye meets its far side behind its near side, so
+    /// that form is right from any side. Bricks within one tile that are
+    /// in front of one another, or a form that is hollow towards the eye,
+    /// can be wrong where their faces overlap, which the game can show too.
+    /// Without the two draws, a box of glass would show its far wall in
+    /// front of its near one from half the ways it is seen.
+    fn draw_seen_through(
+        &self,
+        pass: &mut wgpu::RenderPass,
+        order: &[(u64, &Tile, Vec3)],
+    ) -> Drawn {
+        let mut drawn = Drawn { tiles: order.len() as u32, ..Drawn::default() };
         pass.set_bind_group(0, &self.fixed.globals_group, &[]);
-        drawn.tiles = order.len() as u32;
-        for (_, slot, tile, eye) in order {
-            let (low, high) = tile.glass.expect("kept above");
-            for (pipeline, away) in self.fixed.glass.iter().zip([true, false]) {
+        pass.set_bind_group(2, &self.fixed.shadow_group, &[]);
+        for &(slot, tile, eye) in order {
+            let (low, high) = tile.through.expect("kept in the order");
+            for (pipeline, away) in self.fixed.see_through.iter().zip([true, false]) {
                 // A side looking down an axis is turned away from an eye
                 // beyond it: the low sides from above their own planes,
                 // the high sides from below theirs. It is turned towards
-                // the eye as the solid faces' sides are (see `draw`).
+                // the eye as the solid faces' sides are (see `seen_sides`).
                 let sides = match (self.skip_unseen, away) {
                     (false, _) => u8::MAX,
                     (true, true) => facing([0, 1, 2].map(|a| (eye[a] > low[a], eye[a] < high[a]))),
@@ -493,6 +599,14 @@ impl Renderer {
 
     /// Draws one frame from `camera` into `target`, a picture of `size`
     /// pixels in the format the renderer was made for.
+    ///
+    /// The passes, each only where it is needed: the shadow map; the solid
+    /// faces and the ground; where a metal face is in view, its reflections
+    /// traced and drawn over a copy of that picture; then what goes over
+    /// everything solid, the faces seen through and the marks. The faces
+    /// seen through come after the reflections, so a metal face in front of
+    /// glass is drawn under it and never covers it; and as they write no
+    /// depth, metal does not mirror them either.
     pub fn draw(
         &mut self,
         gpu: &Gpu,
@@ -522,6 +636,11 @@ impl Renderer {
         // Whether the shadow map is read: none is drawn without shadows.
         globals[59] = self.graphics.shadows as u32 as f32;
         (globals[57], globals[58]) = (inner.0 as f32, inner.1 as f32);
+        // The share of the minute the moving looks repeat in.
+        globals[60] = self.time.rem_euclid(MOVES_EVERY) / MOVES_EVERY;
+        let eye = camera.eye;
+        let reflecting = brick::having(|look| look.reflects);
+        let reflect = self.in_view(reflecting, view_proj, eye);
         // A mark's width is in pixels of the scene, which a smaller scene
         // stretches: it is drawn as many fewer, to be as wide as asked.
         let mut marks = std::mem::take(&mut self.marks);
@@ -547,8 +666,9 @@ impl Renderer {
             // Only solid faces cast shadows. The map holds one depth a
             // texel, so a shadow is all or nothing: a pane that lets most
             // of the light through would cast as dark a shadow as a wall,
-            // and hide under it the bricks it is there to show. Glass at
-            // transparency 0 is solid (`Brick::is_glass`), and casts one.
+            // and hide under it the bricks it is there to show; and a
+            // hologram is light with no body. Glass at transparency 0 is
+            // solid (`Brick::seen_through`), and casts one.
             let to_sun = self.sun.to_sun;
             self.draw_tiles(&mut pass, |set, _| {
                 // Only the sides that face the sun can be lit or cast.
@@ -557,7 +677,11 @@ impl Renderer {
             });
         }
 
-        if self.targets.as_ref().is_none_or(|targets| targets.size != size) {
+        // Depth is read as a texture only for reflections, and is made
+        // readable only then: on OpenGL a depth texture with several samples
+        // that is read needs a newer version than one that is not.
+        let remake = |targets: &Targets| targets.size != size || reflect && !targets.readable;
+        if self.targets.as_ref().is_none_or(remake) {
             // The picture is drawn with several samples a pixel and then
             // averaged into `target`, which smooths the edges of bricks; or
             // in software, into a smaller scene that is then stretched.
@@ -594,46 +718,71 @@ impl Renderer {
                 });
                 (scene, group)
             });
-            let depth = view("depth", DEPTH, samples, drawn);
-            self.targets = Some(Targets { size, colour, smaller, depth });
+            let readable = reflect;
+            let read = if readable { wgpu::TextureUsages::TEXTURE_BINDING } else { drawn };
+            let depth = view("depth", DEPTH, samples, drawn | read);
+            self.targets = Some(Targets {
+                size,
+                colour,
+                smaller,
+                depth,
+                readable,
+                post: None,
+                traced: None,
+                idle: 0,
+            });
+        }
+        let targets = self.targets.as_mut().expect("made above");
+        // The pictures the passes after draw into are made the first time
+        // they are wanted, and let go once they have not been for a while.
+        targets.idle = if reflect { 0 } else { targets.idle.saturating_add(1) };
+        if targets.idle > KEEP_UNUSED {
+            (targets.post, targets.traced) = (None, None);
+        }
+        if reflect && targets.post.is_none() {
+            targets.post = Some(self.fixed.post.pictures(&gpu.device, self.fixed.format, inner));
+        }
+        if reflect && targets.traced.is_none() {
+            let picture = &targets.post.as_ref().expect("made above").picture;
+            let traced = self.fixed.ssr.traced(&gpu.device, picture, &targets.depth, inner);
+            targets.traced = Some(traced);
         }
         let targets = self.targets.as_ref().expect("made above");
         // Where the scene ends up: the picture, or the smaller scene.
         let scene = targets.smaller.as_ref().map_or(target, |(scene, _)| scene);
+        // Where the solid faces are drawn: there, or first into a picture
+        // that the reflections are drawn from.
+        let pictures = targets.post.as_ref().filter(|_| reflect);
+        let solid_into = pictures.map_or(scene, |pictures| &pictures.picture);
+        // A pass into the scene, through the samples where there are some.
+        // Only the averaged picture is kept unless `keep` says the samples
+        // are drawn over afterwards.
+        let into_scene = |load, keep: bool| wgpu::RenderPassColorAttachment {
+            view: targets.colour.as_ref().unwrap_or(scene),
+            depth_slice: None,
+            resolve_target: targets.colour.as_ref().map(|_| scene),
+            ops: wgpu::Operations {
+                load,
+                store: match targets.colour.is_some() && !keep {
+                    true => wgpu::StoreOp::Discard,
+                    false => wgpu::StoreOp::Store,
+                },
+            },
+        };
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("lit"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: targets.colour.as_ref().unwrap_or(scene),
-                depth_slice: None,
-                resolve_target: targets.colour.as_ref().map(|_| scene),
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(self.sky),
-                    // Only the averaged picture is kept, where there are
-                    // samples to average.
-                    store: match targets.colour {
-                        Some(_) => wgpu::StoreOp::Discard,
-                        None => wgpu::StoreOp::Store,
-                    },
-                },
+                view: targets.colour.as_ref().unwrap_or(solid_into),
+                resolve_target: targets.colour.as_ref().map(|_| solid_into),
+                ..into_scene(wgpu::LoadOp::Clear(self.sky), false)
             })],
             depth_stencil_attachment: Some(depth_pass(&targets.depth, 0.0)),
             ..Default::default()
         });
         pass.set_pipeline(&self.fixed.lit);
         pass.set_bind_group(2, &self.fixed.shadow_group, &[]);
-        let drawn = self.draw_tiles(&mut pass, |set, tile| {
-            if !self.skip_unseen {
-                return u8::MAX;
-            }
-            if out_of_view(view_proj * set.model, tile.low, tile.high) {
-                return 0;
-            }
-            // A side looking down an axis can be seen only from beyond it:
-            // the low sides from below the tile's high edge, the high sides
-            // from above its low edge.
-            let eye = set.model.inverse().transform_point3(camera.eye);
-            facing([0, 1, 2].map(|a| (eye[a] < tile.high[a], eye[a] > tile.low[a])))
-        });
+        let solid =
+            self.draw_tiles(&mut pass, |set, tile| self.seen_sides(set, tile, view_proj, eye));
         // After the bricks, so that it is worked out only where no brick
         // is in front of it. Seen from above it is solid, and glass on it
         // is laid over it; seen from beneath it is seen through itself,
@@ -650,29 +799,74 @@ impl Renderer {
         if !beneath {
             ground(&mut pass);
         }
-        let glass = self.draw_glass(&mut pass, camera, view_proj);
-        if beneath {
-            ground(&mut pass);
-        }
-        let drawn = Drawn {
-            tiles: drawn.tiles + glass.tiles,
-            draws: drawn.draws + glass.draws,
-            faces: drawn.faces + glass.faces,
+        // What goes over everything solid: the faces seen through, the
+        // ground seen from beneath, and the marks.
+        let order = self.seen_through_order(camera, view_proj);
+        let over = !order.is_empty() || beneath && self.ground || !marks.is_empty();
+        let draw_over = |pass: &mut wgpu::RenderPass| {
+            let through = self.draw_seen_through(pass, &order);
+            if beneath {
+                ground(pass);
+            }
+            if !marks.is_empty() {
+                // A few dozen marks at most, so a buffer made for the frame
+                // costs less than keeping one and tracking its size.
+                let buffer = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("marks"),
+                    contents: bytemuck::cast_slice(&marks),
+                    usage: wgpu::BufferUsages::VERTEX,
+                });
+                pass.set_bind_group(0, &self.fixed.globals_group, &[]);
+                pass.set_vertex_buffer(0, buffer.slice(..));
+                pass.set_pipeline(&self.fixed.marks);
+                pass.draw(0..4, 0..marks.len() as u32);
+            }
+            through
         };
-        if !marks.is_empty() {
-            // A few dozen marks at most, so a buffer made for the frame
-            // costs less than keeping one and tracking its size.
-            let buffer = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("marks"),
-                contents: bytemuck::cast_slice(&marks),
-                usage: wgpu::BufferUsages::VERTEX,
-            });
-            pass.set_bind_group(0, &self.fixed.globals_group, &[]);
-            pass.set_vertex_buffer(0, buffer.slice(..));
-            pass.set_pipeline(&self.fixed.marks);
-            pass.draw(0..4, 0..marks.len() as u32);
+        let mut through = Drawn::default();
+        if pictures.is_none() {
+            through = draw_over(&mut pass);
         }
         drop(pass);
+        if let Some(pictures) = pictures {
+            // Only faces that reflect, in view, are drawn again.
+            let sides = |set: &Set, tile: &Tile| match tile.materials & reflecting {
+                0 => 0,
+                _ => self.seen_sides(set, tile, view_proj, eye),
+            };
+            let traced = targets.traced.as_ref().expect("made with the pictures");
+            let ssr = &self.fixed.ssr;
+            let mut pass = ssr.trace_pass(encoder, traced, &self.fixed.shadow_group);
+            self.draw_tiles(&mut pass, sides);
+            drop(pass);
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("reflections"),
+                color_attachments: &[Some(into_scene(wgpu::LoadOp::Clear(self.sky), over))],
+                ..Default::default()
+            });
+            self.fixed.post.copy(&mut pass, pictures);
+            pass.set_pipeline(&ssr.shade);
+            pass.set_bind_group(2, &self.fixed.shadow_group, &[]);
+            pass.set_bind_group(3, &traced.shade_group, &[]);
+            self.draw_tiles(&mut pass, sides);
+            drop(pass);
+            if over {
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("over"),
+                    color_attachments: &[Some(into_scene(wgpu::LoadOp::Load, false))],
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view: &targets.depth,
+                        depth_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Load,
+                            store: wgpu::StoreOp::Discard,
+                        }),
+                        stencil_ops: None,
+                    }),
+                    ..Default::default()
+                });
+                through = draw_over(&mut pass);
+            }
+        }
         // A smaller scene is stretched over the picture.
         if let Some((_, group)) = &targets.smaller {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -692,7 +886,7 @@ impl Renderer {
             pass.set_bind_group(0, group, &[]);
             pass.draw(0..3, 0..1);
         }
-        drawn
+        solid + through
     }
 }
 
@@ -784,30 +978,49 @@ mod tests {
     /// Every sample count the Graphics menu offers can be drawn with, in a
     /// window's format and a picture's. Windows' software renderer once
     /// offered 8, which its card can do but the device had not been opened
-    /// for, and the program stopped at the first frame.
+    /// for, and the program stopped at the first frame. Every material's
+    /// passes are drawn too, with a mark over them, from above and from
+    /// beneath the ground, and a scene drawn smaller and stretched.
     #[test]
     fn every_sample_count_offered_can_be_drawn() {
         let mut cards = vec![pollster::block_on(Gpu::hidden(false)).expect("a graphics card")];
         #[cfg(windows)]
         cards.push(warp());
+        // A brick of every material, so that every pass a material has is
+        // drawn: the reflections, and the faces seen through after them.
+        let bricks: Vec<Brick> = (0..brick::MATERIALS as u8)
+            .map(|material| Brick {
+                min: [material as i32 * 4 - 12, -2, -2],
+                ext: [3, 4, 4],
+                shape: 0xff,
+                material,
+                colour: [200, 120, 40, 127],
+            })
+            .collect();
+        let seen = brickwright_core::faces::seen(&bricks);
         for gpu in &cards {
             for format in [wgpu::TextureFormat::Bgra8UnormSrgb, Offscreen::FORMAT] {
-                for samples in Allowed::of(gpu, format).samples {
-                    let graphics = Graphics { samples, shrink: 1, shadows: false };
-                    let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
-                    let mut renderer = Renderer::with(gpu, format, graphics);
-                    let target = Offscreen::of(gpu, format, SIZE);
-                    let mut encoder = gpu.device.create_command_encoder(&Default::default());
-                    let camera = Camera::orbit(Vec3::ZERO, 0.5, 0.4, 40.0);
-                    renderer.draw(gpu, &mut encoder, &target.view, SIZE, &camera);
-                    gpu.queue.submit([encoder.finish()]);
-                    let error = pollster::block_on(scope.pop());
-                    assert!(error.is_none(), "{} {format:?} {samples}: {error:?}", gpu.name);
+                let counts = Allowed::of(gpu, format).samples;
+                for (samples, shrink) in counts.iter().map(|&n| (n, 1)).chain([(1, 2)]) {
+                    for pitch in [0.4, -0.4] {
+                        let graphics = Graphics { samples, shrink, shadows: false };
+                        let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
+                        let mut renderer = Renderer::with(gpu, format, graphics);
+                        renderer.set_bricks(gpu, 0, &bricks, &seen, Mat4::IDENTITY);
+                        renderer.marks.push(line(Vec3::ZERO, Vec3::X * 9.0, 2.0, [255, 0, 0]));
+                        let target = Offscreen::of(gpu, format, SIZE);
+                        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+                        let camera = Camera::orbit(Vec3::ZERO, 0.5, pitch, 40.0);
+                        renderer.draw(gpu, &mut encoder, &target.view, SIZE, &camera);
+                        gpu.queue.submit([encoder.finish()]);
+                        let error = pollster::block_on(scope.pop());
+                        let at = format!("{} {format:?} {samples} {shrink} {pitch}", gpu.name);
+                        assert!(error.is_none(), "{at}: {error:?}");
+                    }
                 }
             }
         }
     }
-
     /// Windows' own software renderer, as a computer with no card has it.
     #[cfg(windows)]
     fn warp() -> Gpu {

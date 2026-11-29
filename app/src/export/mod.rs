@@ -368,7 +368,7 @@ mod tests {
         ];
         assert!(named.iter().all(|(place, name)| MATERIALS[*place as usize].0 == *name));
         let through: Vec<_> = (0..MATERIALS.len())
-            .filter(|&m| at::PROPERTIES[m].sees_through)
+            .filter(|&m| at::LOOKS[m].seen_through == at::SeenThrough::ByTransparency)
             .map(|m| MATERIALS[m].0)
             .collect();
         assert_eq!(through, [&GLASS, &TRANSLUCENT_PLASTIC]);
