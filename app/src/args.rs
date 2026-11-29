@@ -7,6 +7,10 @@ use std::path::PathBuf;
 
 pub const USAGE: &str = include_str!("../../docs/usage.md");
 
+#[expect(
+    clippy::large_enum_variant,
+    reason = "made once for each thing the user does and never kept in bulk, so a form held in place costs nothing, where a Box would cost an allocation each time"
+)]
 #[derive(Clone, Debug, PartialEq)]
 pub enum Scene {
     /// A generated landscape, for measuring frame times.
@@ -576,9 +580,8 @@ mod tests {
         for argument in arguments {
             assert!(USAGE.contains(&format!("`{argument}")), "{argument} is not in docs/usage.md");
         }
-        for variable in [crate::export::save::FOLDER_VARIABLE] {
-            assert!(USAGE.contains(variable), "{variable} is not in docs/usage.md");
-        }
+        let variable = crate::export::save::FOLDER_VARIABLE;
+        assert!(USAGE.contains(variable), "{variable} is not in docs/usage.md");
     }
 
     #[test]

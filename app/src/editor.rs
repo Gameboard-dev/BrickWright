@@ -26,6 +26,10 @@ const GAP: i32 = 4;
 /// down, in microbricks: room for the dots to be seen and taken hold of.
 const LIFT: i32 = 8;
 
+#[expect(
+    clippy::large_enum_variant,
+    reason = "made once for each thing the user does and never kept in bulk, so a form held in place costs nothing, where a Box would cost an allocation each time"
+)]
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
     /// A new form with its usual settings, by key. On `grid`, it is set

@@ -103,11 +103,14 @@ const RISES: i32 = 16;
 /// its rows, and adds each to the best outlines found so far wherever it
 /// betters one. An outline is then built only of edges in that order.
 /// https://en.wikipedia.org/wiki/Knapsack_problem#Unbounded_knapsack_problem
+/// The best outline found to a place: its cost and its last edge, if one
+/// reaches it.
+type Best = Option<(f64, u32)>;
+
 struct Chains {
     /// For each row down from the top: the first x near the oval there,
-    /// and for each x from it the cost of the best outline to that place
-    /// and its last edge, if one reaches it.
-    rows: Vec<(i32, Vec<Option<(f64, u32)>>)>,
+    /// and for each x from it the best outline to that place.
+    rows: Vec<(i32, Vec<Best>)>,
     /// Every edge of those outlines: how far it goes and how many rows it
     /// crosses, and the edge before it.
     edges: Vec<([i32; 2], u32)>,

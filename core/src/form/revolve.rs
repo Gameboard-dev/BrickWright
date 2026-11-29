@@ -630,7 +630,7 @@ impl Turned {
             // to an edge, as at the rim of a flared foot, its true height
             // is under a microbrick: rounded, it would be one at some
             // rings and nothing at others, and the rim would be ragged.
-            for run in runs.chunks_exact_mut(2).filter(|run| run[0] == run[1]) {
+            for run in runs.as_chunks_mut::<2>().0.iter_mut().filter(|run| run[0] == run[1]) {
                 match run[1] < high {
                     true => run[1] += 1,
                     false => run[0] -= 1,
@@ -785,7 +785,7 @@ pub(crate) fn ringed(
         let across: Vec<i32> = cliffs.iter().chain(also).copied().collect();
         let of = |corner: usize| runs.get(&corners[corner]).map_or(&[][..], Vec::as_slice);
         let all: Vec<Run> = (0..4)
-            .flat_map(|corner| of(corner).chunks_exact(2).map(move |run| (corner, run[0], run[1])))
+            .flat_map(|corner| of(corner).as_chunks::<2>().0.iter().map(move |&[low, high]| (corner, low, high)))
             .collect();
         let piece = |body: Vec<Run>| {
             let (low, high) =
@@ -847,7 +847,8 @@ pub(crate) fn ringed(
                         false => [0.0, 1.0 - up, 1.0 - along, along + up - 1.0],
                     };
                     let found = runs.get(&corner(a * by, b * by)).map_or(&[][..], Vec::as_slice);
-                    let mut by_it = found.chunks_exact(2).filter(|run| run[0] <= piece.high && piece.low <= run[1]);
+                    let mut by_it =
+                        found.as_chunks::<2>().0.iter().filter(|run| run[0] <= piece.high && piece.low <= run[1]);
                     let (Some(run), None) = (by_it.next(), by_it.next()) else { return false };
                     (0..2).all(|end| {
                         let flat: f64 = (0..4).map(|c| weights[c] * sheet[c][end] as f64).sum();

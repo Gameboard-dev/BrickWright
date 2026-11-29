@@ -52,11 +52,11 @@ pub fn decode(bytes: &[u8]) -> Result<Vec<Brick>, RawError> {
     if body.len() != count * Brick::BYTES {
         return Err(RawError::Length { count, bytes: body.len(), wanted: count * Brick::BYTES });
     }
-    body.chunks_exact(Brick::BYTES)
+    body.as_chunks::<{ Brick::BYTES }>()
+        .0
+        .iter()
         .enumerate()
-        .map(|(index, b)| {
-            Brick::from_bytes(b.try_into().expect("chunks are one brick long")).ok_or(RawError::Brick { index })
-        })
+        .map(|(index, b)| Brick::from_bytes(b).ok_or(RawError::Brick { index }))
         .collect()
 }
 

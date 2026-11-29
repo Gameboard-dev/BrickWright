@@ -170,8 +170,9 @@ fn laid(low: [i32; 2], high: [i32; 2], inside: &impl Fn([f64; 2]) -> bool, far: 
     // box's outermost cells are outside the region, so never within.
     let mut within = vec![false; nu * nv];
     for y in 1..nv.saturating_sub(1) {
-        for c in nu * y + 1..nu * (y + 1) - 1 {
-            within[c] = whole(c) && whole(c - 1) && whole(c + 1) && whole(c - nu) && whole(c + nu);
+        let row = nu * y + 1..nu * (y + 1) - 1;
+        for (c, inside) in within.iter_mut().enumerate().take(row.end).skip(row.start) {
+            *inside = whole(c) && whole(c - 1) && whole(c + 1) && whole(c - nu) && whole(c + nu);
         }
     }
     let (mut seams, mut runs) = (Vec::new(), Vec::<Piece>::new());

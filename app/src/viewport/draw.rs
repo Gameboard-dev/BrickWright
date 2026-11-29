@@ -234,10 +234,10 @@ pub(super) fn draw(
     let Some((_, centre)) = hub(&editor.document, &grid) else { return };
     let size = (centre - view.eye).length();
     if rings {
-        for axis in 0..3 {
+        for (axis, &colour) in AXIS.iter().enumerate() {
             let points: Vec<egui::Pos2> = ring(centre, axis, RING * size).filter_map(point).collect();
             painter.add(egui::Shape::line(points.clone(), egui::Stroke::new(5.0, INK)));
-            painter.add(egui::Shape::line(points, egui::Stroke::new(3.0, AXIS[axis])));
+            painter.add(egui::Shape::line(points, egui::Stroke::new(3.0, colour)));
         }
     }
 }

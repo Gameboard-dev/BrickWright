@@ -276,6 +276,10 @@ pub(super) fn pointer_for(view: &View, grip: &Drag, at: Option<Vec2>) -> Option<
 
 /// The ring, arrow or dot of the selected form that a press at `at` takes
 /// hold of, if it is on one.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each is a different part of the view's state, read where it is kept; a struct for two calls would repeat the fields of `draw::Shown`"
+)]
 pub(super) fn grip(
     editor: &Editor,
     stage: &Stage,
@@ -343,6 +347,10 @@ pub(super) fn grip(
 }
 
 /// What a press at `at` takes hold of (see the top of this file).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each is a different part of the view's state, read where it is kept; a struct for two calls would repeat the fields of `draw::Shown`"
+)]
 pub(super) fn press(
     editor: &Editor,
     stage: &Stage,

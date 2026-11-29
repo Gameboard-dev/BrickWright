@@ -390,7 +390,7 @@ fn translucent_plastic_keeps_the_dark_lines_of_glass() {
     let darkest = |material| {
         let pane = [made_of(cube([-15, 0, 0], [30, 2, 20], [210, 225, 240]), material, 5)];
         let picture = picture(&gpu, &pane, &seen(&pane), &camera, true);
-        let pixels = picture.chunks_exact(4).map(|p| brightness([p[0], p[1], p[2]]));
+        let pixels = picture.as_chunks::<4>().0.iter().map(|&[r, g, b, _]| brightness([r, g, b]));
         pixels.min().expect("a picture has pixels")
     };
     let (glass, translucent) = (darkest(GLASS), darkest(TRANSLUCENT_PLASTIC));

@@ -1205,7 +1205,7 @@ fn the_slice_tool_puts_a_plane_and_cuts_the_side_chosen() {
     assert!(!rig.panel.slicing && rig.viewport.slicing.is_none(), "the tool is done");
     let bricks = rig.cube().bricks();
     assert!(bricks.iter().all(|b| b.max()[0] as f32 <= middle), "the high side is gone");
-    assert!(bricks.len() >= 1 && bricks != whole);
+    assert!(!bricks.is_empty() && bricks != whole);
     // A right click passes over the X plane: the Y plane is put next.
     // Escape leaves the tool.
     rig.editor.apply(Command::Undo).unwrap();

@@ -103,7 +103,8 @@ const MOST_IN_RANGE: u32 = 1000;
 fn runs(table: &[brickwright_core::form::Setting], settings: &[(usize, i64)]) -> Vec<(String, usize, i64)> {
     // Each run so far: the name, its first and last number, the place of
     // its first, and the value.
-    let mut runs: Vec<(String, Option<(u32, u32)>, usize, i64)> = Vec::new();
+    type Run = (String, Option<(u32, u32)>, usize, i64);
+    let mut runs: Vec<Run> = Vec::new();
     for &(at, value) in settings {
         let key = table[at].key;
         let grown = numbered(key).and_then(|(name, number)| {
@@ -334,10 +335,10 @@ pub fn places() -> impl Iterator<Item = [i8; 3]> {
 pub fn own_view(placed: &Placed, on_grid: [i8; 3]) -> [i8; 3] {
     let turn = ORIENTATIONS[placed.quarter as usize % 24];
     let mut own = [0i8; 3];
-    for i in 0..3 {
+    for (i, &along) in on_grid.iter().enumerate() {
         let axis = turn.axis[i] as usize;
         let flipped = (turn.flip >> i ^ placed.flip >> axis) & 1 == 1;
-        own[axis] = if flipped { -on_grid[i] } else { on_grid[i] };
+        own[axis] = if flipped { -along } else { along };
     }
     own
 }

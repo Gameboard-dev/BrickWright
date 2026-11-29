@@ -66,7 +66,7 @@ impl Offscreen {
         // A window's format may keep blue first; a picture has red first.
         let blue_first = [wgpu::TextureFormat::Bgra8Unorm, wgpu::TextureFormat::Bgra8UnormSrgb];
         if blue_first.contains(&texture.format()) {
-            pixels.chunks_exact_mut(4).for_each(|pixel| pixel.swap(0, 2));
+            pixels.as_chunks_mut::<4>().0.iter_mut().for_each(|pixel| pixel.swap(0, 2));
         }
         Ok(pixels)
     }

@@ -48,17 +48,18 @@ impl std::ops::Deref for Card {
 }
 
 pub fn gpu() -> Card {
-    let _turn = turn();
-    let gpu = pollster::block_on(Gpu::hidden(false)).expect("these tests need a graphics card");
-    Card { gpu, _turn }
+    // A struct's fields are made in the order written: the turn is taken
+    // before the card is opened.
+    Card {
+        _turn: turn(),
+        gpu: pollster::block_on(Gpu::hidden(false)).expect("these tests need a graphics card"),
+    }
 }
 
 /// The software renderer, as a computer with no card draws: WARP on
 /// Windows.
 pub fn software() -> Card {
-    let _turn = turn();
-    let gpu = pollster::block_on(Gpu::hidden(true)).expect("Windows has a software renderer");
-    Card { gpu, _turn }
+    Card { _turn: turn(), gpu: pollster::block_on(Gpu::hidden(true)).expect("Windows has a software renderer") }
 }
 
 /// What the picture tests draw with: the card's best, with shadows and

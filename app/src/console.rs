@@ -52,6 +52,10 @@ fn commands() -> impl Iterator<Item = &'static (&'static str, Takes)> {
 const LARGEST_CELL: u32 = 1000;
 
 /// What a line asks for.
+#[expect(
+    clippy::large_enum_variant,
+    reason = "made once for each thing the user does and never kept in bulk, so a form held in place costs nothing, where a Box would cost an allocation each time"
+)]
 #[derive(Debug, PartialEq)]
 pub enum Asked {
     /// A change to the forms.

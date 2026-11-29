@@ -137,7 +137,8 @@ pub fn seen(bricks: &[Brick]) -> Seen {
         out.parts.extend(found.parts);
         out.rough += found.rough;
     }
-    debug_assert!(SLOPE == 6);
+    // The sloped faces' bit comes after the six sides' bits.
+    const { assert!(SLOPE == 6) };
     out
 }
 

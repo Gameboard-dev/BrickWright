@@ -109,8 +109,8 @@ fn stepped(ring: &[Point]) -> Vec<Point> {
     let count = ring.len();
     let edge = |at: usize| between(ring[at % count], ring[(at + 1) % count]);
     let mut points = Vec::new();
-    for at in 0..count {
-        let (from, step) = (ring[at], edge(at));
+    for (at, &from) in ring.iter().enumerate() {
+        let step = edge(at);
         let major = (step[0].abs() < step[1].abs()) as usize;
         let (along, across) = (step[major].abs(), step[1 - major].abs().max(1));
         // How steep a neighbour is, as this edge counts it: twice the
@@ -180,7 +180,7 @@ impl Outline {
             runs.last_mut()?.points.push(points[(at + 1) % count]);
         }
         let runs_alternate = runs.len() >= 2
-            && runs.len() % 2 == 0
+            && runs.len().is_multiple_of(2)
             && (0..runs.len()).all(|at| runs[at].level != runs[(at + 1) % runs.len()].level);
         let moves_alike = runs.iter().all(Run::moves_alike);
         if !runs_alternate || !moves_alike {

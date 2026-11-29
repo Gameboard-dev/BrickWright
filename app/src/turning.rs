@@ -110,9 +110,9 @@ mod tests {
     fn a_form_is_stood_to_face_each_way_by_the_least_turn() {
         assert_eq!(up_of(UPRIGHT), 4, "untouched, its top is up");
         for start in 0..24u8 {
-            for face in 0..6 {
+            for (face, name) in FACES.iter().enumerate() {
                 let turn = standing(up_of(start), face);
-                assert_eq!(up_of(compose(start, turn)), face, "from {start} to {}", FACES[face]);
+                assert_eq!(up_of(compose(start, turn)), face, "from {start} to {name}");
             }
             assert_eq!(standing(up_of(start), up_of(start)), UPRIGHT, "there already: no turn");
         }
