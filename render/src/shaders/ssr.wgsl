@@ -63,8 +63,8 @@ const REFLECTING = 16u;
 @vertex
 fn reflecting_vertex(@builtin(vertex_index) vertex: u32, @location(0) face: vec4<u32>) -> Lit {
     var out = lit(vertex, face);
-    if ((REFLECTING >> out.material) & 1u) == 0u {
-        out.clip = vec4<f32>(0.0, 0.0, -1.0, 1.0);
+    if !one_of(out.material, REFLECTING) {
+        out.clip = LEFT_OUT;
     }
     return out;
 }

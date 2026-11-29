@@ -19,6 +19,7 @@
 //!
 //! The six directions share nothing, so each runs on its own thread.
 
+use crate::brick::look;
 use crate::shape::{shape, SLOPE};
 use crate::Brick;
 use rustc_hash::FxHashMap;
@@ -35,8 +36,27 @@ const NARROWEST: i64 = 16;
 ///
 /// Glass covers nothing, so a brick behind glass is seen. A glass brick's
 /// own side against a solid one is hidden like any other.
+///
+/// Nor does a material that is always seen through, as a hologram is
+/// ([`crate::brick::Look::sees_through`]), cover anything but a brick of
+/// its own material: one hologram form shows its surface, front and back,
+/// and not the walls between its bricks.
 pub fn seen(bricks: &[Brick]) -> Vec<u8> {
-    let hidden = each_side(|side| hidden_on(bricks, side));
+    let solid = |brick: &Brick| !brick.is_glass() && !look(brick.material).sees_through;
+    let mut hidden = each_side(|side| hidden_on(bricks, side, solid));
+    let through = bricks.iter().filter(|b| look(b.material).sees_through);
+    let mut materials: Vec<u8> = through.map(|b| b.material).collect();
+    (materials.sort_unstable(), materials.dedup());
+    for material in materials {
+        // Worked out again only where there is such a material.
+        let alike = |brick: &Brick| solid(brick) || brick.material == material;
+        let theirs = each_side(|side| hidden_on(bricks, side, alike));
+        for (hidden, theirs) in hidden.iter_mut().zip(theirs) {
+            for (i, _) in bricks.iter().enumerate().filter(|(_, b)| b.material == material) {
+                hidden[i] = theirs[i];
+            }
+        }
+    }
     let mut out: Vec<u8> = bricks.iter().map(|b| shape(b.shape).map_or(0, |s| s.sides)).collect();
     for (side, hidden) in hidden.iter().enumerate() {
         for (bits, &h) in out.iter_mut().zip(hidden) {
@@ -60,8 +80,9 @@ fn each_side<T: Send>(work: impl Fn(u8) -> T + Sync) -> Vec<T> {
     return (0..6).map(work).collect();
 }
 
-/// For each brick, whether its `side` is wholly covered.
-fn hidden_on(bricks: &[Brick], side: u8) -> Vec<bool> {
+/// For each brick, whether its `side` is wholly covered by bricks that
+/// `can_cover`.
+fn hidden_on(bricks: &[Brick], side: u8, can_cover: impl Fn(&Brick) -> bool) -> Vec<bool> {
     let (axis, high) = ((side / 2) as usize, side % 2 == 1);
     let (u, v) = ((axis + 1) % 3, (axis + 2) % 3);
     // A brick's low or high side across the axis: its plane, and its
@@ -71,10 +92,10 @@ fn hidden_on(bricks: &[Brick], side: u8) -> Vec<bool> {
         (if high { hi[axis] } else { lo[axis] }, [lo[u], lo[v], hi[u], hi[v]])
     };
     // A neighbour covers this side with its opposite side, if that is
-    // whole and not glass.
+    // whole and the neighbour can cover.
     let covers = |brick: &&Brick| {
         let whole = shape(brick.shape).is_some_and(|s| s.full_sides >> (side ^ 1) & 1 == 1);
-        whole && !brick.is_glass()
+        whole && can_cover(brick)
     };
     let covering = || bricks.iter().filter(covers).map(|brick| face(brick, !high));
     // How wide each plane's buckets are: the side of a square as large as
@@ -274,5 +295,14 @@ mod tests {
         // A glowing brick keeps its intensity in its alpha, and is solid.
         let glow = Brick { material: crate::brick::GLOW, ..glass };
         assert_eq!(seen(&[floor, glow])[0] >> 5 & 1, 0, "the floor's top, under glow");
+        // A hologram is seen through at every intensity, alpha 255 too, and
+        // hides only the sides of other hologram bricks against it.
+        let hologram = Brick { material: crate::brick::HOLOGRAM, colour: [9; 4], ..glass };
+        let above = Brick { min: [0, 0, 2], ..hologram };
+        let bits = seen(&[floor, hologram, above]);
+        assert_eq!(bits[0] >> 5 & 1, 1, "the floor's top, under a hologram");
+        assert_eq!(bits[1] >> 4 & 1, 0, "the hologram's underside, on the floor");
+        assert_eq!(bits[1] >> 5 & 1, 0, "the hologram's top, under another");
+        assert_eq!(bits[2] >> 4 & 1, 0, "the other's underside, on it");
     }
 }

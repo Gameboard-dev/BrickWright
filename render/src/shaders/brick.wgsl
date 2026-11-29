@@ -46,6 +46,22 @@ const MATERIAL_GLOW = 3u;
 const MATERIAL_METALLIC = 4u;
 const MATERIAL_HOLOGRAM = 5u;
 
+// The materials that are seen through, drawn after everything solid (see
+// `see_through_fragment`), and those that cast no shadow: one bit each by
+// number, as `brickwright_core::brick::LOOKS` has them, which a test in
+// `pipelines.rs` checks these against.
+const SEEN_THROUGH = 32u;
+const SHADOWLESS = 32u;
+
+// Whether `material` is one of `materials`, given one bit each.
+fn one_of(material: u32, materials: u32) -> bool {
+    return material < 32u && ((materials >> material) & 1u) == 1u;
+}
+
+// Where a pass puts the corners of a face it leaves out: all four behind
+// the eye at one point, so that the face covers no pixel.
+const LEFT_OUT = vec4<f32>(0.0, 0.0, -1.0, 1.0);
+
 // A material's intensity, from 0 to 10 as its slider in the panel has it,
 // from the colour's alpha byte, where the editor keeps it: 255 is 0 and 0
 // is 10, in tenths of the way, rounded (as `export::intensity` reads it).
@@ -96,7 +112,22 @@ struct Lit {
 
 @vertex
 fn lit_vertex(@builtin(vertex_index) vertex: u32, @location(0) face: vec4<u32>) -> Lit {
-    return lit(vertex, face);
+    var out = lit(vertex, face);
+    // What is seen through is drawn after everything solid.
+    if one_of(out.material, SEEN_THROUGH) {
+        out.clip = LEFT_OUT;
+    }
+    return out;
+}
+
+// The faces of materials that are seen through, and no others.
+@vertex
+fn see_through_vertex(@builtin(vertex_index) vertex: u32, @location(0) face: vec4<u32>) -> Lit {
+    var out = lit(vertex, face);
+    if !one_of(out.material, SEEN_THROUGH) {
+        out.clip = LEFT_OUT;
+    }
+    return out;
 }
 
 // A corner of a face as the lit pass draws it, which the passes that draw
@@ -230,7 +261,8 @@ fn lighting(in: Lit) -> Lighting {
     // The light the selection's glow adds (see `Renderer::set_glow`).
     let edge_on = 1.0 - abs(dot(in.normal, normalize(globals.eye.xyz - in.world)));
     let selected = in.glow * (GLOW + GLOW_RIM * edge_on * edge_on);
-    return Lighting(line_shade(in.rim), sunlight(in.world, in.normal), selected);
+    let rise = fwidth(in.world.z);
+    return Lighting(line_shade(in.rim), sunlight(in.world, in.normal), selected, rise);
 }
 
 @fragment
@@ -241,11 +273,12 @@ fn lit_fragment(in: Lit) -> @location(0) vec4<f32> {
         case MATERIAL_GLOW: {
             shown = glow(in, given);
         }
-        case MATERIAL_METALLIC: {
-            // What is on screen is mirrored in a pass after this one (see
-            // `ssr.wgsl`); here, what is off the screen.
-            shown = metal(in, given, environment(mirrored(in)));
-        }
+        // Metal is drawn as plastic here, and over every pixel of it by the
+        // reflections' pass after this one (see `ssr.wgsl`). The bricks'
+        // pass would draw it only for a reflection of it in other metal to
+        // show; and a case for it here, though no pixel of a frame without
+        // metal took it, made every frame of Windows' software renderer a
+        // third longer, a cheap stand-in a tenth.
         default: {
             shown = plastic(in, given);
         }
@@ -256,8 +289,30 @@ fn lit_fragment(in: Lit) -> @location(0) vec4<f32> {
     return vec4<f32>(sliced(shown.colour, in.local), 1.0);
 }
 
+// The faces of materials that are seen through, drawn after everything
+// solid and blended over it by how opaque they are: the one way into the
+// picture for every material seen through. Each material's function gives
+// its colour and how opaque it is (see `materials.wgsl`).
+@fragment
+fn see_through_fragment(in: Lit) -> @location(0) vec4<f32> {
+    let given = lighting(in);
+    var shown: Shown;
+    switch in.material {
+        case MATERIAL_HOLOGRAM: {
+            shown = hologram(in, given);
+        }
+        default: {
+            shown = Shown(vec3<f32>(0.0), 0.0);
+        }
+    }
+    return vec4<f32>(sliced(shown.colour, in.local), shown.opaque);
+}
+
 // The shadow map: the same faces seen from the sun, depth only.
 @vertex
 fn shadow_vertex(@builtin(vertex_index) vertex: u32, @location(0) face: vec4<u32>) -> @builtin(position) vec4<f32> {
+    if one_of((face.z >> 16u) & 255u, SHADOWLESS) {
+        return LEFT_OUT;
+    }
     return globals.sun_proj * vec4<f32>(world(face, vertex), 1.0);
 }

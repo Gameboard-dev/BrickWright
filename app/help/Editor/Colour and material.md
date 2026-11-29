@@ -30,4 +30,6 @@ The editor's view draws a glowing form's faces as the game does: its own colour,
 
 The view draws Metallic as the game does too: a metal form mirrors what is round it, tinted by its colour, with the sun's highlight on it. At 0 it is a mirror. Higher, the mirrored picture fades and blurs into an even sheen, and at 10 nothing is mirrored. Brick edges show as faint bright lines.
 
-The view draws the other materials as plastic for now, so they show only in the game. The web page has no Material list, since it makes nothing for the game.
+And it draws Hologram as the game does: a hologram form is seen through, its far side showing through its near side, with level bands of light of different widths moving up and down it. The higher the slider, the more opaque it is. It casts no shadow.
+
+The view draws Glass and Translucent Plastic as plastic for now, so they show only in the game. The web page has no Material list, since it makes nothing for the game.

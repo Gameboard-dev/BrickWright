@@ -148,7 +148,7 @@ mod tests {
     fn each_material_has_its_look() {
         assert_eq!(look(MATERIALS as u8), look(PLASTIC));
         assert!(look(GLOW).unlit && !look(PLASTIC).unlit);
-        assert_eq!(having(|look| look.unlit), 1 << GLOW);
+        assert_eq!(having(|look| look.unlit), 1 << GLOW | 1 << HOLOGRAM);
         let casting = LOOKS.iter().filter(|look| look.casts_shadow).count();
         assert_eq!(having(|look| look.casts_shadow).count_ones() as usize, casting);
     }
@@ -231,7 +231,9 @@ pub const LOOKS: [Look; MATERIALS] = [
     // Metallic
     Look { reflects: true, ..PLAIN },
     // Hologram
-    PLAIN,
+    // A hologram is light with no body: it is seen through, casts no shadow,
+    // and its stripes move.
+    Look { unlit: true, sees_through: true, casts_shadow: false, animated: true, ..PLAIN },
 ];
 
 /// The look of a material by its number; one past the list is drawn plain.

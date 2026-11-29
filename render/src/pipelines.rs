@@ -27,6 +27,8 @@ pub(crate) struct Pipelines {
     pub upscale_layout: wgpu::BindGroupLayout,
     /// Draws the picture: faces lit by the sun and the sky.
     pub lit: wgpu::RenderPipeline,
+    /// Draws what is seen through, over the picture.
+    pub see_through: wgpu::RenderPipeline,
     /// Draws the shadow map: the same faces from the sun, depth only.
     pub shadow: wgpu::RenderPipeline,
     /// The camera's and the sun's matrices, written every frame.
@@ -135,15 +137,19 @@ impl Pipelines {
             ],
         );
 
-        // Both pipelines draw the same instances with the same strip; they
-        // differ in the entry points, the depth test and the targets.
+        // The bricks' pipelines draw the same instances with the same strip;
+        // they differ in the entry points, the depth test and the targets.
+        // What is seen through (not solid) shows its far side through its
+        // near side, so both sides are drawn, and hides nothing behind it, so
+        // it writes no depth.
         let pipeline = |label,
                         groups: &[Option<&wgpu::BindGroupLayout>],
                         vertex,
                         fragment: Option<wgpu::FragmentState>,
                         depth_compare,
                         bias,
-                        samples| {
+                        samples,
+                        solid: bool| {
             let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some(label),
                 bind_group_layouts: groups,
@@ -164,12 +170,12 @@ impl Pipelines {
                 },
                 primitive: wgpu::PrimitiveState {
                     topology: wgpu::PrimitiveTopology::TriangleStrip,
-                    cull_mode: Some(wgpu::Face::Back),
+                    cull_mode: solid.then_some(wgpu::Face::Back),
                     ..Default::default()
                 },
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: DEPTH,
-                    depth_write_enabled: Some(true),
+                    depth_write_enabled: Some(solid),
                     depth_compare: Some(depth_compare),
                     stencil: Default::default(),
                     bias,
@@ -194,6 +200,7 @@ impl Pipelines {
             wgpu::CompareFunction::Greater,
             Default::default(),
             samples,
+            true,
         );
         let shadow = pipeline(
             "shadow",
@@ -205,6 +212,7 @@ impl Pipelines {
             // to the sun, so a lit face does not shadow itself in stripes.
             wgpu::DepthBiasState { constant: 2, slope_scale: 2.0, clamp: 0.0 },
             1,
+            true,
         );
 
         // The ground: one triangle over the screen, with no instances and
@@ -251,6 +259,24 @@ impl Pipelines {
                 cache: None,
             })
         });
+
+        // What is seen through, drawn after everything solid and blended
+        // over it (see `brick.wgsl`'s `see_through_fragment`).
+        let see_through = pipeline(
+            "see through",
+            &[Some(&globals_layout), Some(&tile_layout), Some(&shadow_layout)],
+            "see_through_vertex",
+            Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("see_through_fragment"),
+                compilation_options: Default::default(),
+                targets: &[Some(blended.clone())],
+            }),
+            wgpu::CompareFunction::Greater,
+            Default::default(),
+            samples,
+            false,
+        );
 
         // The marks: lines and dots over the scene, tested against the
         // bricks' depths and writing none of their own, so that one mark
@@ -416,6 +442,7 @@ impl Pipelines {
             upscale,
             upscale_layout,
             lit,
+            see_through,
             shadow,
             ground,
             marks,
@@ -449,6 +476,25 @@ mod tests {
         for (name, number) in named {
             let line = format!("const MATERIAL_{name} = {number}u;");
             assert!(shader.contains(&line), "brick.wgsl lacks `{line}`");
+        }
+    }
+
+    /// The bricks' shader draws after the solid ones the faces of the
+    /// materials core's table says are seen through, and casts no shadow of
+    /// those it says cast none.
+    #[test]
+    fn the_shader_sees_through_and_shadows_as_core_says() {
+        use brickwright_core::brick::having;
+        let through = having(|look| look.sees_through);
+        let shadowless = having(|look| !look.casts_shadow);
+        for line in [
+            format!("const SEEN_THROUGH = {through}u;"),
+            format!("const SHADOWLESS = {shadowless}u;"),
+        ] {
+            assert!(
+                include_str!("shaders/brick.wgsl").contains(&line),
+                "brick.wgsl lacks `{line}`"
+            );
         }
     }
 

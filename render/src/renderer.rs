@@ -57,6 +57,21 @@ pub struct Drawn {
     pub materials: u8,
 }
 
+impl Drawn {
+    /// Whether something drawn moves (rickwright_core::brick::Look::animated),
+    /// as a hologram's stripes do: then frames are wanted over time, and
+    /// only then.
+    pub fn moving(&self) -> bool {
+        self.materials & brick::having(|look| look.animated) != 0
+    }
+}
+
+/// How many seconds what moves takes to come back to where it was: a
+/// hologram's stripes each move a whole number of times in it (see
+/// `shaders/materials.wgsl`), so time can start again from 0 there with
+/// no jump, and stays small enough for a float to hold it to a hair.
+pub const MOVES_EVERY: f32 = 60.0;
+
 struct Tile {
     faces: wgpu::Buffer,
     starts: [u32; GROUPS + 1],
@@ -461,7 +476,7 @@ impl Renderer {
     /// such material anywhere looks at no tile at all, so it costs a frame
     /// nothing.
     fn seen_materials(&self, view_proj: Mat4, eye: Vec3) -> u8 {
-        let passes = brick::having(|look| look.reflects || look.animated);
+        let passes = brick::having(|look| look.reflects || look.animated || look.sees_through);
         let mut seen = 0;
         for set in self.sets.values().filter(|set| set.materials & passes != 0) {
             for tile in &set.tiles {
@@ -510,7 +525,8 @@ impl Renderer {
         let seen = self.seen_materials(view_proj, eye);
         let reflect = seen & brick::having(|look| look.reflects) != 0;
         let post = reflect;
-        globals[60] = self.time;
+        // The share of the minute the moving looks repeat in.
+        globals[60] = self.time.rem_euclid(MOVES_EVERY) / MOVES_EVERY;
         // A mark's width is in pixels of the scene, which a smaller scene
         // stretches: it is drawn as many fewer, to be as wide as asked.
         let mut marks = std::mem::take(&mut self.marks);
@@ -649,9 +665,22 @@ impl Renderer {
             pass.set_bind_group(2, &self.fixed.shadow_group, &[]);
             pass.draw(0..3, 0..1);
         }
-        // Marks go over everything, so where passes follow the picture
-        // they go after those, in a pass of their own.
-        let marked = |pass: &mut wgpu::RenderPass| {
+        // What is seen through and the marks go over everything solid, so
+        // where passes follow the picture they go after those, in a pass
+        // of their own.
+        let seen_through = brick::having(|look| look.sees_through);
+        let through = seen & seen_through != 0;
+        let over = through || !marks.is_empty();
+        let draw_over = |pass: &mut wgpu::RenderPass| {
+            if through {
+                pass.set_pipeline(&self.fixed.see_through);
+                pass.set_bind_group(2, &self.fixed.shadow_group, &[]);
+                // Both sides of a face seen through can be seen.
+                self.draw_tiles(pass, |set, tile| match tile.materials & seen_through {
+                    0 => 0,
+                    _ => self.seen_sides(set, tile, view_proj, eye).min(1) * u8::MAX,
+                });
+            }
             if marks.is_empty() {
                 return;
             }
@@ -668,7 +697,7 @@ impl Renderer {
             pass.draw(0..4, 0..marks.len() as u32);
         };
         if pictures.is_none() {
-            marked(&mut pass);
+            draw_over(&mut pass);
         }
         drop(pass);
         if let Some(pictures) = pictures {
@@ -684,9 +713,9 @@ impl Renderer {
                 let mut pass = ssr.trace_pass(encoder, traced, &self.fixed.shadow_group);
                 self.draw_tiles(&mut pass, sides);
             }
-            // The samples are kept for the marks, where there are samples
-            // and marks.
-            let keep = match targets.colour.is_some() && !marks.is_empty() {
+            // The samples are kept for what goes over, where there are
+            // samples and something to go over.
+            let keep = match targets.colour.is_some() && over {
                 true => wgpu::StoreOp::Store,
                 false => wgpu::StoreOp::Discard,
             };
@@ -714,9 +743,9 @@ impl Renderer {
                 self.draw_tiles(&mut pass, sides);
             }
             drop(pass);
-            if !marks.is_empty() {
+            if over {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("marks"),
+                    label: Some("over"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                         view: targets.colour.as_ref().unwrap_or(scene),
                         depth_slice: None,
@@ -739,7 +768,7 @@ impl Renderer {
                     }),
                     ..Default::default()
                 });
-                marked(&mut pass);
+                draw_over(&mut pass);
             }
         }
         // A smaller scene is stretched over the picture.

@@ -326,6 +326,8 @@ A build for development also takes:
 
 - `--material <number>:<intensity>[:<rrggbb>]`: Makes the scene of one material, and of one colour if one is given: the form given with `--scene`, or every brick of the `synthetic` or `shapes` scene or of a raw brick file. The material is given by its number in the game's list (0 is Plastic, 3 Glow, 4 Metallic, 5 Hologram), at an intensity from 0 to 10 as its slider has it. For example, `--scene synthetic --material 4:0` is a landscape of mirror metal, to measure a material's frame time over a large scene.
 
+- `--time <seconds>`: The time a picture drawn with `--hidden` is drawn at, which places what moves: a hologram's stripes. The default is 0, so that a picture is the same each time it is drawn. The window's own time runs on from when it opened.
+
 And two more scenes:
 
 - `synthetic`: A generated landscape.

@@ -5,19 +5,24 @@
 // between `common.wgsl` and `brick.wgsl` when the shader is built (see
 // `pipelines.rs`): WGSL finds a function wherever in the module it is.
 
-// What a face shows: its colour as the screen shows it.
+// What a face shows: its colour as the screen shows it, and how opaque it
+// is: 1 for a solid face, less for one seen through (see `brick.wgsl`'s
+// `see_through_fragment`).
 struct Shown {
     colour: vec3<f32>,
+    opaque: f32,
 }
 
 // What each function is given beside the face (see `brick.wgsl`'s
 // `lighting`): how much of the light the line round the face leaves, 1
 // away from its edges; how much of the sun reaches the point, 0 in shadow;
-// and the light the selection's glow adds.
+// the light the selection's glow adds; and how much height in the world
+// one pixel spans there, to draw level stripes smoothed.
 struct Lighting {
     line: f32,
     sun: f32,
     selected: f32,
+    rise: f32,
 }
 
 // ---- Plastic ----
@@ -32,7 +37,7 @@ fn plastic(in: Lit, given: Lighting) -> Shown {
     var lit = in.colour.rgb * ((SUN * sun + FILL * fill) / 3.14159 + AMBIENT);
     // A little darker underneath, as under an open sky.
     lit *= mix(0.72, 1.0, in.normal.z * 0.5 + 0.5);
-    return Shown(tone_map(lit * given.line + given.selected));
+    return Shown(tone_map(lit * given.line + given.selected), 1.0);
 }
 
 // ---- Glow ----
@@ -66,7 +71,7 @@ fn glow(in: Lit, given: Lighting) -> Shown {
     let light = in.colour.rgb * GLOWING_LEAST * exp2(in.intensity / GLOWING_DOUBLES);
     let most = max(max(light.r, light.g), max(light.b, 1.0e-6));
     let shown = light * (tone_map(vec3<f32>(most)).r / most);
-    return Shown(saturate(shown + given.selected));
+    return Shown(saturate(shown + given.selected), 1.0);
 }
 
 // ---- Shared ----
@@ -199,5 +204,68 @@ fn metal(in: Lit, given: Lighting, mirrored_light: vec3<f32>) -> Shown {
     // light.
     let edge = pow((1.0 - given.line) / (1.0 - LINE_SHADE), 6.0);
     light += environment(in.normal) * f0 * edge * METAL_EDGE;
-    return Shown(tone_map(light + given.selected));
+    return Shown(tone_map(light + given.selected), 1.0);
+}
+
+// ---- Hologram ----
+//
+// Light in the shape of the form, seen through: the game draws a hologram
+// whitish and see-through, its far side showing through its near side,
+// with level bands of light of different widths moving up and down it
+// (screenshots of the game, 2026-11-29). The bands are level in the
+// world, so they run round the form unbroken from face to face and brick
+// to brick, as rings round a sphere, whichever way the form is turned.
+// The brick edges show faintly.
+//
+// The slider is Opaqueness: 0 is the faintest and 10 the most opaque.
+//
+// Each band is a set of stripes: how far apart they are in microbricks,
+// how many times they pass a point in the minute the moving looks repeat
+// in (`Renderer::time`; up where positive, down where negative), and the
+// share of the distance between them each one is wide. Each moves a whole
+// number of times in that minute, so the minute wraps with no jump. Three
+// sets of different spacing and speed cross into stripes of every width.
+const BANDS = array<vec3<f32>, 3>(
+    vec3<f32>(7.0, 40.0, 0.30),
+    vec3<f32>(3.1, -50.0, 0.22),
+    vec3<f32>(1.9, 60.0, 0.14),
+);
+// How bright each set is beside the widest.
+const BAND_LIGHT = vec3<f32>(1.0, 0.7, 0.45);
+// How opaque a hologram is at 0 and at 10, between its bands and on them.
+const HOLOGRAM_FAINTEST = vec2<f32>(0.02, 0.10);
+const HOLOGRAM_MOST = vec2<f32>(0.30, 0.80);
+// How far towards white its colour is taken: the game's look whitish.
+const HOLOGRAM_WHITE = 0.45;
+
+// How much of a band covers a point at `height`, from 0 to 1, with its
+// edges smoothed over the `rise` one pixel spans there. Worked out, not
+// read from a texture.
+fn bands(height: f32, rise: f32) -> f32 {
+    var on = 0.0;
+    for (var i = 0; i < 3; i++) {
+        let band = BANDS[i];
+        let phase = height / band.x - globals.look.x * band.y;
+        // How far the point is from the middle of its stripe, as a share of
+        // the distance between stripes.
+        let off = abs(fract(phase + 0.5) - 0.5);
+        let half = band.z * 0.5;
+        let soft = rise / band.x;
+        on = max(on, (1.0 - smoothstep(half - soft, half + soft, off)) * BAND_LIGHT[i]);
+    }
+    return on;
+}
+
+fn hologram(in: Lit, given: Lighting) -> Shown {
+    let opaqueness = in.intensity / 10.0;
+    let band = bands(in.world.z, given.rise);
+    let to_eye = normalize(globals.eye.xyz - in.world);
+    // Brighter where the face is seen edge on, as light in a sheet is.
+    let edge_on = 1.0 - abs(dot(in.normal, to_eye));
+    let tint = mix(in.colour.rgb, vec3<f32>(1.0), HOLOGRAM_WHITE);
+    let edge = (1.0 - given.line) / (1.0 - LINE_SHADE);
+    let light = tint * (0.35 + 0.65 * band + 0.3 * edge_on * edge_on) + 0.12 * edge;
+    let faint = mix(HOLOGRAM_FAINTEST, HOLOGRAM_MOST, opaqueness);
+    let opaque = mix(faint.x, faint.y, band) + 0.1 * edge;
+    return Shown(saturate(light + given.selected), saturate(opaque));
 }

@@ -43,6 +43,9 @@ pub struct Dev {
     /// given, for the whole scene: to see a material on a form, and to
     /// measure it over a large scene.
     pub material: Option<(u8, u8, Option<[u8; 3]>)>,
+    /// The time in seconds that pictures drawn with no window are drawn at,
+    /// which places a hologram's moving stripes.
+    pub time: f32,
 }
 
 #[cfg(feature = "dev")]
@@ -57,14 +60,16 @@ impl Default for Dev {
             show: Vec::new(),
             software: false,
             material: None,
+            time: 0.0,
         }
     }
 }
 
 /// The arguments only a build for development takes.
 #[cfg(not(feature = "dev"))]
-const DEV_ONLY: [&str; 9] = [
+const DEV_ONLY: [&str; 10] = [
     "--material",
+    "--time",
     "--bricks",
     "--no-vsync",
     "--spin",
@@ -170,6 +175,14 @@ impl Options {
         }
     }
 
+    /// The time in seconds a picture drawn with no window is drawn at.
+    pub fn time(&self) -> f32 {
+        #[cfg(feature = "dev")]
+        return self.dev.time;
+        #[cfg(not(feature = "dev"))]
+        0.0
+    }
+
     /// Whether the card is opened only as a software renderer.
     pub fn software(&self) -> bool {
         #[cfg(feature = "dev")]
@@ -219,6 +232,11 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
             "--smoke" => options.dev.smoke = true,
             #[cfg(feature = "dev")]
             "--software" => options.dev.software = true,
+            #[cfg(feature = "dev")]
+            "--time" => {
+                let text = value(text::words!("launch", "time_value"))?;
+                options.dev.time = number(&text, "--time", 0.0, 1e6)?;
+            }
             #[cfg(feature = "dev")]
             "--material" => {
                 let text = value(text::words!("launch", "material_value"))?;
@@ -472,6 +490,7 @@ mod tests {
             "--hidden --bench 50 --no-vsync --show rulers,slice --software --scene synthetic";
         let options = parsed(&format!("{line} --material 4:7")).unwrap().unwrap();
         assert_eq!(options.dev.material, Some((4, 7, None)));
+        assert_eq!(parsed(&format!("{line} --time 2.5")).unwrap().unwrap().time(), 2.5);
         let white = parsed(&format!("{line} --material 3:0:ffffff")).unwrap().unwrap();
         assert_eq!(white.dev.material, Some((3, 0, Some([255; 3]))));
         for wrong in ["4", "6:1", "4:11", "x:1", "4:1:fff", "4:1:ffffff:2"] {
@@ -495,6 +514,7 @@ mod tests {
             "--show rulers",
             "--software",
             "--material 4:5",
+            "--time 1",
         ];
         for line in lines.into_iter().chain(["--bricks 9", "--scene synthetic", "--scene shapes"]) {
             // The argument refused is the first word, or for a scene the
