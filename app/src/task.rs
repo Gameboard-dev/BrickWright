@@ -35,21 +35,33 @@ pub struct Task<T> {
     what: String,
     progress: Progress,
     began: Instant,
-    done: mpsc::Receiver<T>,
+    done: mpsc::Receiver<Result<T, String>>,
 }
 
 impl<T: Send + 'static> Task<T> {
     /// Starts `work` on a thread of its own.
+    ///
+    /// Work that panics ends as a failure, with the panic's message. Were
+    /// the panic left to end the thread, no result would ever come, and
+    /// the panel, which runs one task at a time, would refuse every later
+    /// one. A file made to do harm can make a reader panic.
+    /// https://doc.rust-lang.org/std/panic/fn.catch_unwind.html
     pub fn start(what: String, work: impl FnOnce(&Progress) -> T + Send + 'static) -> Task<T> {
         let (progress, (send, done)) = (Progress::default(), mpsc::channel());
         let theirs = progress.clone();
-        // If the window has gone, there is nobody to tell.
-        std::thread::spawn(move || drop(send.send(work(&theirs))));
+        std::thread::spawn(move || {
+            // The work's state is dropped with the thread, and nothing it
+            // touched is used again, so no broken state can be seen.
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| work(&theirs)));
+            // If the window has gone, there is nobody to tell.
+            drop(send.send(result.map_err(|panic| said(panic.as_ref()))))
+        });
         Task { what, progress, began: Instant::now(), done }
     }
 
-    /// The task's result, once, when it is done.
-    pub fn finished(&self) -> Option<T> {
+    /// The task's result, once, when it is done: what the work gave, or
+    /// what stopped it.
+    pub fn finished(&self) -> Option<Result<T, String>> {
         self.done.try_recv().ok()
     }
 
@@ -57,6 +69,16 @@ impl<T: Send + 'static> Task<T> {
     pub fn show(&self, ctx: &egui::Context, view: egui::Rect) {
         bar(ctx, view, &self.what, self.progress.share(), self.began);
     }
+}
+
+/// What a panic said: its message, which `panic!` gives as a `&str` or a
+/// `String`, or words saying it gave none.
+fn said(panic: &(dyn std::any::Any + Send)) -> String {
+    let message = panic
+        .downcast_ref::<&str>()
+        .map(|s| s.to_string())
+        .or_else(|| panic.downcast_ref::<String>().cloned());
+    crate::text::words!("panel", "task_failed", why = message.unwrap_or_default())
 }
 
 /// A bar at the top right of the view, under the tools, for work called
@@ -141,6 +163,25 @@ mod tests {
                 None => std::thread::yield_now(),
             }
         };
-        assert_eq!((result, task.finished()), (7, None));
+        assert_eq!((result, task.finished()), (Ok(7), None));
+    }
+
+    /// Work that panics, as a reader given a hostile file may, ends as a
+    /// failure that says so; a task left with no result would block every
+    /// later Open and Save as World.
+    #[test]
+    fn a_task_that_panics_ends_as_a_failure() {
+        let task: Task<u32> = Task::start("failing".into(), |_| panic!("capacity overflow"));
+        // Far longer than a panic takes; without the fix no result comes.
+        let deadline = Instant::now() + std::time::Duration::from_secs(10);
+        let result = loop {
+            match task.finished() {
+                Some(result) => break result,
+                None if Instant::now() < deadline => std::thread::yield_now(),
+                None => panic!("the task never ended"),
+            }
+        };
+        let why = result.expect_err("it failed");
+        assert_eq!(why, crate::text::words!("panel", "task_failed", why = "capacity overflow"));
     }
 }

@@ -2336,6 +2336,7 @@
     "left_apart": "{count} bricks stand on grids of their own in this file, such as a vehicle's or a part of a build at an angle. Those are not read yet, and were left out.",
     "multi_select": "Selects several forms: turn it on, then drag a rectangle round the forms' middles, or click forms to add them or let them go. A drag turns the tool off again, and for whole grids a form stands for its whole grid.",
     "working": "Not done: a file is still being opened or saved. Wait for its bar at the top right to finish, then try again.",
+    "task_failed": "Not done: the work stopped on an error ({why}). A file being opened may be damaged or made to do harm. Nothing was changed, and Open and Save as World can be used again.",
     "building": "Building the form",
     "preset": "Outlines to start from: one moves the four control points to its outline and sets the Thickness that suits it, 4 for the vortex and 8 for the others. Nothing else changes, and the form's foot stays where it was.",
     "preset_bell": "Bell",
