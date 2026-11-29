@@ -89,7 +89,7 @@ Brickwright is built for these systems. "Built for" means a release is made for 
 | Windows 10 and 11, 64-bit | Drawing on the graphics card (Vulkan, or DirectX 12), or on the processor where there is no card that can draw | Used and tested on Windows 11. |
 | macOS 11 and later, Apple silicon and Intel | Drawing on the graphics card with Metal | Its tests run on GitHub's macOS machines; it has not yet been tried by a person on a Mac. macOS has no way to draw on the processor, so a Mac must support Metal, as every Mac that runs macOS 11 does. |
 | Linux, 64-bit | Drawing on the graphics card (Vulkan, or OpenGL), or on the processor with Mesa's software renderer | Tested on Ubuntu in WSL, on the processor and on the graphics card. |
-| Web page | Current Chrome and Edge, and other browsers with WebGPU | The web page can't save or export. A browser without WebGPU shows a message saying so. |
+| Web page, at [gameboard-dev.github.io/BrickWright](https://gameboard-dev.github.io/BrickWright/) | Current Chrome and Edge, and other browsers with WebGPU | The web page can't save or export. A browser without WebGPU shows a message saying so. |
 
 Drawing on the processor is slower, and edges are jagged to keep it quick, but everything works. The Graphics menu turns off what costs most there.
 
