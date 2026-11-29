@@ -29,13 +29,13 @@ const TIP_GAP: f32 = 7.0;
 /// https://spec.commonmark.org/
 pub fn written(ui: &mut egui::Ui, words: &str) {
     ui.set_max_width(TIP_WIDTH);
-    write(ui, words, Look::Tip, None, &mut |_, _, _| {});
+    write(ui, words, Look::Tip, None, None, &mut |_, _, _| {});
 }
 
 /// Words written as [`written`] reads them, in the small grey of a menu
 /// row's help (see [`super::setting`]).
 pub fn written_small(ui: &mut egui::Ui, words: &str) {
-    write(ui, words, Look::Small, None, &mut |_, _, _| {});
+    write(ui, words, Look::Small, None, None, &mut |_, _, _| {});
 }
 
 /// Draws a picture of a page: given the words that describe it and the
@@ -43,11 +43,60 @@ pub fn written_small(ui: &mut egui::Ui, words: &str) {
 pub type Picture<'a> = &'a mut dyn FnMut(&mut egui::Ui, &str, &str);
 
 /// A page of the help, as [`written`] reads it with larger headings,
-/// scrolled to `heading`, if one is given, as it is drawn. A line that is
-/// all `![words](link)`, Markdown's picture, is drawn by `picture`; the
-/// help knows which files there are (see [`crate::help::PICTURES`]).
-pub fn written_at(ui: &mut egui::Ui, words: &str, heading: Option<&str>, picture: Picture) {
-    write(ui, words, Look::Page, heading, picture);
+/// scrolled to `heading`, if one is given, as it is drawn. With `focus`,
+/// the section under that heading is drawn in full and the rest of the
+/// page dimmed (see [`Focus`]). A line that is all `![words](link)`,
+/// Markdown's picture, is drawn by `picture`; the help knows which files
+/// there are (see [`crate::help::PICTURES`]).
+///
+/// Gives where the page's last heading was drawn, so that the help can
+/// leave room under the page for it to scroll to the top.
+pub fn written_at(
+    ui: &mut egui::Ui,
+    words: &str,
+    heading: Option<&str>,
+    focus: Option<&str>,
+    picture: Picture,
+) -> Option<f32> {
+    write(ui, words, Look::Page, heading, focus, picture)
+}
+
+/// How opaque the words outside the section a page was opened at are
+/// drawn: dark enough that the section stands out, light enough to read.
+const DIMMED: f32 = 0.35;
+
+/// Where a line of a page lies against the section it was opened at: the
+/// section is its heading and the lines under it, up to the next heading
+/// as large or larger. A `[?]` opens the help at the heading of the
+/// setting it explains, and the section stands out until the page is
+/// scrolled.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Focus<'a> {
+    /// No section was asked for: every line is drawn in full.
+    Whole,
+    /// Before the section, whose heading this is.
+    Before(&'a str),
+    /// In the section, whose heading is of this level.
+    In(usize),
+    /// Past the section.
+    After,
+}
+
+impl<'a> Focus<'a> {
+    fn new(heading: Option<&'a str>) -> Focus<'a> {
+        heading.map_or(Focus::Whole, Focus::Before)
+    }
+
+    /// Steps over `line`, and whether it is drawn in full.
+    fn step(&mut self, line: &str) -> bool {
+        match (*self, heading(line)) {
+            (Focus::Whole, _) => return true,
+            (Focus::Before(wanted), Some((level, words))) if words == wanted => *self = Focus::In(level),
+            (Focus::In(at), Some((level, _))) if level <= at => *self = Focus::After,
+            _ => {},
+        }
+        matches!(self, Focus::In(_))
+    }
 }
 
 /// A line's picture, where the line is one: the words that describe it,
@@ -66,7 +115,14 @@ enum Look {
     Page,
 }
 
-fn write(ui: &mut egui::Ui, words: &str, look: Look, scroll_to: Option<&str>, picture: Picture) {
+fn write(
+    ui: &mut egui::Ui,
+    words: &str,
+    look: Look,
+    scroll_to: Option<&str>,
+    focus: Option<&str>,
+    picture: Picture,
+) -> Option<f32> {
     let small = look == Look::Small;
     ui.spacing_mut().item_spacing.y = 2.0;
     let gap = match look {
@@ -80,17 +136,22 @@ fn write(ui: &mut egui::Ui, words: &str, look: Look, scroll_to: Option<&str>, pi
         Look::Tip => 12.0 + 1.5 * step,
         Look::Page => 13.0 + 3.5 * step,
     };
-    let heading = |ui: &mut egui::Ui, words: &str, step: f32| {
+    let mut last_heading = None;
+    let mut heading = |ui: &mut egui::Ui, words: &str, step: f32| {
         let shown = ui.label(RichText::new(words).strong().size(size(step)));
         if scroll_to == Some(words) {
             shown.scroll_to_me(Some(egui::Align::TOP));
         }
+        last_heading = Some(shown.rect.top());
     };
+    let mut focus = Focus::new(focus);
+    let opacity = ui.opacity();
     for (at, block) in paragraphs(words).into_iter().enumerate() {
         if at > 0 {
             ui.add_space(gap);
         }
         for line in block {
+            ui.set_opacity(if focus.step(line) { opacity } else { opacity * DIMMED });
             // `#` is the largest, `###` the smallest drawn larger than the
             // words; past that a line is words.
             let step = match self::heading(line) {
@@ -120,6 +181,8 @@ fn write(ui: &mut egui::Ui, words: &str, look: Look, scroll_to: Option<&str>, pi
             }
         }
     }
+    ui.set_opacity(opacity);
+    last_heading
 }
 
 /// A line's heading, where it is one, and its level: one `#` mark or more
@@ -229,6 +292,23 @@ mod tests {
         assert_eq!(paragraphs(unix), wanted);
         assert_eq!(paragraphs(&windows), wanted);
         assert_eq!(paragraphs("\n\n  \n"), Vec::<Vec<&str>>::new());
+    }
+
+    /// A page opened at a heading draws in full that heading and the lines
+    /// under it, up to the next heading as large or larger, and only those;
+    /// a smaller heading inside it is part of it.
+    #[test]
+    fn the_section_asked_for_is_its_heading_and_the_lines_under_it() {
+        let page = ["# Page", "Intro", "## One", "a", "## Two", "b", "### Part", "c", "## Three", "d"];
+        let full = |asked| {
+            let mut focus = Focus::new(asked);
+            page.iter().filter(|line| focus.step(line)).copied().collect::<Vec<_>>()
+        };
+        assert_eq!(full(Some("Two")), ["## Two", "b", "### Part", "c"]);
+        assert_eq!(full(Some("Three")), ["## Three", "d"], "the last section runs to the end");
+        assert_eq!(full(Some("Part")), ["### Part", "c"]);
+        assert_eq!(full(None), page, "with none asked for, the whole page");
+        assert!(full(Some("Missing")).is_empty(), "a heading the page lacks dims it all");
     }
 
     /// A picture is a whole line of `![words](link)`, and nothing less.

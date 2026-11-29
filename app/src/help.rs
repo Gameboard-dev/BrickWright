@@ -7,7 +7,9 @@
 //! and resized. Down its left side is an outline, as a notes app has one:
 //! the folders, the pages in them, and under the page being read, its
 //! headings, which scroll the page there. The page itself scrolls on the
-//! right. The pages are the program's own, compiled into it from the table
+//! right. Opened at a heading from a ⓘ, the page shows that heading's
+//! section in full and the rest dimmed, until the wheel scrolls the page;
+//! under each page is room for its last section to scroll to the top. The pages are the program's own, compiled into it from the table
 //! [`NOTES`], and are read with the little of Markdown the tooltips read
 //! ([`crate::ui::written`]).
 
@@ -179,6 +181,12 @@ pub struct Help {
     pub open: bool,
     page: String,
     scroll_to: Option<String>,
+    /// The heading whose section stands out, the rest of the page dimmed,
+    /// from when the window is opened at it until the page is scrolled.
+    focus: Option<String>,
+    /// Where the page was drawn last frame, to know whether the wheel
+    /// scrolls it.
+    page_rect: Option<egui::Rect>,
     /// The pictures shown so far, by their path, each read from its file
     /// once, as it is first shown, and kept on the card from then on.
     textures: std::collections::HashMap<&'static str, egui::TextureHandle>,
@@ -190,7 +198,8 @@ pub struct Help {
 impl Help {
     /// Opens the window at a page, and at one of its headings.
     pub fn open_at(&mut self, path: &str, heading: Option<&str>) {
-        (self.open, self.page, self.scroll_to) = (true, path.to_string(), heading.map(str::to_string));
+        (self.open, self.page) = (true, path.to_string());
+        (self.scroll_to, self.focus) = (heading.map(str::to_string), heading.map(str::to_string));
     }
 
     pub fn show(&mut self, ctx: &egui::Context) {
@@ -203,6 +212,14 @@ impl Help {
         }
         if page(&self.page).is_none() {
             self.page = NOTES.first().map_or(String::new(), |(name, _)| name.to_string());
+        }
+        // The wheel turned over the page ends the section's standing out.
+        let scrolled = ctx.input(|input| {
+            let over = input.pointer.hover_pos().zip(self.page_rect).is_some_and(|(at, page)| page.contains(at));
+            over && input.raw.events.iter().any(|event| matches!(event, egui::Event::MouseWheel { .. }))
+        });
+        if scrolled {
+            self.focus = None;
         }
         let mut open = true;
         let window = egui::Window::new("help")
@@ -235,9 +252,11 @@ impl Help {
                     },
                 );
                 ui.separator();
-                egui::ScrollArea::vertical().id_salt("help page").max_width(page_width).max_height(height).show(
-                    ui,
-                    |ui| {
+                let shown = egui::ScrollArea::vertical()
+                    .id_salt("help page")
+                    .max_width(page_width)
+                    .max_height(height)
+                    .show(ui, |ui| {
                         ui.vertical(|ui| {
                             ui.set_width(page_width);
                             let words = page(&self.page).unwrap_or_default();
@@ -246,10 +265,17 @@ impl Help {
                                 show_picture(ui, textures, path, words, link);
                             };
                             let heading = self.scroll_to.take();
-                            ui::written_at(ui, words, heading.as_deref(), &mut picture);
+                            let focus = self.focus.as_deref();
+                            let last = ui::written_at(ui, words, heading.as_deref(), focus, &mut picture);
+                            // Room under the page for its last section to
+                            // scroll up to the top, as any other can.
+                            if let Some(last) = last {
+                                let below = ui.min_rect().bottom() - last;
+                                ui.add_space((height - below).max(0.0));
+                            }
                         });
-                    },
-                );
+                    });
+                self.page_rect = Some(shown.inner_rect);
             });
         });
         #[cfg(test)]
@@ -277,7 +303,7 @@ impl Help {
             let path = format!("{folder}{name}");
             let reading = self.page == path;
             if ui.add(egui::Button::selectable(reading, *name).wrap()).clicked() {
-                (self.page, self.scroll_to) = (path, None);
+                (self.page, self.scroll_to, self.focus) = (path, None, None);
             }
             if reading {
                 let words = page(&self.page).unwrap_or_default();
@@ -292,7 +318,7 @@ impl Help {
                         ui.add_space(14.0);
                         let mark = egui::Button::selectable(false, ui::small(&heading)).wrap();
                         if ui.add(mark).clicked() {
-                            self.scroll_to = Some(heading);
+                            (self.scroll_to, self.focus) = (Some(heading), None);
                         }
                     });
                 }
