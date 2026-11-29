@@ -148,7 +148,28 @@ fn read(text: &str) -> Option<Bind> {
     Some(Bind { key, ctrl, shift })
 }
 
+fn named_id() -> egui::Id {
+    egui::Id::unique("control keys")
+}
+
+/// The key of the control whose row is `row` (its key in the words file,
+/// as `rings`), as it is set now, written as the menu shows it: what words
+/// anywhere show for `{key:rings}` (see [`crate::ui::written`]). Before
+/// [`Controls::publish`] has run, the usual key. `None` for no such row.
+pub fn named(ctx: &egui::Context, row: &str) -> Option<String> {
+    let at = ROWS.iter().position(|r| r.key == row)?;
+    let binds = ctx.data(|data| data.get_temp::<[Bind; ROWS.len()]>(named_id()));
+    Some(written(binds.unwrap_or(ROWS.map(|row| row.usual))[at]))
+}
+
 impl Controls {
+    /// Keeps the bindings in egui's memory, so that a tooltip or a page of
+    /// the help drawn anywhere names each key as it is set now, though
+    /// only the shell holds the controls. Fifteen small copies a frame.
+    pub fn publish(&self, ctx: &egui::Context) {
+        ctx.data_mut(|data| data.insert_temp(named_id(), self.binds));
+    }
+
     /// The binding of an action.
     pub fn bind(&self, action: Action) -> Bind {
         self.binds[at(action)]
@@ -300,7 +321,13 @@ impl Controls {
         if let Some(file) = &self.file {
             let text = serde_json::to_string_pretty(&self.to_json()).expect("bindings are JSON");
             if let Err(e) = crate::places::write_kept(file, &text) {
-                crate::log("warn", &format!("the controls file {} could not be written ({e}), so changed controls last only until the program closes. Check that the folder can be written to.", file.display()));
+                crate::log(
+                    "warn",
+                    &format!(
+                        "the controls file {} could not be written ({e}), so changed controls last only until the program closes. Check that the folder can be written to.",
+                        file.display()
+                    ),
+                );
             }
         }
     }
@@ -315,7 +342,13 @@ impl Controls {
         };
         if let Some(text) = crate::places::read_kept(&file, MOST_BYTES) {
             if let Err(why) = text.and_then(|text| controls.take(&text)) {
-                crate::log("warn", &format!("the controls file {} was not used: {why}. The usual controls are in use; change one in the Controls menu to write the file again.", file.display()));
+                crate::log(
+                    "warn",
+                    &format!(
+                        "the controls file {} was not used: {why}. The usual controls are in use; change one in the Controls menu to write the file again.",
+                        file.display()
+                    ),
+                );
             }
         }
         controls.file = Some(file);
@@ -326,6 +359,19 @@ impl Controls {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Words name a control's key as it is set now, once the controls have
+    /// published their bindings.
+    #[test]
+    fn words_name_the_key_as_it_is_set() {
+        let ctx = egui::Context::default();
+        let mut controls = Controls::default();
+        assert_eq!(named(&ctx, "rings").as_deref(), Some("R"));
+        controls.set(at(Action::Rings), plain(Key::T));
+        controls.publish(&ctx);
+        assert_eq!(named(&ctx, "rings").as_deref(), Some("T"));
+        assert_eq!(named(&ctx, "copy").as_deref(), Some("Ctrl+C"));
+    }
 
     #[test]
     fn the_rows_share_no_action_and_no_key() {

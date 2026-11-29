@@ -9,16 +9,20 @@ A spline is a flat band along a smooth curve, lying on the ground: a winding wal
 Each control point has a blue dot, joined to the next by a thin line. The curve passes through the dots at its two ends only. Elsewhere it touches the middle of each line and bends inside each dot.
 
 - **Drag a dot** to move its point along x and y. Nothing else moves.
+
 - **Points**, in the panel, sets how many there are.
 
 ## Pull
 
 Each point has a pull: how hard it draws the curve towards itself.
 
-- **Choose a point:** take hold of its dot. A double arrow over it shows its pull.
+- **Choose a point:** Take hold of its dot. A double arrow over it shows its pull.
+
 - **Turn the wheel away from you** to draw the curve closer to the point, into a sharper bend.
+
 - **Turn it towards you** for a wider, gentler bend.
-- **Let it go:** click anywhere else.
+
+- **Let it go:** Click anywhere else.
 
 While a point is chosen the wheel does not zoom the view, and words at the bottom right of the view say what the wheel does. The pull runs from 0 to 100, and every point starts at 50. A point whose pull is turned right down is passed by.
 
@@ -26,8 +30,9 @@ While a point is chosen the wheel does not zoom the view, and words at the botto
 
 How many control points the curve has, from 2 to 64. Dragging never adds a point or moves another one.
 
-- **One more:** the new point is put half way along the longest line between two control points.
-- **Fewer:** the last ones are let go.
+- **One more:** The new point is put half way along the longest line between two control points.
+
+- **Fewer:** The last ones are let go.
 
 A closed loop has 3 points at least: with 2, a third is added.
 

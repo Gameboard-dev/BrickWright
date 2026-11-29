@@ -10,15 +10,18 @@ Its curve goes through its anchors, and each bend is set by hand. A spline's cur
 
 How many anchors the path has, from 2 to 32. Each anchor has a blue dot on the curve. Drag the dot to move the anchor, and its handles come with it.
 
-- **One more:** the new anchor is put on the curve, half way along its longest stretch, and the curve stays where it was.
-- **Fewer:** the last ones are let go.
+- **One more:** The new anchor is put on the curve, half way along its longest stretch, and the curve stays where it was.
+
+- **Fewer:** The last ones are let go.
 
 ## Handles
 
 Take hold of an anchor's dot to choose it, and its two handles show. Each is a dot of its own, joined to the anchor by a thin line. Drag a handle's dot to set how the curve arrives at the anchor or leaves it. Click anything else and the handles are put away again, so the path shows one anchor's handles at a time.
 
 - The curve heads for the handle, and the farther the handle is from its anchor, the wider the bend.
+
 - Two handles in one line through their anchor make a smooth bend. Any other way, they make a corner.
+
 - A handle at its anchor does nothing.
 
 ## Thickness

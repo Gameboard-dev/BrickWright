@@ -15,15 +15,18 @@ It changes nothing else. Hollow and the cuts stay, and the form stays resting wh
 Four control points each say how far the surface is from the axis and how high, and a smooth curve goes through them in turn. Each has a dot on the form: drag it out and in, and up and down.
 
 - The points need not rise in turn. One lower than its neighbours makes a dip, such as the dip of a hat's brim.
+
 - Where an end of the curve is on the axis, the surface comes to a blunt point there.
+
 - **With Shift**, a point's dot resizes the whole revolve: every point moves out from the axis and up from the ground in proportion, so the outline keeps its shape.
 
 ## Hollow
 
 Whether the revolve is a wall or solid. A new revolve is hollow.
 
-- **Ticked:** a wall along the curve, as thick as Thickness says, inside the curve: a bowl, a bell, a hat.
-- **Unticked:** solid, all that lies between the curve and the axis.
+- **Ticked:** A wall along the curve, as thick as Thickness says, inside the curve: a bowl, a bell, a hat.
+
+- **Unticked:** Solid, all that lies between the curve and the axis.
 
 ## Thickness
 

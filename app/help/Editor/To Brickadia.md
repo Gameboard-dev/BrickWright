@@ -5,7 +5,9 @@ There are two ways to get a build into the game, and both write the same bricks.
 ## Copy a prefab
 
 - Select the forms to copy. Where whole grids are worked on, the selected grids are copied whole.
-- Press Ctrl+C in the view.
+
+- Press {key:copy} in the view.
+
 - In Brickadia, press Ctrl+V to paste the prefab.
 
 The game takes a prefab from the clipboard as a file, so the editor writes the prefab to a file in its own folder and gives the clipboard that file. The clipboard is reached on Windows only. On Linux and macOS the file is written all the same, and the editor says where it is, so that it can be copied into the game by hand.
@@ -13,7 +15,9 @@ The game takes a prefab from the clipboard as a file, so the editor writes the p
 ## Save as World
 
 - Type the world's name in the box under To Brickadia.
+
 - Tick **Replace** if the save may write over a world of the same name.
+
 - Press **Save as World**.
 
 On Windows the world goes in Brickadia's own worlds folder. If the game keeps its worlds somewhere else, set the environment variable BRICKWRIGHT_WORLDS to that folder before starting the editor. Linux and macOS have no such folder that the editor knows, so there Save as World needs BRICKWRIGHT_WORLDS.
@@ -34,7 +38,7 @@ A level grid's bricks go to the game as ordinary bricks of the world. A turned g
 
 The prefab and the world both hold the editor's own record of the forms, which the game passes by. So one file is the build for the game and the save for the editor.
 
-- **To open one:** drop the .brz or .brdb file on this window, or copy it in Explorer and press Ctrl+V in the view.
+- **To open one:** Drop the .brz or .brdb file on this window, or copy it in Explorer and press {key:paste} in the view.
 
 Its forms are added to what is there, where they stood, and are selected.
 

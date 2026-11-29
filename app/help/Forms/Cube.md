@@ -4,8 +4,9 @@ A cube is a box of whole microbricks, and in the game it is a single brick. Its 
 
 ## Sizes
 
-- **Size along X** and **Size along Y:** how long the cube is along x and along y. The cube stays centred, so it grows on both sides.
-- **Size along Z:** how tall it is. Its foot stays where it is and its top moves.
+- **Size along X** and **Size along Y:** How long the cube is along x and along y. The cube stays centred, so it grows on both sides.
+
+- **Size along Z:** How tall it is. Its foot stays where it is and its top moves.
 
 ## Shaping it in the view
 

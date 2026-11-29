@@ -8,22 +8,29 @@ All sizes and places are in microbricks. A microbrick is the smallest brick the 
 
 ## A first build
 
-- **Add a form:** click a picture in the Add list at the top of the panel, or drag it into the view and let go where it should stand.
-- **Shape it:** change its settings in the panel, or drag the blue dots on its sides in the view.
-- **Move it:** drag the form along the ground, or up and down with Shift held.
-- **Turn it:** tap R for a quarter turn, or hold R and point at a face of the box that appears.
-- **Colour it:** use the Colour button in the panel.
-- **Take it to the game:** press Ctrl+C in the view and paste it in Brickadia with Ctrl+V, or use Save as World.
+- **Add a form:** Click a picture in the Add list at the top of the panel, or drag it into the view and let go where it should stand.
 
-Ctrl+Z undoes a change and Ctrl+Y makes it again. Delete removes the selected forms.
+- **Shape it:** Change its settings in the panel, or drag the blue dots on its sides in the view.
+
+- **Move it:** Drag the form along the ground, or up and down with Shift held.
+
+- **Turn it:** Tap {key:rings} for a quarter turn, or hold {key:rings} and point at a face of the box that appears.
+
+- **Colour it:** Use the Colour button in the panel.
+
+- **Take it to the game:** Press {key:copy} in the view and paste it in Brickadia with Ctrl+V, or use Save as World.
+
+{key:undo} undoes a change and {key:redo} makes it again. {key:remove} removes the selected forms.
 
 ## Moving round the view
 
-The camera flies as it does in the game. W, A, S and D fly it forward, left, back and right, and E and Q raise and lower it. Hold Shift to fly four times as fast.
+The camera flies as it does in the game. {key:forward}, {key:left}, {key:back} and {key:right} fly it forward, left, back and right, and {key:up} and {key:down} raise and lower it. Hold Shift to fly four times as fast.
 
-- **Right-button drag:** turns the camera where it stands.
-- **Middle-button drag:** slides the camera sideways and up and down.
-- **Wheel:** moves the camera nearer to what the pointer is on, or farther from it.
+- **Right-button drag:** Turns the camera where it stands.
+
+- **Middle-button drag:** Slides the camera sideways and up and down.
+
+- **Wheel:** Moves the camera nearer to what the pointer is on, or farther from it.
 
 **Reset Camera**, a button at the top right of the view, puts the camera back where it takes in the selected form. With nothing selected it takes in everything. It looks down from the form's front right corner, along the diagonal that is at the same angle to x, y and z.
 
@@ -31,11 +38,15 @@ The camera flies as it does in the game. W, A, S and D fly it forward, left, bac
 
 The outline on the left has a folder for each part of the editor:
 
-- **Editor:** grids, colour and material, and getting the build into the game.
-- **Forms:** a page for each form and its settings.
-- **Settings:** a page for a setting that several forms share.
-- **Tools:** the buttons at the top right of the view.
-- **Menus:** the Controls and Graphics menus.
+- **Editor:** Grids, colour and material, and getting the build into the game.
+
+- **Forms:** A page for each form and its settings.
+
+- **Settings:** A page for a setting that several forms share.
+
+- **Tools:** The buttons at the top right of the view.
+
+- **Menus:** The Controls and Graphics menus.
 
 The small circled i beside something in the panel or in a menu opens this window at the page about it. Under the page you are reading, the outline lists its sections: click one to go there.
 

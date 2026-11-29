@@ -7,9 +7,13 @@ An arch is a band over an opening, standing upright with its span along x: a doo
 ## Making an arch
 
 - Set **Span** to the opening's width, and **Rise** to its height above the legs.
+
 - Choose the **Kind** of head: Curved or Pointed.
+
 - Give it straight **Legs** to make it taller without changing its curve.
+
 - Set **Thickness** for the width of the band, and **Depth** for how deep it is from front to back.
+
 - Set **Cross-Section** to round the band. Its own page, in the Settings folder, says how.
 
 In the view, an arch has blue dots for its span, its rise and its depth, and one under each leg for its legs. With Shift, the span and the rise grow together.
@@ -18,8 +22,9 @@ In the view, an arch has blue dots for its span, its rise and its depth, and one
 
 The curve of the opening's head.
 
-- **Curved:** one curve from foot to foot, as full at the shoulders as Fullness says: a parabola, a round arch, or fuller still.
-- **Pointed:** two arcs that meet at a point.
+- **Curved:** One curve from foot to foot, as full at the shoulders as Fullness says: a parabola, a round arch, or fuller still.
+
+- **Pointed:** Two arcs that meet at a point.
 
 ## Span
 
@@ -29,7 +34,7 @@ The opening's width along the ground. The arch stays centred, so it grows on bot
 
 The opening's height at its crown, measured from the top of the legs, or from the ground where there are no legs.
 
-A pointed arch's two arcs cannot meet lower than half the span. A lower rise is built as half the span, rounded up, and Rise then shows what was built. **Example:** a pointed arch 40 wide asked to rise 12 is built with a rise of 20. To have the rise you ask for, make the span at most twice the rise, or choose Curved.
+A pointed arch's two arcs cannot meet lower than half the span. A lower rise is built as half the span, rounded up, and Rise then shows what was built. **Example:** A pointed arch 40 wide asked to rise 12 is built with a rise of 20. To have the rise you ask for, make the span at most twice the rise, or choose Curved.
 
 ## Legs
 
@@ -53,6 +58,8 @@ Walls up the opening, which makes the arch a solid with the same outline: a gabl
 
 How full the shoulders of a curved arch are, from 0 to 100. It is shown only for a curved arch.
 
-- **0:** a parabola, lean at the shoulders, close to the curve a low hanging chain makes.
-- **50:** the round arch, an arc of a circle through both feet and the crown. Where the rise is half the span it is a half circle, and where the rise is more, a half circle on straight legs.
-- **Towards 100:** the sides stand more upright and the head is flatter.
+- **0:** A parabola, lean at the shoulders, close to the curve a low hanging chain makes.
+
+- **50:** The round arch, an arc of a circle through both feet and the crown. Where the rise is half the span it is a half circle, and where the rise is more, a half circle on straight legs.
+
+- **Towards 100:** The sides stand more upright and the head is flatter.

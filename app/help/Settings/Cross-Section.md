@@ -6,9 +6,11 @@ Cross-Section is the shape you would see if you sawed straight across a band. A 
 
 ## The choices
 
-- **None:** the section is the rectangle itself, a band with square edges.
-- **Round Tube:** the band is rounded with sloped bricks. Its section is an octagon: an upright wall each side, a level top and foot, and a chamfer between that goes one microbrick in for each one up. Seen from above it is as round as a flat band. A circle with a round tube is a torus.
-- **Stepped Bands:** the oval that fits in the rectangle, built of level bands a microbrick deep that step in towards the top and the foot.
+- **None:** The section is the rectangle itself, a band with square edges.
+
+- **Round Tube:** The band is rounded with sloped bricks. Its section is an octagon: an upright wall each side, a level top and foot, and a chamfer between that goes one microbrick in for each one up. Seen from above it is as round as a flat band. A circle with a round tube is a torus.
+
+- **Stepped Bands:** The oval that fits in the rectangle, built of level bands a microbrick deep that step in towards the top and the foot.
 
 ## Depth
 

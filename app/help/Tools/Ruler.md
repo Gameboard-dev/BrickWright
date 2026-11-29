@@ -8,8 +8,9 @@ The Ruler measures the selected form in microbricks. Press it at the top right o
 
 Two rulers lie on the face of the form's box that the camera is looking at:
 
-- **Across:** along the face's lower edge, read from left to right.
-- **Up:** along its left edge, read from the bottom up.
+- **Across:** Along the face's lower edge, read from left to right.
+
+- **Up:** Along its left edge, read from the bottom up.
 
 Each ruler reaches from one end of its edge to the other, with a tick for every microbrick and the distance written at regular ticks. As the camera moves round the form, the rulers move to the face it comes to look at. A part of a ruler that is behind a form is left out.
 

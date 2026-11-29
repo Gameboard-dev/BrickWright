@@ -42,6 +42,10 @@ impl Tip for egui::Response {
 /// nothing but how they look. Only a page of the help has pictures (see
 /// [`written_at`]).
 ///
+/// `{key:rings}` is not Markdown but the program's own: it is drawn as the
+/// key of the control whose row is `rings` (see [`crate::controls`]), as
+/// that key is set now, so words never name a key the user has changed.
+///
 /// The words are the program's own, from `languages/en.json`. Each is read
 /// once from front to back, with no nesting to grow, and egui keeps the
 /// laid-out lines from one frame to the next.
@@ -164,8 +168,18 @@ fn paragraphs(words: &str) -> Vec<Vec<&str>> {
 /// and grey as [`small`] is, if asked.
 fn styled(ui: &egui::Ui, line: &str, small: bool) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
-    for (words, strong, slanted) in spans(line) {
-        let mut part = RichText::new(words);
+    for Span { words, strong, slanted, key } in spans(line) {
+        let mut part = match key {
+            // A key is drawn as a key cap: strong, on a grey of its own,
+            // with a space each side inside it.
+            true => match crate::controls::named(ui.ctx(), words) {
+                Some(key) => RichText::new(format!(" {key} "))
+                    .strong()
+                    .background_color(Color32::from_gray(60)),
+                None => RichText::new(words),
+            },
+            false => RichText::new(words),
+        };
         if small {
             part = part.size(SMALL).color(Color32::from_gray(190));
         }
@@ -180,20 +194,39 @@ fn styled(ui: &egui::Ui, line: &str, small: bool) -> egui::text::LayoutJob {
     job
 }
 
-/// A line cut where `**` and `*` are: each piece of words, and whether it
-/// is strong and whether slanted.
-fn spans(line: &str) -> Vec<(&str, bool, bool)> {
+/// A piece of a line: its words, whether they are strong and whether
+/// slanted, and whether they name a control's key, as `{key:rings}` does.
+#[derive(Debug, PartialEq)]
+struct Span<'a> {
+    words: &'a str,
+    strong: bool,
+    slanted: bool,
+    key: bool,
+}
+
+/// What `{key:` begins and `}` ends: a control's key (see [`written`]).
+const KEY: &str = "{key:";
+
+/// A line cut where `**`, `*` and `{key:...}` are.
+fn spans(line: &str) -> Vec<Span<'_>> {
     let (mut spans, mut strong, mut slanted, mut rest) = (Vec::new(), false, false, line);
     while !rest.is_empty() {
-        let plain = rest.find('*').unwrap_or(rest.len());
+        let plain = rest.find(['*', '{']).unwrap_or(rest.len());
         if plain > 0 {
-            spans.push((&rest[..plain], strong, slanted));
+            spans.push(Span { words: &rest[..plain], strong, slanted, key: false });
         }
         rest = &rest[plain..];
         if let Some(after) = rest.strip_prefix("**") {
             (strong, rest) = (!strong, after);
         } else if let Some(after) = rest.strip_prefix('*') {
             (slanted, rest) = (!slanted, after);
+        } else if let Some((row, after)) = rest.strip_prefix(KEY).and_then(|r| r.split_once('}')) {
+            spans.push(Span { words: row, strong, slanted, key: true });
+            rest = after;
+        } else if !rest.is_empty() {
+            // A `{` that begins no key is a `{`.
+            spans.push(Span { words: &rest[..1], strong, slanted, key: false });
+            rest = &rest[1..];
         }
     }
     spans
@@ -224,19 +257,60 @@ mod tests {
         }
     }
 
-    /// Strong and slanted words are found, and nothing else is read.
+    /// Strong and slanted words and keys are found, and nothing else is
+    /// read.
     #[test]
     fn a_line_is_cut_where_its_marks_are() {
-        let line = "**Pull.** Turn it *away* from you, [not a link](x) <b>nor this</b>";
+        let line = "**Pull.** Turn it *away* with {key:rings}, [not a link](x) {not} <b>nor</b>";
+        let span = |words, strong, slanted, key| Span { words, strong, slanted, key };
         assert_eq!(
             spans(line),
             [
-                ("Pull.", true, false),
-                (" Turn it ", false, false),
-                ("away", false, true),
-                (" from you, [not a link](x) <b>nor this</b>", false, false),
+                span("Pull.", true, false, false),
+                span(" Turn it ", false, false, false),
+                span("away", false, true, false),
+                span(" with ", false, false, false),
+                span("rings", false, false, true),
+                span(", [not a link](x) ", false, false, false),
+                span("{", false, false, false),
+                span("not} <b>nor</b>", false, false, false),
             ]
         );
+    }
+
+    /// Every `{key:...}` in the words and on the help's pages names a
+    /// control, and is drawn as its usual key until the controls say
+    /// otherwise.
+    #[test]
+    fn every_key_named_is_a_control() {
+        fn keys(words: &str, path: &str) {
+            for span in words.lines().flat_map(spans).filter(|span| span.key) {
+                let ctx = egui::Context::default();
+                assert!(
+                    crate::controls::named(&ctx, span.words).is_some(),
+                    "{path}: {}",
+                    span.words
+                );
+            }
+        }
+        fn walk(value: &serde_json::Value, path: &str) {
+            match value {
+                serde_json::Value::Object(map) => {
+                    map.iter().for_each(|(key, value)| walk(value, &format!("{path}.{key}")))
+                }
+                serde_json::Value::String(words) => keys(words, path),
+                _ => {}
+            }
+        }
+        let words: serde_json::Value =
+            serde_json::from_str(include_str!("../languages/en.json")).unwrap();
+        walk(&words, "en");
+        for (name, words) in crate::help::NOTES {
+            keys(words, name);
+        }
+        let ctx = egui::Context::default();
+        assert_eq!(crate::controls::named(&ctx, "rings").as_deref(), Some("R"));
+        assert_eq!(crate::controls::named(&ctx, "no such control"), None);
     }
 
     /// Every text the program shows has its marks in pairs: no line is

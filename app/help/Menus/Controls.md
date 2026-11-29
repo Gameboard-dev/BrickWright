@@ -1,12 +1,15 @@
 # Controls
 
-The Controls menu lists every key and mouse control of the view, with what each does. Open it with the Controls button at the top of the panel. The keys named here are the usual ones.
+The Controls menu lists every key and mouse control of the view, with what each does. Open it with the Controls button at the top of the panel. The keys named here are the ones set now.
 
 ## Changing a key
 
 - Click a control's key, then press the key you want in its place.
+
 - Escape leaves it as it was.
+
 - If another control has that key already, the two swap keys.
+
 - **Usual keys**, at the foot of the list, puts every control back to the key it had at first.
 
 Changed keys are kept for next time. While the menu is open the keys do nothing in the view, since the next key pressed may be a control's new key. The menu closes with its X or with Escape.
@@ -19,27 +22,27 @@ The camera flies as it does in the game, 80 microbricks a second. It eases to it
 
 ### Fly forward
 
-Flies the camera the way it looks while the key is held (W), so looking at something and holding the key goes to it.
+Flies the camera the way it looks while the key is held ({key:forward}), so looking at something and holding the key goes to it.
 
 ### Fly back
 
-Flies the camera backwards, away from what it looks at, while the key is held (S).
+Flies the camera backwards, away from what it looks at, while the key is held ({key:back}).
 
 ### Fly left
 
-Moves the camera to its left while the key is held (A).
+Moves the camera to its left while the key is held ({key:left}).
 
 ### Fly right
 
-Moves the camera to its right while the key is held (D).
+Moves the camera to its right while the key is held ({key:right}).
 
 ### Fly up
 
-Raises the camera while the key is held (E).
+Raises the camera while the key is held ({key:up}).
 
 ### Fly down
 
-Lowers the camera while the key is held (Q).
+Lowers the camera while the key is held ({key:down}).
 
 ### Fly faster
 
@@ -75,23 +78,27 @@ Hold Shift while dragging a form to move it up and down on its grid instead, by 
 
 ### Show the arrows
 
-While the key is held (M), three arrows show: red, green and blue for x, y and z.
+While the key is held ({key:arrows}), three arrows show: red, green and blue for x, y and z.
 
-- **Within a grid:** they stand on the selected form, along its grid's axes. Drag one to move the selected forms along that axis by whole microbricks.
-- **For whole grids:** they stand on the selected grid, along the world's axes. Drag one to move the grid, and every form on it, along that axis. A level grid moves by whole microbricks and a turned grid by any distance.
+- **Within a grid:** They stand on the selected form, along its grid's axes. Drag one to move the selected forms along that axis by whole microbricks.
+
+- **For whole grids:** They stand on the selected grid, along the world's axes. Drag one to move the grid, and every form on it, along that axis. A level grid moves by whole microbricks and a turned grid by any distance.
 
 ### Turn
 
-What the turning key (R) does depends on Work on.
+What the turning key ({key:rings}) does depends on Work on.
 
-- **Within a grid, tap:** turns the selected form a quarter turn on its grid, clockwise seen from above. With Shift, anticlockwise.
-- **Within a grid, hold:** shows a box round the form, with a face for each of the six ways its top can face. Point at a face and let go, and the form is turned so that its top faces that way. This is how a circle is stood upright or an arch laid on its back.
-- **For whole grids, tap:** does nothing.
-- **For whole grids, hold:** shows the gyroscope, three rings round the selected grid, red, green and blue for x, y and z. Drag one to turn the grid, and every form on it, about that axis by any angle. The grid turns about the middle of what is on it.
+- **Within a grid, tap:** Turns the selected form a quarter turn on its grid, clockwise seen from above. With Shift, anticlockwise.
+
+- **Within a grid, hold:** Shows a box round the form, with a face for each of the six ways its top can face. Point at a face and let go, and the form is turned so that its top faces that way. This is how a circle is stood upright or an arch laid on its back.
+
+- **For whole grids, tap:** Does nothing.
+
+- **For whole grids, hold:** Shows the gyroscope, three rings round the selected grid, red, green and blue for x, y and z. Drag one to turn the grid, and every form on it, about that axis by any angle. The grid turns about the middle of what is on it.
 
 ### Flip
 
-While the key is held (F), the buttons X, Y and Z show where the pointer is: the axes of the selected forms' grids. A click on one flips every selected form along that axis, each into its mirror image about the middle of its box, so an arch flipped along Z stands on its crown. A second click flips them back, and one undo takes back each click.
+While the key is held ({key:flip}), the buttons X, Y and Z show where the pointer is: the axes of the selected forms' grids. A click on one flips every selected form along that axis, each into its mirror image about the middle of its box, so an arch flipped along Z stands on its crown. A second click flips them back, and one undo takes back each click.
 
 Letting go of the key hides the buttons. Let go with the pointer over one and that flips along it too, unless a click already flipped during that hold. The console's /flip does the same.
 
@@ -108,9 +115,13 @@ A whole drag is one step of undo. A dot behind the form is hidden and cannot be 
 Shift and a blue dot resize the form without stretching it, evenly about its middle.
 
 - **A cube** grows along all three axes.
+
 - **A sphere** is first made as large every way as the dot's own size, so that it is round, and then grows.
+
 - **A circle or an arch** grows in its own plane, and its thickness and depth stay as they are.
+
 - **A stretched circle** becomes a circle again, of its longest side.
+
 - **A pyramid, a cone, a torus or a revolve** grows in proportion, so it keeps its shape.
 
 Shift is read all through the drag, so it can be pressed or let go part-way.
@@ -119,11 +130,11 @@ Shift is read all through the drag, so it can be pressed or let go part-way.
 
 ### Undo
 
-Takes back the last change to the forms and grids (Ctrl+Z). A whole drag is one step.
+Takes back the last change to the forms and grids ({key:undo}). A whole drag is one step.
 
 ### Redo
 
-Makes again the change the last undo took back (Ctrl+Y).
+Makes again the change the last undo took back ({key:redo}).
 
 ### Remove the forms
 
@@ -131,15 +142,16 @@ Removes every selected form (Delete). A grid left with no form goes with it.
 
 ### Copy
 
-Copies the selected forms (Ctrl+C), to paste in the editor. Where whole grids are worked on, each selected grid is copied whole.
+Copies the selected forms ({key:copy}), to paste in the editor. Where whole grids are worked on, each selected grid is copied whole.
 
 The forms are put on the clipboard as a prefab as well, to paste in Brickadia with Ctrl+V. The prefab holds the editor's own record of the forms, so it can be opened here again as forms. While a box of the panel or the console is being typed in, Ctrl+C and Ctrl+V are that box's, for its words.
 
 ### Paste
 
-Adds what was copied beside where it was copied from, and selects it (Ctrl+V).
+Adds what was copied beside where it was copied from, and selects it ({key:paste}).
 
 - Forms go on the grid they came from.
+
 - A whole grid becomes a new grid, with everything that was on it.
 
 If a prefab (.brz) or a world (.brdb) was copied in Explorer, that file is opened instead.
@@ -148,10 +160,12 @@ If a prefab (.brz) or a world (.brdb) was copied in Explorer, that file is opene
 
 ### Open or close the console
 
-Opens a console at the top left of the view, to type commands in, and closes it again. The usual key is the one under Escape. Every command begins with a slash, and Enter carries it out.
+Opens a console at the top left of the view, to type commands in, and closes it again. Its key is {key:console}, at first the one under Escape. Every command begins with a slash, and Enter carries it out.
 
 - **/flip x** flips the selected form along that axis of its grid: x, y or z.
+
 - **/grid** hides or shows the grid on the ground, and **/grid 2** shows it with cells 2 microbricks across.
+
 - **/help** lists every command.
 
 The up arrow brings back the command entered before. Escape, or a click outside the console, closes it too.

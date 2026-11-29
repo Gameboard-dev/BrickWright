@@ -4,10 +4,14 @@ Box Cut cuts a part out of the selected form: the lower half of a sphere, to lea
 
 ## Cutting a part
 
-- **Turn it on:** select a form and press Box Cut at the top right of the view.
-- **Put a plane:** move the pointer over the form. A line round its surface shows where the plane goes: red for X, green for Y and blue for Z. Click to keep it there.
-- **Cut a part:** the planes kept so far split the form into parts, two after one plane, four after two and eight after three. Move over the part to cut out, which darkens, and click. That ends the tool.
-- **Pass over a step:** a right click passes over the plane or the cut and goes on to the next axis. Passing over the cut keeps the plane, and the next plane splits the form further.
+- **Turn it on:** Select a form and press Box Cut at the top right of the view.
+
+- **Put a plane:** Move the pointer over the form. A line round its surface shows where the plane goes: red for X, green for Y and blue for Z. Click to keep it there.
+
+- **Cut a part:** The planes kept so far split the form into parts, two after one plane, four after two and eight after three. Move over the part to cut out, which darkens, and click. That ends the tool.
+
+- **Pass over a step:** A right click passes over the plane or the cut and goes on to the next axis. Passing over the cut keeps the plane, and the next plane splits the form further.
+
 - **Leave:** Esc, or a click on another form or on the ground, leaves the tool with nothing cut. The click then selects that form, or nothing, as any click does.
 
 A right drag still turns the camera while the tool is on.
@@ -16,8 +20,9 @@ A right drag still turns the camera while the tool is on.
 
 A plane snaps to the middle of the form at first. Rows of black lines show every other place it can go as it snaps now.
 
-- **Wheel forward:** snaps more finely, to quarters, then eighths, and on down to whole microbricks.
-- **Wheel back:** snaps more coarsely again.
+- **Wheel forward:** Snaps more finely, to quarters, then eighths, and on down to whole microbricks.
+
+- **Wheel back:** Snaps more coarsely again.
 
 Wherever it snaps, the plane is put on the nearest whole microbrick, where the cut's edge will be.
 

@@ -12,8 +12,9 @@ A pyramid has a blue dot on each side of its base and one on its apex. Each dot 
 
 The shape of the base.
 
-- **Square:** a rectangle, built exactly of the game's corner bricks.
-- **Triangle:** three equal sides, one of them along x. Its faces lean at angles no brick has, so each face is flat and lies on a grid of its own. Its height is the nearest to Height that a whole number of microbricks up the slope gives.
+- **Square:** A rectangle, built exactly of the game's corner bricks.
+
+- **Triangle:** Three equal sides, one of them along x. Its faces lean at angles no brick has, so each face is flat and lies on a grid of its own. Its height is the nearest to Height that a whole number of microbricks up the slope gives.
 
 ## Size along X
 
@@ -37,6 +38,6 @@ Leaves only the pyramid's surface, open underneath.
 
 On a square, the wall is one step of the slope thick. The number of steps divides half of each base size and the height, and it is the largest such number up to 16. More steps make a thinner wall of smaller bricks. Sizes that share no such number are moved to the nearest sizes that do.
 
-**Example:** sizes of 24, 24 and 16 give 4 steps, and a wall 3 microbricks wide at the foot.
+**Example:** Sizes of 24, 24 and 16 give 4 steps, and a wall 3 microbricks wide at the foot.
 
 On a triangle, the faces are a shell either way. Without Hollow, a floor a microbrick thick closes it underneath, and Hollow leaves the floor out.

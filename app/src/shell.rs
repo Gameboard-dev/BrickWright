@@ -13,7 +13,7 @@ use crate::stage::Stage;
 use crate::thumbs::Thumbs;
 use crate::viewport::Viewport;
 use brickwright_render::glam::{Quat, Vec3};
-use brickwright_render::{wgpu, Drawn, Gpu, Renderer};
+use brickwright_render::{Drawn, Gpu, Renderer, wgpu};
 use std::time::Duration;
 
 pub struct Shell {
@@ -330,6 +330,9 @@ impl Shell {
         let (counts, frame_ms) = (stage.counts(), self.shown_ms.0);
         let mut flying = false;
         let mut output = self.context.run_ui(input, |ui| {
+            // Before anything is drawn, so the words drawn name the keys
+            // as they are now.
+            controls.publish(ui.ctx());
             egui::Panel::left("panel").resizable(false).default_size(300.0).show(ui, |ui| {
                 egui::ScrollArea::vertical()
                     .show(ui, |ui| shown.show(ui, editor, counts, frame_ms));

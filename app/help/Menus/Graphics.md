@@ -27,7 +27,9 @@ Draws a frame only when the screen shows one, which saves power and stops tearin
 The button at the foot of the menu sets each setting to what suits this computer:
 
 - **On a graphics card of its own:** 8 samples, or the most the card offers below that.
+
 - **On graphics built into the processor:** 4 samples, or the most offered below that.
-- **Drawing on the processor:** no smoothing, so that drawing keeps up.
+
+- **Drawing on the processor:** No smoothing, so that drawing keeps up.
 
 In every case the view is drawn at full size, frames wait for the screen, and shadows are on wherever they come out right.
