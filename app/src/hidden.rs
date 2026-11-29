@@ -27,8 +27,8 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
     }
     shell.panel.rulers = options.shows("rulers");
     // Held keys: the arrows, the rings or box of faces, and the axes to
-    // flip along, which the fit key shows held.
-    let keys = [("arrows", Action::Arrows), ("rings", Action::Rings), ("flip", Action::Fit)];
+    // flip along, which the flip key shows held.
+    let keys = [("arrows", Action::Arrows), ("rings", Action::Rings), ("flip", Action::Flip)];
     for (what, action) in keys {
         if options.shows(what) {
             shell.held.push(shell.controls.bind(action).key);

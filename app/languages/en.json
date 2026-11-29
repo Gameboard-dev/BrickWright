@@ -23,7 +23,7 @@
     },
     "circle": {
       "name": "Circle",
-      "help": "A flat band round a circle, lying on the ground: a ring. A band thick enough to reach the centre is a disc. Drag the dots on its sides to stretch it into an oval, an ellipse, and turn it to stand it upright. With Depthwise Cross-Section set to Round Tube it is a torus. The grid list names it by what it is now.",
+      "help": "A flat band round a circle, lying on the ground: a ring. It changes as it is shaped:\n- **Disc:** a band thick enough to reach the centre.\n- **Ellipse:** drag the dots on its sides to stretch it into an oval.\n- **Torus:** set Cross-Section to Round Tube.\n\nTurn it to stand it upright. The grid list names it by what it is now.",
       "settings": {
         "radius": {
           "label": "Radius",
@@ -33,7 +33,7 @@
         "thickness": {
           "label": "Thickness",
           "unit": "microbricks",
-          "help": "How wide the band is in the circle's plane. Half of it lies inside the circle, rounded down, and the rest outside. Where it reaches the centre the hole closes and the circle is a disc. It does not change when the circle is stretched or resized. A round tube is 3 microbricks thick at the least."
+          "help": "How wide the band is in the circle's plane. Half of it lies inside the circle, rounded down, and the rest outside.\n- Where it reaches the centre, the hole closes and the circle is a disc.\n- It does not change when the circle is stretched or resized.\n- A round tube is 3 microbricks thick at the least."
         },
         "depth": {
           "label": "Depth",
@@ -43,13 +43,13 @@
         "wide": {
           "label": "X",
           "unit": "microbricks",
-          "help": "How far the circle reaches from its middle along x, to the middle of its band, while it is stretched into an oval. Made the same as along y, the circle is round again, and Radius is shown in place of X and Y. In the editor it is set by dragging the dots on the circle's x sides.",
+          "help": "How far the circle reaches from its middle along x, to the middle of its band, while it is stretched into an oval.\n\nMade the same as along y, the circle is round again, and Radius is shown in place of X and Y.\n\n**In the view:** drag the dots on the circle's x sides.",
           "limit": "A circle reaches at least one microbrick each way along x."
         },
         "long": {
           "label": "Y",
           "unit": "microbricks",
-          "help": "How far the circle reaches from its middle along y, to the middle of its band, while it is stretched into an oval. Made the same as along x, the circle is round again, and Radius is shown in place of X and Y. In the editor it is set by dragging the dots on the circle's y sides.",
+          "help": "How far the circle reaches from its middle along y, to the middle of its band, while it is stretched into an oval.\n\nMade the same as along x, the circle is round again, and Radius is shown in place of X and Y.\n\n**In the view:** drag the dots on the circle's y sides.",
           "limit": "A circle reaches at least one microbrick each way along y."
         }
       }
@@ -65,16 +65,20 @@
     "torus": {
       "name": "Torus",
       "like": "circle",
-      "help": "A ring whose band is a round tube: a circle that starts with Depthwise Cross-Section set to Round Tube. It has the circle's settings and its dots. Across the tube its section is an octagon, and from above it is as round as a circle. Drag the dots on its sides to stretch it into an oval; the tube stays as thick where it crosses each axis. Turn it to stand it upright."
+      "help": "A ring whose band is a round tube: a circle that starts with Cross-Section set to Round Tube. It has the circle's settings and its dots.\n\nAcross the tube its section is an octagon, and from above it is as round as a circle.\n\nDrag the dots on its sides to stretch it into an oval: the tube stays as thick where it crosses each axis. Turn it to stand it upright."
     },
     "arch": {
       "name": "Arch",
-      "help": "A band over an opening, standing upright with its span along x: a doorway, a window head or a bridge. Filled, it is a solid of the same outline. Turn it to face another way.",
+      "help": "A band over an opening, standing upright with its span along x: a doorway, a window head or a bridge.\n\nFilled, it is a solid of the same outline. Turn it to face another way.",
       "settings": {
         "kind": {
           "label": "Kind",
           "unit": "",
-          "help": "The curve of the opening's head. Curved is one curve from foot to foot, as full at the shoulders as Fullness says: a parabola, a round arch, or fuller still. Pointed is two arcs that meet at a point."
+          "help": "The curve of the opening's head.\n- **Curved:** one curve from foot to foot, as full at the shoulders as Fullness says: a parabola, a round arch, or fuller still.\n- **Pointed:** two arcs that meet at a point.",
+          "choices": {
+            "curved": "Curved",
+            "pointed": "Pointed"
+          }
         },
         "span": {
           "label": "Span",
@@ -90,7 +94,7 @@
         "legs": {
           "label": "Legs",
           "unit": "microbricks",
-          "help": "How long the straight legs under the arch are. At 0 the arch's curve begins at the ground. The Rise is measured from the top of the legs. A dot under each leg sets this too: either one changes both legs, and dragging it down makes them longer. A new arch is set down a little above the ground, so that the ground does not hide these dots."
+          "help": "How long the straight legs under the arch are. At 0 the arch's curve begins at the ground. The Rise is measured from the top of the legs.\n\n**In the view:** a dot under each leg sets this too. Either one changes both legs, and dragging it down makes them longer. A new arch is set down a little above the ground, so that the ground does not hide these dots."
         },
         "thickness": {
           "label": "Thickness",
@@ -116,7 +120,7 @@
     },
     "spline": {
       "name": "Spline",
-      "help": "A flat band along a smooth curve drawn towards control points, lying on the ground: a winding wall or a path. Turn it to stand it upright.\n\n**Control points.** Each has a blue dot, joined to the next by a thin line. The curve does not pass through the dots but for the two ends: it touches the middle of each line and bends inside each dot. Drag a dot to move its point; nothing else moves. Points sets how many there are.\n\n**Pull.** Taking hold of a dot chooses its point, and a double arrow over it shows its pull:\n- turn the wheel away from you to draw the curve closer to the point, into a sharper bend;\n- turn it towards you for a wider, gentler one.\nWhile a point is chosen the wheel does not zoom the view; click anywhere else to let the point go. A point whose pull is turned right down is passed by.\n\n**Size.** Two orange dots set sizes of the whole band: the one above its middle its Depth, and the one at its side its Thickness.\n\nA place where the curve would come back too close beside itself to be built smoothly is passed over. As a closed loop the curve comes back round; filled as well, it is the shape the loop goes round.",
+      "help": "A flat band along a smooth curve drawn towards control points, lying on the ground: a winding wall or a path. Turn it to stand it upright.\n\n## Control points\nEach has a blue dot, joined to the next by a thin line. The curve passes through the dots at its two ends only: elsewhere it touches the middle of each line and bends inside each dot. Drag a dot to move its point; nothing else moves. Points sets how many there are.\n\n## Pull\nTaking hold of a dot chooses its point, and a double arrow over it shows its pull.\n- Turn the wheel **away** from you to draw the curve closer to the point, into a sharper bend.\n- Turn it **towards** you for a wider, gentler one.\n\nWhile a point is chosen the wheel does not zoom the view. Click anywhere else to let the point go. A point whose pull is turned right down is passed by.\n\n## Size\nTwo orange dots set sizes of the whole band:\n- **Depth:** the dot above its middle.\n- **Thickness:** the dot at its side.\n\n## Loops\nAs a closed loop the curve comes back round. Filled as well, it is the shape the loop goes round.\n\nA place where the curve would come back too close beside itself to be built smoothly is passed over.",
       "settings": {
         "thickness": {
           "label": "Thickness",
@@ -141,7 +145,7 @@
         "points": {
           "label": "Points",
           "unit": "",
-          "help": "How many control points the curve has, from 2 to 64. The spline has as many as this says: none is added or moved by dragging. With one more, the new point is put half way along the longest line between two control points, and with fewer the last are let go.",
+          "help": "How many control points the curve has, from 2 to 64. The spline has as many as this says: none is added or moved by dragging.\n- **One more:** the new point is put half way along the longest line between two control points.\n- **Fewer:** the last are let go.",
           "limit": "A closed curve has 3 points at least: with 2, a third is added."
         },
         "x_1": {
@@ -1108,7 +1112,7 @@
     },
     "bezier": {
       "name": "Bézier Path",
-      "help": "A flat band along a curve through anchors, each with two handles, as a drawing program's path has. Turn it to stand it upright.\n\n**Anchors.** Each has a blue dot on the curve: drag it to move the anchor, and its handles come with it. Anchors sets how many there are.\n\n**Handles.** Taking hold of an anchor's dot chooses it, and its two handles show, each a dot joined to the anchor by a thin line. Drag a handle's dot to set how the curve arrives at the anchor or leaves it. Click anything else and they are put away again.\n- The curve heads for the handle, and the farther the handle is from its anchor, the wider the bend.\n- Two handles in one line through their anchor make a smooth bend, and any other way a corner.\n\n**Size.** Two orange dots set sizes of the whole band: the one above its middle its Depth, and the one at its side its Thickness.\n\nAs a closed loop the curve comes back to its first anchor; filled as well, it is the shape the loop goes round.",
+      "help": "A flat band along a curve through anchors, each with two handles, as a drawing program's path has. Turn it to stand it upright.\n\n## Anchors\nEach anchor has a blue dot on the curve. Drag it to move the anchor, and its handles come with it. Anchors sets how many there are.\n\n## Handles\nTaking hold of an anchor's dot chooses it, and its two handles show, each a dot joined to the anchor by a thin line. Drag a handle's dot to set how the curve arrives at the anchor or leaves it. Click anything else and they are put away again.\n- The curve heads for the handle, and the farther the handle is from its anchor, the wider the bend.\n- Two handles in one line through their anchor make a smooth bend, and any other way a corner.\n\n## Size\nTwo orange dots set sizes of the whole band:\n- **Depth:** the dot above its middle.\n- **Thickness:** the dot at its side.\n\n## Loops\nAs a closed loop the curve comes back to its first anchor. Filled as well, it is the shape the loop goes round.",
       "settings": {
         "thickness": {
           "label": "Thickness",
@@ -1133,7 +1137,7 @@
         "points": {
           "label": "Anchors",
           "unit": "",
-          "help": "How many anchors the path has, from 2 to 32. With one more, the new anchor is put on the curve, half way along its longest stretch, and the curve stays where it was. With fewer, the last are let go."
+          "help": "How many anchors the path has, from 2 to 32.\n- **One more:** the new anchor is put on the curve, half way along its longest stretch, and the curve stays where it was.\n- **Fewer:** the last are let go."
         },
         "x_1": {
           "label": "Anchor 1 along X",
@@ -2099,7 +2103,7 @@
     },
     "revolve": {
       "name": "Revolve",
-      "help": "An outline turned round an upright axis: a bowl, a bell, a vase, a jet, or a vortex. Preset has outlines to start from.\n\n**Control points.** Four points each say how far the surface is from the axis and how high, and a smooth curve goes through them in turn. Each has a dot on the form: drag it out and in, and up and down. With *Shift* the whole revolve is resized: every point moves out from the axis and up from the ground in proportion, so the outline keeps its shape.\n\n**Hollow.** Hollow, it is a wall along the curve, as thick as Thickness; not hollow, it is all that lies between the curve and the axis.\n\nIt is built of flat facets with no steps.",
+      "help": "An outline turned round an upright axis: a bowl, a bell, a vase, a jet, or a vortex. It is built of flat facets with no steps. Preset has outlines to start from.\n\n## Control points\nFour points each say how far the surface is from the axis and how high, and a smooth curve goes through them in turn. Each has a dot on the form: drag it out and in, and up and down.\n\n**With Shift**, the whole revolve is resized: every point moves out from the axis and up from the ground in proportion, so the outline keeps its shape.\n\n## Hollow\n- **Hollow:** a wall along the curve, as thick as Thickness.\n- **Not hollow:** all that lies between the curve and the axis.",
       "settings": {
         "radius_1": {
           "label": "Radius 1",
@@ -2144,19 +2148,19 @@
         "hollow": {
           "label": "Hollow",
           "unit": "",
-          "help": "A wall along the curve, as thick as Thickness says and inside the curve: a bowl, a bell, a hat. Unticked, it is solid: all that lies between the curve and the axis."
+          "help": "Whether the revolve is a wall or solid.\n- **Ticked:** a wall along the curve, as thick as Thickness says and inside the curve: a bowl, a bell, a hat.\n- **Unticked:** solid, all that lies between the curve and the axis."
         },
         "thickness": {
           "label": "Thickness",
           "unit": "microbricks",
-          "help": "How thick a hollow one's wall is, measured inward from the curve: the curve is the wall's outer face. It is also how much of any revolve lies under the lowest part of a dip, such as the dip of a hat's brim.",
+          "help": "How thick a hollow one's wall is, measured inward from the curve: the curve is the wall's outer face.\n\nIt is also how much of any revolve lies under the lowest part of a dip, such as the dip of a hat's brim.",
           "limit": "Where the wall is steep it is built thicker than this if it must be: at least twice the gap between two of the rings it is cut by there, which is a few microbricks at the rim of a large revolve. A thinner steep wall cannot be built smooth."
         }
       }
     },
     "sphere": {
       "name": "Sphere",
-      "help": "A ball. With all three sizes alike it is a sphere, and sizes that differ make it longer one way than another. It is built of flat facets with no steps, can be hollow, and can be cut flat from any side: with its upper half cut off it is a dome.",
+      "help": "A ball. With all three sizes alike it is a sphere, and sizes that differ make it longer one way than another.\n\nIt is built of flat facets with no steps. It can be hollow, and it can be cut flat from any side: with its upper half cut off it is a dome.",
       "settings": {
         "width": {
           "label": "Size along X",
@@ -2184,14 +2188,14 @@
         "thickness": {
           "label": "Thickness",
           "unit": "microbricks",
-          "help": "How thick a hollow one's wall is, where it is narrowest. Where its sizes differ, the wall is thicker the same way the solid is longer. A thin wall on a large solid is built of many more, smaller bricks.",
+          "help": "How thick a hollow one's wall is, where it is narrowest. Where its sizes differ, the wall is thicker the same way the solid is longer.\n\nA thin wall on a large solid is built of many more, smaller bricks.",
           "limit": "The wall is a whole number of the layers the solid is cut into, at least 3 of them, with at least 3 left for the space inside. A thickness between two such is built as the nearer, and one thinner or thicker than those allow as the thinnest or thickest that can be."
         }
       }
     },
     "cone": {
       "name": "Cone",
-      "help": "A round base on the ground, narrowing to an apex. It is built as circles of lessening radius, one on another and all as high as each other, so its side is even steps. It can be hollow.",
+      "help": "A round base on the ground, narrowing to an apex. It can be hollow.\n\nIt is built as circles of lessening radius, one on another and all as high as each other, so its side is even steps.",
       "settings": {
         "width": {
           "label": "Size along X",
@@ -2224,7 +2228,11 @@
         "kind": {
           "label": "Base",
           "unit": "",
-          "help": "The shape of the base. Square is a rectangle, built exactly of the game's corner bricks. Triangle has three equal sides, one of them along x. Each of its faces is flat, on a grid of its own that lies in the face, so it is a shell and not solid, and its height is the nearest to the Height that a whole number of microbricks up the slope gives."
+          "help": "The shape of the base.\n- **Square:** a rectangle, built exactly of the game's corner bricks.\n- **Triangle:** three equal sides, one of them along x. Each of its faces is flat, on a grid of its own that lies in the face, so it is a shell and not solid. Its height is the nearest to the Height that a whole number of microbricks up the slope gives.",
+          "choices": {
+            "square": "Square",
+            "triangle": "Triangle"
+          }
         },
         "width": {
           "label": "Size along X",
@@ -2246,16 +2254,16 @@
         },
         "hollow": {
           "label": "Hollow",
-          "help": "Leaves only the pyramid's surface, open underneath. The wall is one step of the slope thick. The number of steps divides half of each base size and the height, and is the largest such number up to 16, so sizes of 24, 24 and 16 give 4 steps and a wall 3 microbricks wide at the foot. Sizes that share no such number are passed over for the nearest that do."
+          "help": "Leaves only the pyramid's surface, open underneath. The wall is one step of the slope thick.\n\nThe number of steps divides half of each base size and the height, and is the largest such number up to 16. Sizes that share no such number are passed over for the nearest that do.\n\n**Example:** sizes of 24, 24 and 16 give 4 steps and a wall 3 microbricks wide at the foot."
         }
       }
     }
   },
   "settings": {
     "profile": {
-      "label": "Depthwise Cross-Section",
+      "label": "Cross-Section",
       "unit": "",
-      "help": "The section across the band. A band is as wide as its Thickness and as deep as its Depth.\n- **None:** the section is that rectangle.\n- **Round Tube:** rounded with sloped bricks. The section is an octagon: an upright wall each side, a level top and foot, and a chamfer between. A circle is then a torus. The chamfer goes round every corner of an arch, a spline or a path, so their square corners are cut off by as much as the chamfer is deep, and a pointed arch's tip is a little blunter and lower.\n- **Stepped Bands:** the oval that fits in the rectangle, built of level bands a microbrick deep that step in towards the top and the foot. A microbrick is the least a brick can be deep, so a band 4 deep has one step each side, and a deeper band has more.\n\nChoosing Round Tube or Stepped Bands makes the band as deep as it is thick, so that its section is round; choosing None again puts its depth back to what the form starts as.",
+      "help": "The section across the band. A band is as wide as its Thickness and as deep as its Depth.\n- **None:** the section is that rectangle.\n- **Round Tube:** rounded with sloped bricks. The section is an octagon: an upright wall each side, a level top and foot, and a chamfer between. A circle is then a torus.\n- **Stepped Bands:** the oval that fits in the rectangle, built of level bands a microbrick deep that step in towards the top and the foot. A microbrick is the least a brick can be deep, so a band 4 deep has one step each side, and a deeper band has more.\n\n## Corners\nThe Round Tube's chamfer goes round every corner of an arch, a spline or a path, so their square corners are cut off by as much as the chamfer is deep. A pointed arch's tip is a little blunter and lower.\n\n## Depth\nChoosing Round Tube or Stepped Bands makes the band as deep as it is thick, so that its section is round. Choosing None again puts its depth back to what the form starts as.",
       "choices": {
         "none": "None",
         "tube": "Round Tube",
@@ -2282,13 +2290,13 @@
     }
   },
   "panel": {
-    "place": "Where the form stands on its grid, in whole microbricks along the grid's own x, y and z. You can also drag the form in the view: along the ground, or up and down with Shift held.",
+    "place": "Where the form stands on its grid, in whole microbricks along the grid's own x, y and z.\n\nYou can also drag the form in the view: along the ground, or up and down with **Shift** held.",
     "colour": "The colour of the form's bricks: red, green and blue. How far a form is seen through is set with its material.",
     "pick": "Click this, then click any form in the view, to give the selected form that form's colour.",
-    "fit": "Puts the camera back where it takes in the selected form, or its whole grid where whole grids are worked on. It looks down on it from its front right corner, along the diagonal at the same angle to x, y and z. With no form selected, it takes in everything.",
-    "rulers": "Shows the selected form's size in microbricks on the side of it you are looking at: one ruler across it, read from left to right, and one up it, read from the bottom. While it is on, double-click a brick to measure that brick alone; click the form to measure all of it again.",
-    "world": "Saves everything as a Brickadia world of that name, resting on the game's ground. The file also holds the editor's own record of the forms, which the game passes by: drop the world on this window, or copy it in Explorer and press Ctrl+V here, to open it again as forms.",
-    "counts": "How many bricks the forms make, how many of their faces can be seen and are drawn, and how long a frame takes while the view is moving.",
+    "fit": "Puts the camera back where it takes in the selected form, or its whole grid where whole grids are worked on. With no form selected, it takes in everything.\n\nIt looks down on it from its front right corner, along the diagonal at the same angle to x, y and z.",
+    "rulers": "Shows the selected form's size in microbricks on the side of it you are looking at:\n- one ruler across it, read from left to right;\n- one up it, read from the bottom.\n\nWhile it is on, **double-click** a brick to measure that brick alone. **Click** the form to measure all of it again.",
+    "world": "Saves everything as a Brickadia world of that name, resting on the game's ground.\n\n## Open it again\nThe file also holds the editor's own record of the forms, which the game passes by. To open the world again as forms, drop it on this window, or copy it in Explorer and press **Ctrl+V** here.",
+    "counts": "Shows three numbers:\n- how many bricks the forms make;\n- how many of their faces can be seen and are drawn;\n- how long a frame takes while the view is moving.",
     "select": "Selects this form, to change its settings and to show its dots. The Multi-select button selects several.",
     "remove": "Removes this form. A grid left with no form goes with it.",
     "to_brickadia": "The two ways to get the forms into the game: a prefab on the clipboard, or a world file.",
@@ -2302,15 +2310,15 @@
     "controls_usual_help": "Puts every control back to the key it had at first.",
     "new_grid": "On a new grid of its own, which can be moved and turned freely, apart from every other grid. Grids may overlap.",
     "this_grid": "On the selected form's grid, beside the forms already there. Forms on one grid move and turn together, and each keeps to the grid's lattice.",
-    "grid": "A grid holds one form or several. The forms on a grid keep to its lattice: whole microbricks, and quarter turns. The grid itself can stand anywhere, at any angle, and carries its forms with it.",
+    "grid": "A grid holds one form or several. The forms on a grid keep to its lattice: whole microbricks, and quarter turns.\n\nThe grid itself can stand anywhere, at any angle, and carries its forms with it.",
     "grid_level": "Level: this grid is the world's own. It is not turned and stands on whole microbricks, and its bricks are saved as ordinary bricks.",
     "grid_turned": "Its own: this grid is turned, or is off the world's whole microbricks, and goes to the game as a frozen grid of its own, at this place and angle.",
-    "tab": "One of the forms selected. Click it to show its settings. Its dots are shown with every other form's selected. A click on a form without Shift, or on nothing, selects that alone.",
-    "grid_turn": "The grid's turn, in degrees about x, y and z, each from -180 to 180: about x first, then y, then z, each about the world's axes. The grid turns about the middle of what is on it, which stays where it is. 0, 0, 0 is level.",
-    "grid_place": "Where the grid stands in the world, in microbricks. A level grid keeps to whole microbricks. A turned grid can stand anywhere: its x and y are the middle of what is on it, and its z is the height of its lowest point above the ground, so z 0 rests it on the ground. Hold the arrows key in the view to move it along one axis.",
+    "tab": "One of the forms selected. Click it to show its settings.\n\nIts dots are shown with every other form's selected. A click on a form without **Shift**, or on nothing, selects that alone.",
+    "grid_turn": "The grid's turn, in degrees about x, y and z, each from -180 to 180. 0, 0, 0 is level.\n- It turns about x first, then y, then z, each about the world's axes.\n- It turns about the middle of what is on it, which stays where it is.",
+    "grid_place": "Where the grid stands in the world, in microbricks.\n- **Level grid:** keeps to whole microbricks.\n- **Turned grid:** can stand anywhere. Its x and y are the middle of what is on it, and its z is the height of its lowest point above the ground, so z 0 rests it on the ground.\n\nHold the arrows key in the view to move it along one axis.",
     "own_grid": "Moves this form onto a new grid of its own, exactly where it stands, so that it can be moved and turned apart from the forms it shared a grid with.",
     "level": "Takes away the grid's turn, so that its forms lie along the world's grid again. The grid moves to the nearest whole microbrick.",
-    "add": "Click to add this form and select it: it goes where New forms go on says. Or drag it into the view and let go where it should stand. The list scrolls, and dragging its bottom right corner down shows more rows at once.",
+    "add": "**Click** to add this form and select it: it goes where New forms go on says. Or **drag** it into the view and let go where it should stand.\n\nThe list scrolls, and dragging its bottom right corner down shows more rows at once.",
     "search": "Type part of a form's name to list only the forms with that in their names.",
     "no_forms": "No form has that in its name.",
     "add_where": "Where a form you add is put: on the selected form's grid, or on a new grid of its own. With no form selected, a new form always gets a new grid.",
@@ -2319,17 +2327,17 @@
     "drag_upright": "Hold Shift to move it up and down instead.",
     "drag_level": "Let go of Shift to move it along the ground.",
     "pull_hint": "Turn the wheel to change this point's pull: away from you draws the curve closer to the point, towards you lets it pass wider. The view does not zoom while a point is chosen. Click anywhere else to let the point go.",
-    "work_on": "What the view's keys and the mouse act on. Within a grid: the selected form, which keeps to its grid's whole microbricks and quarter turns. Whole grids: the selected form's grid with everything on it, which can stand anywhere at any angle.",
-    "work_within": "Clicking a form selects it. Dragging moves it on its grid by whole microbricks. Holding the arrows key shows arrows along the grid's axes that move it the same way. A tap of the turning key is a quarter turn, and holding it shows the box whose faces stand the form another way. The blue dots resize it.",
-    "work_whole": "Clicking a form selects its whole grid. Dragging moves the grid, with everything on it, anywhere over the ground. Holding the arrows key shows arrows that move it along one axis of the world. Holding the turning key shows the rings, which turn it by any angle.",
+    "work_on": "What the view's keys and the mouse act on.\n- **Within a grid:** the selected form, which keeps to its grid's whole microbricks and quarter turns.\n- **Whole grids:** the selected form's grid with everything on it, which can stand anywhere at any angle.",
+    "work_within": "The keys and the mouse act on single forms.\n- **Click** a form to select it.\n- **Drag** it to move it on its grid by whole microbricks.\n- **Hold the arrows key** to show arrows along the grid's axes that move it the same way.\n- **Tap the turning key** for a quarter turn. **Hold** it to show the box whose faces stand the form another way.\n- **Drag the blue dots** to resize it.",
+    "work_whole": "The keys and the mouse act on whole grids.\n- **Click** a form to select its whole grid.\n- **Drag** it to move the grid, with everything on it, anywhere over the ground.\n- **Hold the arrows key** to show arrows that move it along one axis of the world.\n- **Hold the turning key** to show the rings, which turn it by any angle.",
     "fold": "Collapse all: folds every grid's list of forms away. Each grid's own arrow opens or folds its list alone.",
-    "material": "What the form's bricks are made of in the game, from the game's own list. Plastic is the usual one. Every other material has a slider of its own beneath, from 0 to 10, as in the game. The editor's view draws every material alike for now.",
+    "material": "What the form's bricks are made of in the game, from the game's own list. Plastic is the usual one.\n\nEvery other material has a slider of its own beneath, from 0 to 10, as in the game.\n\nThe editor's view draws every material alike for now.",
     "left_out": "{count} bricks of this file are kinds the editor has no shape for, and were left out. They are listed by the game's own name for them, with how many of each.",
     "left_apart": "{count} bricks stand on grids of their own in this file, such as a vehicle's or a part of a build at an angle. Those are not read yet, and were left out.",
-    "multi_select": "A tool for selecting several forms. Press it, then drag in the view to draw a rectangle: every form whose middle is in it is selected with those already selected, and the tool goes off. While it is on, a click on a form adds it to the selection or lets it go. Within a grid these are single forms, from any grids. For whole grids, a form stands for every form on its grid. Press it again to put it away.",
+    "multi_select": "A tool for selecting several forms. Press it to turn it on, and press it again to put it away.\n- **Drag** in the view to draw a rectangle. Every form whose middle is in it is added to those already selected, and the tool goes off.\n- **Click** a form while the tool is on to add it to the selection or let it go.\n\n**Within a grid** these are single forms, from any grids. **For whole grids**, a form stands for every form on its grid.",
     "working": "Not done: a file is still being opened or saved. Wait for its bar at the top right to finish, then try again.",
     "building": "Building the form",
-    "preset": "Outlines to start from. Choosing one moves the four control points to that outline and sets the Thickness that suits it, 4 for the vortex and 8 for the others, and changes nothing else: Hollow and the cuts stay. The form stays resting where it was: its foot does not move. The dots can then be dragged as before.",
+    "preset": "Outlines to start from. Choosing one moves the four control points to that outline and sets the Thickness that suits it: 4 for the vortex and 8 for the others.\n\nIt changes nothing else. Hollow and the cuts stay, and the form stays resting where it was: its foot does not move. The dots can then be dragged as before.",
     "preset_bell": "Bell",
     "preset_bowl": "Bowl",
     "preset_bulb": "Bulb",
@@ -2348,11 +2356,12 @@
     "slice_colour_0": "red",
     "slice_colour_1": "green",
     "slice_colour_2": "blue",
-    "graphics": "Opens the graphics settings: how smooth the edges are, how sharp the view is drawn, shadows, and whether frames wait for the screen. Only what this computer can do is offered.",
+    "graphics": "Opens the graphics settings:\n- how smooth the edges are;\n- how sharp the view is drawn;\n- shadows;\n- whether frames wait for the screen.\n\nOnly what this computer can do is offered.",
     "graphics_title": "Graphics",
     "graphics_how": "Only what this computer can do is offered. A change is seen at once and kept for next time.",
     "graphics_best": "Best for this computer",
-    "graphics_best_help": "Sets each setting to what suits this computer: on a graphics card, smooth edges, the view at full size and shadows; drawing on the processor, the view at full size with no smoothing, so that it keeps up."
+    "graphics_best_help": "Sets each setting to what suits this computer.\n- **On a graphics card of its own:** 8 samples, or the most the card offers, the view at full size, and shadows.\n- **On graphics built into the processor:** the same with up to 4 samples.\n- **Drawing on the processor:** the view at full size with no smoothing, so that it keeps up.",
+    "flip_title": "FLIP"
   },
   "controls": {
     "forward": {
@@ -2381,11 +2390,11 @@
     },
     "arrows": {
       "name": "Show the arrows",
-      "help": "While held, three arrows show: red, green and blue for x, y and z. Within a grid they stand on the selected form, along its grid's axes: drag one to move the selected forms along that axis by whole microbricks. For whole grids they stand on the selected grid, along the world's axes: drag one to move the grid, and every form on it, along that axis. A level grid moves by whole microbricks and a turned grid by any distance."
+      "help": "While held, three arrows show: red, green and blue for x, y and z.\n- **Within a grid:** they stand on the selected form, along its grid's axes. Drag one to move the selected forms along that axis by whole microbricks.\n- **For whole grids:** they stand on the selected grid, along the world's axes. Drag one to move the grid, and every form on it, along that axis. A level grid moves by whole microbricks and a turned grid by any distance."
     },
     "rings": {
       "name": "Turn",
-      "help": "What it does depends on Work on. Within a grid, a tap turns the selected form a quarter turn on its grid, clockwise seen from above; with Shift, anticlockwise. Held, it shows a box round the form: point at one of its faces and let go, and the form is turned so that its top faces that way. For whole grids, a tap does nothing, and held it shows the gyroscope, three rings round the selected grid, red, green and blue for x, y and z: drag one to turn the grid, and every form on it, about that axis by any angle."
+      "help": "What it does depends on Work on.\n\n## Within a grid\n- **Tap:** turns the selected form a quarter turn on its grid, clockwise seen from above. With **Shift**, anticlockwise.\n- **Hold:** shows a box round the form. Point at one of its faces and let go, and the form is turned so that its top faces that way.\n\n## For whole grids\n- **Tap:** does nothing.\n- **Hold:** shows the gyroscope, three rings round the selected grid, red, green and blue for x, y and z. Drag one to turn the grid, and every form on it, about that axis by any angle."
     },
     "undo": {
       "name": "Undo",
@@ -2401,15 +2410,15 @@
     },
     "copy": {
       "name": "Copy",
-      "help": "Copies the selected forms, to paste in the editor. Where whole grids are worked on, each selected grid is copied whole. They are put on the clipboard as a prefab as well, to paste in Brickadia with Ctrl+V. The prefab holds the editor's own record of the forms, so it is a save too."
+      "help": "Copies the selected forms, to paste in the editor. Where whole grids are worked on, each selected grid is copied whole.\n\nThey are put on the clipboard as a prefab as well, to paste in Brickadia with **Ctrl+V**. The prefab holds the editor's own record of the forms, so it is a save too."
     },
     "paste": {
       "name": "Paste",
-      "help": "Adds what was copied beside where it was copied from, and selects it. Forms go on the grid they came from. A whole grid becomes a new grid. If a prefab (.brz) or a world (.brdb) was copied in Explorer, that file is opened instead."
+      "help": "Adds what was copied beside where it was copied from, and selects it.\n- Forms go on the grid they came from.\n- A whole grid becomes a new grid.\n\nIf a prefab (.brz) or a world (.brdb) was copied in Explorer, that file is opened instead."
     },
-    "fit": {
-      "name": "Fit view and flip",
-      "help": "**Tap:** puts the camera back where it takes in the selected form, or its whole grid where whole grids are worked on. With no form selected, it takes in everything.\n\n**Hold:** shows the buttons X, Y and Z where the pointer is. A click on one flips the selected forms along that axis of their grid, each about the middle of its box. Letting go of the key hides them."
+    "flip": {
+      "name": "Flip",
+      "help": "While held, shows the buttons X, Y and Z where the pointer is. A click on one flips the selected forms along that axis of their grid, each about the middle of its box, and a second click flips them back. Letting go of the key hides the buttons. Reset Camera, at the top right of the view, puts the camera back."
     },
     "drag_form": {
       "name": "Move a form",
@@ -2454,16 +2463,16 @@
     "select_more": {
       "name": "Select more forms",
       "how": "The Multi-select button, then drag or click",
-      "help": "A tool for selecting several forms. Press it, then drag in the view to draw a rectangle: every form whose middle is in it is selected with those already selected, and the tool goes off. While it is on, a click on a form adds it to the selection or lets it go. Within a grid these are single forms, from any grids. For whole grids, a form stands for every form on its grid. Press it again to put it away."
+      "help": "A tool for selecting several forms. Press it to turn it on, and press it again to put it away.\n- **Drag** in the view to draw a rectangle. Every form whose middle is in it is added to those already selected, and the tool goes off.\n- **Click** a form while the tool is on to add it to the selection or let it go.\n\n**Within a grid** these are single forms, from any grids. **For whole grids**, a form stands for every form on its grid."
     },
     "console": {
       "name": "Open or close the console",
-      "help": "Opens a console at the top left of the view to type commands in, such as /flip x or /grid 2, and closes it again. /help lists the commands. The usual key is the one under Escape."
+      "help": "Opens a console at the top left of the view to type commands in, such as **/flip x** or **/grid 2**, and closes it again. **/help** lists the commands.\n\nThe usual key is the one under Escape."
     },
     "drag_dot_shift": {
       "name": "Resize a form evenly",
       "how": "Shift + drag a blue dot",
-      "help": "Resizes the form without stretching it. A cube grows along all three axes. A circle or an arch grows in its own plane, and its thickness and depth stay as they are. A stretched circle becomes a circle again, of its longest side."
+      "help": "Resizes the form without stretching it.\n- **A cube** grows along all three axes.\n- **A circle or an arch** grows in its own plane, and its thickness and depth stay as they are.\n- **A stretched circle** becomes a circle again, of its longest side."
     }
   },
   "console": {
@@ -2506,7 +2515,7 @@
     },
     "reflectivity": {
       "label": "Reflectivity",
-      "help": "How the metal reflects in the game. The scale runs the other way from what the name suggests, as the game's does: 0 is like a mirror and 10 does not reflect at all. The editor's view does not show it yet."
+      "help": "How the metal reflects in the game: 0 is like a mirror and 10 does not reflect at all.\n\nThe scale runs the other way from what the name suggests, as the game's does. The editor's view does not show it yet."
     },
     "opaqueness": {
       "label": "Opaqueness",
@@ -2529,7 +2538,7 @@
     },
     "shrink": {
       "name": "View size",
-      "help": "How large the view is drawn before it is stretched to the window. Smaller is coarser and quicker, which matters only where the processor draws, and even there saves little. The panel stays sharp.",
+      "help": "How large the view is drawn before it is stretched to the window. The panel stays sharp.\n\nSmaller is coarser and quicker, which matters only where the processor draws, and even there saves little.",
       "full": "Full"
     },
     "shadows": {

@@ -18,7 +18,7 @@ All sizes and places are in microbricks.
 | `--copy` | Puts the scene on the clipboard as a prefab, to paste in Brickadia with Ctrl+V. In the window, Ctrl+C does the same for what is selected. |
 | `--save-world <name>` | Saves the scene as a Brickadia world of that name. The editor's ground is the game's ground. The panel's Save as World button does the same. |
 | `--replace` | With `--save-world`: writes over a world of that name. |
-| `--claude` | Starts the MCP server, so that an AI model such as Claude can drive the editor: add and change forms, look at pictures of it, and close it. It listens on this computer only, at `http://127.0.0.1:<port>/mcp`. |
+| `--claude` | Starts the MCP server, so that an AI model such as Claude can drive the editor: add and change forms, look at pictures of it, and close it. It listens on this computer only, at `http://127.0.0.1:<port>/mcp`, and only if `BRICKWRIGHT_MCP_TOKEN` is set: every request must carry that secret (see [mcp.md](mcp.md)). Without `--claude` there is no server. |
 | `--port <n>` | The port `--claude` listens on. Default 7878. 0 takes any free port, and the port taken is printed. |
 | `--hidden` | Opens no window. Needs `--screenshot`, `--copy`, `--save-world` or `--claude` (or `--bench` in a build for development). |
 | `--screenshot <file>` | With `--hidden`: draws one frame and writes it as a PNG. |
@@ -36,18 +36,18 @@ A cube, a circle, a torus, an arch, a spline, a Bézier path, a pyramid, a cone,
 | `circle` | A ring of radius 17, 5 thick and 4 deep, lying flat. |
 | `circle:24x4x4` | A ring of that radius, thickness and depth. |
 | `circle:24x4x4x14x0` | The same stretched 14 further along x, and 0 along y: an oval. |
-| `circle:24x12x12x0x0:tube` | A torus: the last word is the depthwise cross-section of the band, `none`, `tube` (a round tube) or `bands` (stepped bands). |
+| `circle:24x12x12x0x0:tube` | A torus: the last word is the cross-section of the band, `none`, `tube` (a round tube) or `bands` (stepped bands). |
 | `torus` | A torus of radius 10 whose tube is 5 across. |
 | `torus:24x8x8x14x0` | A torus of that radius, thickness and depth, stretched 14 further along x. |
 | `arch` | A round arch 40 wide and 30 high: a half circle on legs 10 long. |
 | `arch:pointed:40x40x0x4x6` | An arch of that kind, span, rise, length of legs, thickness and depth. The kinds are `curved` and `pointed`. |
 | `arch:curved:40x20x10x4x6:1` | A half circle on legs 10 long, filled (`1`) or open (`0`). |
 | `arch:curved:40x30x0x4x6x0x80` | A curved arch with full shoulders: the last number is its fullness, from 0 (a parabola) through 50 (the round arch) to 100 (upright sides under a flatter head). The 0 before it is for not filled. |
-| `arch:curved:40x30x0x10x12x0x50:bands` | The same arch with a thicker band in stepped bands: the last word is the depthwise cross-section, `none`, `tube` or `bands`. |
+| `arch:curved:40x30x0x10x12x0x50:bands` | The same arch with a thicker band in stepped bands: the last word is the cross-section, `none`, `tube` or `bands`. |
 | `spline` | A band 8 thick and 1 deep, as a footpath is, along a curve drawn towards six control points, round two bends. |
-| `spline:4x4x1x1:none:3x-20x0x50x0x20x90x20x0x50` | Thickness, depth, closed (`1`) or open, filled or not, the depthwise cross-section (`none`, `tube` or `bands`), the number of points, then each point's x, y and pull (0 to 100, 50 for an even pull): here a filled loop by three points, the second pulling the curve close. |
+| `spline:4x4x1x1:none:3x-20x0x50x0x20x90x20x0x50` | Thickness, depth, closed (`1`) or open, filled or not, the cross-section (`none`, `tube` or `bands`), the number of points, then each point's x, y and pull (0 to 100, 50 for an even pull): here a filled loop by three points, the second pulling the curve close. |
 | `bezier` | A Bézier path 8 thick, through four anchors, round two bends. |
-| `bezier:6x2x0x0:none:2x-20x0x0x0x0x20x20x0x0x20x0x0` | Thickness, depth, closed or open, filled or not, the depthwise cross-section, the number of anchors, then for each anchor its x and y, where the handle the curve arrives by is from it (x, y), and where the handle it leaves by is. |
+| `bezier:6x2x0x0:none:2x-20x0x0x0x0x20x20x0x0x20x0x0` | Thickness, depth, closed or open, filled or not, the cross-section, the number of anchors, then for each anchor its x and y, where the handle the curve arrives by is from it (x, y), and where the handle it leaves by is. |
 | `pyramid` | A hollow pyramid 24 by 24 at its base and 20 high. |
 | `pyramid:square:25x17x12x0` | A solid pyramid of that base and height. The first setting is its kind, `square` or `triangle`. |
 | `pyramid:square:24x24x16x1` | A pyramid 24 by 24 and 16 high, hollow: the last number is 1 for hollow and 0 for solid. |
@@ -101,6 +101,7 @@ The console command `/set_preview` is in a build for development alone (see [edi
 
 | Variable | What it sets |
 |---|---|
+| `BRICKWRIGHT_MCP_TOKEN` | The secret every request to the MCP server must carry, as `Authorization: Bearer <secret>`: at least 32 characters with no spaces. `--claude` starts no server without it. See [mcp.md](mcp.md). |
 | `BRICKWRIGHT_WORLDS` | The folder worlds are saved in. Without it, worlds go in Brickadia's own folder, `%LOCALAPPDATA%\Brickadia\Saved\Worlds`, which is known only on Windows. On Linux and macOS, Save as World needs this variable. |
 | `LOCALAPPDATA` | On Windows, where the program's own folder is made: `%LOCALAPPDATA%\brickwright`. Brickadia's worlds folder is found from it too. |
 | `HOME` | On macOS, where the program's own folder is made: `~/Library/Application Support/brickwright`. On Linux, the same where `XDG_DATA_HOME` is not set: `~/.local/share/brickwright`. |
@@ -131,8 +132,7 @@ Some keys act differently by the panel's **Work on** choice. **Within a grid** w
 | Wheel | Moves nearer to what the pointer is on, or farther from it. |
 | W A S D, Q E | Fly: forward, left, back, right, down, up. Forward is the way the camera looks. |
 | Shift, with a fly key | Flies four times as fast. |
-| Tap F | Fit view: puts the camera back where it takes in the selected form, or its whole grid where whole grids are worked on. With no form selected, it takes in everything. |
-| Hold F, then click X, Y or Z | Flips the selected forms along that axis of their grid, each about the middle of its box; clicked again, it flips back. The buttons show where the pointer is, and go when F is let go. As `/flip x` in the console. |
+| Hold F, then click X, Y or Z, or let go of F over one | Flips the selected forms along that axis of their grid, each about the middle of its box; done again, it flips back. The buttons show where the pointer is as soon as F goes down, and go when F is let go. Letting go over a button flips along it, unless a click already flipped during that hold. As `/flip x` in the console. The Reset Camera button puts the camera back. |
 | ` (the key under Escape) | Opens the console at the top left of the view, and closes it. Commands are typed in it: `/flip x`, `/grid 2`, `/help` for the list. |
 | Ctrl+Z, Ctrl+Y | Undo and redo. |
 | Delete | Removes every selected form. |

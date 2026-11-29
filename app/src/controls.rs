@@ -33,7 +33,7 @@ pub enum Action {
     Remove,
     Copy,
     Paste,
-    Fit,
+    Flip,
     Console,
 }
 
@@ -82,7 +82,7 @@ const ROWS: [Row; 15] = [
     row(Action::Remove, "remove", false, plain(Key::Delete)),
     row(Action::Copy, "copy", false, ctrl(Key::C)),
     row(Action::Paste, "paste", false, ctrl(Key::V)),
-    row(Action::Fit, "fit", false, plain(Key::F)),
+    row(Action::Flip, "flip", true, plain(Key::F)),
     row(Action::Console, "console", false, plain(Key::Backtick)),
 ];
 
@@ -366,9 +366,9 @@ mod tests {
         let mut controls = Controls::default();
         controls.set(at(Action::Forward), plain(Key::ArrowUp));
         assert_eq!(controls.bind(Action::Forward), plain(Key::ArrowUp));
-        // Fit view takes the gyroscope's key: the gyroscope takes Fit's.
-        controls.set(at(Action::Fit), plain(Key::R));
-        assert_eq!(controls.bind(Action::Fit), plain(Key::R));
+        // Flip takes the gyroscope's key: the gyroscope takes Flip's.
+        controls.set(at(Action::Flip), plain(Key::R));
+        assert_eq!(controls.bind(Action::Flip), plain(Key::R));
         assert_eq!(controls.bind(Action::Rings), plain(Key::F));
         // A held control is a key alone, whatever was held when it was set.
         controls.set(at(Action::Up), Bind { key: Key::Space, ctrl: true, shift: true });
@@ -387,19 +387,19 @@ mod tests {
         assert_eq!(read_back.binds, changed.binds);
         // A file may name only some controls.
         let mut some = Controls::default();
-        some.take(r#"{"fit": "Home"}"#).unwrap();
-        assert_eq!(some.bind(Action::Fit), plain(Key::Home));
+        some.take(r#"{"flip": "Home"}"#).unwrap();
+        assert_eq!(some.bind(Action::Flip), plain(Key::Home));
         assert_eq!(some.bind(Action::Forward), plain(Key::W));
 
         let wrong = [
             "",
             "[]",
             r#"{"run": "calc.exe"}"#,
-            r#"{"fit": 7}"#,
-            r#"{"fit": "Escape"}"#,
-            r#"{"fit": "C:\\Windows"}"#,
+            r#"{"flip": 7}"#,
+            r#"{"flip": "Escape"}"#,
+            r#"{"flip": "C:\\Windows"}"#,
             r#"{"forward": "Ctrl+W"}"#,
-            r#"{"fit": "W"}"#,
+            r#"{"flip": "W"}"#,
         ];
         for text in wrong {
             let mut controls = Controls::default();

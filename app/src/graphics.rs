@@ -189,7 +189,7 @@ mod tests {
     use super::*;
 
     fn card() -> Allowed {
-        Allowed { samples: vec![1, 2, 4], shadows: true, software: false }
+        Allowed { samples: vec![1, 2, 4], shadows: true, software: false, discrete: false }
     }
 
     /// A file is read as input from outside: what is known and of its kind

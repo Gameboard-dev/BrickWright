@@ -47,40 +47,57 @@ impl Tip for egui::Response {
 /// https://spec.commonmark.org/
 pub fn written(ui: &mut egui::Ui, words: &str) {
     ui.set_max_width(TIP_WIDTH);
+    write(ui, words, false);
+}
+
+/// Words written as [`written`] reads them, in the small grey of a menu
+/// row's help (see [`setting`]).
+pub fn written_small(ui: &mut egui::Ui, words: &str) {
+    write(ui, words, true);
+}
+
+fn write(ui: &mut egui::Ui, words: &str, small: bool) {
     ui.spacing_mut().item_spacing.y = 2.0;
+    let gap = if small { TIP_GAP / 2.0 } else { TIP_GAP };
+    // Headings a step and two steps larger than the words under them.
+    let size = |step: f32| if small { SMALL + step } else { 12.0 + 1.5 * step };
     for (at, block) in words.split("\n\n").map(str::trim).enumerate() {
         if at > 0 {
-            ui.add_space(TIP_GAP);
+            ui.add_space(gap);
         }
         for line in block.lines().map(str::trim) {
             if let Some(heading) = line.strip_prefix("## ") {
-                ui.label(RichText::new(heading).strong().size(13.5));
+                ui.label(RichText::new(heading).strong().size(size(1.0)));
                 continue;
             }
             if let Some(heading) = line.strip_prefix("# ") {
-                ui.label(RichText::new(heading).strong().size(15.0));
+                ui.label(RichText::new(heading).strong().size(size(2.0)));
                 continue;
             }
             match line.strip_prefix("- ") {
                 Some(point) => {
                     ui.horizontal_top(|ui| {
-                        ui.label("•");
-                        ui.add(egui::Label::new(styled(ui, point)).wrap());
+                        ui.label(styled(ui, "•", small));
+                        ui.add(egui::Label::new(styled(ui, point, small)).wrap());
                     });
                 }
                 None => {
-                    ui.add(egui::Label::new(styled(ui, line)).wrap());
+                    ui.add(egui::Label::new(styled(ui, line, small)).wrap());
                 }
             }
         }
     }
 }
 
-/// A line's words, strong between `**` and slanted between `*`.
-fn styled(ui: &egui::Ui, line: &str) -> egui::text::LayoutJob {
+/// A line's words, strong between `**` and slanted between `*`, and small
+/// and grey as [`small`] is, if asked.
+fn styled(ui: &egui::Ui, line: &str, small: bool) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     for (words, strong, slanted) in spans(line) {
         let mut part = RichText::new(words);
+        if small {
+            part = part.size(SMALL).color(Color32::from_gray(190));
+        }
         if strong {
             part = part.strong();
         }
@@ -324,22 +341,34 @@ fn hinted(
     dark(ctx, egui::Id::unique(("hint", pivot)), pivot, corner, false, body);
 }
 
-/// The three axes as buttons, X, Y and Z, on the dark rounded ground the
-/// hints have, its middle at `at`: a choice of axis, made while a key is
-/// held. Returns the axis clicked, if one was.
-pub fn axes(ctx: &egui::Context, at: egui::Pos2) -> Option<usize> {
-    let mut clicked = None;
+/// The three axes as buttons, X, Y and Z, under a white `title`, on the
+/// dark rounded ground the hints have, its middle at `at`: a choice of
+/// axis, made while a key is held. Returns the axis clicked, if one was,
+/// and the axis the pointer is over, if any, for letting go of the key
+/// over a button to choose it.
+pub fn axes(ctx: &egui::Context, at: egui::Pos2, title: &str) -> (Option<usize>, Option<usize>) {
+    let (mut clicked, mut over) = (None, None);
     dark(ctx, egui::Id::unique("axes"), egui::Align2::CENTER_CENTER, at, true, |ui| {
+        // As wide as the row of three, so that the title stands centred
+        // over it.
+        ui.set_width(3.0 * TOOL[1] + 2.0 * ui.spacing().item_spacing.x);
+        ui.vertical_centered(|ui| {
+            ui.label(RichText::new(title).strong().color(Color32::WHITE));
+        });
         ui.horizontal(|ui| {
             for (axis, name) in ["X", "Y", "Z"].into_iter().enumerate() {
                 let grey = Color32::from_gray(80);
-                if button(ui, name, (grey, Color32::WHITE), [TOOL[1], TOOL[1]], 4).clicked() {
+                let pressed = button(ui, name, (grey, Color32::WHITE), [TOOL[1], TOOL[1]], 4);
+                if pressed.clicked() {
                     clicked = Some(axis);
+                }
+                if pressed.hovered() {
+                    over = Some(axis);
                 }
             }
         });
     });
-    clicked
+    (clicked, over)
 }
 
 /// Black that the view shows a little through, with rounded corners, over
@@ -382,7 +411,7 @@ pub fn setting<T>(
         ui.vertical(|ui| {
             ui.set_width(ui.available_width() - 150.0);
             ui.label(RichText::new(name).size(15.0).strong());
-            ui.label(small(help));
+            written_small(ui, help);
         });
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_space(14.0);

@@ -49,4 +49,4 @@ Every launch argument, environment variable, mouse action and key is in [docs/us
 
 ## Contributing and licence
 
-How to report a bug or a security problem, and the rules a change keeps, are in [CONTRIBUTING.md](CONTRIBUTING.md). Brickwright is under the MIT licence, in [LICENSE](LICENSE).
+How to report a bug, and the rules a change keeps, are in [CONTRIBUTING.md](CONTRIBUTING.md); security problems are reported as [SECURITY.md](SECURITY.md) says. Brickwright is under the MIT licence, in [LICENSE](LICENSE).

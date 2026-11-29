@@ -42,3 +42,11 @@ debug-assertions = true
 # editor still draws at a usable rate.
 [profile.dev.package."*"]
 opt-level = 2
+
+# brdb 1.0.5 asks for rusqlite 0.40, whose SQLite has RUSTSEC-2026-0459
+# (CVE-2026-119375). This fork raises it to rusqlite 0.41.1 (SQLite 3.54.1),
+# pinned to its commit; the same change is offered upstream in
+# https://github.com/brickadia-community/brdb/pull/9. Take this out once a
+# brdb release has it.
+[patch.crates-io]
+brdb = { git = "https://github.com/Gameboard-dev/brdb", rev = "bcd567e8e7ab74d279cedee11793f380f9138405" }

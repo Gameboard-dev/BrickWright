@@ -528,7 +528,7 @@ impl Editor {
                 })?;
                 let mut changed = form;
                 changed.set(index, value);
-                // A band's section rounded, by its Depthwise Cross-Section, is round
+                // A band's section rounded, by its Cross-Section, is round
                 // only as deep as it is thick: its depth is made its
                 // thickness. Made square again, its depth is what the form
                 // starts as. A band of a microbrick's depth, as a path
@@ -668,7 +668,7 @@ mod tests {
         Command::Set { id, key: key.into(), value }
     }
 
-    /// A band's Depthwise Cross-Section rounded makes it as deep as it is thick, and
+    /// A band's Cross-Section rounded makes it as deep as it is thick, and
     /// made square again it is as deep as it starts: a path, which starts
     /// a microbrick deep, would show no rounding otherwise.
     #[test]

@@ -4,11 +4,17 @@
 //! endpoint, `/mcp`. Its tools are listed in `app/mcp/tools.json`. Every tool
 //! that changes the forms makes the same [`Command`]s the panel makes.
 //!
-//! **Who may call it.** It listens on 127.0.0.1 only. A web page open in a
-//! browser on this computer could still try to post to it, so a request is
-//! refused unless it names this computer as its host, comes from no web
-//! origin but a local one, and is JSON (which a page cannot send across
-//! origins without asking first). Requests are bounded in size.
+//! **Who may call it.** It starts only when asked for, with `--claude`, and
+//! listens on 127.0.0.1 only. Any program on this computer could still
+//! reach that address, including one run by another person signed in to
+//! it, so every request must carry a secret that only the user and the AI
+//! model's client know: the value of the environment variable
+//! [`SECRET_VARIABLE`], sent as `Authorization: Bearer <secret>`. Without
+//! the variable the server does not start. A web page open in a browser on
+//! this computer could also try to post to it, so a request is refused
+//! unless it names this computer as its host, comes from no web origin but
+//! a local one, and is JSON (which a page cannot send across origins
+//! without asking first). Requests are bounded in size.
 //! https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#security-warning
 //!
 //! **Threads.** A server thread takes requests and answers the protocol's
@@ -26,6 +32,11 @@ use std::time::Duration;
 
 /// The largest request body read, in bytes.
 const MOST_BYTES: usize = 1 << 20;
+/// The environment variable that holds the secret every request carries.
+pub const SECRET_VARIABLE: &str = "BRICKWRIGHT_MCP_TOKEN";
+/// The fewest characters a secret may have: 32 random characters are far
+/// past guessing, one request at a time.
+const FEWEST: usize = 32;
 /// How long the server thread waits for the editor to answer a tool call.
 const PATIENCE: Duration = Duration::from_secs(120);
 
@@ -55,10 +66,42 @@ pub enum Outcome {
     Quit,
 }
 
-/// Starts the server on `port` of this computer (0 for any free port).
-/// Returns the port it took and where tool calls arrive. `wake` is called
-/// from the server thread whenever a call is waiting.
+/// Starts the server on `port` of this computer (0 for any free port),
+/// with the secret from [`SECRET_VARIABLE`]. Returns the port it took and
+/// where tool calls arrive. `wake` is called from the server thread
+/// whenever a call is waiting.
 pub fn serve(port: u16, wake: impl Fn() + Send + 'static) -> Result<(u16, Receiver<Call>), String> {
+    serve_with(port, secret(std::env::var(SECRET_VARIABLE).ok())?, wake)
+}
+
+/// The secret, from the variable's value: at least [`FEWEST`] characters,
+/// none of them a space or a control character. Or why there is none.
+fn secret(value: Option<String>) -> Result<String, String> {
+    let how = format!("Set {SECRET_VARIABLE} to a secret of at least {FEWEST} random characters, and give the same secret to the AI model's client (see docs/mcp.md). One can be made with `openssl rand -hex 32`, or in PowerShell with `[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))`.");
+    let Some(value) = value else {
+        return Err(format!("the MCP server was not started: {SECRET_VARIABLE} is not set. {how}"));
+    };
+    let fit = value.chars().count() >= FEWEST && value.bytes().all(|b| b.is_ascii_graphic());
+    match fit {
+        true => Ok(value),
+        false => Err(format!("the MCP server was not started: {SECRET_VARIABLE} is shorter than {FEWEST} characters, or has spaces or other characters a header cannot carry. {how}")),
+    }
+}
+
+/// Whether `given` is the secret, compared in time that does not depend on
+/// where they first differ, so that the time of a refusal does not tell
+/// how much of a guess was right.
+fn is_secret(given: &[u8], secret: &[u8]) -> bool {
+    let differ = given.iter().zip(secret).fold(0, |differ, (a, b)| differ | (a ^ b));
+    given.len() == secret.len() && differ == 0
+}
+
+/// Starts the server with `secret` (see [`serve`]).
+fn serve_with(
+    port: u16,
+    secret: String,
+    wake: impl Fn() + Send + 'static,
+) -> Result<(u16, Receiver<Call>), String> {
     let server = tiny_http::Server::http(("127.0.0.1", port)).map_err(|e| {
         format!("the MCP server could not listen on port {port} ({e}). Give --port another number, or 0 for any free port.")
     })?;
@@ -66,7 +109,7 @@ pub fn serve(port: u16, wake: impl Fn() + Send + 'static) -> Result<(u16, Receiv
     let (calls, arriving) = channel();
     std::thread::spawn(move || {
         for mut request in server.incoming_requests() {
-            let (status, body) = match received(&mut request, port) {
+            let (status, body) = match received(&mut request, port, &secret) {
                 Err((status, why)) => (status, json!({ "error": why }).to_string()),
                 Ok(message) => match reply(&message, &calls, &wake) {
                     Some(reply) => (200, reply.to_string()),
@@ -85,7 +128,18 @@ pub fn serve(port: u16, wake: impl Fn() + Send + 'static) -> Result<(u16, Receiv
 }
 
 /// A request's JSON, or the HTTP status and reason it is refused with.
-fn received(request: &mut tiny_http::Request, port: u16) -> Result<Value, (u16, String)> {
+fn received(
+    request: &mut tiny_http::Request,
+    port: u16,
+    secret: &str,
+) -> Result<Value, (u16, String)> {
+    // The secret as it was sent: its case matters, so it is not lowered.
+    let bearer = request
+        .headers()
+        .iter()
+        .find(|h| h.field.as_str().as_str().eq_ignore_ascii_case("authorization"))
+        .and_then(|h| h.value.as_str().strip_prefix("Bearer "))
+        .map(|given| given.as_bytes().to_vec());
     let header = |name: &str| {
         request
             .headers()
@@ -108,6 +162,12 @@ fn received(request: &mut tiny_http::Request, port: u16) -> Result<Value, (u16, 
     }
     if header("origin").is_some_and(|origin| !local(origin.trim_start_matches("http://"))) {
         return Err((403, "requests from web pages are refused".into()));
+    }
+    if !bearer.is_some_and(|given| is_secret(&given, secret.as_bytes())) {
+        let why = format!(
+            "the request must carry the secret in {SECRET_VARIABLE} as an Authorization: Bearer header"
+        );
+        return Err((401, why));
     }
     if !header("content-type").is_some_and(|kind| kind.starts_with("application/json")) {
         return Err((415, "the body must be application/json".into()));
@@ -655,9 +715,27 @@ mod tests {
         answer
     }
 
+    /// The secret must be set and long enough, and a header can carry it;
+    /// only the secret itself, whole and in its own case, is taken.
+    #[test]
+    fn the_secret_must_be_long_and_whole() {
+        assert!(secret(None).is_err(), "not set");
+        assert!(secret(Some("short".into())).is_err());
+        assert!(secret(Some(format!("{} ", "a".repeat(40)))).is_err(), "a space");
+        assert!(secret(Some(format!("{}\r\nX: y", "a".repeat(40)))).is_err(), "a line break");
+        let good = "0123456789abcdef0123456789ABCDEF";
+        assert_eq!(secret(Some(good.into())).unwrap(), good);
+        assert!(is_secret(good.as_bytes(), good.as_bytes()));
+        for wrong in ["", "0123456789abcdef0123456789abcdef", "0123456789abcdef0123456789ABCDE"] {
+            assert!(!is_secret(wrong.as_bytes(), good.as_bytes()), "{wrong}");
+        }
+        assert!(!is_secret(format!("{good}x").as_bytes(), good.as_bytes()), "longer");
+    }
+
     #[test]
     fn the_server_answers_local_json_and_refuses_the_rest() {
-        let (port, calls) = serve(0, || ()).unwrap();
+        const SECRET: &str = "0123456789abcdef0123456789abcdef";
+        let (port, calls) = serve_with(0, SECRET.into(), || ()).unwrap();
         // The editor's side: answer each call as the host would.
         std::thread::spawn(move || {
             let mut editor = Editor::default();
@@ -668,7 +746,9 @@ mod tests {
                 }
             }
         });
-        let good = format!("Host: 127.0.0.1:{port}\r\nContent-Type: application/json\r\n");
+        let host = format!("Host: 127.0.0.1:{port}\r\n");
+        let bearer = format!("Authorization: Bearer {SECRET}\r\n");
+        let good = format!("{host}{bearer}Content-Type: application/json\r\n");
         let asked = |method: &str, params: Value| {
             json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).to_string()
         };
@@ -705,7 +785,17 @@ mod tests {
         assert!(post(port, &from_a_page, &body).starts_with("HTTP/1.1 403"));
         let rebound = "Host: evil.example\r\nContent-Type: application/json\r\n";
         assert!(post(port, rebound, &body).starts_with("HTTP/1.1 403"));
-        let as_a_form = format!("Host: 127.0.0.1:{port}\r\nContent-Type: text/plain\r\n");
+        // Without the secret, with another, or with it in another case.
+        let json = "Content-Type: application/json\r\n";
+        let others = [
+            "Authorization: Bearer nope\r\n",
+            "Authorization: Bearer 0123456789ABCDEF0123456789abcdef\r\n",
+        ];
+        for wrong in [""].into_iter().chain(others) {
+            let headers = format!("{host}{wrong}{json}");
+            assert!(post(port, &headers, &body).starts_with("HTTP/1.1 401"), "{wrong}");
+        }
+        let as_a_form = format!("{host}{bearer}Content-Type: text/plain\r\n");
         assert!(post(port, &as_a_form, &body).starts_with("HTTP/1.1 415"));
         assert!(post(port, &good, "{not json").starts_with("HTTP/1.1 400"));
         let huge = format!("\"{}\"", "x".repeat(MOST_BYTES + 10));

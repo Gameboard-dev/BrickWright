@@ -1,4 +1,4 @@
-//! The depthwise cross-section: the section across a band. A band is as wide as
+//! The cross-section across a band. A band is as wide as
 //! its thickness and as deep as its depth, and its section is that
 //! rectangle unless it is rounded to the oval that just fits in it: as a
 //! round tube, or by level bands that step in towards its top and its

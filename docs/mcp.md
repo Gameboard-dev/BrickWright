@@ -2,6 +2,38 @@
 
 Brickwright can be driven by an AI model through the Model Context Protocol (MCP). The model adds and changes forms, looks at pictures of the result, and closes the editor when it is done. The same tools also serve as a way to test the editor with no window.
 
+## The secret
+
+The server is off unless it is asked for, and every request to it must carry a secret. It listens only on this computer, but any program running on it could reach it, including one run by another person signed in to the same computer. The secret is what lets the editor tell the model's client from anything else.
+
+Choose the secret once: at least 32 random characters, with no spaces. Either of these makes one:
+
+```sh
+openssl rand -hex 32
+```
+
+```powershell
+[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+```
+
+Then put it in the environment variable `BRICKWRIGHT_MCP_TOKEN`, for your user account, so that both the editor and the model's client can read it. On Windows, `setx BRICKWRIGHT_MCP_TOKEN <secret>` keeps it for programs started afterwards; on Linux and macOS, an `export` line in the shell's profile does. Without the variable, `--claude` starts the editor but not the server, and the log says how to set it.
+
+The client sends the secret with each request, as the header `Authorization: Bearer <secret>`. Claude Code reads it from the same variable when the project's `.mcp.json` names it, so the file holds no secret and can be shared:
+
+```json
+{
+  "mcpServers": {
+    "brickwright": {
+      "type": "http",
+      "url": "http://127.0.0.1:7878/mcp",
+      "headers": { "Authorization": "Bearer ${BRICKWRIGHT_MCP_TOKEN}" }
+    }
+  }
+}
+```
+
+[Claude Code's MCP documentation](https://code.claude.com/docs/en/mcp) describes how it fills in `${...}` from the environment. A request without the secret, or with another, is refused with status 401. The editor compares the secret in a way that takes the same time however much of a wrong one matches, so a refusal's timing gives nothing away ([app/src/mcp.rs](../app/src/mcp.rs)).
+
 ## Starting it
 
 With a window, on the usual port:

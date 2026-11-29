@@ -47,6 +47,9 @@ pub struct Allowed {
     pub shadows: bool,
     /// Whether it draws on the processor, where each pixel costs time.
     pub software: bool,
+    /// Whether it is a graphics card of its own, apart from the processor,
+    /// which has time to spare for smoothing.
+    pub discrete: bool,
 }
 
 impl Allowed {
@@ -58,18 +61,24 @@ impl Allowed {
             samples: samples.collect(),
             shadows: gpu.adapter.get_info().backend != wgpu::Backend::Dx12,
             software: gpu.software(),
+            discrete: gpu.adapter.get_info().device_type == wgpu::DeviceType::DiscreteGpu,
         }
     }
 
     /// The best for this card: the scene at the picture's size, shadows
-    /// where they come out right, and on a graphics card four samples a
-    /// pixel (the most there are under four if it has not four), on the
+    /// where they come out right, and as many samples a pixel as it can
+    /// spare: on a graphics card of its own the most it offers up to eight,
+    /// on graphics built into the processor up to four, and drawing on the
     /// processor one. One sample is what keeps the processor up: one cube
     /// on Windows' software renderer takes 11 ms a frame at 1600 by 900,
     /// where four took 50. Drawing the scene half as large each way would
     /// save another 6 ms, too little for how much coarser it looks.
     pub fn best(&self) -> Graphics {
-        let most = if self.software { 1 } else { 4 };
+        let most = match (self.software, self.discrete) {
+            (true, _) => 1,
+            (false, true) => 8,
+            (false, false) => 4,
+        };
         let samples = self.samples.iter().copied().filter(|n| *n <= most).max().unwrap_or(1);
         Graphics { samples, shrink: 1, shadows: self.shadows }
     }
@@ -93,15 +102,21 @@ mod tests {
 
     #[test]
     fn what_is_asked_is_held_to_what_the_card_can_do() {
-        let card = Allowed { samples: vec![1, 2, 4], shadows: true, software: false };
+        let card =
+            Allowed { samples: vec![1, 2, 4], shadows: true, software: false, discrete: false };
         let best = card.best();
         assert_eq!(best, Graphics { samples: 4, shrink: 1, shadows: true });
+        // A card of its own takes the most it offers, up to eight.
+        let own = Allowed { samples: vec![1, 2, 4, 8], discrete: true, ..card.clone() };
+        assert_eq!(own.best().samples, 8);
+        let built_in = Allowed { discrete: false, ..own.clone() };
+        assert_eq!(built_in.best().samples, 4);
         let asked = Graphics { samples: 8, shrink: 9, shadows: true };
         assert_eq!(card.hold(asked), Graphics { samples: 4, shrink: MOST_SHRINK, shadows: true });
         let asked = Graphics { samples: 3, shrink: 0, shadows: false };
         assert_eq!(card.hold(asked), Graphics { samples: 2, shrink: 1, shadows: false });
         // Windows' software renderer: no samples to spare, shadows not right.
-        let warp = Allowed { samples: vec![1, 4], shadows: false, software: true };
+        let warp = Allowed { samples: vec![1, 4], shadows: false, software: true, discrete: false };
         assert_eq!(warp.best(), Graphics { samples: 1, shrink: 1, shadows: false });
         assert!(!warp.hold(Graphics { samples: 4, shrink: 1, shadows: true }).shadows);
     }

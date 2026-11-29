@@ -202,7 +202,10 @@ impl Panel {
                     ui.horizontal_wrapped(|ui| {
                         for (index, key, name) in listed {
                             let picture = self.thumbs[index];
-                            let help = format!("{} {}", text::form_help(key), text::panel("add"));
+                            // The form's help, then how to add it, as a
+                            // paragraph of its own.
+                            let (form, add) = (text::form_help(key), text::panel("add"));
+                            let help = format!("{form}\n\n{add}");
                             let thumb = ui::thumb(ui, picture, &name).tip(help);
                             if picture.is_none() && ui.is_rect_visible(thumb.rect) {
                                 self.wanted.push(index);

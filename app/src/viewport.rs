@@ -453,6 +453,15 @@ enum Drag {
     Side { handle: Handle, from: [f32; 3], was: Placed, stand: Stand, begun: bool },
 }
 
+/// The flip key held: where the axes stand, which the pointer is over,
+/// and whether one was clicked while the key was down.
+#[derive(Clone, Copy, Default)]
+struct Flipping {
+    at: Option<egui::Pos2>,
+    over: Option<usize>,
+    clicked: bool,
+}
+
 #[derive(Default)]
 pub struct Viewport {
     /// The lines and dots over the selected form, for the renderer to draw
@@ -479,10 +488,9 @@ pub struct Viewport {
     measured: Option<(Placed, Hit)>,
     /// When the turning key went down, while it is down.
     turning: Option<f64>,
-    /// When the fit key went down, while it is held, and where the pointer
-    /// was then: a tap fits the camera, and a hold shows the axes there to
-    /// flip the selected forms along.
-    fitting: Option<(f64, Option<egui::Pos2>)>,
+    /// While the flip key is held, where the pointer was when it went
+    /// down: the axes to flip the selected forms along are shown there.
+    flipping: Option<Flipping>,
     /// How far off the scene was under the pointer when the middle button
     /// went down: a slide keeps that point under the pointer.
     depth: f32,
@@ -822,26 +830,37 @@ impl Viewport {
         // whose faces stand a form another way on its grid.
         let holding = self.turning.is_some() && now - since >= HOLD;
         let rings = holding && whole;
-        // The fit key: a tap fits the camera to what is worked on. Held, it
-        // shows the three axes where the pointer was, and a click on one
-        // flips every selected form along that axis of its grid, as one
-        // step. They go when the key is let go.
-        match (held(Action::Fit), self.fitting) {
-            (true, None) => self.fitting = Some((now, pointer.latest_pos())),
-            (false, Some((since, _))) => {
-                self.fitting = None;
-                panel.fit |= now - since < HOLD;
+        // The flip key: while it is held, the three axes show where the
+        // pointer was when it went down, and a click on one flips every
+        // selected form along that axis of its grid, as one step. They go
+        // when the key is let go.
+        // Let go over a button, it flips along that axis too, unless a
+        // click already flipped while the key was down: a click on X and
+        // letting go over X is one flip, not two that undo each other.
+        let mut flip = None;
+        match (held(Action::Flip), self.flipping) {
+            (true, None) => {
+                self.flipping = Some(Flipping { at: pointer.latest_pos(), ..Flipping::default() })
+            }
+            (false, Some(flipping)) => {
+                self.flipping = None;
+                flip = flipping.over.filter(|_| !flipping.clicked);
             }
             _ => {}
         }
-        let flipping = self.fitting.filter(|(since, _)| now - since >= HOLD);
-        if let Some((_, place)) = flipping.filter(|_| !editor.chosen().is_empty()) {
-            if let Some(axis) = crate::ui::axes(ctx, place.unwrap_or(rect.center())) {
-                for (n, id) in editor.chosen().into_iter().enumerate() {
-                    if let Some(placed) = editor.document.get(id).copied() {
-                        // Not refused: any form can be flipped.
-                        let _ = editor.change_as(crate::console::flipped(&placed, axis), n == 0);
-                    }
+        let chosen = !editor.chosen().is_empty();
+        if let Some(flipping) = self.flipping.as_mut().filter(|_| chosen) {
+            let at = flipping.at.unwrap_or(rect.center());
+            let (clicked, over) = crate::ui::axes(ctx, at, &crate::text::panel("flip_title"));
+            flipping.over = over;
+            flipping.clicked |= clicked.is_some();
+            flip = flip.or(clicked);
+        }
+        if let Some(axis) = flip {
+            for (n, id) in editor.chosen().into_iter().enumerate() {
+                if let Some(placed) = editor.document.get(id).copied() {
+                    // Not refused: any form can be flipped.
+                    let _ = editor.change_as(crate::console::flipped(&placed, axis), n == 0);
                 }
             }
         }
@@ -1959,17 +1978,17 @@ mod tests {
         assert_eq!(added.at, shown.at, "added where it was shown");
     }
 
-    /// The fit key tapped fits the camera. Held, it shows the three axes
-    /// where the pointer was, and a click on one flips the selected form
-    /// along that axis of its grid. Let go, it does not fit, and the axes
-    /// are gone: a click there is the view's again.
+    /// The flip key held shows the three axes where the pointer was, at
+    /// once, and a click on one flips the selected form along that axis of
+    /// its grid. Let go, the axes are gone: a click there is the view's
+    /// again. The key never moves the camera.
     #[test]
-    fn the_fit_key_tapped_fits_and_held_shows_the_axes_to_flip_along() {
+    fn the_flip_key_held_shows_the_axes_to_flip_along() {
         let mut rig = Rig::new();
+        let camera = rig.fly.camera();
         rig.key(egui::Key::F, true);
         rig.key(egui::Key::F, false);
-        assert!(rig.panel.fit, "a tap fits");
-        rig.panel.fit = false;
+        assert!(!rig.panel.fit, "a tap does not fit");
         // Off the cube, where a click that misses the axes flips nothing,
         // and far enough from the edges for the axes to stand round it.
         let place = egui::pos2(SIZE.x / 2.0, 40.0);
@@ -1983,16 +2002,30 @@ mod tests {
         };
         rig.frame(vec![egui::Event::PointerMoved(place)], false);
         rig.key(egui::Key::F, true);
-        rig.wait();
+        // A frame for egui to lay the axes out, and they are there.
+        rig.frame(Vec::new(), false);
         let before = rig.cube();
         // The middle of the three is Y.
         click(&mut rig);
         let Command::Fold { flip, .. } = crate::console::flipped(&before, 1) else { panic!() };
         assert_eq!(rig.cube().flip, flip, "flipped along y");
+        // Let go over the button just clicked: no second flip.
         rig.key(egui::Key::F, false);
+        assert_eq!(rig.cube().flip, flip, "one flip for a click and a let go");
         assert!(!rig.panel.fit, "a hold does not fit");
         click(&mut rig);
         assert_eq!(rig.cube().flip, flip, "the axes are gone");
+        // That click, on the view, let the cube go: chosen again, held
+        // again with the pointer on Y, and let go, it flips back.
+        rig.editor.apply(Command::Select(Some(before.id))).unwrap();
+        rig.key(egui::Key::F, true);
+        rig.frame(vec![egui::Event::PointerMoved(place)], false);
+        // A few frames held, as a hand holds a key: egui finds what is
+        // under the pointer from the frame before.
+        rig.wait();
+        rig.key(egui::Key::F, false);
+        assert_eq!(rig.cube().flip, before.flip, "let go over Y, it flipped back");
+        assert_eq!(rig.fly.camera().eye, camera.eye, "the camera stayed");
     }
 
     #[test]

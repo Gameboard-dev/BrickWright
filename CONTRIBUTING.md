@@ -13,7 +13,7 @@ Open an issue on GitHub. A report that can be acted on says:
 
 ## Reporting a security problem
 
-Don't open a public issue for a security problem, such as a file that makes the program read or write where it shouldn't. Report it privately from the repository's Security tab, with **Report a vulnerability**. It stays between you and the maintainers until a fix is out.
+Don't open a public issue for a security problem, such as a file that makes the program read or write where it shouldn't. Report it privately from the repository's Security tab, with **Report a vulnerability**. It stays between you and the maintainers until a fix is out. [SECURITY.md](SECURITY.md) says what counts and which versions get fixes.
 
 ## Building and testing
 
