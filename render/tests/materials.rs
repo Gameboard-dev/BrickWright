@@ -102,6 +102,70 @@ fn a_brick_glows_brighter_the_higher_its_slider() {
     }
 }
 
+/// Slabs of plastic of 64 paints, every mix of four levels of red, green
+/// and blue, in rows of 8, each 8 microbricks across and 1 high, with a
+/// gap of 2 between, and the points in the middles of their tops.
+fn paints() -> Vec<(Brick, Vec3)> {
+    const LEVELS: [u8; 4] = [30, 100, 170, 240];
+    let mut slabs = Vec::new();
+    for i in 0..64usize {
+        let paint = [LEVELS[i % 4], LEVELS[i / 4 % 4], LEVELS[i / 16]];
+        let at = [(i % 8) as i32 * 10 - 40, (i / 8) as i32 * 10 - 40];
+        let slab = cube([at[0], at[1], 0], [8, 8, 1], paint);
+        slabs.push((slab, Vec3::new(at[0] as f32 + 4.0, at[1] as f32 + 4.0, 1.0)));
+    }
+    slabs
+}
+
+/// Plastic keeps its colour where it faces the light: seen from the sun's
+/// side, as a face the sun lights is mostly seen, the middle of each slab's
+/// top is no further from its paint, in any channel, than the same top
+/// drawn matt is, give or take a few levels, for every paint. Its sheen is
+/// light its surface reflects, uncoloured, and its colour gives only the
+/// light the surface does not reflect, so the sheen neither washes the
+/// colour out nor tints it. The matt top is what the software renderer
+/// draws, which leaves the sheen out; it differs from the paint by up to 26
+/// levels itself, as the tone curve brightens the middle levels and
+/// darkens the darkest. The sun's highlight is the exception, and from the
+/// sun's side it is not seen.
+#[test]
+fn plastic_facing_the_sun_keeps_its_colour() {
+    let (card, matt) = (gpu(), software());
+    let slabs = paints();
+    let bricks: Vec<Brick> = slabs.iter().map(|(slab, _)| *slab).collect();
+    let eye = brickwright_render::Sun::default().to_sun * 160.0;
+    let camera = Camera { eye, target: Vec3::ZERO, up: Vec3::Z, fov: Camera::FOV };
+    let [card_picture, matt_picture] =
+        [&card, &matt].map(|gpu| draw(gpu, &mut holding(gpu, &bricks), &camera));
+    for (slab, middle) in &slabs {
+        let paint = [slab.colour[0], slab.colour[1], slab.colour[2]];
+        let shown = colour_at(&card_picture, &camera, *middle);
+        let matt = colour_at(&matt_picture, &camera, *middle);
+        let (off, matt_off) = (apart(shown, paint), apart(matt, paint));
+        assert!(off <= matt_off + 6, "paint {paint:?} shows as {shown:?}, matt as {matt:?}");
+    }
+}
+/// Plastic has a sheen: where a flat top mirrors the sun into the eye it is
+/// brighter than elsewhere on it, and that spot is lighter in every
+/// channel, the sun's light being near white. The line round the face
+/// stays dark across it.
+#[test]
+fn plastic_shows_the_suns_highlight() {
+    let gpu = gpu();
+    let floor = cube([-200, -200, 0], [400, 400, 1], [150, 40, 40]);
+    let spot = Vec3::new(0.0, 0.0, 1.0);
+    // Seen along the sun's direction mirrored in the top.
+    let sun = brickwright_render::Sun::default().to_sun;
+    let eye = spot + Vec3::new(-sun.x, -sun.y, sun.z) * 60.0;
+    let camera = Camera { eye, target: spot, up: Vec3::Z, fov: Camera::FOV };
+    let picture = draw(&gpu, &mut holding(&gpu, &[floor]), &camera);
+    let highlight = colour_at(&picture, &camera, spot);
+    // As far off to one side, where the sun is not mirrored.
+    let aside = colour_at(&picture, &camera, spot + Vec3::new(sun.y, -sun.x, 0.0) * 15.0);
+    assert!(brightness(highlight) > brightness(aside) + 30, "{highlight:?} beside {aside:?}");
+    assert!((0..3).all(|c| highlight[c] > aside[c]), "{highlight:?} beside {aside:?}");
+}
+
 /// A mirror floor, white, with a red cube standing on it at `at`, seen
 /// from above and in front: where the floor mirrors the cube's middle.
 fn mirror_floor(intensity: u8, at: [i32; 2]) -> Vec<Brick> {

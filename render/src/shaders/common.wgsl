@@ -35,6 +35,11 @@ struct Globals {
 // ground's read in, at 120 ms a frame at 1600 by 900 (see `docs/renderer.md`).
 // https://www.w3.org/TR/WGSL/#override-decls
 override shadows: bool;
+// Whether plastic shows its sheen, the light its surface reflects (see
+// `plastic` in `materials.wgsl`). Off on the software renderers, where it
+// made a frame of a plastic cube filling the view 6 ms longer on WARP,
+// 17 ms where it took 11; there plastic is lit as a matt surface.
+override sheen: bool;
 
 // How much of the sun reaches a point: 1 in the open, 0 in shadow, between
 // at a shadow's edge (the sampler compares four texels and blends).
@@ -67,6 +72,13 @@ fn matt(normal: vec3<f32>, sun: f32) -> vec3<f32> {
     let sunlit = max(dot(normal, globals.to_sun.xyz), 0.0) * sun;
     let fill = max(dot(normal, TO_FILL), 0.0);
     return (SUN * sunlit + FILL * fill) / PI + AMBIENT;
+}
+
+// How bright light of colour `c` looks: the weights of the sRGB primaries
+// in luminance, ITU-R BT.709.
+// https://www.itu.int/rec/R-REC-BT.709
+fn luminance(c: vec3<f32>) -> f32 {
+    return dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
 }
 
 // A colour as a screen shows it, in sRGB, as light: the exact sRGB curve.

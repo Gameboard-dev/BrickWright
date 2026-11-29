@@ -284,10 +284,12 @@ impl Pipelines {
             blend: Some(wgpu::BlendState::ALPHA_BLENDING),
             write_mask: wgpu::ColorWrites::ALL,
         };
-        // The `shadows` override that `common.wgsl` reads, for every
-        // fragment shader made with that file: fixed here, so that with no
-        // shadows the shadow map's read is compiled out of the shader.
-        let shadows = [("shadows", graphics.shadows as u8 as f64)];
+        // The overrides that `common.wgsl` reads, for every fragment shader
+        // made with that file, fixed here: `shadows`, so that with no
+        // shadows the shadow map's read is compiled out of the shader; and
+        // `sheen`, plastic's sheen, which only a graphics card draws.
+        let constants =
+            [("shadows", graphics.shadows as u8 as f64), ("sheen", !gpu.software() as u8 as f64)];
         // The faces' pipelines draw the same instances with the same strip;
         // they differ in the entry points, the depth test, the sides of a
         // face culled, and the targets.
@@ -299,7 +301,7 @@ impl Pipelines {
             instances: Some(FACES),
             cull: Some(wgpu::Face::Back),
             fragment: Some(("lit_fragment", format.into())),
-            constants: &shadows,
+            constants: &constants,
             // reversed depth: nearer is greater (see `Camera::view_proj`)
             depth: Some(depth(wgpu::CompareFunction::Greater, true)),
             samples,

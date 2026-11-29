@@ -30,12 +30,73 @@ struct Lighting {
 
 // ---- Plastic ----
 //
-// Plastic, and every material that has no look of its own yet: a matt
-// surface lit by the sun, the fill light and the sky.
-fn plastic(in: Lit, given: Lighting) -> Shown {
-    var lit = in.colour.rgb * matt(in.normal, given.sun);
+// Plastic, and every material that has no look of its own yet: Unreal
+// Engine's default lit model, as the game's plastic is drawn ("Physically
+// Based Materials",
+// https://dev.epicgames.com/documentation/en-us/unreal-engine/physically-based-materials-in-unreal-engine).
+// A dielectric: its colour scatters the light that enters it, and its
+// surface reflects a little of what falls on it, about 4% seen square on
+// and more seen edge on (`fresnel`). What is reflected is not coloured,
+// so a red brick keeps its red and gains a pale sheen: the sun's
+// highlight (`specular`) and a soft reflection of the sky.
+
+// How much a dielectric reflects seen square on. Unreal's Specular input
+// is 0.5 unless set, and it takes 0.08 times that, 0.04: the share for a
+// refractive index of 1.5, as most plastics and glass have.
+const DIELECTRIC_F0 = 0.04;
+// Plastic's roughness: 0.5, Unreal's own for a material that sets none.
+// Its highlight is broad and soft, a sheen over a quarter of a sphere
+// facing the sun, where a smoother surface gives a small bright spot
+// that reads as wet or varnished, and a rougher one hardly any.
+const PLASTIC_ROUGHNESS = 0.5;
+
+// The light a dielectric face sends the eye, in three parts, each as
+// light before the tone curve: what its colour scatters, what its surface
+// reflects of what is round it (`surroundings`, of which it reflects the
+// share `reflects`), and the sun's highlight. The scattered part keeps
+// only the light the surface does not reflect, so the face's own colour
+// is not washed out by its sheen. Plastic, Glass and Translucent Plastic
+// take what they need of these.
+struct Dielectric {
+    scattered: vec3<f32>,
+    surroundings: vec3<f32>,
+    reflects: f32,
+    highlight: vec3<f32>,
+}
+
+fn dielectric(in: Lit, given: Lighting, roughness: f32) -> Dielectric {
+    let to_eye = towards_eye(in);
+    let cosine = max(dot(in.normal, to_eye), 1.0e-4);
+    let f0 = vec3<f32>(DIELECTRIC_F0);
+    // Averaged over the directions the roughness spreads the reflection
+    // into, as Unreal does: a rough face seen edge on reflects less than
+    // Schlick's curve for a smooth one says.
+    let reflects = reflectance(f0, roughness, cosine).x;
+
+    // What is round it, taken as grey: as bright as the sky and ground it
+    // reflects, without their blue. The analytic sky is a deep blue so that
+    // a mirror shows which way it faces (`environment`); reflected in its
+    // own colour, it turned the sunlit top of a red brick pink, its blue
+    // rising from 46 to 75 of 255 where its red stayed.
+    let round = vec3<f32>(luminance(surroundings(in, roughness, environment(mirrored(in)))));
+    let highlight = specular(in.normal, to_eye, roughness, f0) * given.sun;
+    return Dielectric(scattered(in, given) * (1.0 - reflects), round, reflects, highlight);
+}
+
+// What a face's colour scatters of the light that falls on it.
+fn scattered(in: Lit, given: Lighting) -> vec3<f32> {
     // A little darker underneath, as under an open sky.
-    lit *= mix(0.72, 1.0, in.normal.z * 0.5 + 0.5);
+    return in.colour.rgb * matt(in.normal, given.sun) * mix(0.72, 1.0, in.normal.z * 0.5 + 0.5);
+}
+
+fn plastic(in: Lit, given: Lighting) -> Shown {
+    var lit: vec3<f32>;
+    if sheen {
+        let d = dielectric(in, given, PLASTIC_ROUGHNESS);
+        lit = d.scattered + d.surroundings * d.reflects + d.highlight;
+    } else {
+        lit = scattered(in, given);
+    }
     lit *= mix(1.0, LINE_SHADE, given.line);
     return Shown(tone_map(lit + given.selected), 1.0);
 }
@@ -154,16 +215,14 @@ fn let_through(in: Lit, clearer: f32) -> f32 {
     return in.intensity / 10.0 * (1.0 - CLEAREST) * clearer;
 }
 
-// Glass: clear and glossy. It reflects as glass does, about 4% seen square
-// on, the share for a refractive index of 1.5, and more towards the edge
-// of a form, where it is seen edge on, so that the edge is darker and less
-// clear. Seen square on, its opacity is what its transparency says, as the
-// user matched it to the game's, so only what it reflects beyond that
-// share is added. What it reflects is taken as a dim sky, the face's
-// colour in the light from everywhere. It shows the sun's highlight
-// sharply: `specular`, Unreal's model as metal has it, on a smooth
-// surface.
-const GLASS_F0 = 0.04;
+// Glass: clear and glossy, a dielectric as plastic is (`dielectric`), but
+// smoother. It reflects about 4% seen square on, and more towards the
+// edge of a form, where it is seen edge on, so that the edge is darker
+// and less clear. Seen square on, its opacity is what its transparency
+// says, as the user matched it to the game's, so only what it reflects
+// beyond that share is added: the sky and ground round it, as plastic
+// reflects them. It shows the sun's highlight sharply.
+//
 // Smooth enough for a small sharp highlight, as the game's glass sphere
 // shows. Glass's highlight was first Blinn-Phong's of exponent 120; GGX of
 // roughness r is about as wide as Blinn-Phong of exponent 2 / r⁴ - 2
@@ -179,25 +238,26 @@ const GLASS_ROUGHNESS = 0.4;
 const GLASS_HIGHLIGHT = 3.6;
 
 fn glass(in: Lit, given: Lighting) -> Shown {
-    let lit = plastic(in, given).colour;
-    let to_eye = towards_eye(in);
+    let d = dielectric(in, given, GLASS_ROUGHNESS);
+    let lit = tone_map(d.scattered * mix(1.0, LINE_SHADE, given.line) + given.selected);
     let opacity = 1.0 - let_through(in, GLASS_CLEARER);
-    let reflects = fresnel(vec3<f32>(GLASS_F0), dot(in.normal, to_eye)).x - GLASS_F0;
+    // Smooth, so Schlick's curve as it is: the share reflected beyond
+    // what is reflected seen square on.
+    let reflects = fresnel(vec3<f32>(DIELECTRIC_F0), dot(in.normal, towards_eye(in))).x - DIELECTRIC_F0;
     // Laid over by its opacity, then what is still let through laid over
-    // by the share reflected, the dimmer colour.
-    let dim = tone_map(in.colour.rgb * AMBIENT);
+    // by the share reflected.
     let covers = opacity + (1.0 - opacity) * reflects;
-    let colour = (lit * opacity + dim * (covers - opacity)) / max(covers, 1.0e-4);
+    let colour = (lit * opacity + tone_map(d.surroundings) * (covers - opacity)) / max(covers, 1.0e-4);
     let line = mix(covers, 1.0, given.line * LINE_OPACITY);
-    let sun = specular(in.normal, to_eye, GLASS_ROUGHNESS, vec3<f32>(GLASS_F0)) * given.sun;
     // The sun's light is near white, so its mean says how bright.
-    let highlight = saturate(dot(sun, vec3<f32>(1.0 / 3.0)) * GLASS_HIGHLIGHT);
+    let highlight = saturate(dot(d.highlight, vec3<f32>(1.0 / 3.0)) * GLASS_HIGHLIGHT);
     return Shown(mix(colour, vec3<f32>(1.0), highlight), mix(line, 1.0, highlight));
 }
 
 // Translucent Plastic: milky. Light is scattered inside it, so it lightens
 // what is behind it with a pale haze, its own colour lit softly from all
-// round, and shows no highlight. `MILK` is how much of its colour is the
+// round, with plastic's soft sheen under it and not glass's sharp highlight.
+// `MILK` is how much of its colour is the
 // haze and how much the lit face. The haze is the face's only: the line
 // round each face stays the dark line every brick has, as opaque as glass's
 // (the user: "Translucent Plastic is just less sheeny. Edges of bricks
@@ -268,19 +328,25 @@ fn mirrored(in: Lit) -> vec3<f32> {
     return reflect(-towards_eye(in), in.normal);
 }
 
+// The first half of Unreal's split sum (Karis 2013, above): the light
+// round a face of `roughness` that it reflects, blurred by its roughness.
+// `mirrored_light` is what it would mirror if it were smooth. A rough
+// face's mirror direction leans towards its normal, and its light towards
+// the average of the half of the world it faces. Metal and the
+// dielectrics share it.
+fn surroundings(in: Lit, roughness: f32, mirrored_light: vec3<f32>) -> vec3<f32> {
+    let leaning = normalize(mix(mirrored(in), in.normal, roughness * roughness));
+    let round = mix(GROUND_ROUND, SKY_ROUND, in.normal.z * 0.5 + 0.5);
+    let sharp = mix(mirrored_light, environment(leaning), roughness);
+    return mix(sharp, round, roughness * roughness);
+}
+
 fn metal(in: Lit, given: Lighting, mirrored_light: vec3<f32>) -> Shown {
     let roughness = in.intensity / 10.0;
     let to_eye = towards_eye(in);
     let f0 = in.colour.rgb * SILVER;
     let cosine = max(dot(in.normal, to_eye), 1.0e-4);
-    // The first half of the split sum: the light round the face, blurred
-    // by its roughness. A rough face's mirror direction leans towards its
-    // normal (Karis 2013, above), and its light towards the average of the
-    // half of the world it faces.
-    let leaning = normalize(mix(mirrored(in), in.normal, roughness * roughness));
-    let round = mix(GROUND_ROUND, SKY_ROUND, in.normal.z * 0.5 + 0.5);
-    let sharp = mix(mirrored_light, environment(leaning), roughness);
-    let seen = mix(sharp, round, roughness * roughness);
+    let seen = surroundings(in, roughness, mirrored_light);
     var light = reflectance(f0, roughness, cosine) * seen;
     light += specular(in.normal, to_eye, max(roughness, METAL_SUN_SPREAD), f0) * given.sun;
     // The game shows a metal brick's edges as thin bright lines, where a
