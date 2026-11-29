@@ -78,14 +78,14 @@ const ROWS: [Row; 7] = [
     },
     Row {
         key: "shadows",
-        kind: Kind::Switch(|allowed, _| allowed.shadows),
+        kind: Kind::Switch(|_, _| true),
         get: |choice| choice.graphics.shadows as u32,
         set: |choice, on| choice.graphics.shadows = on != 0,
     },
     Row {
         key: "soft_shadows",
         // Soft shadows are shadows made soft: with none, there are none.
-        kind: Kind::Switch(|allowed, graphics| allowed.shadows && graphics.shadows),
+        kind: Kind::Switch(|_, graphics| graphics.shadows),
         get: |choice| choice.graphics.soft_shadows as u32,
         set: |choice, on| choice.graphics.soft_shadows = on != 0,
     },
@@ -294,7 +294,7 @@ mod tests {
     use crate::places::Kept;
 
     fn card() -> Allowed {
-        Allowed { samples: vec![1, 2, 4], shadows: true, software: false, discrete: false }
+        Allowed { samples: vec![1, 2, 4], software: false, discrete: false, slow_shadows: false }
     }
 
     /// A file is read as input from outside: what is known and of its kind
@@ -354,9 +354,8 @@ mod tests {
                 assert!(number(row.key, 2).contains('2'), "{}: {{n}} in `many`", row.key);
             }
         }
-        // Where the card can't do it, a switch says why.
-        for key in ["shadows", "soft_shadows"] {
-            assert!(!text::graphics(key, "unavailable").starts_with("graphics."), "{key}");
-        }
+        // Where it can't be drawn, a switch says why: soft shadows, with
+        // Shadows off.
+        assert!(!text::graphics("soft_shadows", "unavailable").starts_with("graphics."));
     }
 }

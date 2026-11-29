@@ -12,10 +12,8 @@
 //!
 //! What the card can do is found when it is opened ([`Allowed::of`]): the
 //! sample counts it can draw into the picture's format and the depth's,
-//! and whether its shadows are offered. They are not on DirectX 12 yet: the
-//! ground there came out shadowed where nothing casts a shadow, a binding
-//! fault since fixed (see `docs/renderer.md`), and they wait on a check on
-//! a DirectX 12 card.
+//! whether it draws on the processor, where what costs every pixel time
+//! is off unless it is asked for, and whether its shadows are slow.
 
 use crate::Gpu;
 
@@ -55,10 +53,15 @@ const SAMPLE_COUNTS: [u32; 4] = [1, 2, 4, 8];
 pub struct Allowed {
     /// The sample counts it can draw, fewest first; 1 always.
     pub samples: Vec<u32>,
-    /// Whether its shadows come out right.
-    pub shadows: bool,
     /// Whether it draws on the processor, where each pixel costs time.
     pub software: bool,
+    /// Whether shadows make its frames many times slower, so that they are
+    /// off unless asked for. Windows' software renderer, WARP, is: shadows
+    /// made a frame of a sphere at 1600 by 900 take about 165 ms where it
+    /// took 11. Mesa's lavapipe, on the processor too, is not: 5 ms
+    /// without, 5 to 7 with. Why WARP is slow is not known: a shadow map a
+    /// sixteenth the size and a read with no blending were each no quicker.
+    pub slow_shadows: bool,
     /// Whether it is a graphics card of its own, apart from the processor,
     /// which has time to spare for smoothing.
     pub discrete: bool,
@@ -71,22 +74,23 @@ impl Allowed {
             SAMPLE_COUNTS.into_iter().filter(|n| *n == 1 || gpu.samples(*n, format, DEPTH));
         Allowed {
             samples: samples.collect(),
-            shadows: gpu.adapter.get_info().backend != wgpu::Backend::Dx12,
             software: gpu.software(),
+            slow_shadows: gpu.software() && gpu.adapter.get_info().backend == wgpu::Backend::Dx12,
             discrete: gpu.adapter.get_info().device_type == wgpu::DeviceType::DiscreteGpu,
         }
     }
 
-    /// The best for this card: the scene at the picture's size, shadows
-    /// where they come out right, and as many samples a pixel as it can
+    /// The best for this card: the scene at the picture's size, and as
+    /// many samples a pixel as it can
     /// spare: on a graphics card of its own the most it offers up to eight,
     /// on graphics built into the processor up to four, and drawing on the
     /// processor one. One sample is what keeps the processor up: one cube
     /// on Windows' software renderer takes 11 ms a frame at 1600 by 900,
     /// where four took 50. Drawing the scene half as large each way would
-    /// save another 6 ms, too little for how much coarser it looks. Soft
-    /// shadows, ambient occlusion and plastic's sheen on a graphics card,
-    /// and not on the processor, where each costs every pixel time.
+    /// save another 6 ms, too little for how much coarser it looks.
+    /// Shadows wherever they are not slow (see [`Allowed::slow_shadows`]).
+    /// Soft shadows, ambient occlusion and plastic's sheen on a graphics
+    /// card, and not on the processor, where each costs every pixel time.
     pub fn best(&self) -> Graphics {
         let most = match (self.software, self.discrete) {
             (true, _) => 1,
@@ -98,23 +102,23 @@ impl Allowed {
         Graphics {
             samples,
             shrink: 1,
-            shadows: self.shadows,
-            soft_shadows: self.shadows && card,
+            shadows: !self.slow_shadows,
+            soft_shadows: card,
             occlusion: card,
             sheen: card,
         }
     }
 
     /// `asked`, held to what the card can do: the most samples it offers
-    /// up to those asked for, the shrink within its range, shadows only
-    /// where they come out right, and soft shadows only with shadows.
+    /// up to those asked for, the shrink within its range, and soft shadows
+    /// only with shadows.
     pub fn hold(&self, asked: Graphics) -> Graphics {
         let samples = self.samples.iter().copied().filter(|n| *n <= asked.samples).max();
         Graphics {
             samples: samples.unwrap_or(1),
             shrink: asked.shrink.clamp(1, MOST_SHRINK),
-            shadows: asked.shadows && self.shadows,
-            soft_shadows: asked.soft_shadows && asked.shadows && self.shadows,
+            shadows: asked.shadows,
+            soft_shadows: asked.soft_shadows && asked.shadows,
             occlusion: asked.occlusion,
             sheen: asked.sheen,
         }
@@ -131,8 +135,12 @@ mod tests {
 
     #[test]
     fn what_is_asked_is_held_to_what_the_card_can_do() {
-        let card =
-            Allowed { samples: vec![1, 2, 4], shadows: true, software: false, discrete: false };
+        let card = Allowed {
+            samples: vec![1, 2, 4],
+            software: false,
+            discrete: false,
+            slow_shadows: false,
+        };
         let best = card.best();
         assert_eq!(best, graphics(4, 1, true));
         // A card of its own takes the most it offers, up to eight.
@@ -145,15 +153,22 @@ mod tests {
         // Soft shadows are shadows made soft: with none, there are none.
         let asked = Graphics { shadows: false, ..graphics(4, 1, true) };
         assert!(!card.hold(asked).soft_shadows);
-        // Windows' software renderer: no samples to spare, shadows not
-        // right, and neither soft shadows, occlusion nor sheen unless asked
-        // for.
-        let warp = Allowed { samples: vec![1, 4], shadows: false, software: true, discrete: false };
+        // Windows' software renderer: no samples to spare, and none of
+        // shadows, soft shadows, occlusion or sheen unless asked for; each
+        // asked for is drawn.
+        let warp =
+            Allowed { samples: vec![1, 4], software: true, discrete: false, slow_shadows: true };
         let plain = Graphics { occlusion: false, sheen: false, ..graphics(1, 1, false) };
         assert_eq!(warp.best(), plain);
-        assert!(!warp.hold(graphics(4, 1, true)).shadows);
-        assert!(!warp.hold(graphics(4, 1, true)).soft_shadows);
-        assert!(warp.hold(graphics(4, 1, true)).occlusion, "asked for, it is drawn");
-        assert!(warp.hold(graphics(4, 1, true)).sheen, "asked for, it is drawn");
+        let asked = warp.hold(graphics(4, 1, true));
+        assert_eq!(
+            asked,
+            Graphics { samples: 4, ..graphics(4, 1, true) },
+            "asked for, it is drawn"
+        );
+        // Mesa's lavapipe: on the processor too, but its shadows are quick,
+        // so they are on; the rest is as WARP's.
+        let lavapipe = Allowed { slow_shadows: false, ..warp };
+        assert_eq!(lavapipe.best(), Graphics { shadows: true, ..plain });
     }
 }

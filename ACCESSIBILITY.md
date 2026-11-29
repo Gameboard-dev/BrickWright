@@ -30,7 +30,7 @@ A change that alters what a user sees or does keeps Brickwright at least as acce
 
 - **Words stay readable:** no smaller than the panel's small text, and light on the panel's dark background.
 
-- **Nothing flashes.** Something that moves, such as a hologram's bands, moves smoothly and slowly, and stops while the window is not in use.
+- **Nothing flashes.** Something that moves, such as a hologram's bands, moves smoothly and slowly, stops while the window is not in use, and will stop when motion is paused (see [Known limitations](#known-limitations)). Nothing may flash more than three times a second, the limit the Web Content Accessibility Guidelines set for flashing that can cause seizures ([WCAG 2.2, 2.3.1](https://www.w3.org/TR/WCAG22/#three-flashes-or-below-threshold)).
 
 - **The help pages and docs say how to do the new task,** including the keys.
 
@@ -113,7 +113,7 @@ Drawing on the processor is slower, and edges are jagged to keep it quick, but e
 
 - **English only.** Every word is in one file, ready for translation, but no other language exists yet.
 
-- **The bands of a hologram move** while one is in view. There is no setting to stop them, apart from using another window.
+- **A hologram's moving bands may not be safe for people with photosensitive epilepsy.** A form made of the Hologram material shows light and dark bands that move along it continuously while it is in view. They have not been checked against the guidance on flashing and patterns that can cause seizures, so they may be a risk. There is no setting yet to pause them. Until there is, the bands stand still while you use another window, and the risk can be avoided by not choosing Hologram, or by changing a hologram form to another material while you work on it. A setting to pause all motion, following the system's own preference to reduce motion where there is one, is planned.
 
 ## Making the panel readable
 

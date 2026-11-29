@@ -146,7 +146,7 @@ Soft shadows are an override as Shadows are (`soft_shadows` in [common.wgsl](../
 | Generated landscape, 1,600,000 bricks | 3.4 ms | 6.0 ms |
 | Sphere 40 across | 0.67 ms | 1.04 ms |
 
-The landscape costs the most because its turf of small bricks is nearly all near the edge of some shadow. Shadows are not offered on DirectX 12 yet, which is what Windows' software renderer is, so neither are soft shadows there.
+The landscape costs the most because its turf of small bricks is nearly all near the edge of some shadow. On Windows' software renderer shadows are off unless they are ticked, and on every software renderer soft shadows are (see [Drawing on the processor](#drawing-on-the-processor)).
 ### Plastic
 
 Plastic is lit as Unreal Engine lights a material it is given no settings for, since the game is made with Unreal: a dielectric whose Specular is 0.5 and whose Roughness is 0.5 ([Unreal's page on physically based materials](https://dev.epicgames.com/documentation/en-us/unreal-engine/physically-based-materials-in-unreal-engine)). A dielectric is a material that does not conduct, such as plastic or glass. Its light has two parts. The light that enters it is scattered by its colour and comes out every way, which is what gives a red brick its red. A little of the light is reflected at its surface before it enters, and that part is not coloured. Unreal takes a Specular of 0.5 as 4% reflected seen square on, the share for a refractive index of 1.5, as most plastics have. Seen more edge on, the surface reflects more, by Schlick's curve (see [Glass](#seen-through-glass-translucent-plastic-and-hologram)).
@@ -297,7 +297,7 @@ On WARP or lavapipe every pixel costs the processor time, so what is best there 
 
 - **No ambient occlusion.** It makes a frame of a sphere 40 across take 69 ms where it took 13; it can be ticked in the Graphics menu all the same.
 
-- **No shadows on DirectX 12.** WARP is a DirectX 12 device, and Shadows isn't offered on DirectX 12. It was held back because the ground came out shadowed where nothing casts a shadow, the binding fault above, which is now fixed: WARP's shadows now match the card's. Offering them there waits on a check on a DirectX 12 card. On WARP they cost the ground's read of the shadow map, about 120 ms a frame at 1600 by 900.
+- **No shadows unless they are ticked.** Every face, and the ground, then reads the shadow map: a sphere 40 across took WARP 164 to 184 ms a frame at 1600 by 900 with shadows, and 10 to 11 ms without. Mesa's lavapipe reads the same map in the same shader quickly, 5 ms without shadows and 5 to 7 with, so on Linux shadows stay on. Why WARP is slow is not known, and WARP's code is not public: a shadow map a sixteenth the size (1024 texels a side) was no quicker, nor was a read that compares one depth with no blending. Shadows were once held back on DirectX 12 altogether, because the ground came out shadowed where nothing casts a shadow, the binding fault above. With it fixed, a graphics card through DirectX 12 (an RTX 4060 Ti, opened through DirectX 12 in place of Vulkan) drew five scenes within 2 levels of 255 of Vulkan's pictures, 7 for glass, and 12 pixels of 1.44 million more than 8 apart in the landscape, at the same speed: 1.1 ms a frame for the sphere and 6.8 to 7.1 ms for the 1.6 million brick landscape, against Vulkan's 1.1 and 6.2. So Shadows is offered on every card.
 
 The panel, which the egui library draws, was once slower on WARP than the scene. Three choices make it quick, and none costs a graphics card anything:
 
