@@ -152,9 +152,19 @@ The code is read far more often than it is written, by people and agents who don
 
 ### Languages, crates and unsafe code
 
-- **Rust only,** for the program, its tests, its tools and its web page. No unsafe code: every crate forbids it, apart from one marked block in [app/src/main.rs](app/src/main.rs).
+- **Rust for everything that runs on the processor:** the program, its tests, its tools, and the web page, which is Rust compiled to WebAssembly. Another language is used only where a platform takes nothing else, and its files stay small and hold no logic that Rust could hold:
 
-- **The one exception: prebuilt native libraries loaded at run time,** such as the C++ libraries of stable-diffusion.cpp for a picture generator. Such a library is never committed: it is downloaded only when the user asks, from a fixed release, and checked against a hash written in the code before it is loaded. The unsafe code that calls it stays in one module of its own, which is the only other place a crate allows unsafe code, with a `// SAFETY:` comment on each block saying why the call is sound.
+  - **WGSL** for the shaders (`render/src/shaders/`), the language WebGPU runs on the graphics card.
+
+  - **HTML, CSS and JavaScript** for the web page's shell (`app/web/`). A browser starts WebAssembly only from JavaScript, so `loader.js` does that and shows a message where WebGPU is missing, and nothing more.
+
+  - **YAML** for GitHub's workflows, and the formats that packaging asks for (`packaging/`).
+
+  No TypeScript, no Python, and no scripts of other languages in the repository.
+
+- **No unsafe code:** every crate forbids it, apart from one marked block in [app/src/main.rs](app/src/main.rs).
+
+- **One exception to both: prebuilt native libraries loaded at run time,** such as the C++ libraries of stable-diffusion.cpp for a picture generator. Such a library is never committed: it is downloaded only when the user asks, from a fixed release, and checked against a hash written in the code before it is loaded. The unsafe code that calls it stays in one module of its own, which is the only other place a crate allows unsafe code, with a `// SAFETY:` comment on each block saying why the call is sound.
 
 - **Few dependencies, and fast compiles.** A new crate must be worth its compile time and its size in the program. Turn off its default features (`default-features = false`) and turn on only what is used, with a comment over it in `Cargo.toml` saying what it is for and why it beats writing the same by hand. Don't add a crate of procedural macros; `macro_rules!` is fine.
 
