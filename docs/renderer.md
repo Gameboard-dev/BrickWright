@@ -95,6 +95,20 @@ A solid brick's side against glass is drawn, since glass covers nothing ([core/s
 
 Every card can blend this way, so there is nothing to fall back to: Vulkan, DirectX 12, Metal, OpenGL, WebGPU and the software renderers draw glass alike.
 
+A scene with no glass costs what it did. Glass costs for every pixel it covers, once for each face of glass in front of that pixel, since none hides another. That matters most on the processor. Median frames at 1600 by 900, on an RTX 4060 Ti and on WARP, in hidden mode:
+
+| Scene | Card | WARP |
+|---|---|---|
+| Generated landscape, 1,600,000 bricks | 1.9 to 2.0 ms | |
+| The same, its top layer Glass | 5.2 ms | |
+| Generated landscape, 200,000 bricks | | 63 to 72 ms |
+| The same, its top layer Glass | | 167 to 174 ms |
+| Sphere 40 across, plastic | 0.43 to 0.47 ms | 9 to 10 ms |
+| The same, Glass (`--scene glass:sphere`) | 0.80 ms | 128 to 130 ms |
+| Three panes before three cubes (`--scene glass:panes`) | 0.44 to 0.46 ms | 10 to 12 ms |
+
+The glass sphere is slow on WARP because each of its pixels is worked out once for every face of glass a ray through it passes, where a plastic sphere's pixel is worked out once, for the face in front. The sphere is 574 bricks, and the faces between them and the sloped faces of its surface are all passed through.
+
 Glow, Metallic and Hologram bricks are drawn as plastic in the view for now, though each is written to the game as itself (see [export.md](export.md)).
 
 ## Opening the graphics card
