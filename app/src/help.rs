@@ -438,7 +438,7 @@ mod tests {
         files.extend(NOTES.iter().map(|(name, words)| (name.to_string(), words.to_string())));
         // Each source file as its doc comments' words, line for line, with
         // every other line blank, so that line numbers stay true.
-        for folder in ["app", "core", "render", "pack"] {
+        for folder in ["app", "core", "render", "xtask"] {
             for path in crate::files_under(&root.join(folder)) {
                 if path.extension().is_some_and(|e| e == "rs") {
                     let source = std::fs::read_to_string(&path).unwrap();

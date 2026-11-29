@@ -1,6 +1,11 @@
 # Build settings for every system, kept with the code so that every build
 # of it, by hand or by a workflow, is made the same way.
 
+[alias]
+# The build and release jobs, a Rust program in the workspace (xtask/):
+# `cargo xtask --help` lists them. https://github.com/matklad/cargo-xtask
+xtask = "run --package xtask --"
+
 # Windows: the C runtime is linked into the program, so it runs on a
 # computer without Microsoft's Visual C++ runtime installed, and the C
 # libraries it builds (SQLite, zstd) are linked the same way.
