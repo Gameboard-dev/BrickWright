@@ -6,7 +6,7 @@ There are two ways to take a build from Brickwright into the game, and both give
 
 - **Save as World** writes a whole world file, which the game then lists with your other worlds.
 
-This page says how to do each on Windows, macOS and Linux, what Brickwright does for you on the way, and, for contributors, how the bricks are written. The web page has neither way, since a web page can write no files and put none on the clipboard.
+This page says how to do each on Windows, macOS and Linux, and on the web page, what Brickwright does for you on the way, and, for contributors, how the bricks are written.
 
 ## Copy a prefab
 
@@ -73,6 +73,16 @@ BRICKWRIGHT_WORLDS="$HOME/Brickadia worlds" brickwright
 - **A failed save leaves nothing behind.** The world is written under another name first, and moved into place only when it is whole.
 
 Saving a large build can take a while. A bar at the top right of the view shows how far it has got, and the editor goes on drawing meanwhile.
+
+## On the web page
+
+The web page writes the same prefab and the same world, and hands each file to the browser to save ([app/src/export/web.rs](../app/src/export/web.rs)). In Chrome and Edge the browser's save dialog asks where the file goes, and asks again before writing over a file; in other browsers the file is downloaded as any file is. The page never chooses a folder or reads one.
+
+- **Save as World:** Type the world's name under To Brickadia and press Save as World. Save the file in the game's worlds folder ([Where worlds are saved](#where-worlds-are-saved)), or move it there, and the game lists it.
+
+- **Save Prefab:** Press Save Prefab. A web page can put no file on the clipboard, and the game takes a prefab from the clipboard only as a file, so copy the saved `brickwright-build.brz` in File Explorer, or your system's file manager, and press Ctrl+V in Brickadia. Ctrl+C on the page copies forms within the page only.
+
+The page opens no files, so a build saved from it is opened again in the desktop program ([Opening a build again](#opening-a-build-again)).
 
 ## Opening a build again
 

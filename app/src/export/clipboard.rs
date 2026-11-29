@@ -11,11 +11,11 @@ use crate::text::words;
 use std::path::Path;
 use std::path::PathBuf;
 
-/// Where the prefab file is written: `clipboard/brickwright-build.brz` in
-/// the program's own folder (see [`crate::places::data`]).
+/// Where the prefab file is written: [`super::PREFAB_FILE`] in the folder
+/// `clipboard` of the program's own folder (see [`crate::places::data`]).
 pub fn prefab_path() -> Result<PathBuf, String> {
     let data = crate::places::data().ok_or_else(|| words!("export", "no_home"))?;
-    Ok(data.join("clipboard").join("brickwright-build.brz"))
+    Ok(data.join("clipboard").join(super::PREFAB_FILE))
 }
 
 /// Writes the bricks as a prefab and puts the file on the clipboard.

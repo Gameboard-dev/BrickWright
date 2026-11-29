@@ -26,6 +26,16 @@ A world is never written over unasked: without Replace, a save to a name that is
 
 Saving a large build can take a while. A bar at the top right of the view shows how far it is, and the editor goes on drawing meanwhile.
 
+## On the web page
+
+The web page saves the same files through the browser. Chrome and Edge ask where to save each, and ask again before writing over a file; other browsers download it.
+
+- **Save as World:** Type the world's name, press **Save as World**, and save the file in the game's worlds folder.
+
+- **Save Prefab:** Press **Save Prefab**. A web page can't put a file on the clipboard, so copy the saved file in your file manager and press Ctrl+V in Brickadia.
+
+The page opens no files: open a saved build again in the desktop program.
+
 ## The ground
 
 The editor's ground is the game's ground. A form that stands on the ground here stands on it in the game, and a form lifted off it is as far off it there. Only if something is below the ground is the whole build raised, until nothing is.

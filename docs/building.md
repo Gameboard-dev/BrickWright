@@ -141,16 +141,26 @@ A raw brick file (`.bwraw`) is a plain list of bricks, for carrying a scene from
 
 The same editor runs as a web page, in a browser with WebGPU, such as current Chrome and Edge. The page is one file, `dist/index.html`, which opens straight from disk with a double-click and needs no web server.
 
-The page has no saves and no export, because a web page can write no files and put none on the clipboard. It still has the Material list, so that every material can be seen as the game shows it. Its help has the same pictures as the program's, inside the page's one file. Its Graphics choices and changed keys are kept in the browser's storage for the page's site, so a visit starts with those of the last (see [editor.md](editor.md)). A browser without WebGPU shows a message saying so.
+The page saves the game's files through the browser: Save as World and Save Prefab, under To Brickadia, hand the file to the browser, which asks where to save it in Chrome and Edge and downloads it in other browsers ([docs/export.md](export.md#on-the-web-page)). A web page can put no file on the clipboard, so there Copy copies forms within the page only, and a prefab goes into the game as a saved file. The page opens no files. It has the Material list, so that every material can be seen as the game shows it. Its help has the same pictures as the program's, inside the page's one file. Its Graphics choices and changed keys are kept in the browser's storage for the page's site, so a visit starts with those of the last (see [editor.md](editor.md)). A browser without WebGPU shows a message saying so.
 
-Building it needs two more tools, installed once:
+Building it needs three more tools, installed once. The first two are the same on every system:
 
 ```sh
 rustup target add wasm32-unknown-unknown
 cargo xtask install wasm-bindgen
 ```
 
-The second installs the program `wasm-bindgen` at exactly the version of the `wasm-bindgen` crate in [app/Cargo.toml](../app/Cargo.toml), which it reads from there; any other version refuses the build. Then:
+The second installs the program `wasm-bindgen` at exactly the version of the `wasm-bindgen` crate in [app/Cargo.toml](../app/Cargo.toml), which it reads from there; any other version refuses the build.
+
+The third is clang, from LLVM, which compiles the C code the page carries, SQLite for worlds and zstd for compressing both kinds of file, to WebAssembly. The C compiler that builds the desktop program can't, apart from clang itself. The build needs `clang` and `llvm-ar` on the `PATH`:
+
+- **Windows:** `winget install LLVM.LLVM`, then open a new terminal, so that it has the `PATH` the installer set.
+
+- **macOS:** Apple's own clang has no WebAssembly target, so install LLVM's with `brew install llvm`, and put it first on the `PATH` with `export PATH="$(brew --prefix llvm)/bin:$PATH"`.
+
+- **Linux:** `sudo apt install clang llvm` on Debian and Ubuntu.
+
+Then:
 
 ```sh
 cargo xtask web

@@ -2,7 +2,9 @@
 //!
 //! Both are the same list of the game's bricks, written by the `brdb` crate.
 //! This file turns a [`Brick`] into the game's brick; [`clipboard`] and
-//! [`save`] put the result where the game finds it.
+//! [`save`] put the result where the game finds it, and on the web page
+//! `web` hands it to the browser to save. Only the desktop opens the
+//! game's files ([`open`]).
 //!
 //! **Units.** The game places bricks in units of half a microbrick, by
 //! their centres, and sizes them by half their extent. A brick of cells
@@ -10,9 +12,13 @@
 //! the half-extent `ext`. The game's ground is at 0, so a brick whose cells
 //! start at z = 0 rests on it.
 
+#[cfg(not(target_arch = "wasm32"))]
 pub mod clipboard;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod open;
 pub mod save;
+#[cfg(target_arch = "wasm32")]
+pub mod web;
 
 use crate::editor::materials::{slider, USUAL};
 use crate::editor::Build;
@@ -33,6 +39,10 @@ pub const MOST_IN_A_CHUNK: usize = 1_000_000;
 /// one by. Brickwright opens it in place of the bricks (see [`open`]), so
 /// one file is both the build for the game and the save for the editor.
 pub const RECORD: &str = "Brickwright/Forms.json";
+
+/// The name of a prefab file Brickwright writes: the one Copy puts on the
+/// clipboard, and the one the web page saves.
+pub const PREFAB_FILE: &str = "brickwright-build.brz";
 
 /// A world as the entries of the game's file, with the build's record
 /// among them if it has one.

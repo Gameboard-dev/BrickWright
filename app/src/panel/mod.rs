@@ -35,8 +35,7 @@ enum Worked {
 
 /// What the panel remembers between frames.
 pub struct Panel {
-    /// The name in the world box. A web page has none: it writes no files.
-    #[cfg(not(target_arch = "wasm32"))]
+    /// The name in the world box.
     world_name: String,
     /// The bricks the last file opened had that were left out, by the
     /// game's name for them with how many of each, and how many stood on
@@ -113,7 +112,6 @@ impl Default for Panel {
             left_out: None,
             #[cfg(not(target_arch = "wasm32"))]
             task: None,
-            #[cfg(not(target_arch = "wasm32"))]
             world_name: String::new(),
             #[cfg(not(target_arch = "wasm32"))]
             replace: false,
@@ -243,6 +241,11 @@ impl Panel {
             let words = egui::RichText::new(text::console("debug_hint")).color(egui::Color32::WHITE);
             let corner = view.left_bottom() + egui::vec2(14.0, -14.0);
             ui::hint(ctx, egui::Align2::LEFT_BOTTOM, corner, words);
+        }
+        // A file the web page handed to the browser: whether it was saved.
+        #[cfg(target_arch = "wasm32")]
+        if let Some(said) = crate::export::web::said(ctx) {
+            self.notices.result(said.map_err(|why| text::words!("panel", "not_done", why = why)));
         }
         // A task under way shows its bar; one that is done leaves its result,
         // and one that failed says why.
@@ -439,7 +442,6 @@ impl Panel {
             ui.separator();
         }
 
-        #[cfg(not(target_arch = "wasm32"))]
         self.files(ui, editor);
     }
 
@@ -863,12 +865,8 @@ impl Panel {
         }
     }
 
-    /// Save as World.
-    #[cfg(not(target_arch = "wasm32"))]
+    /// Save as World, and on the web page Save Prefab.
     fn files(&mut self, ui: &mut egui::Ui, editor: &mut Editor) {
-        use crate::export;
-        let said =
-            |done: Result<String, String>| done.unwrap_or_else(|why| text::words!("panel", "not_done", why = why));
         ui.horizontal(|ui| {
             ui.strong("To Brickadia").tip(text::panel("to_brickadia"));
             ui::info(ui, "Editor/To Brickadia", None);
@@ -876,9 +874,15 @@ impl Panel {
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut self.world_name).hint_text("world name").desired_width(120.0))
                 .tip(text::panel("world_name"));
+            // The browser's own save dialog asks before writing over a file.
+            #[cfg(not(target_arch = "wasm32"))]
             ui.checkbox(&mut self.replace, "Replace").tip(text::panel("replace"));
         });
+        #[cfg(not(target_arch = "wasm32"))]
         if ui.button("Save as World").tip(text::panel("world")).clicked() {
+            use crate::export;
+            let said =
+                |done: Result<String, String>| done.unwrap_or_else(|why| text::words!("panel", "not_done", why = why));
             let (build, name, replace) = (editor.build(), self.world_name.clone(), self.replace);
             self.start(text::words!("panel", "saving", name = name), move |progress| {
                 let folder = export::save::folder();
@@ -886,6 +890,42 @@ impl Panel {
                     folder.and_then(|folder| export::save::save(&build, &folder, &name, replace, progress)),
                 ))
             });
+        }
+        #[cfg(target_arch = "wasm32")]
+        ui.horizontal(|ui| {
+            use crate::export::web;
+            if ui.button("Save as World").tip(text::panel("world_web")).clicked() {
+                let build = editor.build();
+                let made = web::world(&build, &self.world_name);
+                self.offer(ui.ctx(), made, |file, bytes| {
+                    text::words!("export", "saved", bricks = build.len(), file = file, bytes = bytes)
+                });
+            }
+            if ui.button("Save Prefab").tip(text::panel("prefab_web")).clicked() {
+                let build = editor.build();
+                let made = web::prefab(&build);
+                self.offer(ui.ctx(), made, |file, bytes| {
+                    text::words!("export", "saved_prefab", bricks = build.len(), file = file, bytes = bytes)
+                });
+            }
+        });
+    }
+
+    /// Hands a file the web page made to the browser to save, with what to
+    /// say once it is saved; one that could not be made is refused.
+    #[cfg(target_arch = "wasm32")]
+    fn offer(
+        &mut self,
+        ctx: &egui::Context,
+        made: Result<(String, Vec<u8>), String>,
+        done: impl FnOnce(&str, usize) -> String,
+    ) {
+        match made {
+            Ok((file, bytes)) => {
+                let done = done(&file, bytes.len());
+                crate::export::web::offer(ctx, file, bytes, done);
+            },
+            Err(why) => self.notices.refused(text::words!("panel", "not_done", why = why)),
         }
     }
 }

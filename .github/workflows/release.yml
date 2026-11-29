@@ -136,6 +136,10 @@ jobs:
           persist-credentials: false
       - name: Rust
         run: rustup toolchain install "$RUST" --profile minimal && rustup default "$RUST" && rustup target add wasm32-unknown-unknown
+      # clang and llvm-ar, which compile the C that the page builds in, SQLite
+      # and zstd, for WebAssembly (docs/building.md).
+      - name: clang
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang llvm
       # At exactly the version of the wasm-bindgen crate in app/Cargo.toml.
       - name: wasm-bindgen
         run: cargo xtask install wasm-bindgen

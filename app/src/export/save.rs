@@ -1,19 +1,29 @@
 //! Save as World: the bricks as a world file the game lists and opens.
 //!
 //! A world is lifted whole so that its lowest brick rests on the game's
-//! ground. A world already there is never written over unasked. The file is
-//! written under another name beside its place and moved there only when
-//! whole, so a save that fails leaves neither half a world nor the old one
-//! harmed.
+//! ground. On the desktop, a world already there is never written over
+//! unasked, and the file is written under another name beside its place
+//! and moved there only when whole, so a save that fails leaves neither
+//! half a world nor the old one harmed. The web page writes the same world
+//! to memory and hands it to the browser (see `super::web`).
 
 use crate::editor::Build;
-use crate::task::Progress;
 use crate::text::words;
-use std::path::{Path, PathBuf};
+use brdb::pending::BrPendingFs;
+#[cfg(not(target_arch = "wasm32"))]
+use {
+    crate::task::Progress,
+    std::path::{Path, PathBuf},
+};
 
 /// The environment variable that names the folder worlds are saved in, for
 /// when the game's own is somewhere else.
+#[cfg(not(target_arch = "wasm32"))]
 pub const FOLDER_VARIABLE: &str = "BRICKWRIGHT_WORLDS";
+
+/// What a world's revision is called when Brickwright writes it, as the
+/// game lists a world's history.
+pub const REVISION: &str = "Brickwright";
 
 /// The longest name a world's file is given, in characters.
 const LONGEST: usize = 100;
@@ -22,6 +32,7 @@ const LONGEST: usize = 100;
 /// else the game's own, `Brickadia\Saved\Worlds` under `%LOCALAPPDATA%`, if
 /// it is there. The game's folder is never made here: worlds in a folder the
 /// game does not read would never be listed.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn folder() -> Result<PathBuf, String> {
     use crate::places::env_path;
     if let Some(given) = env_path(FOLDER_VARIABLE) {
@@ -87,7 +98,9 @@ pub fn world(build: &Build, name: &str, raise: i32) -> Result<brdb::World, Strin
     let bundle = &mut world.meta.bundle;
     bundle.level_type = "World".into();
     bundle.name = name.into();
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    // web-time's clock, which is the standard one off the web: a browser
+    // has no standard one, and asking it panics.
+    let now = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH);
     let now = stamp(now.map_or(0, |d| d.as_secs()));
     (bundle.created_at, bundle.updated_at) = (now.clone(), now);
     Ok(world)
@@ -111,10 +124,25 @@ fn stamp(seconds: u64) -> String {
     format!("{year:04}.{month:02}.{day:02}-{:02}.{:02}.{:02}", rest / 3600, rest / 60 % 60, rest % 60)
 }
 
+/// The bricks as the world `stem`, resting on the ground, as the entries
+/// of its file: what the desktop writes to a file and the web page to
+/// memory. `step` is told how far the work has come, from 0 to 1.
+pub fn world_entries(build: &Build, stem: &str, step: impl Fn(f32)) -> Result<BrPendingFs, String> {
+    let world = world(build, stem, on_ground(build))?;
+    // The game's bricks are made; the entries and the file are to come,
+    // and the file is most of the work.
+    step(0.2);
+    let entries = super::entries(&world, &build.record)?;
+    step(0.4);
+    Ok(entries)
+}
+
 /// A file being written. It is taken away when dropped unless kept, so a
 /// save that fails leaves nothing behind.
+#[cfg(not(target_arch = "wasm32"))]
 struct Part(PathBuf, bool);
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Drop for Part {
     fn drop(&mut self) {
         if !self.1 {
@@ -126,6 +154,7 @@ impl Drop for Part {
 /// Writes the bricks as the world `name` in `folder`, resting on the ground.
 /// Refuses if a world of that name is there, unless `replace`. Returns what
 /// to tell the user.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn save(build: &Build, folder: &Path, name: &str, replace: bool, progress: &Progress) -> Result<String, String> {
     if build.is_empty() {
         return Err(words!("export", "nothing_to_save"));
@@ -137,10 +166,7 @@ pub fn save(build: &Build, folder: &Path, name: &str, replace: bool, progress: &
     if !replace && path.exists() {
         return Err(taken());
     }
-    let world = world(build, &stem, on_ground(build))?;
-    // The game's bricks are made; the entries and the file are to come,
-    // and the file is most of the work.
-    progress.set(0.2);
+    let entries = world_entries(build, &stem, |done| progress.set(done))?;
     std::fs::create_dir_all(folder)
         .map_err(|e| words!("export", "folder_failed", folder = folder.display(), why = e))?;
     // Written under a name the game does not list, then moved into place.
@@ -148,11 +174,9 @@ pub fn save(build: &Build, folder: &Path, name: &str, replace: bool, progress: &
     // that is there, not replace it.
     let mut part = Part(folder.join(format!("{stem}.brdb.part")), false);
     let _ = std::fs::remove_file(&part.0);
-    let written = brdb::Brdb::new(&part.0).map_err(|e| e.to_string()).and_then(|file| {
-        let entries = super::entries(&world, &build.record)?;
-        progress.set(0.4);
-        file.write_pending("Brickwright", entries).map_err(|e| e.to_string())
-    });
+    let written = brdb::Brdb::new(&part.0)
+        .map_err(|e| e.to_string())
+        .and_then(|file| file.write_pending(REVISION, entries).map_err(|e| e.to_string()));
     written.map_err(|e| words!("export", "write_failed", file = part.0.display(), why = e))?;
     if !replace && path.exists() {
         return Err(taken());

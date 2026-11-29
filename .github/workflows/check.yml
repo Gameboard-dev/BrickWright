@@ -71,6 +71,10 @@ jobs:
           persist-credentials: false
       - name: Rust
         run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt && rustup default 1.99.1 && rustup target add wasm32-unknown-unknown
+      # clang and llvm-ar, which compile the C that the page builds in, SQLite
+      # and zstd, for WebAssembly (docs/building.md).
+      - name: clang
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang llvm
       # The code is laid out as rustfmt.toml says, everywhere: a change
       # that isn't is refused here, so that layout never shows up as part
       # of another change.

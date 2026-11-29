@@ -51,6 +51,15 @@ serde_json = { version = "1", features = ["preserve_order"] }
 # exist. winit builds it already, so it adds nothing to compile.
 # https://docs.rs/web-time
 web-time = "1"
+# Writes Brickadia's own files: the .brz prefab for Copy, and the .brdb
+# world for Save as World. The format is a compressed archive of tables
+# described by schemas; writing it by hand would mean deriving those from
+# the game with no way to check them. A world is an SQLite database, which
+# the `brdb` feature builds from C once, and the blobs in both are
+# compressed with zstd, also C: the web page's build compiles both with
+# clang (see docs/building.md).
+# https://docs.rs/brdb
+brdb = { version = "1.0.5", default-features = false, features = ["brz", "brdb"] }
 # Reads the help's pictures, and on the desktop writes screenshots. Writing
 # PNG by hand would mean writing its compression. Pure Rust, so the web
 # page builds it as it is.
@@ -62,13 +71,6 @@ png = "0.18"
 # must; on the desktop there is nothing else to do meanwhile.
 # https://docs.rs/pollster
 pollster = "1"
-# Writes Brickadia's own files: the .brz prefab for Copy, and the .brdb
-# world for Save as World. The format is a compressed archive of tables
-# described by schemas; writing it by hand would mean deriving those from
-# the game with no way to check them. A world is an SQLite database, which
-# the `brdb` feature builds from C once.
-# https://docs.rs/brdb
-brdb = { version = "1.0.5", default-features = false, features = ["brz", "brdb"] }
 
 # Parses the MCP server's request heads: request lines and headers, which
 # are easy to get subtly wrong by hand. It allocates nothing and has no
@@ -118,6 +120,32 @@ apple-native-keyring-store = { version = "1", default-features = false, features
 # Pinned to the installed wasm-bindgen program: the two must match exactly.
 wasm-bindgen = "=0.2.129"
 wasm-bindgen-futures = "0.4"
-# The browser's console for the log, and its local storage, which keeps
-# the controls and Graphics settings from one visit to the next.
-web-sys = { version = "0.3", features = ["console", "Storage", "Window"] }
+# The browser's console for the log; its local storage, which keeps the
+# controls and Graphics settings from one visit to the next; and what a
+# download of a saved file is made of (app/src/export/web.rs).
+web-sys = { version = "0.3", features = [
+    "Blob",
+    "BlobPropertyBag",
+    "console",
+    "Document",
+    "Element",
+    "HtmlAnchorElement",
+    "HtmlElement",
+    "Storage",
+    "Url",
+    "Window",
+] }
+# The browser's own objects, for the save dialog's options and its file.
+# wasm-bindgen builds it already.
+# https://docs.rs/js-sys
+js-sys = "0.3"
+# brdb's build for a page: SQLite compiled for the browser in place of the
+# system's, its clock from web-time, and a world written to memory, whose
+# bytes are taken with rusqlite's `serialize`.
+brdb = { version = "1.0.5", default-features = false, features = ["wasm"] }
+# The SQLite that brdb's build for a page uses, compiled for the browser.
+# Named here for two reasons: its wasm-bindgen feature, which lets it ask
+# the browser for the time and for random bytes, and the version, 0.6.3,
+# the first whose SQLite (3.54.1) has the fix for RUSTSEC-2026-0459.
+# https://docs.rs/sqlite-wasm-rs
+sqlite-wasm-rs = { version = "0.6.3", default-features = false, features = ["wasm-bindgen"] }

@@ -22,7 +22,7 @@ Each release has a package for each system on the repository's [Releases page](h
 
 ### On the web
 
-The editor can be tried in a browser, with nothing to install, at [gameboard-dev.github.io/BrickWright](https://gameboard-dev.github.io/BrickWright/). It needs a browser with WebGPU, such as current Chrome or Edge. The web page can't save your work or export it to the game, because a web page can write no files and put none on the clipboard: what you build there is gone when the page is closed. Each release also has the page as one file, `Brickwright-<version>-web.html`, which opens from disk with a double-click.
+The editor can be tried in a browser, with nothing to install, at [gameboard-dev.github.io/BrickWright](https://gameboard-dev.github.io/BrickWright/). It needs a browser with WebGPU, such as current Chrome or Edge. The web page saves your build as a world or a prefab through the browser, to take into the game by hand, though it can't put a prefab on the clipboard or open a file again ([docs/export.md](docs/export.md#on-the-web-page)). Your Graphics choices and keys are kept from one visit to the next. Each release also has the page as one file, `Brickwright-<version>-web.html`, which opens from disk with a double-click.
 
 ### Windows
 
