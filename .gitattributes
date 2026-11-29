@@ -1,0 +1,8 @@
+# Every text file is kept with LF line endings, in the repository and in
+# every checkout, on every system, whatever each person's own Git settings
+# say: rustfmt.toml asks for LF, and Check refuses code laid out otherwise.
+# https://git-scm.com/docs/gitattributes#_end_of_line_conversion
+* text=auto eol=lf
+
+# Pictures are never converted.
+*.png binary

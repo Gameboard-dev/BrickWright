@@ -427,7 +427,7 @@ Leave a watched phrase alone inside a quotation, a title, a proper name, or a pa
 
 - **Commit messages** say what changed and why, and end with a `Co-Authored-By:` line for the model that wrote the change.
 
-- **Keep each file's line endings,** and don't edit files with `sed -i`, which can change them. Don't reformat code you aren't changing.
+- **Line endings are LF** in every file and every checkout, as [.gitattributes](.gitattributes) sets; don't change them. Don't reformat code you aren't changing.
 
 ## 12. Before you finish: review your own diff
 
