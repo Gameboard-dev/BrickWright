@@ -1,6 +1,7 @@
 //! The renderer checked by its pictures, drawn with no window. These tests
 //! need a graphics card.
 
+use brickwright_core::brick::{GLASS, PLASTIC, TRANSLUCENT_PLASTIC};
 use brickwright_core::faces::seen;
 use brickwright_core::shape::shape;
 use brickwright_core::Brick;
@@ -76,18 +77,38 @@ fn every_shape() -> Vec<Brick> {
 /// Hiding covered sides, skipping tiles out of view and skipping sides that
 /// face away are all meant to change nothing that can be seen. So the
 /// picture with all three must equal the picture with every face of every
-/// brick drawn.
+/// brick drawn. The same holds of bricks seen through, whose sides turned
+/// away from the eye are drawn too, and are skipped by other rules.
 #[test]
 fn skipping_what_cannot_be_seen_changes_no_pixel() {
     let gpu = gpu();
-    let bricks = every_shape();
+    for bricks in [every_shape(), glass_shapes()] {
+        skipping_changes_no_pixel(&gpu, &bricks);
+    }
+}
+
+/// Every shape in every pose, of Glass at transparency 5, apart from each
+/// other, over several tiles.
+fn glass_shapes() -> Vec<Brick> {
+    let masks = (0..=255u8).filter(|&m| shape(m).is_some());
+    let place = |i: i32| [i % 12 * 11 - 60, i / 12 * 11 - 50, 3 + i % 4 * 9];
+    let glass = |(i, mask): (usize, u8)| Brick {
+        shape: mask,
+        material: GLASS,
+        ..cube(place(i as i32), [4 + (i % 3) as u16, 6, 3 + (i % 5) as u16], [200, 90, 60])
+    };
+    let clear = |brick: Brick| Brick { colour: [200, 90, 60, 127], ..brick };
+    masks.enumerate().map(glass).map(clear).collect()
+}
+
+fn skipping_changes_no_pixel(gpu: &Gpu, bricks: &[Brick]) {
     let every_side: Vec<u8> = bricks.iter().map(|b| shape(b.shape).unwrap().sides).collect();
     let centre = Vec3::new(10.0, 0.0, 10.0);
     let views = [(0.6, 0.5, 260.0), (2.4, 0.2, 180.0), (4.0, 1.2, 300.0), (5.5, 0.05, 90.0)];
     for (turn, tilt, distance) in views {
         let camera = Camera::orbit(centre, turn, tilt, distance);
-        let full = picture(&gpu, &bricks, &every_side, &camera, false);
-        let lean = picture(&gpu, &bricks, &seen(&bricks), &camera, true);
+        let full = picture(gpu, bricks, &every_side, &camera, false);
+        let lean = picture(gpu, bricks, &seen(bricks), &camera, true);
         // Where a covered side meets the surface at one depth exactly on a
         // sample, which of the two faces is drawn there is the card's to
         // choose, and cards choose differently: Mesa's software renderer
@@ -186,4 +207,110 @@ fn every_material_leaves_the_picture_opaque() {
             assert_eq!(picture[at + 3], 255, "material {material}, alpha {alpha}");
         }
     }
+}
+
+/// A brick of `material` at alpha `alpha`, the editor's keeping of its
+/// transparency (255 is 0, 0 is 10).
+fn made_of(brick: Brick, material: u8, alpha: u8) -> Brick {
+    let [r, g, b, _] = brick.colour;
+    Brick { material, colour: [r, g, b, alpha], ..brick }
+}
+
+/// The alpha the editor keeps for a transparency from 0 to 10 (as
+/// `export::alpha` in the app).
+fn alpha(level: u8) -> u8 {
+    255 - ((level as u32 * 255 + 5) / 10) as u8
+}
+
+/// The middle pixel of `bricks` seen from in front, along y.
+fn seen_along_y(gpu: &Gpu, bricks: &[Brick], from: f32) -> [u8; 3] {
+    let camera = Camera {
+        eye: Vec3::new(0.0, from, 10.0),
+        target: Vec3::new(0.0, 0.0, 10.0),
+        up: Vec3::Z,
+        fov: Camera::FOV,
+    };
+    let picture = picture(gpu, bricks, &seen(bricks), &camera, true);
+    pixel(&picture, SIZE.0 / 2, SIZE.1 / 2)
+}
+
+/// How much redder than the rest a pixel is.
+fn redness(rgb: [u8; 3]) -> i32 {
+    rgb[0] as i32 - (rgb[1] as i32 + rgb[2] as i32) / 2
+}
+
+/// A red cube with a pale pane before it, in front as seen from -y.
+fn pane_over_red(material: u8, level: u8) -> [Brick; 2] {
+    let red = cube([-6, 10, 4], [12, 12, 12], [210, 30, 30]);
+    let pane = made_of(cube([-15, 0, 0], [30, 2, 20], [210, 225, 240]), material, alpha(level));
+    [red, pane]
+}
+
+/// Glass and Translucent Plastic at transparency 0 are drawn as plastic,
+/// pixel for pixel; and the more transparent a pane, the more of the red
+/// cube behind it comes through.
+#[test]
+fn transparency_lets_more_through_from_none_at_0() {
+    let gpu = gpu();
+    let plastic = seen_along_y(&gpu, &pane_over_red(PLASTIC, 0), -80.0);
+    assert!(redness(plastic) < 10, "the plastic pane hides the cube: {plastic:?}");
+    for material in [GLASS, TRANSLUCENT_PLASTIC] {
+        assert_eq!(seen_along_y(&gpu, &pane_over_red(material, 0), -80.0), plastic);
+        let mut was = redness(plastic);
+        for level in 1..=10 {
+            let now = redness(seen_along_y(&gpu, &pane_over_red(material, level), -80.0));
+            assert!(now >= was, "material {material} at {level}: {now} after {was}");
+            was = now;
+        }
+        assert!(was > 80, "material {material} at 10 shows the red cube: {was}");
+    }
+}
+
+/// "Glass is slightly more transparent than translucent plastic at the
+/// same transparency" (the user, of the game).
+#[test]
+fn glass_lets_more_through_than_translucent_plastic() {
+    let gpu = gpu();
+    for level in 1..=10 {
+        let glass = redness(seen_along_y(&gpu, &pane_over_red(GLASS, level), -80.0));
+        let plastic =
+            redness(seen_along_y(&gpu, &pane_over_red(TRANSLUCENT_PLASTIC, level), -80.0));
+        assert!(glass >= plastic, "at {level}: glass {glass}, translucent plastic {plastic}");
+        if level >= 5 {
+            assert!(glass > plastic, "at {level}: glass {glass}, translucent plastic {plastic}");
+        }
+    }
+}
+
+/// Of two panes in a line, the nearer one's tint is the stronger, from
+/// either side: they are drawn from the farthest to the nearest as the
+/// camera stands. The panes are far apart, in tiles of their own.
+#[test]
+fn the_nearer_pane_tints_the_more_from_either_side() {
+    let gpu = gpu();
+    let pane = |y, colour| made_of(cube([-15, y, 0], [30, 2, 20], colour), GLASS, alpha(3));
+    let panes = [pane(0, [230, 20, 20]), pane(100, [20, 20, 230])];
+    let [r, _, b] = seen_along_y(&gpu, &panes, -100.0);
+    assert!(r > b + 40, "the red pane is nearer: {:?}", [r, b]);
+    let [r, _, b] = seen_along_y(&gpu, &panes, 200.0);
+    assert!(b > r + 40, "the blue pane is nearer: {:?}", [r, b]);
+}
+
+/// A solid face behind glass is drawn: a pane lying on a red floor, and
+/// covering the whole of its top, hides none of it.
+#[test]
+fn a_solid_face_behind_glass_is_drawn() {
+    let gpu = gpu();
+    let floor = cube([-20, -20, 0], [40, 40, 2], [210, 30, 30]);
+    let pane = made_of(cube([-20, -20, 2], [40, 40, 2], [210, 225, 240]), GLASS, alpha(8));
+    let camera = Camera {
+        eye: Vec3::new(0.0, -1.0, 120.0),
+        target: Vec3::ZERO,
+        up: Vec3::Z,
+        fov: Camera::FOV,
+    };
+    let bricks = [floor, pane];
+    let picture = picture(&gpu, &bricks, &seen(&bricks), &camera, true);
+    let middle = pixel(&picture, SIZE.0 / 2, SIZE.1 / 2);
+    assert!(redness(middle) > 60, "the red floor shows through the pane: {middle:?}");
 }

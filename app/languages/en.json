@@ -2331,7 +2331,7 @@
     "work_within": "The keys and the mouse act on single forms, which move by whole microbricks and turn by quarter turns on their grid. Drag a form to move it, tap {key:rings} to turn it, and drag its blue dots to resize it.",
     "work_whole": "The keys and the mouse act on whole grids, with everything on them. A click selects a form's grid, a drag moves it over the ground, and holding {key:rings} shows rings that turn it by any angle.",
     "fold": "Collapse all: folds every grid's list of forms away. Each grid's own arrow opens or folds its list alone.",
-    "material": "What the form's bricks are made of in the game, from the game's own list, where Plastic is the usual one. Every other material has a slider from 0 to 10 beneath it, and the editor's view draws every material alike for now.",
+    "material": "What the form's bricks are made of in the game, from the game's own list, where Plastic is the usual one. Every other material has a slider from 0 to 10 beneath it. The editor's view shows Glass and Translucent Plastic seen through, and draws Glow, Metallic and Hologram as Plastic for now.",
     "left_out": "{count} bricks of this file are kinds the editor has no shape for, and were left out. They are listed by the game's own name for them, with how many of each.",
     "left_apart": "{count} bricks stand on grids of their own in this file, such as a vehicle's or a part of a build at an angle. Those are not read yet, and were left out.",
     "multi_select": "Selects several forms: turn it on, then drag a rectangle round the forms' middles, or click forms to add them or let them go. A drag turns the tool off again, and for whole grids a form stands for its whole grid.",
@@ -2532,7 +2532,7 @@
   "materials": {
     "transparency": {
       "label": "Transparency",
-      "help": "How far the material is seen through in the game: 0 is not at all and 10 is wholly clear. The editor's view does not show it yet."
+      "help": "How far the material is seen through: 0 is not at all and 10 is wholly clear. Glass is a little clearer than Translucent Plastic at the same setting."
     },
     "glow": {
       "label": "Glow",
@@ -2640,6 +2640,7 @@
     "choice": "one of {words}",
     "flag": "0 or 1",
     "wrong_value": "--scene {key}: {text} is not a value for {setting}. Give {allowed}. Write it like {example}.",
+    "glass": "--scene {text}: write glass: and then one of {scenes}, such as glass:panes.",
     "dev_only": "{arg} is for developing Brickwright and is left out of this build. A build made with `cargo run --release --features dev` takes it; see docs/usage.md.",
     "number": "{arg} {text}: give a number from {least} to {most}.",
     "scene_unopened": "the scene {file} could not be opened: {why}. Give --scene a form's name, such as cube, or the path of a raw brick file.",

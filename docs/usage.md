@@ -323,8 +323,20 @@ A build for development also takes:
 
 - `--software`: Draws on the processor, as a computer with no graphics card does, to check that the editor still works there: with WARP on Windows and Mesa's lavapipe on Linux. macOS has no software renderer for Metal, so there it stops with a message.
 
-And two more scenes:
+And more scenes:
 
 - `synthetic`: A generated landscape.
 
 - `shapes`: Every brick shape in every pose, to compare with the game.
+
+- `glass:<which>`: Bricks seen through, to check how glass is drawn. `<which>` is one of:
+
+  - `panes`: A red, a green and a blue cube, each behind a pane of Glass at Transparency 0, 5 and 10, with panes of Translucent Plastic at the same three over their tops.
+
+  - `cross`: Two panes of Glass crossing, tinted red and blue, with a yellow cube in each corner they make.
+
+  - `sphere`: A sphere of green Glass with an orange cube inside.
+
+  - `mixed`: A plastic wall with a window of Glass, a red cube behind it, and a cube of orange Translucent Plastic in front.
+
+  - `landscape`: The `synthetic` landscape with its top layer of Glass, to time a frame full of glass. `--bricks` sets its size.

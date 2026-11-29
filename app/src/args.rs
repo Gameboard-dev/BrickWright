@@ -15,6 +15,10 @@ pub enum Scene {
     /// Every shape of brick, for checking the renderer.
     #[cfg(feature = "dev")]
     Shapes,
+    /// Bricks seen through, for checking how glass is drawn: one of
+    /// `scene::GLASS_SCENES`.
+    #[cfg(feature = "dev")]
+    Glass(String),
     Form(Form),
     File(PathBuf),
 }
@@ -243,8 +247,17 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
                     (["synthetic"], _) => Scene::Synthetic,
                     #[cfg(feature = "dev")]
                     (["shapes"], _) => Scene::Shapes,
+                    #[cfg(feature = "dev")]
+                    (["glass", subject], _) if crate::scene::GLASS_SCENES.contains(subject) => {
+                        Scene::Glass(subject.to_string())
+                    }
+                    #[cfg(feature = "dev")]
+                    (["glass", ..], _) => {
+                        let scenes = crate::scene::GLASS_SCENES.join(", ");
+                        return Err(text::words!("launch", "glass", text = text, scenes = scenes));
+                    }
                     #[cfg(not(feature = "dev"))]
-                    (["synthetic" | "shapes"], _) => return Err(dev_only(&text)),
+                    (["synthetic" | "shapes"] | ["glass", ..], _) => return Err(dev_only(&text)),
                     (_, Some(form)) => Scene::Form(form?),
                     _ => Scene::File(text.into()),
                 }
@@ -428,6 +441,9 @@ mod tests {
         assert_eq!(options.bench(), Some(50));
         assert!(!options.vsync() && options.software() && options.shows("slice"));
         assert!(!options.shows("rings") && options.scene == Scene::Synthetic);
+        let glass = parsed("--hidden --bench 5 --scene glass:sphere").unwrap().unwrap();
+        assert_eq!(glass.scene, Scene::Glass("sphere".into()));
+        assert!(parsed("--hidden --bench 5 --scene glass:jar").unwrap_err().contains("sphere"));
     }
 
     /// Any other build leaves them out, and says how to build one that
@@ -436,7 +452,8 @@ mod tests {
     #[test]
     fn arguments_for_development_are_refused_by_other_builds() {
         let lines = ["--spin", "--smoke", "--no-vsync", "--bench 5", "--show rulers", "--software"];
-        for line in lines.into_iter().chain(["--bricks 9", "--scene synthetic", "--scene shapes"]) {
+        let scenes = ["--scene synthetic", "--scene shapes", "--scene glass:panes"];
+        for line in lines.into_iter().chain(["--bricks 9"]).chain(scenes) {
             // The argument refused is the first word, or for a scene the
             // scene's name.
             let said = parsed(line).unwrap_err();

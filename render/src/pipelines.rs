@@ -27,6 +27,9 @@ pub(crate) struct Pipelines {
     pub upscale_layout: wgpu::BindGroupLayout,
     /// Draws the picture: faces lit by the sun and the sky.
     pub lit: wgpu::RenderPipeline,
+    /// Draws the faces seen through over the picture: those turned away
+    /// from the camera, then those turned towards it.
+    pub glass: [wgpu::RenderPipeline; 2],
     /// Draws the shadow map: the same faces from the sun, depth only.
     pub shadow: wgpu::RenderPipeline,
     /// The camera's and the sun's matrices, written every frame.
@@ -106,13 +109,15 @@ impl Pipelines {
             ],
         );
 
-        // Both pipelines draw the same instances with the same strip; they
-        // differ in the entry points, the depth test and the targets.
+        // The faces' pipelines draw the same instances with the same strip;
+        // they differ in the entry points, the depth test, the sides of a
+        // face culled, and the targets.
         let pipeline = |label,
                         groups: &[Option<&wgpu::BindGroupLayout>],
                         vertex,
                         fragment: Option<wgpu::FragmentState>,
-                        depth_compare,
+                        (depth_compare, depth_writes),
+                        cull_mode,
                         bias,
                         samples| {
             let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -135,12 +140,12 @@ impl Pipelines {
                 },
                 primitive: wgpu::PrimitiveState {
                     topology: wgpu::PrimitiveTopology::TriangleStrip,
-                    cull_mode: Some(wgpu::Face::Back),
+                    cull_mode: Some(cull_mode),
                     ..Default::default()
                 },
                 depth_stencil: Some(wgpu::DepthStencilState {
                     format: DEPTH,
-                    depth_write_enabled: Some(true),
+                    depth_write_enabled: Some(depth_writes),
                     depth_compare: Some(depth_compare),
                     stencil: Default::default(),
                     bias,
@@ -162,7 +167,8 @@ impl Pipelines {
                 targets: &[Some(format.into())],
             }),
             // reversed depth: nearer is greater (see `Camera::view_proj`)
-            wgpu::CompareFunction::Greater,
+            (wgpu::CompareFunction::Greater, true),
+            wgpu::Face::Back,
             Default::default(),
             samples,
         );
@@ -171,12 +177,46 @@ impl Pipelines {
             &[Some(&globals_layout), Some(&tile_layout)],
             "shadow_vertex",
             None,
-            wgpu::CompareFunction::Less,
+            (wgpu::CompareFunction::Less, true),
+            wgpu::Face::Back,
             // Pushes the map's depths back in proportion to a face's slope
             // to the sun, so a lit face does not shadow itself in stripes.
             wgpu::DepthBiasState { constant: 2, slope_scale: 2.0, clamp: 0.0 },
             1,
         );
+
+        // What is drawn over the picture and seen through in part: its
+        // colour is mixed with what is there by how opaque it is. Ordinary
+        // blending, which every card has, so nothing seen through needs a
+        // fallback.
+        let blended = wgpu::ColorTargetState {
+            format,
+            blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+            write_mask: wgpu::ColorWrites::ALL,
+        };
+        // Faces seen through, drawn after every solid face: tested against
+        // the solid faces' depth, so what is in front hides them, and
+        // writing none, so that they hide nothing behind them. One
+        // pipeline draws the faces turned away from the camera (their
+        // fronts culled), the other those turned towards it (see
+        // `Renderer::draw` for the order).
+        let glass = [wgpu::Face::Front, wgpu::Face::Back].map(|culled| {
+            pipeline(
+                "glass",
+                &[Some(&globals_layout), Some(&tile_layout), Some(&shadow_layout)],
+                "lit_vertex",
+                Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("glass_fragment"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(blended.clone())],
+                }),
+                (wgpu::CompareFunction::Greater, false),
+                culled,
+                Default::default(),
+                samples,
+            )
+        });
 
         // The ground: one triangle over the screen, with no instances and
         // no tile. It is tested against the bricks' depths and writes its
@@ -186,13 +226,6 @@ impl Pipelines {
             bind_group_layouts: &[Some(&globals_layout), None, Some(&shadow_layout)],
             immediate_size: 0,
         });
-        // What is drawn over the picture and seen through in part: its
-        // colour is mixed with what is there by how opaque it is.
-        let blended = wgpu::ColorTargetState {
-            format,
-            blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-            write_mask: wgpu::ColorWrites::ALL,
-        };
         let ground = [true, false].map(|writes| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some("ground"),
@@ -375,6 +408,7 @@ impl Pipelines {
             upscale,
             upscale_layout,
             lit,
+            glass,
             shadow,
             ground,
             marks,

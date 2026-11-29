@@ -67,6 +67,8 @@ fn run() -> Result<(), String> {
         Scene::Synthetic => scene::synthetic(options.dev.bricks),
         #[cfg(feature = "dev")]
         Scene::Shapes => scene::shapes(),
+        #[cfg(feature = "dev")]
+        Scene::Glass(subject) => scene::glass(subject, options.dev.bricks),
         Scene::File(path) => scene::load(path)?,
         Scene::Form(_) => Vec::new(),
     };

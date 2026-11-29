@@ -22,16 +22,18 @@ To find a side's neighbours quickly, each plane's rectangles are kept in square 
 
 ## The graphics card is given faces, grouped by tile and direction
 
-Each face that can be seen becomes one 16-byte record: where its brick's box is, how large it is, which four corners make the face, and its colour. [render/src/tiles.rs](../render/src/tiles.rs) packs it:
+Each face that can be seen becomes one 16-byte record: where its brick's box is, how large it is, which four corners make the face, its material and its colour. [render/src/tiles.rs](../render/src/tiles.rs) packs it:
 
 ```rust
-tile.groups[face.side as usize].push([
+tile.groups[face.side as usize + glass as usize * GROUPS].push([
     at[0] | at[1] << 6 | at[2] << 12 | corners << 18,
     x | y << 16,
-    z,
+    z | (brick.material as u32) << 16,
     u32::from_le_bytes(brick.colour),
 ]);
 ```
+
+The material is the brick's place in the game's list of materials, such as 1 for Glass. The colour's last byte, its alpha, holds the material's intensity, the 0 to 10 of its slider in the panel: 255 is 0 and 0 is 10. The shader reads both once for each face, in `intensity_of`.
 
 The shader in [render/src/shaders/brick.wgsl](../render/src/shaders/brick.wgsl) draws each record as four points, and each point reads its own corner out of the record.
 
@@ -41,6 +43,8 @@ The records are grouped twice, and each grouping lets a frame skip work:
 
 - **By direction within a tile.** The faces that look towards low x are stored together, then those towards high x, and so on, with the sloped faces last. A camera above a landscape can see no undersides, so those groups are skipped whole.
 
+A tile's faces of glass and translucent plastic come after its solid ones, in groups of their own by the same directions, because they are drawn after every solid face (see [Glass and translucent plastic](#glass-and-translucent-plastic)).
+
 Tiles stay on the card until their bricks change, so a frame of a still scene sends nothing.
 
 ## A frame
@@ -49,7 +53,7 @@ A frame is up to three passes, all in [render/src/renderer.rs](../render/src/ren
 
 1. **The shadow map**: The scene's depth as the sun sees it, drawn only when the scene changes and Shadows is on in the Graphics menu.
 
-2. **The picture**: Each face lit by a warm sun, a weak blue light from the other side and a little light from everywhere, and darkened where the shadow map says something stands between it and the sun. A dark line round every face shows where one brick ends and the next begins. The line fades out on faces too small to hold it, so that a distant lawn doesn't turn dark.
+2. **The picture**: Each face lit by a warm sun, a weak blue light from the other side and a little light from everywhere, and darkened where the shadow map says something stands between it and the sun. A dark line round every face shows where one brick ends and the next begins. The line fades out on faces too small to hold it, so that a distant lawn doesn't turn dark. The solid faces are drawn first, then the ground, then the faces of glass and translucent plastic over them.
 
 3. **The stretch**, only when the Graphics menu's View size is smaller than Full: the smaller picture is stretched over the view ([render/src/shaders/upscale.wgsl](../render/src/shaders/upscale.wgsl)). The picture is a whole number of times smaller each way, so each pixel of it fills an equal square of the view, with no blur.
 
@@ -69,7 +73,29 @@ On an RTX 4060 Ti at 1600 by 900, in hidden mode, with each frame waited for unt
 
 The old editor drew its 1.57 million brick landscape in about 7 ms with Vulkan mesh shaders, and about 19 ms with OpenGL.
 
-Every material is drawn alike for now: glass, glow and metal look like plastic in the view, though each is written to the game as itself (see [export.md](export.md)).
+## Glass and translucent plastic
+
+A brick of Glass or Translucent Plastic is seen through by its Transparency, the 0 to 10 of its slider. It is drawn the way Brickadia draws it, since the game is made with Unreal Engine and uses its usual translucency. Unreal's project setting Translucent Sort Policy is by default the distance from the camera to the middle of each object's bounds ([Rendering Settings](https://dev.epicgames.com/documentation/en-us/unreal-engine/rendering-settings-in-the-unreal-engine-project-settings)), and objects of equal priority are drawn from back to front by it ([Using Transparency](https://dev.epicgames.com/documentation/unreal-engine/using-transparency-in-unreal-engine-materials)). Every solid face is drawn first, and writes its depth. The faces seen through are drawn after them, each laid over what is already in the picture by its opacity:
+
+```math
+\mathrm{picture} = \mathrm{opacity} \times \mathrm{face} + (1 - \mathrm{opacity}) \times \mathrm{picture}
+```
+
+In words: a face half opaque leaves half of what was behind it. Those faces are tested against the solid faces' depth, so a wall in front of a pane hides it, but they write no depth of their own, so a pane hides nothing behind it.
+
+Laying one face over another gives the right picture only from the back forwards. Unreal sorts whole objects by the distance from the camera to the middle of each, and does not sort the triangles within one. Here the object is a tile, the 64 microbrick cube the faces are grouped by. Sorting the few tiles that hold glass is a sort of a few numbers each frame, and sends the card nothing new; sorting bricks would mean sending faces again at every move of the camera. For example, of two panes 100 microbricks apart, the nearer one's tint is the stronger, from whichever side they are seen.
+
+Within a tile, the faces turned away from the camera are drawn before the faces turned towards it. The eye looking through one glass box meets its far wall behind its near wall, so a box, a sphere or any other convex form comes out right from every side. Without this, a glass box would show its far wall in front of its near one from half the ways it is seen. Bricks in one tile that stand in front of one another, and a form hollow towards the eye, can come out wrong where their faces overlap, as two panes crossing do. The game can show such faults too. The code is `Renderer::draw_glass` in [render/src/renderer.rs](../render/src/renderer.rs).
+
+How opaque a face is follows from its Transparency. Translucent Plastic at 10, its clearest, is still 0.12 opaque, so that a clear pane can be seen. Glass lets through 1.1 times the light Translucent Plastic does at the same Transparency, because the game's Glass is a little clearer, so Glass at 10 is 0.03 opaque. At 0 both let nothing through, and a brick of either at 0 is drawn as a solid brick: it looks as plastic does, hides its neighbours' sides and casts a shadow. The line round each face of glass is drawn more opaque than the rest of the face, so that the panes of a clear form can be told apart.
+
+Glass at any Transparency above 0 casts no shadow. The shadow map holds one depth for each of its texels, so a shadow is all or nothing: a pane that lets most of the light through would cast as dark a shadow as a wall.
+
+A solid brick's side against glass is drawn, since glass covers nothing ([core/src/faces.rs](../core/src/faces.rs)). Two touching bricks of glass both keep the sides they touch by, so a glass form built of many bricks shows every brick inside it. Each of those faces adds to how opaque the form looks.
+
+Every card can blend this way, so there is nothing to fall back to: Vulkan, DirectX 12, Metal, OpenGL, WebGPU and the software renderers draw glass alike.
+
+Glow, Metallic and Hologram bricks are drawn as plastic in the view for now, though each is written to the game as itself (see [export.md](export.md)).
 
 ## Opening the graphics card
 

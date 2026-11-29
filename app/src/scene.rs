@@ -78,6 +78,97 @@ pub fn shapes() -> Vec<Brick> {
     out
 }
 
+/// The scenes of bricks seen through, by the word after `glass:`, for
+/// pictures and timings of glass (see docs/usage.md).
+#[cfg(feature = "dev")]
+pub const GLASS_SCENES: [&str; 5] = ["panes", "cross", "sphere", "mixed", "landscape"];
+
+/// A scene of bricks seen through (see [`GLASS_SCENES`]):
+/// - `panes`: a red, a green and a blue cube, each behind a pane of Glass,
+///   at transparency 0, 5 and 10 from left to right as the default view
+///   sees them, with panes of Translucent Plastic at the same three
+///   transparencies over the cubes' tops;
+/// - `cross`: two panes of Glass crossing, tinted red and blue, at 5, with
+///   a yellow cube behind each corner they make;
+/// - `sphere`: a sphere of green Glass at 5, with an orange cube inside;
+/// - `mixed`: a plastic wall with a window of Glass at 6, a red cube seen
+///   through it, and a cube of orange Translucent Plastic at 4 before it;
+/// - `landscape`: the synthetic landscape of about `bricks` bricks, with its
+///   turf Glass at 5, for timing a frame full of glass.
+#[cfg(feature = "dev")]
+pub fn glass(subject: &str, bricks: usize) -> Vec<Brick> {
+    use crate::export::alpha;
+    use brickwright_core::brick::{GLASS, PLASTIC, TRANSLUCENT_PLASTIC};
+    let block = |min: [i32; 3], ext: [u16; 3], [r, g, b]: [u8; 3], material, level| Brick {
+        min,
+        ext,
+        shape: 0xff,
+        material,
+        colour: [r, g, b, if material == PLASTIC { 255 } else { alpha(level) }],
+    };
+    let cube = |min, ext, colour| block(min, ext, colour, PLASTIC, 0);
+    let pale = [205, 225, 240];
+    match subject {
+        "panes" => {
+            let mut out = Vec::new();
+            let colours = [[210, 40, 40], [40, 170, 60], [40, 70, 210]];
+            for (i, (colour, level)) in colours.into_iter().zip([0, 5, 10]).enumerate() {
+                let x = 26 * i as i32 - 36;
+                out.push(cube([x + 4, 10, 0], [12, 12, 12], colour));
+                out.push(block([x, 0, 0], [20, 2, 18], pale, GLASS, level));
+                out.push(block([x + 2, 8, 14], [16, 16, 2], pale, TRANSLUCENT_PLASTIC, level));
+            }
+            out
+        }
+        "cross" => {
+            let mut out = vec![
+                block([-24, -1, 0], [48, 2, 24], [230, 90, 90], GLASS, 5),
+                block([-1, -24, 0], [2, 48, 24], [90, 120, 230], GLASS, 5),
+            ];
+            for (x, y) in [(-16, -16), (8, -16), (-16, 8), (8, 8)] {
+                out.push(cube([x, y, 0], [8, 8, 8], [235, 200, 40]));
+            }
+            out
+        }
+        "sphere" => {
+            let mut sphere = brickwright_core::form::Form::new("sphere").expect("a form");
+            (0..3).for_each(|axis| sphere.set(axis, 40));
+            let mut out = sphere.bricks([60, 190, 90, alpha(5)]);
+            out.iter_mut().for_each(|brick| brick.material = GLASS);
+            let (low, high) = out.iter().fold(([i32::MAX; 3], [i32::MIN; 3]), |(lo, hi), b| {
+                (
+                    std::array::from_fn(|a| lo[a].min(b.min[a])),
+                    std::array::from_fn(|a| hi[a].max(b.max()[a])),
+                )
+            });
+            let middle: [i32; 3] = std::array::from_fn(|a| (low[a] + high[a]) / 2 - 6);
+            out.push(cube(middle, [12, 12, 12], [240, 130, 30]));
+            out
+        }
+        "mixed" => {
+            let wall = [180, 160, 130];
+            vec![
+                // A wall 60 wide and 30 high with a window 24 by 14 in it.
+                cube([-30, 0, 0], [60, 4, 8], wall),
+                cube([-30, 0, 22], [60, 4, 8], wall),
+                cube([-30, 0, 8], [18, 4, 14], wall),
+                cube([12, 0, 8], [18, 4, 14], wall),
+                block([-12, 1, 8], [24, 2, 14], pale, GLASS, 6),
+                cube([-6, 16, 0], [12, 12, 12], [210, 40, 40]),
+                block([-34, -24, 0], [16, 16, 16], [240, 140, 40], TRANSLUCENT_PLASTIC, 4),
+            ]
+        }
+        "landscape" => {
+            let mut out = synthetic(bricks);
+            for turf in out.iter_mut().skip(1).step_by(2) {
+                (turf.material, turf.colour[3]) = (GLASS, alpha(5));
+            }
+            out
+        }
+        _ => Vec::new(),
+    }
+}
+
 /// A well-mixed number from two coordinates.
 /// https://github.com/skeeto/hash-prospector (the lowbias32 finisher)
 #[cfg(feature = "dev")]

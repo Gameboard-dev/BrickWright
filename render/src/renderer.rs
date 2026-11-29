@@ -8,11 +8,13 @@
 //! A frame is two passes over the same tiles with the same vertex code: the
 //! shadow map from the sun (only when the scene changed), then the picture
 //! from the camera. Each pass skips the tiles outside its view and, in every
-//! tile, the sides that face away.
+//! tile, the sides that face away. In the picture, the faces seen through
+//! (glass and translucent plastic) are drawn last, blended over the solid
+//! ones from back to front (see [`Renderer::draw_glass`]).
 
 use crate::camera::out_of_view;
 use crate::pipelines::{Pipelines, DEPTH, GLOBALS, TILE_BYTES};
-use crate::tiles::{tiles, GROUPS};
+use crate::tiles::{tiles, ALL_GROUPS, GROUPS};
 use crate::{Allowed, Graphics};
 use crate::{Camera, Gpu, Sun};
 use brickwright_core::Brick;
@@ -49,6 +51,7 @@ pub fn ball(at: Vec3, width: f32, colour: [u8; 3], opaque: f32) -> Mark {
 /// What one frame drew, for reports and measurements.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Drawn {
+    /// The tiles drawn, a tile with faces seen through counted once more.
     pub tiles: u32,
     pub draws: u32,
     pub faces: u64,
@@ -56,11 +59,13 @@ pub struct Drawn {
 
 struct Tile {
     faces: wgpu::Buffer,
-    starts: [u32; GROUPS + 1],
+    starts: [u32; ALL_GROUPS + 1],
     /// The tile's low corner and the box round its bricks, on the set's grid.
     origin: Vec3,
     low: Vec3,
     high: Vec3,
+    /// The box round its bricks seen through, if it has any.
+    glass: Option<(Vec3, Vec3)>,
 }
 
 /// A set as it is being cut: lines where planes cross it, and a box of it
@@ -94,6 +99,10 @@ pub struct Rows {
 
 /// Where a plane that is not there is said to stand: far past any set.
 const NO_PLANE: f32 = 1.0e9;
+
+/// The bits of a tile's solid groups among all its groups; the same bits
+/// moved up by [`GROUPS`] are its groups seen through.
+const SOLID: u16 = (1 << GROUPS) - 1;
 
 struct Set {
     model: Mat4,
@@ -210,19 +219,24 @@ impl Renderer {
     ) -> usize {
         let tiles: Vec<Tile> = tiles(bricks, seen)
             .into_iter()
-            .map(|tile| Tile {
-                faces: gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some("tile faces"),
-                    contents: bytemuck::cast_slice(&tile.faces),
-                    usage: wgpu::BufferUsages::VERTEX,
-                }),
-                starts: tile.starts,
-                origin: Vec3::from(tile.origin.map(|v| v as f32)),
-                low: Vec3::from(tile.low.map(|v| v as f32)),
-                high: Vec3::from(tile.high.map(|v| v as f32)),
+            .map(|tile| {
+                let point = |v: [i32; 3]| Vec3::from(v.map(|v| v as f32));
+                let glass = tile.starts[ALL_GROUPS] > tile.starts[GROUPS];
+                Tile {
+                    faces: gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                        label: Some("tile faces"),
+                        contents: bytemuck::cast_slice(&tile.faces),
+                        usage: wgpu::BufferUsages::VERTEX,
+                    }),
+                    starts: tile.starts,
+                    origin: point(tile.origin),
+                    low: point(tile.low),
+                    high: point(tile.high),
+                    glass: glass.then(|| (point(tile.glass_low), point(tile.glass_high))),
+                }
             })
             .collect();
-        let faces = tiles.iter().map(|tile| tile.starts[GROUPS] as usize).sum();
+        let faces = tiles.iter().map(|tile| tile.starts[ALL_GROUPS] as usize).sum();
         // A set given bricks again glows, and is cut, as it was.
         let kept = |set: &Set| (set.glow, set.layer, set.slice);
         let (glow, layer, slice) = self.sets.get(&id).map_or(Default::default(), kept);
@@ -370,38 +384,109 @@ impl Renderer {
         gpu.queue.write_buffer(&self.slots.as_ref().expect("made above").buffer, 0, &bytes);
     }
 
-    /// Draws the tiles into `pass`. `sides` says which of a tile's groups to
-    /// draw, as bits; zero skips the tile.
+    /// Draws the solid faces of the tiles into `pass`. `sides` says which
+    /// of a tile's groups to draw, as bits; zero skips the tile.
     fn draw_tiles(&self, pass: &mut wgpu::RenderPass, sides: impl Fn(&Set, &Tile) -> u8) -> Drawn {
         let mut drawn = Drawn::default();
-        let Some(slots) = &self.slots else {
-            return drawn;
-        };
         pass.set_bind_group(0, &self.fixed.globals_group, &[]);
         self.each_tile(|slot, set, tile| {
-            let sides = sides(set, tile);
-            if sides == 0 {
+            let groups = sides(set, tile) as u16 & SOLID;
+            drawn.tiles += (groups != 0) as u32;
+            self.draw_groups(pass, slot, tile, groups, &mut drawn);
+        });
+        drawn
+    }
+
+    /// Draws the groups of one tile that `groups` says, as bits over all
+    /// [`ALL_GROUPS`]; zero draws nothing.
+    fn draw_groups(
+        &self,
+        pass: &mut wgpu::RenderPass,
+        slot: u64,
+        tile: &Tile,
+        groups: u16,
+        drawn: &mut Drawn,
+    ) {
+        let Some(slots) = self.slots.as_ref().filter(|_| groups != 0) else {
+            return;
+        };
+        pass.set_bind_group(1, &slots.group, &[(slot * self.stride) as u32]);
+        pass.set_vertex_buffer(0, tile.faces.slice(..));
+        // Groups next to each other in the buffer go out as one draw.
+        let mut g = 0;
+        while g < ALL_GROUPS {
+            let from = g;
+            while g < ALL_GROUPS && groups >> g & 1 == 1 {
+                g += 1;
+            }
+            let (start, end) = (tile.starts[from], tile.starts[g]);
+            if end > start {
+                pass.draw(0..4, start..end);
+                drawn.draws += 1;
+                drawn.faces += (end - start) as u64;
+            }
+            g += (g == from) as usize;
+        }
+    }
+
+    /// Draws the faces seen through into `pass`, over the solid ones, as
+    /// the game does: by ordinary blending, each tile with such faces in
+    /// turn from the farthest to the nearest, and in each tile its faces
+    /// turned away from the camera before those turned towards it.
+    ///
+    /// This is Unreal Engine's usual translucency, which Brickadia is made
+    /// with: each translucent object is sorted by the distance from the
+    /// camera to the middle of its bounds and blended over the picture
+    /// from back to front, with no order among its own triangles
+    /// (Translucent Sort Policy, https://dev.epicgames.com/documentation/en-us/unreal-engine/rendering-settings-in-the-unreal-engine-project-settings,
+    /// and https://dev.epicgames.com/documentation/unreal-engine/using-transparency-in-unreal-engine-materials).
+    /// Here the object is a tile: it is what the card is given faces in,
+    /// so sorting tiles costs a sort of a few numbers a frame and sends
+    /// nothing again, where sorting bricks would mean writing faces anew
+    /// at every move of the camera. A tile is also small, 64 microbricks,
+    /// so two forms of glass side by side are in order to that size.
+    ///
+    /// Within a tile, the faces turned away go first: through one convex
+    /// brick or form the eye meets its far side behind its near side, so
+    /// that form is right from any side. Bricks within one tile that are
+    /// in front of one another, or a form that is hollow towards the eye,
+    /// can be wrong where their faces overlap, which the game can show too.
+    /// Without the two draws, a box of glass would show its far wall in
+    /// front of its near one from half the ways it is seen.
+    fn draw_glass(&self, pass: &mut wgpu::RenderPass, camera: &Camera, view_proj: Mat4) -> Drawn {
+        let mut drawn = Drawn::default();
+        let mut order: Vec<(f32, u64, &Tile, Vec3)> = Vec::new();
+        self.each_tile(|slot, set, tile| {
+            let Some((low, high)) = tile.glass else { return };
+            if self.skip_unseen && out_of_view(view_proj * set.model, low, high) {
                 return;
             }
-            pass.set_bind_group(1, &slots.group, &[(slot * self.stride) as u32]);
-            pass.set_vertex_buffer(0, tile.faces.slice(..));
-            drawn.tiles += 1;
-            // Groups next to each other in the buffer go out as one draw.
-            let mut g = 0;
-            while g < GROUPS {
-                let from = g;
-                while g < GROUPS && sides >> g & 1 == 1 {
-                    g += 1;
-                }
-                let (start, end) = (tile.starts[from], tile.starts[g]);
-                if end > start {
-                    pass.draw(0..4, start..end);
-                    drawn.draws += 1;
-                    drawn.faces += (end - start) as u64;
-                }
-                g += (g == from) as usize;
-            }
+            let middle = set.model.transform_point3((low + high) / 2.0);
+            let eye = set.model.inverse().transform_point3(camera.eye);
+            order.push((middle.distance_squared(camera.eye), slot, tile, eye));
         });
+        // Farthest first; ties in a fixed order, so that a frame drawn
+        // again is the same.
+        order.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        pass.set_bind_group(0, &self.fixed.globals_group, &[]);
+        drawn.tiles = order.len() as u32;
+        for (_, slot, tile, eye) in order {
+            let (low, high) = tile.glass.expect("kept above");
+            for (pipeline, away) in self.fixed.glass.iter().zip([true, false]) {
+                // A side looking down an axis is turned away from an eye
+                // beyond it: the low sides from above their own planes,
+                // the high sides from below theirs. It is turned towards
+                // the eye as the solid faces' sides are (see `draw`).
+                let sides = match (self.skip_unseen, away) {
+                    (false, _) => u8::MAX,
+                    (true, true) => facing([0, 1, 2].map(|a| (eye[a] > low[a], eye[a] < high[a]))),
+                    (true, false) => facing([0, 1, 2].map(|a| (eye[a] < high[a], eye[a] > low[a]))),
+                };
+                pass.set_pipeline(pipeline);
+                let groups = (sides as u16 & SOLID) << GROUPS;
+                self.draw_groups(pass, slot, tile, groups, &mut drawn);
+            }
+        }
         drawn
     }
 
@@ -458,6 +543,11 @@ impl Renderer {
                 ..Default::default()
             });
             pass.set_pipeline(&self.fixed.shadow);
+            // Only solid faces cast shadows. The map holds one depth a
+            // texel, so a shadow is all or nothing: a pane that lets most
+            // of the light through would cast as dark a shadow as a wall,
+            // and hide under it the bricks it is there to show. Glass at
+            // transparency 0 is solid (`Brick::is_glass`), and casts one.
             let to_sun = self.sun.to_sun;
             self.draw_tiles(&mut pass, |set, _| {
                 // Only the sides that face the sun can be lit or cast.
@@ -543,14 +633,31 @@ impl Renderer {
             let eye = set.model.inverse().transform_point3(camera.eye);
             facing([0, 1, 2].map(|a| (eye[a] < tile.high[a], eye[a] > tile.low[a])))
         });
-        if self.ground {
-            // After the bricks, so that it is worked out only where no
-            // brick is in front of it.
-            pass.set_pipeline(&self.fixed.ground[(camera.eye.z < 0.0) as usize]);
-            pass.set_bind_group(0, &self.fixed.globals_group, &[]);
-            pass.set_bind_group(2, &self.fixed.shadow_group, &[]);
-            pass.draw(0..3, 0..1);
+        // After the bricks, so that it is worked out only where no brick
+        // is in front of it. Seen from above it is solid, and glass on it
+        // is laid over it; seen from beneath it is seen through itself,
+        // and is nearer than anything on it, so it is laid over the glass.
+        let beneath = camera.eye.z < 0.0;
+        let ground = |pass: &mut wgpu::RenderPass| {
+            if self.ground {
+                pass.set_pipeline(&self.fixed.ground[beneath as usize]);
+                pass.set_bind_group(0, &self.fixed.globals_group, &[]);
+                pass.set_bind_group(2, &self.fixed.shadow_group, &[]);
+                pass.draw(0..3, 0..1);
+            }
+        };
+        if !beneath {
+            ground(&mut pass);
         }
+        let glass = self.draw_glass(&mut pass, camera, view_proj);
+        if beneath {
+            ground(&mut pass);
+        }
+        let drawn = Drawn {
+            tiles: drawn.tiles + glass.tiles,
+            draws: drawn.draws + glass.draws,
+            faces: drawn.faces + glass.faces,
+        };
         if !marks.is_empty() {
             // A few dozen marks at most, so a buffer made for the frame
             // costs less than keeping one and tracking its size.

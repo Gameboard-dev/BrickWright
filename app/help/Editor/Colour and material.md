@@ -26,4 +26,8 @@ Every material but Plastic has a slider beneath it, from 0 to 10, as in the game
 
 A form first given one of these materials starts at 5, the game's usual.
 
-The editor's view draws every material alike for now, so a material shows only in the game. The web page has no Material list, since it makes nothing for the game.
+The editor's view shows Glass and Translucent Plastic seen through by their Transparency, tinted by the form's colour. At 0 they look as Plastic does. At 10 a pane is nearly clear, and only its outline and a faint tint show. Glass is a little clearer than Translucent Plastic at the same Transparency, as in the game. Glass casts no shadow in the view unless its Transparency is 0.
+
+Panes are drawn from the farthest to the nearest, as the game draws them. Two panes that cross, or bricks of glass close together, can sometimes be drawn in the wrong order where they overlap, which the game can show too.
+
+The view draws Glow, Metallic and Hologram as Plastic for now, so those show only in the game. The web page has no Material list, since it makes nothing for the game.

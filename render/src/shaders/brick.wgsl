@@ -203,13 +203,49 @@ fn sliced(lit: vec3<f32>, local: vec3<f32>) -> vec3<f32> {
 
 @fragment
 fn lit_fragment(in: Lit) -> @location(0) vec4<f32> {
+    // A solid face hides what is behind it, so the picture's alpha is 1.
+    // The colour's alpha is the material's intensity, and written here it
+    // left a glowing brick half see-through in a screenshot.
+    return vec4<f32>(shade(in, in.normal).rgb, 1.0);
+}
+
+// How opaque Translucent Plastic is at transparency 10, its clearest: still
+// faintly seen, as in the game, where the clearest pane still shows.
+const CLEAREST = 0.12;
+// "Glass is slightly more transparent than translucent plastic at the same
+// transparency" (the user, of the game). So Glass lets through this many
+// times the light Translucent Plastic does at the same setting. What is let
+// through is 0 at transparency 0, so both are opaque there, and Glass at 10
+// is this much clearer than CLEAREST: opacity 0.03.
+const GLASS_CLEARER = 1.1;
+// The line round each face is this much more opaque than the rest of it, so
+// the panes of a clear form can be told apart.
+const LINE_OPACITY = 0.5;
+
+// A face seen through: lit as a solid face is, and laid over what is behind
+// it by its opacity, by the blend of its pipeline.
+@fragment
+fn glass_fragment(in: Lit) -> @location(0) vec4<f32> {
+    // Seen from inside its brick, the face is lit as the side turned to the
+    // eye: the inside of the far wall of a glass box.
+    let towards = dot(in.normal, globals.eye.xyz - in.world) >= 0.0;
+    let shaded = shade(in, select(-in.normal, in.normal, towards));
+    let clearer = select(1.0, GLASS_CLEARER, in.material == MATERIAL_GLASS);
+    let through = in.intensity / 10.0 * (1.0 - CLEAREST) * clearer;
+    return vec4<f32>(shaded.rgb, mix(1.0 - through, 1.0, shaded.a * LINE_OPACITY));
+}
+
+// A face lit by the sun and the sky, as a surface with `normal`, with its
+// line and its set's glow and slice: the colour, and in w how much of it is
+// the line round its edge.
+fn shade(in: Lit, normal: vec3<f32>) -> vec4<f32> {
     // A matt surface returns a light's strength times the cosine of its
     // angle, over pi.
-    let sun = max(dot(in.normal, globals.to_sun.xyz), 0.0) * sunlight(in.world, in.normal);
-    let fill = max(dot(in.normal, TO_FILL), 0.0);
+    let sun = max(dot(normal, globals.to_sun.xyz), 0.0) * sunlight(in.world, normal);
+    let fill = max(dot(normal, TO_FILL), 0.0);
     var lit = in.colour.rgb * ((SUN * sun + FILL * fill) / 3.14159 + AMBIENT);
     // A little darker underneath, as under an open sky.
-    lit *= mix(0.72, 1.0, in.normal.z * 0.5 + 0.5);
+    lit *= mix(0.72, 1.0, normal.z * 0.5 + 0.5);
     // The line: dark within LINE_WIDTH pixels of the nearest edge.
     let pixel = fwidth(in.rim);
     let inside = smoothstep(pixel * (LINE_WIDTH - 0.5), pixel * (LINE_WIDTH + 0.5), in.rim);
@@ -218,13 +254,11 @@ fn lit_fragment(in: Lit) -> @location(0) vec4<f32> {
     // lawn would turn dark. The line fades out as the face shrinks: gone
     // when the face is under about three pixels across.
     let small = smoothstep(0.1, 0.35, max(max(pixel.x, pixel.y), max(pixel.z, pixel.w)));
-    lit *= mix(1.0, LINE_SHADE, line * (1.0 - small));
-    let edge_on = 1.0 - abs(dot(in.normal, normalize(globals.eye.xyz - in.world)));
+    let drawn_line = line * (1.0 - small);
+    lit *= mix(1.0, LINE_SHADE, drawn_line);
+    let edge_on = 1.0 - abs(dot(normal, normalize(globals.eye.xyz - in.world)));
     lit += in.glow * (GLOW + GLOW_RIM * edge_on * edge_on);
-    // A solid face hides what is behind it, so the picture's alpha is 1.
-    // The colour's alpha is the material's intensity, and written here it
-    // left a glowing brick half see-through in a screenshot.
-    return vec4<f32>(sliced(tone_map(lit), in.local), 1.0);
+    return vec4<f32>(sliced(tone_map(lit), in.local), drawn_line);
 }
 
 // The shadow map: the same faces seen from the sun, depth only.
