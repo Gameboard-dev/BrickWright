@@ -7,11 +7,22 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+# The one way templates are filled in, which the editor's words use too.
+# Small, with no graphics; xtask never depends on the editor itself, which
+# it builds.
+brickwright-core.workspace = true
 # The compiled program is carried in the page as base64 text.
 # https://docs.rs/base64
 base64 = { version = "0.22", default-features = false, features = ["std"] }
 # Reads what this program says from the editor's language file,
-# app/languages/en.json, under `pack`, so that no message is written in the
-# code. The editor builds it already; it adds no crate to the workspace.
+# app/languages/en.json, under `xtask`, so that no message is written in the
+# code, and reads `cargo metadata`'s answer. The editor builds it already; it
+# adds no crate to the workspace.
 # https://docs.rs/serde_json
 serde_json = { version = "1", default-features = false, features = ["std"] }
+# The SHA-256 checksums of the release's files, in Rust, so that SHA256SUMS
+# is made the same way on every system and its test runs anywhere, with no
+# sha256sum program. RustCrypto's, already in Cargo.lock for the editor's
+# way to the Secret Service on Linux, so it adds no crate to the lock file.
+# https://docs.rs/sha2
+sha2 = { version = "0.10", default-features = false }

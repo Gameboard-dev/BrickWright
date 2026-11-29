@@ -3624,7 +3624,9 @@ name = "xtask"
 version = "0.4.0"
 dependencies = [
  "base64",
+ "brickwright-core",
  "serde_json",
+ "sha2",
 ]
 
 [[package]]

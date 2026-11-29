@@ -8,8 +8,8 @@
   <key>CFBundleExecutable</key><string>brickwright</string>
   <key>CFBundleIconFile</key><string>Brickwright</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>VERSION</string>
-  <key>CFBundleVersion</key><string>VERSION</string>
+  <key>CFBundleShortVersionString</key><string>{version}</string>
+  <key>CFBundleVersion</key><string>{version}</string>
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>NSHighResolutionCapable</key><true/>
 </dict>

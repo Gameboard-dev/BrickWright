@@ -71,7 +71,7 @@ pub fn setting(form: &str, key: &str, what: &str) -> String {
         let numbered = number.map(|n| key.replacen(&format!("_{n}_"), "_n_", 1));
         let words = numbered.and_then(|general| found(&["settings", &general, what]));
         match (words, number) {
-            (Some(words), Some(n)) => words.replace("{n}", n),
+            (Some(words), Some(n)) => brickwright_core::fill::fill(&words, &[("n", &n)]),
             _ => at(&["settings", key, what]),
         }
     })
@@ -153,39 +153,15 @@ macro_rules! words {
 pub(crate) use words;
 
 /// The words at a path of keys with each `{name}` in them put in for its
-/// value (see [`words`]). The words are read in one pass, so a value that
-/// itself holds braces, as a file's name may, is put in as it is.
+/// value (see [`words`] and [`brickwright_core::fill::fill`]).
 pub fn filled(path: &[&str], values: &[(&str, &dyn std::fmt::Display)]) -> String {
-    use std::fmt::Write;
-    let words = at(path);
-    let mut out = String::with_capacity(words.len());
-    let mut rest = words.as_str();
-    while let Some(open) = rest.find('{') {
-        out.push_str(&rest[..open]);
-        let after = &rest[open + 1..];
-        let named = after.find('}').and_then(|close| {
-            let value = values.iter().find(|(name, _)| *name == &after[..close]);
-            value.map(|(_, value)| (close, value))
-        });
-        match named {
-            Some((close, value)) => {
-                // Writing to a String cannot fail.
-                let _ = write!(out, "{value}");
-                rest = &after[close + 1..];
-            }
-            None => {
-                out.push('{');
-                rest = after;
-            }
-        }
-    }
-    out.push_str(rest);
-    out
+    brickwright_core::fill::fill(&at(path), values)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use brickwright_core::fill::placeholders;
     use brickwright_core::form::Form;
 
     #[test]
@@ -206,20 +182,6 @@ mod tests {
                 assert!(!super::setting(key, setting.key, "help").to_lowercase().contains("stud"));
             }
         }
-    }
-
-    /// The `{name}`s in some words.
-    fn placeholders(words: &str) -> std::collections::BTreeSet<&str> {
-        let named = |name: &&str| {
-            !name.is_empty() && name.bytes().all(|b| b == b'_' || b.is_ascii_alphanumeric())
-        };
-        words
-            .split('{')
-            .skip(1)
-            .filter_map(|part| part.split_once('}'))
-            .map(|(name, _)| name)
-            .filter(named)
-            .collect()
     }
 
     /// The arguments of a macro or function call, from just after its

@@ -2687,18 +2687,6 @@
     "not_object": "{what} is not an object",
     "unknown_key": "{what} has a key \"{key}\" that is not known ({allowed})"
   },
-  "pack": {
-    "error": "error: {why}",
-    "not_cargo": "run this with cargo: cargo run --release -p brickwright-pack",
-    "no_cargo_home": "cargo's home folder is not known. Set CARGO_HOME to it.",
-    "no_wasm_bindgen": "{file} was not found. Install it once with: cargo install wasm-bindgen-cli --version 0.2.129 (the version pinned in app/Cargo.toml).",
-    "unread": "{file} could not be read ({why}).",
-    "no_tag": "app/web/index.html no longer has the tag {tag}, which this program replaces.",
-    "unwritten": "{file} could not be written ({why}).",
-    "page": "page: {file} ({bytes} bytes). Open it in Chrome or Edge.",
-    "unstarted": "{program} could not be started ({why}).",
-    "failed": "{program} failed ({status}). Its own messages are above."
-  },
   "files": {
     "large": "it is more than {most} bytes",
     "not_json": "it is not JSON ({why})",

@@ -4,7 +4,10 @@
 [alias]
 # The build and release jobs, a Rust program in the workspace (xtask/):
 # `cargo xtask --help` lists them. https://github.com/matklad/cargo-xtask
-xtask = "run --package xtask --"
+# `--locked` builds xtask from the committed Cargo.lock, and stops where the
+# lock is out of date, so that a workflow never builds with a lock it
+# changed itself.
+xtask = "run --locked --package xtask --"
 
 # Windows: the C runtime is linked into the program, so it runs on a
 # computer without Microsoft's Visual C++ runtime installed, and the C
