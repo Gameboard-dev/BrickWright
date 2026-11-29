@@ -1,7 +1,9 @@
 # Builds Brickwright and runs every test on Windows, Linux and macOS, on
 # GitHub's own machines: the one way to run it on macOS, with Metal, without
-# a Mac. It runs only when started by hand (Actions, then Check, then Run
-# workflow): the repository is private, and nothing runs by itself on a push.
+# a Mac. It runs on every pull request and every push to master, and can be
+# started by hand (Actions, then Check, then Run workflow). A new push to
+# the same pull request or branch stops the run before it, whose result
+# would no longer count.
 #
 # None of these machines has a graphics card. Linux draws with Mesa's
 # lavapipe, Vulkan in software; Windows has no Vulkan, so the program falls
@@ -10,10 +12,18 @@
 # the machine's virtual graphics.
 name: Check
 
-on: workflow_dispatch
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   check:
@@ -24,7 +34,7 @@ jobs:
         os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 

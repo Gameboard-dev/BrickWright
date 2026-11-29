@@ -31,7 +31,7 @@ jobs:
   notices:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: Rust
@@ -41,7 +41,7 @@ jobs:
           cargo install cargo-about --version 0.9.3 --locked
           cargo fetch --locked
           cargo about generate --frozen --fail -c packaging/notices/about.toml -m app/Cargo.toml packaging/notices/notices.hbs -o THIRD-PARTY-NOTICES.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: notices
           path: THIRD-PARTY-NOTICES.txt
@@ -50,7 +50,7 @@ jobs:
     needs: notices
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: Version
@@ -65,7 +65,7 @@ jobs:
       # runtime is needed to run it.
       - name: Build
         run: cargo build --profile dist -p brickwright-app
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: notices
       - name: Package
@@ -73,7 +73,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force out | Out-Null
           Compress-Archive -Path target/dist/brickwright.exe, README.md, LICENSE, THIRD-PARTY-NOTICES.txt -DestinationPath "out/Brickwright-$env:VERSION-windows-x86_64.zip"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: windows
           path: out/*
@@ -84,7 +84,7 @@ jobs:
     # no newer C library than that one's: it then runs on that and later.
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: Version
@@ -100,7 +100,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libdbus-1-dev pkg-config
       - name: Build
         run: cargo build --profile dist -p brickwright-app
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: notices
       - name: Package
@@ -138,7 +138,7 @@ jobs:
             " An editor for arches, spheres, revolves and other forms, built as" \
             " Brickadia's own bricks and saved as prefabs and worlds." > "$root/DEBIAN/control"
           dpkg-deb --root-owner-group --build "$root" out/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linux
           path: out/*
@@ -147,7 +147,7 @@ jobs:
     needs: notices
     runs-on: macos-14
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
       - name: Version
@@ -169,7 +169,7 @@ jobs:
           lipo -create -output brickwright \
             target/aarch64-apple-darwin/dist/brickwright \
             target/x86_64-apple-darwin/dist/brickwright
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: notices
       - name: Package
@@ -195,7 +195,7 @@ jobs:
           codesign --verify --strict --verbose=2 Brickwright.app
           mkdir dmg && mv Brickwright.app dmg/ && ln -s /Applications dmg/Applications
           hdiutil create -volname Brickwright -srcfolder dmg -ov -format UDZO "out/Brickwright-$VERSION-macos-universal.dmg"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: macos
           path: out/*
@@ -208,13 +208,13 @@ jobs:
       id-token: write      # to sign the attestations
       attestations: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: out
           merge-multiple: true
       - name: Checksums
         run: cd out && sha256sum * > SHA256SUMS && cat SHA256SUMS
-      - uses: actions/attest-build-provenance@v2
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
         with:
           subject-path: "out/*"
       - name: Draft release

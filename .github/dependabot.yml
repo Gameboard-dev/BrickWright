@@ -1,0 +1,25 @@
+# Dependabot opens a pull request when a newer version of a crate or of an
+# action the workflows use is out, once a week, so that each update is
+# built and tested by the checks before it is merged. Updates of crates are
+# grouped into one pull request a week; a fix for a known security problem
+# comes as its own pull request at once, whatever this file says.
+# https://docs.github.com/en/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      crates:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    open-pull-requests-limit: 5
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

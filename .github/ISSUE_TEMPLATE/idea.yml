@@ -1,0 +1,16 @@
+name: Idea
+description: Something Brickwright could do.
+labels: [idea]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Some things are left out on purpose, such as the game's advanced lighting and paid code signing. docs/scope.md lists them with the reasons; an idea that brings one back should say why the reason no longer holds.
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+      description: What it would do, and what you would use it for.
+    validations:
+      required: true

@@ -1,0 +1,7 @@
+# No blank issues: each report starts from the form, which asks for what a
+# bug needs to be found. A security problem is reported privately instead.
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/Gameboard-dev/BrickWright/security/advisories/new
+    about: Report it privately, so that it can be fixed before it is known. SECURITY.md says what counts.

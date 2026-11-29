@@ -96,7 +96,9 @@ oxipng -o max --strip safe docs/images/*.png
 
 ## Pull requests
 
-Keep a pull request to one change, and say what it changes and how you tested it. For a change to what is drawn, add a picture from before and one from after. A maintainer runs the checks on Windows, Linux and macOS.
+A change made with an AI agent, such as Claude Code, is welcome on the same terms as any other. [CLAUDE.md](CLAUDE.md) is written for the agent: it says how to run the editor and check a change, and which of these rules agents most often miss.
+
+Keep a pull request to one change, and say what it changes and how you tested it. For a change to what is drawn, add a picture from before and one from after. The checks run by themselves on Windows, Linux and macOS, and a pull request is merged only once they pass. The first pull request of someone new waits for a maintainer to approve the run, as GitHub does for every public repository.
 
 Some things are left out on purpose, such as the game's advanced lighting and paid code signing. [docs/scope.md](docs/scope.md) lists them with the reasons. A change that adds one should say why the reason no longer holds.
 
@@ -106,7 +108,7 @@ Every release is built by GitHub, from the code in this repository, by the relea
 
 1. **You make the change** in your fork of the repository, then build it and run the tests on your computer, as [Building and testing](#building-and-testing) says.
 
-2. **You open a pull request.** A maintainer reviews it and runs the checks in [.github/workflows/check.yml](.github/workflows/check.yml), which build and test it on GitHub's Windows, Linux and macOS machines.
+2. **You open a pull request.** The checks in [.github/workflows/check.yml](.github/workflows/check.yml) build and test it on GitHub's Windows, Linux and macOS machines, and a maintainer reviews it.
 
 3. **Once it is merged,** it is in the next release. A release starts when a maintainer pushes a version tag, such as `v0.5.0`. The release workflow then builds every package from the tagged code, lists their checksums in `SHA256SUMS`, and signs a build provenance attestation for each file, a record of which workflow built it from which commit.
 
