@@ -6,13 +6,13 @@ Bug reports, ideas and changes are all welcome. This page says what a bug report
 
 Open an issue on GitHub, and say:
 
-- which version of Brickwright you ran, on which system (Windows, macOS or Linux) and which version of it;
+* Which version of Brickwright you ran, on which system (Windows, macOS or Linux) and which version of it;
 
-- which graphics card Brickwright found (see below);
+* Which graphics card Brickwright found (see below);
 
-- what you did, step by step, what you expected, and what happened instead;
+* What you did, step by step, what you expected, and what happened instead;
 
-- for a problem with a world or a prefab, the file, if you can share it.
+* For a problem with a world or a prefab, the file - if you can share it.
 
 Brickwright names the graphics card it draws with in its log, on a line like `info: card: NVIDIA GeForce RTX 4060 Ti (Vulkan)`. The log is printed in the terminal, so start Brickwright from one to see it: `& "C:\path\to\brickwright.exe" | Out-String` in PowerShell on Windows, `/Applications/Brickwright.app/Contents/MacOS/brickwright` in Terminal on macOS, or `brickwright` on Linux. On Windows, the `| Out-String` makes PowerShell wait for the windowed program and show what it printed when it closes.
 
@@ -41,23 +41,23 @@ The renderer's tests draw pictures, so they need a graphics card or a software r
 
 These rules keep the program small, quick to build, and safe to give files from strangers. A change that breaks one will be asked to change.
 
-- **Rust only.** The program, its tests and its tools are Rust, and the web page is Rust compiled to WebAssembly. There is no unsafe code: every crate forbids it, apart from one small, marked block in [app/src/main.rs](app/src/main.rs) that joins the terminal the program was started from on Windows.
+* **Rust only.** The program, its tests and its tools are Rust, and the web page is Rust compiled to WebAssembly. There is no unsafe code: every crate forbids it, apart from one small, marked block in [app/src/main.rs](app/src/main.rs) that joins the terminal the program was started from on Windows.
 
-- **Few dependencies.** A new crate must be worth its compile time and its size in the program. Turn off its default features and turn on only what is used. A proven crate is better than writing the same thing by hand, but don't add a crate of procedural macros.
+* **Few dependencies.** A new crate must be worth its compile time and its size in the program. Turn off its default features and turn on only what is used. A proven crate is better than writing the same thing by hand, but don't add a crate of procedural macros.
 
-- **Each language in its own file.** Shaders are `.wgsl` files, the words the program shows are in [app/languages/en.json](app/languages/en.json), the help window's pages are Markdown files in [app/help/](app/help/), and the MCP server's schemas are JSON files. Code of one language never goes in a string of another.
+* **Each language in its own file.** Shaders are `.wgsl` files, the words the program shows are in [app/languages/en.json](app/languages/en.json), the help window's pages are Markdown files in [app/help/](app/help/), and the MCP server's schemas are JSON files. Code of one language never goes in a string of another.
 
-- **One place for each thing.** A behaviour has one shared helper. A form's setting is written once, in its form's table, which the panel, saves, the MCP server and the launch arguments all read.
+* **One place for each thing.** A behaviour has one shared helper. A form's setting is written once, in its form's table, which the panel, saves, the MCP server and the launch arguments all read.
 
-- **The outline comes first.** A form's bricks are never traded for a less accurate outline. Fewer bricks are fine only when they fill exactly the same cells, which a shape digest checks.
+* **The outline comes first.** A form's bricks are never traded for a less accurate outline. Fewer bricks are fine only when they fill exactly the same cells, which a shape digest checks.
 
-- **Sizes are in microbricks,** the smallest step of Brickadia's grid, in the panel, the docs and the code.
+* **Sizes are in microbricks,** the smallest step of Brickadia's grid, in the panel, the docs and the code.
 
-- **A setting that can't be built** is built as the nearest that can, and its control shows what was built.
+* **A setting that can't be built** is built as the nearest that can, and its control shows what was built.
 
-- **Every launch argument and environment variable** is described in [docs/usage.md](docs/usage.md), which `brickwright --help` prints. A test fails for one that is missing.
+* **Every launch argument and environment variable** is described in [docs/usage.md](docs/usage.md), which `brickwright --help` prints. A test fails for one that is missing.
 
-- **Saves of older versions are not read.** A change to the save format needs no code to read the old one.
+* **Saves of older versions are not read.** A change to the save format needs no code to read the old one.
 
 ### Input from outside
 
@@ -69,7 +69,7 @@ A change comes with tests. A test that checks a property, such as "every copy is
 
 ### Docs
 
-A change updates the docs it touches, in [docs/](docs/), and the help pages in [app/help/](app/help/) if it changes what a player sees. The docs are written for readers who don't know the code. Introduce each idea in plain words before using it, give a small example, and link the real files. Instructions that differ between systems get a part for each of Windows, macOS and Linux, with commands that can be pasted as they stand. Every list has an empty line between its items, nested items too, so that all lists are spaced alike on GitHub and in the help window. Maths is written inline as `` $`x`$ `` and displayed in a fenced `math` block, which is how GitHub shows it.
+A change updates the docs it touches, in [docs/](docs/), and the help pages in [app/help/](app/help/) if it changes what a player sees. The docs are written for readers who don't know the code. Introduce each idea in plain words before using it, give a small example, and link the real files. Instructions that differ between systems get a part for each of Windows, macOS and Linux, with commands that can be pasted as they stand. Every list has an empty line between its items, nested items too, so that all lists are spaced alike on GitHub and in the help window. Maths is written inline as ``$`x`$`` and displayed in a fenced `math` block, which is how GitHub shows it.
 
 ### Pictures in the docs and the help
 
