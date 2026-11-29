@@ -425,7 +425,9 @@ mod tests {
     #[test]
     fn every_list_is_spaced() {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let mut files: Vec<(String, String)> = ["README.md", "CONTRIBUTING.md", "SECURITY.md"]
+        let pages =
+            ["README.md", "CONTRIBUTING.md", "SECURITY.md", "ACCESSIBILITY.md", "AGENTS.md"];
+        let mut files: Vec<(String, String)> = pages
             .iter()
             .map(|name| (name.to_string(), std::fs::read_to_string(root.join(name)).unwrap()))
             .collect();
