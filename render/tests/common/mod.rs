@@ -9,14 +9,56 @@ use brickwright_render::{Allowed, Camera, Gpu, Graphics, Offscreen, Renderer};
 
 pub const SIZE: (u32, u32) = (320, 240);
 
-pub fn gpu() -> Gpu {
-    pollster::block_on(Gpu::hidden(false)).expect("these tests need a graphics card")
+/// A card a test draws with, used by one test at a time where that is
+/// needed; it is used as a [`Gpu`].
+///
+/// Mesa's lavapipe, Linux's software renderer and what GitHub's Linux
+/// machines draw with, crashes (SIGSEGV) when several tests in one process
+/// draw with it from their own threads at once: two runs in three of
+/// `render/tests/materials.rs` on Mesa 26, and every run on GitHub's
+/// machines, while one test at a time never did. So on Linux each test
+/// holds a lock while it has its card. Elsewhere the tests run side by side
+/// as cargo runs them.
+pub struct Card {
+    gpu: Gpu,
+    _turn: Turn,
+}
+
+#[cfg(target_os = "linux")]
+type Turn = std::sync::MutexGuard<'static, ()>;
+#[cfg(not(target_os = "linux"))]
+type Turn = ();
+
+/// Waits for this test's turn with the card, on Linux (see [`Card`]). A
+/// test that failed while it had the card leaves the lock poisoned, which
+/// says nothing about the card, so the next test takes it all the same.
+fn turn() -> Turn {
+    #[cfg(target_os = "linux")]
+    {
+        static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        ONE_AT_A_TIME.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+impl std::ops::Deref for Card {
+    type Target = Gpu;
+    fn deref(&self) -> &Gpu {
+        &self.gpu
+    }
+}
+
+pub fn gpu() -> Card {
+    let _turn = turn();
+    let gpu = pollster::block_on(Gpu::hidden(false)).expect("these tests need a graphics card");
+    Card { gpu, _turn }
 }
 
 /// The software renderer, as a computer with no card draws: WARP on
 /// Windows.
-pub fn software() -> Gpu {
-    pollster::block_on(Gpu::hidden(true)).expect("Windows has a software renderer")
+pub fn software() -> Card {
+    let _turn = turn();
+    let gpu = pollster::block_on(Gpu::hidden(true)).expect("Windows has a software renderer");
+    Card { gpu, _turn }
 }
 
 /// What the picture tests draw with: the card's best, with shadows and
