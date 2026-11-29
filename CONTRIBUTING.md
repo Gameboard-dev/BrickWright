@@ -1,6 +1,6 @@
 # Contributing to Brickwright
 
-Bug reports, ideas and changes are all welcome. This page says what a bug report needs so that the problem can be found, how to build and test a change, and the rules the code keeps. A change that keeps them can be taken in as it is.
+Bug reports, ideas and changes are all welcome. This page says what a bug report needs so that the problem can be found, how to build and test a change, the rules the code keeps, and how a change reaches a release. A change that keeps the rules can be taken in as it is.
 
 ## Reporting a bug
 
@@ -21,6 +21,8 @@ Brickwright names the graphics card it draws with in its log, on a line like `in
 Don't open a public issue for a security problem, such as a file that makes Brickwright read or write where it shouldn't. Report it privately instead, from the repository's Security tab, with **Report a vulnerability**. The report stays between you and the maintainers until a fix is out. [SECURITY.md](SECURITY.md) says what counts and which versions get fixes.
 
 ## Building and testing
+
+You build Brickwright on your own computer to try your change and run the tests before you send it. That build is yours alone: releases are never built on anyone's computer (see [How a change reaches a release](#how-a-change-reaches-a-release)).
 
 Building needs Rust and a C compiler. [docs/building.md](docs/building.md) says how to install both on Windows, macOS and Linux. Then, in the source folder:
 
@@ -95,6 +97,22 @@ oxipng -o max --strip safe docs/images/*.png
 ## Pull requests
 
 Keep a pull request to one change, and say what it changes and how you tested it. For a change to what is drawn, add a picture from before and one from after. A maintainer runs the checks on Windows, Linux and macOS.
+
+## How a change reaches a release
+
+Every release is built by GitHub, from the code in this repository, by the release workflow in [.github/workflows/release.yml](.github/workflows/release.yml). Nobody's own build is ever published, the maintainers' included, so that anyone can check that a download was made from the published code and nothing else. A change goes this way:
+
+1. **You make the change** in your fork of the repository, then build it and run the tests on your computer, as [Building and testing](#building-and-testing) says.
+
+2. **You open a pull request.** A maintainer reviews it and runs the checks in [.github/workflows/check.yml](.github/workflows/check.yml), which build and test it on GitHub's Windows, Linux and macOS machines.
+
+3. **Once it is merged,** it is in the next release. A release starts when a maintainer pushes a version tag, such as `v0.5.0`. The release workflow then builds every package from the tagged code, lists their checksums in `SHA256SUMS`, and signs a build provenance attestation for each file, a record of which workflow built it from which commit.
+
+4. **Anyone can check a download** with the GitHub CLI, which confirms that the file was built by that workflow from this repository ([GitHub's page on it](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations/using-artifact-attestations-to-establish-provenance-for-builds)):
+
+   ```sh
+   gh attestation verify Brickwright-0.5.0-windows-x86_64.zip --repo Gameboard-dev/brickwright
+   ```
 
 ## Licence
 
