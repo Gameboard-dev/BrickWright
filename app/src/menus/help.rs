@@ -193,6 +193,13 @@ pub struct Help {
 }
 
 impl Help {
+    /// Lets go of the pictures, which were on a card that was lost: each
+    /// is read again as it is next shown.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn forget_pictures(&mut self) {
+        self.textures.clear();
+    }
+
     /// Opens the window at a page, and at one of its headings.
     pub fn open_at(&mut self, path: &str, heading: Option<&str>) {
         (self.open, self.page, self.to_top) = (true, path.to_string(), true);

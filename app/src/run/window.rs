@@ -68,15 +68,63 @@ fn icon(png: &[u8]) -> Option<winit::window::Icon> {
     winit::window::Icon::from_rgba(pixels, info.width, info.height).ok()
 }
 
-/// Everything that exists once the window and the card are open.
-pub struct Live {
-    window: Arc<Window>,
+/// What the window draws with on the card: the device, the window's
+/// surface, and the renderer. It is all that is made again when the card is
+/// lost (see `Live::reopen`); everything else in [`Live`] is kept.
+struct Card {
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
     /// The format frames are drawn in: the surface's, as sRGB.
     format: wgpu::TextureFormat,
     gpu: Gpu,
     renderer: Renderer,
+}
+
+impl Card {
+    /// Opens the fastest card that draws to `window`, and fits the
+    /// window's surface to it.
+    async fn open(window: &Arc<Window>, options: &Options) -> Result<Card, String> {
+        let (gpu, surface) = Gpu::for_window(window.clone(), options.software())
+            .await
+            .map_err(|e| crate::run::shell::trouble(&e))?;
+        let size = window.inner_size();
+        let mut config = surface
+            .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
+            .ok_or_else(|| text::words!("card", "no_config"))?;
+        // The scene's colours are worked out in linear light and stored as
+        // sRGB, so it draws through an sRGB view; the panel draws through a
+        // plain view of the same frame (see `crate::run::shell::Views`). A
+        // browser's canvas is plain itself, a desktop window's is sRGB.
+        let format = config.format.add_srgb_suffix();
+        // A card that can't see one picture two ways (OpenGL) is given
+        // sRGB frames to begin with, and the panel draws through them too.
+        if !gpu.views_both_ways() {
+            config.format = format;
+        }
+        config.view_formats = vec![format, gpu.panel_format(format)];
+        config.view_formats.dedup();
+        config.present_mode =
+            if options.vsync() { wgpu::PresentMode::AutoVsync } else { wgpu::PresentMode::AutoNoVsync };
+        surface.configure(&gpu.device, &config);
+        let renderer = Renderer::new(&gpu, format);
+        crate::log("info", &text::words!("run", "card", card = gpu.name));
+        Ok(Card { surface, config, format, gpu, renderer })
+    }
+
+    /// What was given up to draw at all is said, in the log and in the
+    /// notices, where it stays.
+    fn say_given_up(&self, notices: &mut crate::panel::notices::Notices) {
+        for words in crate::run::shell::given_up(&self.gpu, &self.renderer) {
+            crate::log("warn", &words);
+            notices.warning(words);
+        }
+    }
+}
+
+/// Everything that exists once the window and the card are open.
+pub struct Live {
+    window: Arc<Window>,
+    card: Card,
     shell: Shell,
     /// egui's side of the window's mouse and keys.
     input: egui_winit::State,
@@ -102,31 +150,9 @@ pub struct Live {
 
 impl Live {
     async fn open(window: Arc<Window>, options: Options, editor: Editor) -> Result<Live, String> {
-        let (gpu, surface) = Gpu::for_window(window.clone(), options.software())
-            .await
-            .map_err(|e| crate::run::shell::trouble(&e))?;
-        let size = window.inner_size();
-        let mut config = surface
-            .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
-            .ok_or_else(|| text::words!("card", "no_config"))?;
-        // The scene's colours are worked out in linear light and stored as
-        // sRGB, so it draws through an sRGB view; the panel draws through a
-        // plain view of the same frame (see `crate::run::shell::Views`). A
-        // browser's canvas is plain itself, a desktop window's is sRGB.
-        let format = config.format.add_srgb_suffix();
-        // A card that can't see one picture two ways (OpenGL) is given
-        // sRGB frames to begin with, and the panel draws through them too.
-        if !gpu.views_both_ways() {
-            config.format = format;
-        }
-        config.view_formats = vec![format, gpu.panel_format(format)];
-        config.view_formats.dedup();
-        config.present_mode =
-            if options.vsync() { wgpu::PresentMode::AutoVsync } else { wgpu::PresentMode::AutoNoVsync };
-        surface.configure(&gpu.device, &config);
-        let renderer = Renderer::new(&gpu, format);
+        let card = Card::open(&window, &options).await?;
         #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
-        let mut shell = Shell::new(&gpu, format, editor, options.view);
+        let mut shell = Shell::new(&card.gpu, card.format, editor, options.view);
         shell.panel.rest = !options.no_rest;
         // A large form being resized must not hold the window still.
         #[cfg(not(target_arch = "wasm32"))]
@@ -136,26 +162,17 @@ impl Live {
         // user's.
         if !options.smoke() {
             shell.controls = crate::menus::controls::Controls::load();
-            let allowed = brickwright_render::Allowed::of(&gpu, format);
+            let allowed = brickwright_render::Allowed::of(&card.gpu, card.format);
             shell.graphics = crate::menus::graphics::GraphicsMenu::load(allowed);
         }
         let scale = window.scale_factor() as f32;
         let input =
             egui_winit::State::new(shell.context.clone(), egui::ViewportId::ROOT, &window, Some(scale), None, None);
-        crate::log("info", &text::words!("run", "card", card = gpu.name));
         let refresh = refresh(&window);
-        // What was given up to draw at all is said, and stays said.
-        for words in crate::run::shell::given_up(&gpu, &renderer) {
-            crate::log("warn", &words);
-            shell.panel.notices.warning(words);
-        }
+        card.say_given_up(&mut shell.panel.notices);
         Ok(Live {
             window,
-            surface,
-            config,
-            format,
-            gpu,
-            renderer,
+            card,
             shell,
             input,
             options,
@@ -171,6 +188,24 @@ impl Live {
         })
     }
 
+    /// The card was lost: another is opened for the same window, and only
+    /// what lived on the lost one is made again (see
+    /// [`Shell::reopen`]). The editor, the panel with its notices and any
+    /// task under way, the camera, egui's state, the window's input and
+    /// the MCP server are all kept, so the window shows what it showed.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn reopen(mut self) -> Result<Live, String> {
+        // The old device and its surface go before the new are made: a
+        // window has one surface at a time.
+        drop(self.card);
+        self.card = pollster::block_on(Card::open(&self.window, &self.options))?;
+        self.shell.reopen(&self.card.gpu, self.card.format);
+        // The new card may give up what the old did not.
+        self.card.say_given_up(&mut self.shell.panel.notices);
+        self.lost = false;
+        Ok(self)
+    }
+
     /// Fits the surface to the window's new size. A minimised window's size
     /// is 0, and its surface is left as it was: it keeps the last frame
     /// drawn, which the system shows as the window comes back until a new
@@ -179,9 +214,9 @@ impl Live {
     fn resize(&mut self, size: PhysicalSize<u32>, again: bool) {
         let fitted = (size.width.max(1), size.height.max(1));
         let zero = size.width == 0 || size.height == 0;
-        if again || !zero && fitted != (self.config.width, self.config.height) {
-            (self.config.width, self.config.height) = fitted;
-            self.surface.configure(&self.gpu.device, &self.config);
+        if again || !zero && fitted != (self.card.config.width, self.card.config.height) {
+            (self.card.config.width, self.card.config.height) = fitted;
+            self.card.surface.configure(&self.card.gpu.device, &self.card.config);
         }
     }
 
@@ -195,9 +230,9 @@ impl Live {
             let answer = match crate::mcp::call(&mut self.shell.editor, &call.tool, &call.arguments) {
                 Outcome::Done(answer) => answer,
                 Outcome::Screenshot { panel } => {
-                    let size = (self.config.width, self.config.height);
+                    let size = (self.card.config.width, self.card.config.height);
                     self.shell
-                        .picture(&self.gpu, &mut self.renderer, self.format, size, panel)
+                        .picture(&self.card.gpu, &mut self.card.renderer, self.card.format, size, panel)
                         .map_or_else(Answer::Refused, Answer::Picture)
                 },
                 Outcome::Quit => {
@@ -218,7 +253,7 @@ impl Live {
         if self.lost {
             return None;
         }
-        if let Err(why) = crate::run::shell::faults(&self.gpu, &mut self.shell.panel.notices) {
+        if let Err(why) = crate::run::shell::faults(&self.card.gpu, &mut self.shell.panel.notices) {
             crate::log("error", &why);
             self.lost = true;
             return None;
@@ -230,7 +265,7 @@ impl Live {
         // otherwise on a timer, at the screen's rate on a card, and slower
         // on the processor (see `SOFTWARE_RATE`).
         let vsync = self.shell.graphics.vsync && self.options.vsync();
-        (self.pace.way, self.pace.period) = match (self.gpu.software(), vsync) {
+        (self.pace.way, self.pace.period) = match (self.card.gpu.software(), vsync) {
             (false, true) => (Way::Screen, self.refresh),
             (false, false) => (Way::Timer, self.refresh),
             (true, _) => {
@@ -238,13 +273,13 @@ impl Live {
                 (Way::Timer, self.refresh * refreshes)
             },
         };
-        self.renderer.time = self.pace.time_at(now);
+        self.card.renderer.time = self.pace.time_at(now);
         let spinning = self.options.spin() || self.options.smoke();
         if spinning {
             self.shell.turn(0.3 * seconds.min(0.1));
         }
         use wgpu::CurrentSurfaceTexture as Current;
-        let texture = match self.surface.get_current_texture() {
+        let texture = match self.card.surface.get_current_texture() {
             Current::Success(texture) | Current::Suboptimal(texture) => texture,
             // The window changed under the surface: fit it again and retry.
             Current::Outdated | Current::Lost => {
@@ -259,16 +294,16 @@ impl Live {
                 .texture
                 .create_view(&wgpu::TextureViewDescriptor { format: Some(format), ..Default::default() })
         };
-        let (scene, panel) = (view(self.format), view(self.gpu.panel_format(self.format)));
-        let size = (self.config.width, self.config.height);
+        let (scene, panel) = (view(self.card.format), view(self.card.gpu.panel_format(self.card.format)));
+        let size = (self.card.config.width, self.card.config.height);
         // Copy and paste are the view's keys, for forms, unless a box is
         // being typed in: then they are that box's, for its words.
         self.input.set_clipboard_shortcuts(self.shell.context.egui_wants_keyboard_input());
         let input = self.input.take_egui_input(&self.window);
-        let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
+        let mut encoder = self.card.gpu.device.create_command_encoder(&Default::default());
         let asked = self.shell.frame(
-            &self.gpu,
-            &mut self.renderer,
+            &self.card.gpu,
+            &mut self.card.renderer,
             &mut encoder,
             crate::run::shell::Views { scene: &scene, panel: &panel },
             size,
@@ -283,13 +318,13 @@ impl Live {
             true => wgpu::PresentMode::AutoVsync,
             false => wgpu::PresentMode::AutoNoVsync,
         };
-        if mode != self.config.present_mode {
-            self.config.present_mode = mode;
-            self.surface.configure(&self.gpu.device, &self.config);
+        if mode != self.card.config.present_mode {
+            self.card.config.present_mode = mode;
+            self.card.surface.configure(&self.card.gpu.device, &self.card.config);
         }
-        self.gpu.queue.submit([encoder.finish()]);
+        self.card.gpu.queue.submit([encoder.finish()]);
         self.window.pre_present_notify();
-        self.gpu.queue.present(texture);
+        self.card.gpu.queue.present(texture);
         self.frames += 1;
         let now = Instant::now();
         self.rest.drew(now);
@@ -317,7 +352,7 @@ impl Live {
     fn rest(&mut self, now: Instant) -> Option<Instant> {
         let on = self.shell.panel.rest;
         if let Some(freed) = self.rest.due(on, now) {
-            self.shell.rest(&self.gpu, &mut self.renderer, freed == Freed::Bricks);
+            self.shell.rest(&self.card.gpu, &mut self.card.renderer, freed == Freed::Bricks);
         }
         [self.due, self.rest.next(on)].into_iter().flatten().min()
     }
@@ -388,26 +423,19 @@ impl App {
         }
     }
 
-    /// The card was lost: it is opened again for the same window, as when
-    /// the window opened, with the same editor, so the forms and their undo
-    /// are kept, and the same MCP server. The panel and the view start
-    /// afresh, and a notice says what happened. If no card opens, the
-    /// program ends with the reason, as it does when none opens at first.
-    /// A browser opens a card only asynchronously, so a page is left as it
-    /// is, its log saying why.
+    /// The card was lost: it is opened again for the same window, keeping
+    /// all that is not on the card (see `Live::reopen`), and a notice says
+    /// what happened. If no card opens, the program ends with the reason,
+    /// as it does when none opens at first. A browser opens a card only
+    /// asynchronously, so a page is left as it is, its log saying why.
     #[cfg(not(target_arch = "wasm32"))]
     fn reopen(&mut self, event_loop: &ActiveEventLoop) {
-        let Some(mut live) = self.live.take() else { return };
-        let editor = std::mem::take(&mut live.shell.editor);
-        let (window, options, calls) = (live.window.clone(), live.options.clone(), live.calls.take());
-        // The old device and its surface go before the new are made.
-        drop(live);
-        match pollster::block_on(Live::open(window.clone(), options, editor)) {
+        let Some(live) = self.live.take() else { return };
+        match live.reopen() {
             Ok(mut live) => {
-                live.calls = calls;
                 live.shell.panel.notices.warning(text::words!("card", "reopened"));
+                live.window.request_redraw();
                 self.live = Some(live);
-                window.request_redraw();
             },
             Err(why) => {
                 crate::log("error", &why);
