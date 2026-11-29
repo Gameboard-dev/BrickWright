@@ -158,10 +158,9 @@ struct Set {
 }
 
 /// What the picture is drawn into before it is averaged into the target:
-/// colour and depth with the samples a pixel `Graphics` says, or with one sample
-/// depth alone, the colour being drawn into the target itself; remade when
-/// the size
-/// changes.
+/// colour and depth with the samples a pixel `Graphics` says, or with one
+/// sample depth alone, the colour being drawn into the target itself;
+/// remade when the size changes.
 struct Targets {
     /// The size of the picture asked for.
     size: (u32, u32),
@@ -556,7 +555,7 @@ impl Renderer {
     /// so sorting tiles costs a sort of a few numbers a frame and sends
     /// nothing again, where sorting bricks would mean writing faces anew
     /// at every move of the camera. A tile is also small, 64 microbricks,
-    /// so two forms of glass side by side are in order to that size.
+    /// so two see-through forms side by side are in order to that size.
     fn seen_through_order(&self, camera: &Camera, view_proj: Mat4) -> Vec<(u64, &Tile, Vec3)> {
         let mut order: Vec<(f32, u64, &Tile, Vec3)> = Vec::new();
         self.each_tile(|slot, set, tile| {
@@ -587,7 +586,7 @@ impl Renderer {
     /// that form is right from any side. Bricks within one tile that are
     /// in front of one another, or a form that is hollow towards the eye,
     /// can be wrong where their faces overlap, which the game can show too.
-    /// Without the two draws, a box of glass would show its far wall in
+    /// Without the two draws, a see-through box would show its far wall in
     /// front of its near one from half the ways it is seen.
     fn draw_seen_through(
         &self,
@@ -624,9 +623,9 @@ impl Renderer {
     /// faces and the ground; where a metal face is in view, its reflections
     /// traced and drawn over a copy of that picture; then what goes over
     /// everything solid, the faces seen through and the marks. The faces
-    /// seen through come after the reflections, so a metal face in front of
-    /// glass is drawn under it and never covers it; and as they write no
-    /// depth, metal does not mirror them either.
+    /// seen through come after the reflections, so a metal face behind a
+    /// see-through one is drawn under it and never covers it; and as they
+    /// write no depth, metal does not mirror them either.
     pub fn draw(
         &mut self,
         gpu: &Gpu,

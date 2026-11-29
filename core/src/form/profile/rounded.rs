@@ -33,6 +33,7 @@
 //! lies between that and a face is whole boxes.
 
 use super::tube::brick;
+use crate::cross;
 use crate::quantise::Piece;
 use crate::shape::shape;
 use crate::Brick;
@@ -45,10 +46,6 @@ fn moved(point: Point, by: Point, times: i32) -> Point {
 
 fn between(from: Point, to: Point) -> Point {
     [to[0] - from[0], to[1] - from[1]]
-}
-
-fn cross(a: Point, b: Point) -> i32 {
-    a[0] * b[1] - a[1] * b[0]
 }
 
 /// A stretch of an outline whose edges move alike: its corners in turn,

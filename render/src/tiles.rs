@@ -7,7 +7,7 @@
 //!
 //! Faces are grouped twice, and both groupings exist to skip work per frame:
 //! - by **tile**, a cube of [`TILE`] microbricks, so tiles outside the view
-//!   are skipped, and a later edit re-sends only its own tiles;
+//!   are skipped, and moving a set changes one matrix per tile;
 //! - within a tile by **side**, so the faces looking away from the camera
 //!   are skipped. A camera above a landscape never draws an underside.
 //!

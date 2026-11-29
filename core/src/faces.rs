@@ -16,17 +16,18 @@
 //! looks only at the few rectangles near it, and a side with nothing
 //! against it is known at its first empty bucket.
 //!
-//! Here "glass" is any brick seen through ([`Brick::seen_through`]): Glass
-//! and Translucent Plastic above transparency 0, and a hologram. Glass
-//! covers nothing of a solid brick, which is seen through it. A form of
-//! glass is drawn as one shell, as Brickadia draws it: where glass touches
-//! glass of its own kind ([`Brick::one_kind_seen_through`]) or a solid
-//! brick, only the part of its side that nothing touches is drawn. That
-//! part is worked out from the sides against it, triangles too, by
-//! [`left`]: a square side with a triangle against half of it keeps the
-//! other half, which is drawn as a [`Part`]. Without this each
-//! side between two bricks inside the form would be a pane, and a glass
-//! sphere would look nearly solid. A scene with no glass skips this.
+//! A brick is see-through where [`Brick::seen_through`] says: Glass and
+//! Translucent Plastic above transparency 0, and a hologram. A see-through
+//! brick covers nothing of a solid brick, which is seen through it. A
+//! see-through form is drawn as one shell, as Brickadia draws it: where a
+//! see-through brick touches one of its own kind
+//! ([`Brick::one_kind_seen_through`]) or a solid brick, only the part of
+//! its side that nothing touches is drawn. That part is worked out from
+//! the sides against it, triangles too, by [`left`]: a square side with a
+//! triangle against half of it keeps the other half, which is drawn as a
+//! [`Part`]. Without this each side between two bricks inside the form
+//! would be a pane, and a glass sphere would look nearly solid. A scene
+//! with nothing see-through skips this.
 //!
 //! The six directions share nothing, so each runs on its own thread.
 
@@ -57,10 +58,10 @@ pub struct Seen {
     /// faces, which are always seen. Zero means nothing of the brick is
     /// drawn, which leaves it in an export all the same.
     pub sides: Vec<u8>,
-    /// The parts of glass sides that are drawn in place of the whole side,
+    /// The parts of see-through sides that are drawn in place of the whole side,
     /// whose bit in `sides` is then clear.
     pub parts: Vec<Part>,
-    /// How many glass sides are drawn whole though something covers part of
+    /// How many see-through sides are drawn whole though something covers part of
     /// them, because what is left is no set of rectangles and triangles of
     /// the lattice (see [`left`]). Each such side is a pane inside a form.
     pub rough: usize,
@@ -74,7 +75,7 @@ impl Seen {
     }
 }
 
-/// A piece of a glass brick's side, drawn in place of the whole side.
+/// A piece of a see-through brick's side, drawn in place of the whole side.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Part {
     /// The brick's place in the list.
@@ -125,7 +126,7 @@ impl Part {
     }
 }
 
-/// Which sides of each brick can be seen, and the parts of glass sides
+/// Which sides of each brick can be seen, and the parts of see-through sides
 /// drawn in place of whole ones.
 pub fn seen(bricks: &[Brick]) -> Seen {
     let per_side = each_side(|side| on_side(bricks, side));
@@ -222,7 +223,7 @@ fn touched(rect: Rect, width: i32) -> impl Iterator<Item = ([i32; 2], Rect)> {
 }
 
 /// For each brick, whether its `side` is not drawn whole, and the parts of
-/// glass sides drawn in its place.
+/// see-through sides drawn in its place.
 fn on_side(bricks: &[Brick], side: u8) -> Side {
     let (axis, high, u, v) = axes_of(side);
     // A brick's low or high side across the axis: its plane, and its
@@ -232,7 +233,7 @@ fn on_side(bricks: &[Brick], side: u8) -> Side {
         (if high { hi[axis] } else { lo[axis] }, [lo[u], lo[v], hi[u], hi[v]])
     };
     // A neighbour covers this side with its opposite side, if that is
-    // whole and not glass.
+    // whole and not see-through.
     let covers = |brick: &&Brick| {
         let whole = shape(brick.shape).is_some_and(|s| s.full_sides >> (side ^ 1) & 1 == 1);
         whole && !brick.seen_through()
@@ -258,21 +259,22 @@ fn on_side(bricks: &[Brick], side: u8) -> Side {
         .collect();
     let mut found = Side { hidden: Vec::new(), parts: Vec::new(), rough: 0 };
 
-    // Glass sides not hidden already, and what touches them: the side of
-    // each brick against them, solid or glass, whole or a triangle. The
+    // See-through sides not hidden already, and what touches them: the side
+    // of each brick against them, solid or see-through, whole or a triangle. The
     // whole solid sides are in `solid` already. The rest are put in
-    // buckets of their own: a solid brick's in a plane some of those glass
-    // sides are in, and a glass brick's in a plane where some are of its
-    // own glass. In a landscape whose turf is glass of many colours, that
+    // buckets of their own: a solid brick's in a plane some of those
+    // see-through sides are in, and a see-through brick's in a plane where
+    // some are of its own kind. In a landscape whose turf is glass of many
+    // colours, that
     // leaves most out.
     let open = |&i: &usize| {
         let brick = &bricks[i];
         !hidden[i] && brick.seen_through() && half_on(brick, side).is_some()
     };
-    let glass: Vec<usize> = (0..bricks.len()).filter(open).collect();
-    if !glass.is_empty() {
-        let planes: FxHashSet<i32> = glass.iter().map(|&i| face(&bricks[i], high).0).collect();
-        let kinds: FxHashSet<(i32, u64)> = glass
+    let through: Vec<usize> = (0..bricks.len()).filter(open).collect();
+    if !through.is_empty() {
+        let planes: FxHashSet<i32> = through.iter().map(|&i| face(&bricks[i], high).0).collect();
+        let kinds: FxHashSet<(i32, u64)> = through
             .iter()
             .map(|&i| (face(&bricks[i], high).0, bricks[i].kind_seen_through().unwrap_or(0)))
             .collect();
@@ -280,7 +282,7 @@ fn on_side(bricks: &[Brick], side: u8) -> Side {
             bricks.iter().enumerate().filter_map(|(i, brick)| {
                 let (plane, rect) = face(brick, !high);
                 let wanted = match brick.kind_seen_through() {
-                    Some(glass) => kinds.contains(&(plane, glass)),
+                    Some(kind) => kinds.contains(&(plane, kind)),
                     None => planes.contains(&plane) && !covers(&brick),
                 };
                 let half = half_on(brick, side ^ 1).filter(|_| wanted)?;
@@ -288,10 +290,10 @@ fn on_side(bricks: &[Brick], side: u8) -> Side {
             })
         };
         let near = Buckets::new(against);
-        for i in glass {
+        for i in through {
             let brick = &bricks[i];
             let (plane, rect) = face(brick, high);
-            let half = half_on(brick, side).expect("glass with a face on the side");
+            let half = half_on(brick, side).expect("a see-through brick with a face on the side");
             let meets = |piece: &Rect| area_of(meet(*piece, rect)) > 0;
             let solids = solid.width(plane).into_iter().flat_map(|width| {
                 let found = touched(rect, width).filter_map(|(key, _)| solid.get(plane, key));
@@ -333,7 +335,7 @@ fn on_side(bricks: &[Brick], side: u8) -> Side {
 /// A brick's face on `side`, as a [`Piece::half`]: [`WHOLE`], the corner a
 /// triangle leaves out, or `None` if it has no face there.
 ///
-/// Every brick against a glass side asks this, so it is looked up in a
+/// Every brick against a see-through side asks this, so it is looked up in a
 /// table of every mask and side, made once, and not worked out each time.
 fn half_on(brick: &Brick, side: u8) -> Option<u8> {
     static TABLE: OnceLock<Box<[[Option<u8>; 6]; 256]>> = OnceLock::new();
@@ -506,7 +508,7 @@ struct Remains {
 /// edge passes through ([`on_lattice`]). Two halves that are left, or two
 /// that are all, are put back together, so a side keeps as few parts as
 /// the pieces against it allow. Where what is left is none of these, the
-/// side there is left as it is, a little pane inside the glass, and the
+/// side there is left as it is, a little pane inside the form, and the
 /// side is counted rough.
 fn left(rect: Rect, side: Piece, pieces: &[Piece], remains: &mut Remains) -> Result<Left, Rough> {
     let mine = on(side, rect);
@@ -706,7 +708,7 @@ mod tests {
                 bricks.iter().enumerate().any(|(i, b)| i != but && within(b) && against(b))
             };
             let found = seen(&bricks);
-            assert!(found.parts.is_empty() && found.rough == 0, "no glass, no parts");
+            assert!(found.parts.is_empty() && found.rough == 0, "nothing see-through, no parts");
             for (i, (brick, bits)) in bricks.iter().zip(found.sides).enumerate() {
                 for side in 0..6u8 {
                     let (axis, high, _, _) = axes_of(side);
@@ -759,7 +761,7 @@ mod tests {
     /// material, both are kept, a pane of each. Every material seen through
     /// keeps this one rule, a hologram as glass.
     #[test]
-    fn glass_hides_only_glass_of_its_own_kind() {
+    fn a_see_through_brick_hides_only_its_own_kind() {
         let between = |a: Brick, b: Brick| {
             let bits = seen(&[a, b]).sides;
             (bits[0] >> 1 & 1, bits[1] & 1)
@@ -800,15 +802,15 @@ mod tests {
         assert_eq!(strip, [5, 7, 6, 6]);
     }
 
-    /// The forms a user is likely to make in glass, each checked on many
+    /// The forms a user is likely to make see-through, each checked on many
     /// points of its sides: a point is drawn exactly once if nothing of its
-    /// own glass, nor anything solid, is just beyond it, and not at all if
+    /// own kind, nor anything solid, is just beyond it, and not at all if
     /// something is. So the drawn faces are the form's surface and nothing
     /// inside it, with no pane drawn twice. Only a side counted rough may
     /// draw a point inside, and on the forms that have such sides they are
     /// a small share of the surface.
     #[test]
-    fn a_glass_form_is_drawn_as_one_shell() {
+    fn a_see_through_form_is_drawn_as_one_shell() {
         use crate::form::Form;
         let form = |key: &str, settings: &[(&str, i64)]| {
             let mut form = Form::new(key).expect("a form");
@@ -847,8 +849,8 @@ mod tests {
         }
     }
 
-    /// Checks that `found` draws the surface of the glass in `bricks`, as
-    /// [`a_glass_form_is_drawn_as_one_shell`] says, and gives how many
+    /// Checks that `found` draws the surface of the see-through bricks in
+    /// `bricks`, as [`a_see_through_form_is_drawn_as_one_shell`] says, and gives how many
     /// points it looked at and how many of them are drawn inside.
     fn shell_is_drawn(name: &str, bricks: &[Brick], found: &Seen) -> (usize, usize) {
         // Points are taken in units of a prime fraction of a microbrick, at

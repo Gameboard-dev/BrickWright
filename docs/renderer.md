@@ -57,7 +57,7 @@ A frame is up to three passes, all in [render/src/renderer.rs](../render/src/ren
 
 2. **The picture**: Each face lit by a warm sun, a weak blue light from the other side and a little light from everywhere, and darkened where the shadow map says something stands between it and the sun. A dark line round every face shows where one brick ends and the next begins. The line fades out on faces too small to hold it, so that a distant lawn doesn't turn dark. The solid faces are drawn first, then the ground, then the faces of glass and translucent plastic over them.
 
-3. **The stretch**, only when the Graphics menu's View size is smaller than Full: the smaller picture is stretched over the view ([render/src/shaders/upscale.wgsl](../render/src/shaders/upscale.wgsl)). The picture is a whole number of times smaller each way, so each pixel of it fills an equal square of the view, with no blur.
+3. **The stretch**, only when the Graphics menu's View size is smaller than Full: the smaller picture is stretched over the view ([render/src/shaders/copy.wgsl](../render/src/shaders/copy.wgsl), which also copies the picture back after the reflections). The picture is a whole number of times smaller each way, so each pixel of it fills an equal square of the view, with no blur.
 
 The Graphics menu's Smoothing sets how many samples each pixel is drawn with. They are averaged, which smooths the edges of bricks.
 
@@ -219,7 +219,7 @@ On WARP at 1600 by 900, a frame with the panel and one cube took 71 ms at half s
 
 The ground is the level plane at height 0, and it is made of neither bricks nor triangles. One triangle covers the screen, and each pixel works out where its line of sight meets the plane ([render/src/shaders/ground.wgsl](../render/src/shaders/ground.wgsl)), so the ground has no edge and costs the same however far it reaches. It is lit and shadowed as bricks are, and writes its depth, so bricks stand on it and sink into it correctly. Far away it fades into the sky. Seen from beneath, it is drawn about two thirds see-through, so that what stands on it shows from below. The grid on it fades out where its lines would be closer than two pixels.
 
-What the bricks' shader and the ground's share (the frame's settings, the shadow map, the lights and the tone curve) is in [render/src/shaders/common.wgsl](../render/src/shaders/common.wgsl), which is put before each of them. On the 1.58 million brick landscape a frame takes 1.76 ms with the ground and 1.54 ms without.
+What the bricks' shader, the ground's and the marks' share (the frame's settings, the shadow map, the lights, the tone curve and the sRGB curve) is in [render/src/shaders/common.wgsl](../render/src/shaders/common.wgsl), which is put before each of them. A mark's colour is read by the same sRGB curve as a brick's, so a mark and a brick of one colour match. On the 1.58 million brick landscape a frame takes 1.76 ms with the ground and 1.54 ms without.
 
 ## Marks: rulers and dots
 

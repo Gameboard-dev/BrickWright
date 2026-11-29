@@ -47,6 +47,7 @@
 //! and the region is said not to fit: a form whose setting brought that
 //! about passes the setting over.
 
+use crate::cross;
 use crate::quantise::{Laid, Piece};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -79,10 +80,6 @@ pub fn exact(loops: &[Vec<Point>]) -> Option<Vec<Piece>> {
 
 fn sub(a: Point, b: Point) -> [i64; 2] {
     [(a[0] - b[0]) as i64, (a[1] - b[1]) as i64]
-}
-
-fn cross(a: [i64; 2], b: [i64; 2]) -> i64 {
-    a[0] * b[1] - a[1] * b[0]
 }
 
 /// The outlines of the pieces as loops of corners, the region on the left

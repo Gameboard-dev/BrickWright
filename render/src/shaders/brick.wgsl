@@ -149,11 +149,11 @@ fn lit(vertex: u32, face: vec4<u32>) -> Lit {
 // next begins: how dark, and how wide in pixels.
 const LINE_SHADE = 0.28;
 const LINE_WIDTH = 1.3;
+// How much nearer one layer brings a tile, as a share of its distance.
+const LAYER = 0.00003;
 // The glow: white light added to a face, this much where it is seen
 // square on and this much more where it is seen edge on, so that the form
 // is rimmed with light and keeps its own colours.
-// How much nearer one layer brings a tile, as a share of its distance.
-const LAYER = 0.00003;
 const GLOW = 0.18;
 const GLOW_RIM = 1.2;
 // A slice's line round the surface: how wide in pixels, and its colour

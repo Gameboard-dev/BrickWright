@@ -22,6 +22,15 @@ mod taut;
 
 pub use brick::Brick;
 
+/// The cross product of two vectors in the plane: twice the area of the
+/// triangle they span, positive where `b` turns left from `a`.
+pub(crate) fn cross<T>(a: [T; 2], b: [T; 2]) -> T
+where
+    T: Copy + std::ops::Mul<Output = T> + std::ops::Sub<Output = T>,
+{
+    a[0] * b[1] - a[1] * b[0]
+}
+
 /// The greatest whole number that divides both.
 /// https://en.wikipedia.org/wiki/Euclidean_algorithm
 pub(crate) fn gcd(a: i64, b: i64) -> i64 {

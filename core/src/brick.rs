@@ -20,8 +20,9 @@ pub struct Brick {
     /// The game's material, as its place in the list export has of them.
     /// 0 is plastic, and it is less than [`MATERIALS`].
     pub material: u8,
-    /// Red, green, blue, alpha. The alpha is how far a material that is
-    /// seen through is: 255 is not at all.
+    /// Red, green, blue, alpha. The alpha keeps the material's intensity,
+    /// whatever the material (see [`intensity`]): 255 is 0, which for
+    /// Glass is not seen through at all.
     pub colour: [u8; 4],
 }
 

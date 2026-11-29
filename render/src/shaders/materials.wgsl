@@ -19,7 +19,7 @@ struct Shown {
 // `lighting`): how much of the point is the dark line round the face, 0
 // away from its edges and 1 on them; how much of the sun reaches the
 // point, 0 in shadow; the light the selection's glow adds; and how much
-// height in the world one pixel spans there, to draw level stripes
+// height in the world one pixel spans there, to draw level bands
 // smoothed.
 struct Lighting {
     line: f32,
@@ -303,19 +303,20 @@ fn metal(in: Lit, given: Lighting, mirrored_light: vec3<f32>) -> Shown {
 //
 // The slider is Opaqueness: 0 is the faintest and 10 the most opaque.
 //
-// Each band is a set of stripes: how far apart they are in microbricks,
-// how many times they pass a point in the minute the moving looks repeat
-// in (`Renderer::time`; up where positive, down where negative), and the
-// share of the distance between them each one is wide. Each moves a whole
-// number of times in that minute, so the minute wraps with no jump. Three
-// sets of different spacing and speed cross into stripes of every width.
-const BANDS = array<vec3<f32>, 3>(
+// The bands are made of three sets of stripes. Each row is one set: how
+// far apart its stripes are in microbricks, how many times they pass a
+// point in the minute the moving looks repeat in (`Renderer::time`; up
+// where positive, down where negative), and the share of the distance
+// between them each one is wide. Each moves a whole number of times in
+// that minute, so the minute wraps with no jump. Three sets of different
+// spacing and speed cross into bands of every width.
+const STRIPE_SETS = array<vec3<f32>, 3>(
     vec3<f32>(7.0, 40.0, 0.30),
     vec3<f32>(3.1, -50.0, 0.22),
     vec3<f32>(1.9, 60.0, 0.14),
 );
-// How bright each set is beside the widest.
-const BAND_LIGHT = vec3<f32>(1.0, 0.7, 0.45);
+// How bright each set's stripes are beside the widest's.
+const STRIPE_LIGHT = vec3<f32>(1.0, 0.7, 0.45);
 // How opaque a hologram is at 0 and at 10, between its bands and on them.
 const HOLOGRAM_FAINTEST = vec2<f32>(0.02, 0.10);
 const HOLOGRAM_MOST = vec2<f32>(0.30, 0.80);
@@ -328,14 +329,14 @@ const HOLOGRAM_WHITE = 0.45;
 fn bands(height: f32, rise: f32) -> f32 {
     var on = 0.0;
     for (var i = 0; i < 3; i++) {
-        let band = BANDS[i];
-        let phase = height / band.x - globals.look.x * band.y;
+        let stripes = STRIPE_SETS[i];
+        let phase = height / stripes.x - globals.look.x * stripes.y;
         // How far the point is from the middle of its stripe, as a share of
         // the distance between stripes.
         let off = abs(fract(phase + 0.5) - 0.5);
-        let half = band.z * 0.5;
-        let soft = rise / band.x;
-        on = max(on, (1.0 - smoothstep(half - soft, half + soft, off)) * BAND_LIGHT[i]);
+        let half = stripes.z * 0.5;
+        let soft = rise / stripes.x;
+        on = max(on, (1.0 - smoothstep(half - soft, half + soft, off)) * STRIPE_LIGHT[i]);
     }
     return on;
 }
