@@ -53,6 +53,21 @@ A change comes with tests. Tests that check a property, such as "every copy is i
 
 A change updates the docs it touches, in [docs/](docs/). They are written for readers who don't know the code: full sentences that introduce each idea in plain words, with a small example, and links to the real files. Maths on GitHub is written inline as `` $`x`$ `` and displayed in a fenced `math` block.
 
+### Pictures in the docs
+
+The pictures in [docs/images/](docs/images/) are drawn by the editor itself, hidden, so that they show what it draws. The forms and the editor are drawn over the ground's grid, one microbrick a cell, for example:
+
+```sh
+brickwright --hidden --scene sphere:32x32x32 --view 35,30,0.8 --size 640x400 --show grid --screenshot docs/images/sphere.png
+```
+
+Every picture added or changed must then be compressed with [oxipng](https://github.com/oxipng/oxipng), which makes a PNG smaller without changing a pixel, so that the repository stays small to download. It is a tool for your own computer, not part of the program:
+
+```sh
+cargo install oxipng --locked
+oxipng -o max --strip safe docs/images/*.png
+```
+
 ## Pull requests
 
 Keep a pull request to one change, and say what it changes and how you tested it. For a change to what is drawn, add a picture before and after. The checks on Windows, Linux and macOS are run by a maintainer.
