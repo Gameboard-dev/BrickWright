@@ -8,24 +8,14 @@ Brickwright is an editor that turns shapes into bricks for the game Brickadia, a
 
 | Folder | What it holds |
 |---|---|
-| `core/` | The forms, how a form is built as bricks, and the bricks' faces. No graphics. |
-| `render/` | The renderer: wgpu, its shaders (`render/src/shaders/*.wgsl`) and its picture tests. |
-| `app/` | The program: the window, the panel, export, the MCP server, the launch arguments. |
-| `app/src/editor/` | The document of forms and the one way it changes, its saves, the materials, the bricks shown beside the forms, and the forms as the renderer has them. |
-| `app/src/run/` | How the program runs: in a window or hidden, the frame both draw, and resting and frame pacing. |
-| `app/src/viewport/` | The view: the mouse and keys in it, the camera, turning a form, and what is drawn over the scene. |
-| `app/src/panel/` | The panel, its notices, and the pictures of the forms in its Add list. |
-| `app/src/menus/` | The windows over the view: the Controls and Graphics menus, the console and the help. |
-| `app/src/tools/` | The tools the panel turns on: the cut and the rulers. |
-| `app/src/export/` | The game's own files: prefabs, worlds, and the clipboard. |
-| `app/src/mcp/` | The MCP server, its HTTP and its secret. |
-| `app/src/ui/` | The pieces the interface is made of, and the little Markdown its words use. |
-| `app/languages/en.json` | Every word the program shows. |
-| `app/help/` | The help window's pages, in Markdown. |
-| `xtask/` | The build and release jobs, run as `cargo xtask <job>`: the web page, the packages, the notices and the checksums. |
+| [core/](core/README.md) | The forms, how a form is built as bricks, and the bricks' faces. No graphics. |
+| [render/](render/README.md) | The renderer: wgpu, its shaders (`render/src/shaders/*.wgsl`) and its picture tests. |
+| [app/](app/README.md) | The program: the window, the panel, export, the MCP server, the launch arguments, and the words and help pages it shows. |
+| [xtask/](xtask/README.md) | The build and release jobs, run as `cargo xtask <job>`: the web page, the packages, the notices and the checksums. |
+| [packaging/](packaging/README.md) | The templates the packages are made from. |
 | `docs/` | How the program works and is used, for readers new to the code. |
 
-Read the doc for the area before changing it: [docs/renderer.md](docs/renderer.md) for drawing, [docs/pipeline.md](docs/pipeline.md) for how forms become bricks, [docs/usage.md](docs/usage.md) for the launch arguments, and [docs/scope.md](docs/scope.md) for what is left out on purpose and why.
+Each folder's README maps its code, file by file or folder by folder. Read it, and the doc for the area, before changing anything there: [docs/renderer.md](docs/renderer.md) for drawing, [docs/pipeline.md](docs/pipeline.md) for how forms become bricks, [docs/usage.md](docs/usage.md) for the launch arguments, and [docs/scope.md](docs/scope.md) for what is left out on purpose and why.
 
 ## 2. Working on a change
 
