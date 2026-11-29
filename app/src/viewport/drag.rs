@@ -80,32 +80,119 @@ impl Others {
         }
     }
 
-    /// Each form resized evenly, `times` what it was: the settings that
-    /// resize it with no stretch, which are those of its dot that changes
-    /// the most of them with Shift, and its stretches. Where that dot
-    /// keeps the opposite side, the form's middle stays where it was;
-    /// otherwise it grows about its origin, as it does dragged itself.
-    pub(super) fn resized(&self, editor: &mut Editor, begun: &mut bool, times: f64) {
+    /// Each form that has a dot like `dragged` resized as that dot pulled
+    /// by `pull`, as if its own dot were dragged: the same microbricks
+    /// added, or with Shift the same proportion, each form growing from
+    /// its own anchor. A dot is like it if it is on the same side (axis
+    /// and end) and changes a setting of the same key: two cubes' widths,
+    /// or a cube's and a sphere's. A form with no such dot is left as it
+    /// is: it has nothing that change means.
+    pub(super) fn resized(
+        &self,
+        editor: &mut Editor,
+        begun: &mut bool,
+        key: &str,
+        dragged: Handle,
+        pull: Pull,
+    ) {
         for (placed, _) in &self.forms {
-            let handles = placed.handles();
-            let Some(even) = handles.iter().max_by_key(|handle| handle.even.len()) else {
-                continue;
+            let like = |handle: &Handle| {
+                (handle.axis, handle.high) == (dragged.axis, dragged.high)
+                    && placed.form.settings()[handle.setting].key == key
             };
-            let stretches = placed.form.settings().iter().enumerate();
-            let stretches = stretches.filter(|(_, s)| matches!(s.kind, Kind::Plus { .. }));
-            let settings = even.even.iter().map(|(setting, _)| *setting);
-            let mut form = placed.form;
-            for setting in settings.chain(stretches.map(|(i, _)| i)) {
-                form.set(setting, (placed.form.get(setting) as f64 * times).round() as i64);
-            }
-            change(editor, begun, Command::Shape { id: placed.id, form });
-            if even.anchored {
-                let Some(grown) = editor.document.get(placed.id).copied() else { continue };
-                let at = middle_kept(placed, &grown);
-                change(editor, begun, Command::Move { id: placed.id, at });
+            if let Some(handle) = placed.handles().into_iter().find(like) {
+                resize(editor, begun, placed, handle, pull);
             }
         }
     }
+}
+
+/// A form's box: its low corner and its high one, in microbricks.
+type Box3 = ([i32; 3], [i32; 3]);
+
+/// How far a dot has been pulled, in the terms each form it resizes
+/// takes it in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Pull {
+    /// The dot's own setting by its gain for each of `cells`, and its
+    /// second setting, if it has one, by `second`.
+    By { cells: i64, second: i64 },
+    /// With Shift: the settings that resize the form evenly, each by its
+    /// own gain for each of `cells`.
+    Even { cells: i64 },
+    /// With Shift: the settings that resize the form evenly, each `times`
+    /// what it was.
+    Times(f64),
+}
+
+/// Resizes the form `was` as its dot `handle` pulled by `pull` makes it,
+/// from how it was when the drag began, and moves it so that it grows
+/// from its anchor: where the dot is anchored, the opposite side stays,
+/// or with Shift the middle; otherwise it grows about its origin. The
+/// form goes through its own table's limits and is settled
+/// ([`brickwright_core::document::Document::change`]). Returns its box
+/// before and after, or `None` if it is gone.
+///
+/// The one way a dot resizes a form: the form dragged and each form
+/// selected with it ([`Others::resized`]) go through here.
+pub(super) fn resize(
+    editor: &mut Editor,
+    begun: &mut bool,
+    was: &Placed,
+    handle: Handle,
+    pull: Pull,
+) -> Option<(Box3, Box3)> {
+    let shift = !matches!(pull, Pull::By { .. });
+    // The dot's own setting, or with Shift the settings that resize the
+    // form evenly: each by its own gain. They are set together, so the
+    // form is settled once.
+    let own = [(handle.setting, handle.gain)];
+    let changed = if shift { handle.even } else { &own };
+    // A dot whose own setting is not among those is a stretch: resized
+    // evenly, the form is first as it is unstretched, so a stretched
+    // circle becomes a circle and then grows.
+    let stretch = changed.iter().all(|(setting, _)| *setting != handle.setting);
+    let mut from = was.form.unstretched().filter(|_| stretch).unwrap_or(was.form);
+    // And the settings that are to be alike are made so.
+    for &setting in handle.alike.iter().filter(|_| shift) {
+        from.set(setting, from.get(handle.setting));
+    }
+    let mut form = from;
+    match pull {
+        Pull::Times(times) => {
+            for &(setting, _) in changed {
+                form.set(setting, (from.get(setting) as f64 * times).round() as i64);
+            }
+        }
+        Pull::By { cells, .. } | Pull::Even { cells } => {
+            for &(setting, gain) in changed {
+                form.set(setting, from.get(setting) + gain * cells);
+            }
+        }
+    }
+    if let (Pull::By { second, .. }, Some((setting, ..))) = (pull, handle.also) {
+        form.set(setting, from.get(setting) + second);
+    }
+    let id = was.id;
+    change(editor, begun, Command::Shape { id, form });
+    let grown = editor.document.get(id).copied()?;
+    let (before, after) = (was.bounds(), grown.bounds());
+    if handle.anchored {
+        let to = match shift {
+            // Evenly: the middle of the form stays where it was.
+            true => middle_kept(was, &grown),
+            // The opposite side stays where it was: the form is moved by
+            // however far that side would have gone.
+            false => {
+                let (mut to, a) = (was.at, handle.axis);
+                to[a] +=
+                    if handle.high { before.0[a] - after.0[a] } else { before.1[a] - after.1[a] };
+                to
+            }
+        };
+        change(editor, begun, Command::Move { id, at: to });
+    }
+    Some((before, after))
 }
 
 /// Where a form resized evenly from `was` to `grown` stands so that its
@@ -284,72 +371,35 @@ impl Viewport {
             Drag::Side { handle, from, was, stand, begun } => {
                 let now = stand.pulled(view, was, *handle, at);
                 let [cells, second] = [0, 1].map(|way| (now[way] - from[way]).round() as i64);
-                // How far the dot is from the point the form grows from,
-                // and how much further the pointer has taken it.
-                let reach = (stand.side(was, *handle).0 - stand.grows_from()).length();
-                let away = now[2] - from[2];
-                // The dot's own setting, or with Shift the settings that
-                // resize the form evenly: each by its own gain. They are
-                // set together, so the form is settled once.
-                let own = [(handle.setting, handle.gain)];
-                let changed = if shift { handle.even } else { &own };
-                // A dot whose own setting is not among those is a stretch:
-                // resized evenly, the form is first as it is unstretched,
-                // so a stretched circle becomes a circle and then grows.
-                let stretch = changed.iter().all(|(setting, _)| *setting != handle.setting);
-                let mut from = was.form.unstretched().filter(|_| stretch).unwrap_or(was.form);
-                // And the settings that are to be alike are made so.
-                for &setting in handle.alike.iter().filter(|_| shift) {
-                    from.set(setting, from.get(handle.setting));
-                }
-                let mut form = from;
-                if shift && handle.scaled {
+                let pull = match (shift, handle.scaled) {
+                    (false, _) => Pull::By { cells, second },
+                    (true, false) => Pull::Even { cells },
                     // In proportion, about the point the form grows from:
                     // as many times what it was as the dot is now further
                     // from that point. A drag away from it is larger and
                     // towards it smaller, whichever way that is on the
                     // screen.
-                    let times = ((reach + away) / reach.max(1.0)).max(0.05) as f64;
-                    for &(setting, _) in changed {
-                        form.set(setting, (from.get(setting) as f64 * times).round() as i64);
+                    (true, true) => {
+                        let reach = (stand.side(was, *handle).0 - stand.grows_from()).length();
+                        let away = now[2] - from[2];
+                        Pull::Times(((reach + away) / reach.max(1.0)).max(0.05) as f64)
                     }
-                } else {
-                    for &(setting, gain) in changed {
-                        form.set(setting, from.get(setting) + gain * cells);
-                    }
-                }
-                if let Some((setting, ..)) = handle.also.filter(|_| !shift) {
-                    form.set(setting, from.get(setting) + second);
-                }
-                let id = was.id;
-                change(editor, begun, Command::Shape { id, form });
-                let Some(grown) = editor.document.get(id).copied() else { return };
-                let (before, after) = (was.bounds(), grown.bounds());
-                if handle.anchored {
-                    let to = match shift {
-                        // Evenly: the middle of the form stays where it was.
-                        true => middle_kept(was, &grown),
-                        // The opposite side stays where it was: the form
-                        // is moved by however far that side would have gone.
-                        false => {
-                            let (mut to, a) = (was.at, handle.axis);
-                            to[a] += if handle.high {
-                                before.0[a] - after.0[a]
-                            } else {
-                                before.1[a] - after.1[a]
-                            };
-                            to
-                        }
-                    };
-                    change(editor, begun, Command::Move { id, at: to });
-                }
-                // With Shift, the forms selected with it are resized as
-                // many times what they were as it is, along the dot's axis.
-                if shift {
-                    let a = handle.axis;
-                    let size = |b: ([i32; 3], [i32; 3])| (b.1[a] - b.0[a]).max(1) as f64;
-                    self.others.resized(editor, begun, size(after) / size(before));
-                }
+                };
+                let Some((before, after)) = resize(editor, begun, was, *handle, pull) else {
+                    return;
+                };
+                // The forms selected with it take the same change, each
+                // by its own dot on that side. With Shift that is the same
+                // proportion: as many times what it was as this form is
+                // now along the dot's axis, where the dot adds by gains.
+                let a = handle.axis;
+                let size = |b: ([i32; 3], [i32; 3])| (b.1[a] - b.0[a]).max(1) as f64;
+                let carried = match pull {
+                    Pull::Even { .. } => Pull::Times(size(after) / size(before)),
+                    pull => pull,
+                };
+                let key = was.form.settings()[handle.setting].key;
+                self.others.resized(editor, begun, key, *handle, carried);
             }
         }
     }

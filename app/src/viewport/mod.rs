@@ -13,7 +13,8 @@
 //!    for whole grids, moves the grid along one of the world's axes;
 //!
 //! 3. a blue dot of the selected form: moves one side of it, or with
-//!    Shift resizes the form evenly;
+//!    Shift resizes the form evenly; each other selected form with a dot
+//!    for the same setting on the same side is resized alike;
 //!
 //! 4. a form: moves it on its grid, along the ground, or up and down with
 //!    Shift;
@@ -51,7 +52,7 @@ use crate::stage::{Hit, Stage, CARRIED};
 use crate::turning::{about_upright, along, face_at, standing, up_of, FACES, HOLD};
 use crate::view::View;
 use brickwright_core::document::{kept, Document, Grid, Placed, UPRIGHT};
-use brickwright_core::form::{Form, Handle, Kind};
+use brickwright_core::form::{Form, Handle};
 use brickwright_core::overlap::raised;
 use brickwright_core::shape::{across, axes_of};
 use brickwright_render::glam::{Quat, Vec2, Vec3};

@@ -413,7 +413,8 @@ pub(super) fn own(file: &std::path::Path) -> bool {
 /// With the panel's tool on, or Shift held, the form is selected with
 /// those that are, and is the one whose settings the panel shows; or, if
 /// it was selected, no longer. Where whole grids are worked on, a form
-/// stands for every form on its grid.
+/// stands for every form on its grid. A click on a row of the panel's
+/// Grids list selects by the same rule ([`Editor::click`]).
 pub(super) fn click(
     editor: &mut Editor,
     stage: &Stage,
@@ -422,20 +423,13 @@ pub(super) fn click(
     at: Vec2,
     shift: bool,
 ) {
-    let more = panel.selecting || shift;
     let hit = stage.pick(view.eye, view.ray(at)).map(|hit| hit.id);
     let colour = hit.and_then(|id| editor.document.get(id)).map(|placed| placed.colour);
-    let group = hit.map(|id| editor.group(id, panel.whole));
-    let command = match (std::mem::take(&mut panel.picking), editor.selected, colour, group) {
-        (true, Some(id), Some(colour), _) => Command::Paint { id, colour },
-        (_, _, _, Some(ids)) if more => Command::Choose { ids, toggle: true },
-        // With the tool, a click on nothing leaves what is selected.
-        (_, _, _, None) if more => return,
-        _ => Command::Select(hit),
-    };
-    let _ = editor.apply(command);
-    // A whole grid: the rest of its forms with the one clicked.
-    if let Some(ids) = hit.filter(|_| !more && panel.whole).map(|id| editor.group(id, true)) {
-        let _ = editor.apply(Command::Choose { ids, toggle: false });
+    if let (true, Some(id), Some(colour)) =
+        (std::mem::take(&mut panel.picking), editor.selected, colour)
+    {
+        let _ = editor.apply(Command::Paint { id, colour });
+        return;
     }
+    editor.click(hit, panel.adds(shift), panel.whole);
 }
