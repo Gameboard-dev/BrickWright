@@ -10,6 +10,16 @@ So there are two kinds of turning. To lean something by 30 degrees, turn its gri
 
 **Example:** A cube and a circle are on one grid. Choose Whole grids under Work on, hold {key:rings} and drag a ring by 23.7 degrees: both forms lean together and still fit each other exactly. Then choose Within a grid, select the circle and tap {key:rings}: only the circle turns, a quarter turn about the grid's upright axis.
 
+## The list of grids
+
+The panel lists each grid with its forms beneath it.
+
+- **Click** a form's row to select that form alone. The camera moves to take it in, as Reset Camera does.
+
+- **Shift and a click** on a row adds that form to the selection, or takes it out if it is selected already, as in the view. The camera stays where it is.
+
+Where whole grids are worked on, a row stands for every form on its grid.
+
 ## Level and turned grids
 
 - **Level:** The grid is the world's own. It is not turned and stands on whole microbricks, and its bricks go to the game as ordinary bricks.
@@ -56,7 +66,7 @@ The keys and the mouse act on single forms.
 
 - **Tap {key:rings}** for a quarter turn. **Hold** it to show the box whose faces stand the form another way.
 
-- **Drag the blue dots** to resize it.
+- **Drag the blue dots** to resize it. With several forms selected, a dot of one resizes every selected form that has a dot for the same setting on that side, by the same number of microbricks, or with Shift in the same proportion.
 
 ### Whole grids
 

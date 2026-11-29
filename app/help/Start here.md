@@ -32,7 +32,7 @@ The camera flies as it does in the game. {key:forward}, {key:left}, {key:back} a
 
 - **Wheel:** Moves the camera nearer to what the pointer is on, or farther from it.
 
-**Reset Camera**, a button at the top right of the view, puts the camera back where it takes in the selected form. With nothing selected it takes in everything. It looks down from the form's front right corner, along the diagonal that is at the same angle to x, y and z.
+**Reset Camera**, a button at the top right of the view, puts the camera back where it takes in the selected form. With nothing selected it takes in everything. A click on a form's row in the panel's Grids list selects that form and moves the camera to it the same way. It looks down from the form's front right corner, along the diagonal that is at the same angle to x, y and z.
 
 ## Finding your way in the help
 

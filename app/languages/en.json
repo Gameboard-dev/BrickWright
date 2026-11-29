@@ -2297,7 +2297,7 @@
     "rulers": "Shows the selected form's size in microbricks on the side you are looking at, one ruler across it and one up it. While it is on, double-click a brick to measure that brick alone, and click the form to measure all of it again.",
     "world": "Saves everything as a Brickadia world of that name, resting on the game's ground. To open it again as forms, drop the world file on this window, or copy it in Explorer and press Ctrl+V here.",
     "counts": "How many bricks the forms make, how many of their faces can be seen and are drawn, and how long a frame takes while the view moves.",
-    "select": "Selects this form, to change its settings and to show its dots. The Multi-select button selects several.",
+    "select": "Selects this form alone, to change its settings and to show its dots, and moves the camera to it. Shift and a click adds it to the selection, or takes it out.",
     "remove": "Removes this form. A grid left with no form goes with it.",
     "to_brickadia": "The two ways to get the forms into the game: a prefab on the clipboard, or a world file.",
     "world_name": "The name of the world to save.",
@@ -2447,7 +2447,7 @@
     "drag_dot": {
       "name": "Resize a form",
       "how": "Drag a blue dot",
-      "help": "Moves that side of the selected form: a cube's side, a circle's stretch, an arch's span or rise."
+      "help": "Moves that side of the selected form: a cube's side, a circle's stretch, an arch's span or rise. Every other selected form with a dot for the same setting on that side is resized by as much."
     },
     "fly_fast": {
       "name": "Fly faster",
@@ -2472,7 +2472,7 @@
     "click": {
       "name": "Select",
       "how": "Click",
-      "help": "A click on a form selects it. A click on nothing selects nothing."
+      "help": "A click on a form selects it. A click on nothing selects nothing. Shift and a click adds a form to the selection, or takes it out."
     },
     "console": {
       "name": "Open or close the console",
