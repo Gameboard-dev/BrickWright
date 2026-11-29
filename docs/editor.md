@@ -20,7 +20,7 @@ The panel on the left has, from the top:
 
 Hold the pointer over any control to read what it does.
 
-Five white buttons stand over the top right corner of the view, one under another: Ruler, Reset Camera, Multi-select, Slice and Flip. Multi-select is described under moving in the view, and Slice and Flip below the settings.
+Four white buttons stand over the top right corner of the view, one under another: Ruler, Reset Camera, Multi-select and Box Cut. Multi-select is described under moving in the view, and Box Cut below the settings, with flipping, which a held key does.
 
 **Ruler** draws two rulers on the face of the selected form's box that the camera is looking at: the face most nearly turned towards it. One runs across that face, along its lower edge, and reads from left to right. The other runs up it, along its left edge, and reads from the bottom up. Each lies flush with its edge and reaches from one end of it to the other. As the camera moves round the form, the rulers move to the face it comes to look at. Each ruler is drawn leaving out whatever part of it is behind a form, with a tick for every microbrick and the distance written at regular ticks; the button is tinted while the rulers are shown. While Ruler is on, a double click on a brick puts the rulers along that brick alone, which gives its length, width and height; a click on the form puts them back along the whole form, and so does changing the form. **Reset Camera** puts the camera back where it takes in the selected form, or its whole grid where whole grids are worked on. It looks down on it from its front right corner, at the low y and high x side of its grid, along the diagonal that is at the same angle to x, y and z: 45 degrees round and about 35 degrees down on a level grid. Undo and redo have no buttons: they are Ctrl+Z and Ctrl+Y.
 
@@ -54,9 +54,9 @@ A **Circle**, an **Ellipse** and a **Torus** are one form under three names, wit
 
 **Preset**, which a revolve has, is a list of outlines to start from: bell, bowl, bulb, jet, tube, vase and vortex. Choosing one moves the four control points to that outline and sets the wall's Thickness to what suits it (4 for the vortex and 8 for the others). The form stays resting where it was, its lowest point at the height it had, so a bell chosen over a vase sits on the ground as the vase did. It changes nothing else, and the dots can then be dragged as before. With Shift, a control point's dot resizes the whole revolve: every point moves out from the axis and up from the ground in proportion, as far as the dot does, so the outline keeps its shape.
 
-**Remove cuts** shows in the panel once a part of the form has been cut out with the Slice tool (below). It takes every cut away, so the form is whole again; undo takes back one cut at a time.
+**Remove cuts** shows in the panel once a part of the form has been cut out with the Box Cut tool (below). It takes every cut away, so the form is whole again; undo takes back one cut at a time.
 
-**Slice** is a white button at the top right of the view, under Multi-select. It cuts a part out of the selected form by up to three planes, one across each of its axes: X first, then Y, then Z. While it is on, the corner of the view says what to do next, under short headings.
+**Box Cut** is a white button at the top right of the view, under Multi-select. It cuts a part out of the selected form by up to three planes, one across each of its axes: X first, then Y, then Z. While it is on, the corner of the view says what to do next, under short headings.
 
 1. Move the pointer over the form. A line round its surface shows where a plane across X would go: red for X, green for Y and blue for Z, as the axes are coloured. Rows of black lines, edged in pale, show every other place the plane can go as it snaps now; a brick's own edges are grey with no pale edge. Click to keep the plane there.
 2. The planes kept so far split the form into parts: two after one plane, four after two, eight after three. The part under the pointer is darkened. Click it to cut it out, which ends the tool.
@@ -65,7 +65,7 @@ A **Circle**, an **Ellipse** and a **Torus** are one form under three names, wit
 
 A plane snaps to the middle of the form at first. The wheel turned forward snaps it more finely, to quarters, then eighths, and on down to whole microbricks; turned back, more coarsely again. Wherever it snaps, the plane is put on the nearest whole microbrick, where the cut's edge will be. The axes are those of the form as it stands on its grid. A cut is kept as shares of the form's box, so it grows with the form: a sphere with its upper half cut out stays a dome however it is resized. A form has room for 8 cuts, and the button is grey for a form that has used them all.
 
-**Flip** is a white button under Slice. It opens a small window beside it with a button for X, Y and Z, the axes of the selected form's grid. Each press flips the form along that axis: it becomes its mirror image about the middle of its box, so an arch flipped along Z stands on its crown. Pressed again, it flips back. It does what `/flip` does in the console.
+**Flipping** is done with the F key held. A tap of F fits the camera, as it always has. Held a moment, it shows three buttons, X, Y and Z, on a small dark ground where the pointer is: the axes of the selected forms' grids. A click on one flips every selected form along that axis: each becomes its mirror image about the middle of its box, so an arch flipped along Z stands on its crown. Clicked again, it flips back, and one undo takes back each click. Letting go of F hides the buttons. It does what `/flip` does in the console, and the key can be changed in the Controls menu, where it is called Fit view and flip.
 
 ### When a setting cannot be built
 
@@ -126,7 +126,7 @@ There are two levels to build at, and the panel's **Work on** dropdown chooses w
 
 ## The console: flip and the ground's grid
 
-Some things are done now and then and would otherwise each need a button. They are typed instead. Flipping has a button as well, the Flip tool above. Press the key under Escape (`` ` ``) in the view and the console opens at the top left of the view: a line to type on, with what was typed and answered above it. Every command begins with `/`; a line without one is no command, and the console says so. Enter carries the line out, and the console stays open for the next. The up arrow brings back the command entered before, and again the one before that; the down arrow goes forward again, and past the latest it leaves the bare slash. The same key closes it, and so does Escape. A command that cannot be carried out is answered with what to type instead.
+Some things are done now and then and would otherwise each need a button. They are typed instead. Flipping can be done with a held key as well (see above). Press the key under Escape (`` ` ``) in the view and the console opens at the top left of the view: a line to type on, with what was typed and answered above it. Every command begins with `/`; a line without one is no command, and the console says so. Enter carries the line out, and the console stays open for the next. The up arrow brings back the command entered before, and again the one before that; the down arrow goes forward again, and past the latest it leaves the bare slash. The same key closes it, and so does Escape. A command that cannot be carried out is answered with what to type instead.
 
 | Command | What it does |
 |---|---|

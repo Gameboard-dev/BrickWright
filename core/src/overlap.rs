@@ -180,18 +180,26 @@ fn clear_of(by: &Placed, other: &Placed) -> [i32; 3] {
     ways.min_by_key(|(d, _)| *d).map_or(other.at, |(_, at)| at)
 }
 
-/// Form `id` raised until it overlaps no other form on its grid: set down
-/// on top of whatever it met.
-pub fn raise_clear(document: &mut Document, id: u32) {
+/// Form `placed` raised until it overlaps no other form on its grid in
+/// `document`: set down on top of whatever it met. It need not be in the
+/// document yet, as a form carried in from the panel is not, so that where
+/// it is shown is where it will land.
+pub fn raised(document: &Document, mut placed: Placed) -> Placed {
     for _ in 0..MOST_PUSHED {
-        let Some(met) = clash(document, id, &[]).and_then(|met| document.get(met).copied()) else {
-            return;
-        };
-        let Some(placed) = document.get(id).copied() else { return };
-        let top = standing(&met).1[2];
-        let lift = (top - standing(&placed).0[2]).max(1);
-        document.change(id, |placed| placed.at[2] += lift);
+        let mut others = document.on_grid(placed.grid).filter(|other| other.id != placed.id);
+        let Some(met) = others.find(|other| overlap(&placed, other)) else { break };
+        let top = standing(met).1[2];
+        placed.at[2] += (top - standing(&placed).0[2]).max(1);
     }
+    placed
+}
+
+/// Form `id` raised until it overlaps no other form on its grid (see
+/// [`raised`]).
+pub fn raise_clear(document: &mut Document, id: u32) {
+    let Some(placed) = document.get(id).copied() else { return };
+    let at = raised(document, placed).at;
+    document.change(id, |placed| placed.at = at);
 }
 
 #[cfg(test)]
@@ -205,6 +213,21 @@ mod tests {
         let mut form = Form::new("cube").unwrap();
         (0..3).for_each(|axis| form.set(axis, size));
         document.add(form, 0, at, crate::form::UNPAINTED).unwrap()
+    }
+
+    /// A form not yet in the document, set where another stands, is
+    /// raised onto it; one clear of the others stays where it is.
+    #[test]
+    fn a_form_to_be_added_is_raised_onto_what_it_would_meet() {
+        let mut document = Document::of(Form::new("cube").unwrap());
+        let below = cube(&mut document, 10, [40, 0, 0]);
+        let mut new = *document.get(below).unwrap();
+        new.id = u32::MAX;
+        let raised = raised(&document, new);
+        assert_eq!(raised.at, [40, 0, 10], "on top of the cube it met");
+        assert!(document.on_grid(0).all(|other| !overlap(&raised, other)));
+        let clear = Placed { at: [80, 0, 0], ..new };
+        assert_eq!(super::raised(&document, clear).at, [80, 0, 0]);
     }
 
     #[test]

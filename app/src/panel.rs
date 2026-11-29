@@ -70,16 +70,16 @@ pub struct Panel {
     pub carried: Option<(&'static str, bool)>,
     /// Whether a new form goes on a new grid of its own. Otherwise it
     /// goes on the selected form's grid.
-    new_grid: bool,
+    pub new_grid: bool,
     /// Whether whole grids are worked on in the view, and not the forms
     /// within one.
     pub whole: bool,
     /// Whether the tool that selects several forms is on: the next drag in
     /// the view draws a rectangle, and a click adds a form or lets it go.
     pub selecting: bool,
-    /// Whether the Flip tool's window is open: a button for each axis of
-    /// the selected form's grid flips the form along it.
-    pub flipping: bool,
+    /// The grid a form was last selected on, for a new form to go on
+    /// when none is selected (see [`Panel::onto`]).
+    last_grid: Option<u32>,
     /// Whether the slice tool is on (see [`crate::slice`]): the view turns
     /// it off when it is done.
     pub slicing: bool,
@@ -125,7 +125,7 @@ impl Default for Panel {
             debug: false,
             selecting: false,
             slicing: false,
-            flipping: false,
+            last_grid: None,
             #[cfg(feature = "dev")]
             previewing: false,
             console: Console::default(),
@@ -141,11 +141,18 @@ impl Panel {
         self.controls || self.graphics || self.console.is_open() || self.left_out.is_some()
     }
 
-    /// The grid a new form goes on, as the panel's choice says: the
-    /// selected form's, or none, which is a new grid of its own. With no
-    /// form selected there is only a new grid to put it on.
+    /// The grid a new form goes on, as the panel's choice says: none for a
+    /// new grid of its own; for the same grid, the selected form's, or
+    /// with none selected the grid a form was last selected on, or failing
+    /// that the first there is. A document with no grid has only a new one.
     pub fn onto(&self, editor: &Editor) -> Option<u32> {
-        editor.selected().filter(|_| !self.new_grid).map(|placed| placed.grid)
+        if self.new_grid {
+            return None;
+        }
+        let exists = |grid: &u32| editor.document.grid(*grid).is_some();
+        let selected = editor.selected().map(|placed| placed.grid);
+        let first = editor.document.grids().first().map(|grid| grid.id);
+        selected.or(self.last_grid.filter(exists)).or(first)
     }
 
     /// Adds a form where [`Panel::onto`] says, at a place: the form's on
@@ -257,35 +264,9 @@ impl Panel {
             // for another cut. On, it can always be turned off.
             let room = editor.selected().is_some_and(|placed| placed.form.cuts() < BLOCKS);
             let slice =
-                ui.add_enabled_ui(room || self.slicing, |ui| ui::tool(ui, "Slice", self.slicing));
+                ui.add_enabled_ui(room || self.slicing, |ui| ui::tool(ui, "Box Cut", self.slicing));
             self.slicing ^= slice.inner.tip(text::panel("slice")).clicked();
-            let form = editor.selected().is_some();
-            let flip = ui.add_enabled_ui(form, |ui| ui::tool(ui, "Flip", self.flipping));
-            self.flipping ^= flip.inner.tip(text::panel("flip")).clicked();
         });
-        // The Flip tool's window: one button for each axis of the grid. It
-        // closes with no form selected.
-        self.flipping &= editor.selected().is_some();
-        if let Some(placed) = editor.selected().copied().filter(|_| self.flipping) {
-            let mut open = true;
-            let mut asked = None;
-            // Beside the Flip button, the fifth of the tools.
-            ui::tool_window(ctx, "Flip", [260.0, 120.0], 4.0 * 34.0, &mut open, |ui| {
-                ui::written(ui, &text::panel("flip_window"));
-                ui.add_space(8.0);
-                ui.horizontal(|ui| {
-                    for (axis, name) in ["X", "Y", "Z"].into_iter().enumerate() {
-                        if ui::choice(ui, name, false).tip(text::panel("flip_axis")).clicked() {
-                            asked = Some(axis);
-                        }
-                    }
-                });
-            });
-            self.flipping = open;
-            if let Some(axis) = asked {
-                self.apply(editor, crate::console::flipped(&placed, axis), true);
-            }
-        }
         // What a file opened had that the editor could not take.
         if let Some((kinds, apart)) = &self.left_out {
             let mut open = true;
@@ -337,6 +318,9 @@ impl Panel {
         counts: (usize, usize),
         frame_ms: f64,
     ) {
+        if let Some(placed) = editor.selected() {
+            self.last_grid = Some(placed.grid);
+        }
         // The two menus' buttons share the panel's width, half each.
         ui.columns(2, |halves| {
             if ui::bold_button(&mut halves[0], "Controls").tip(text::panel("controls")).clicked() {

@@ -48,6 +48,7 @@ use crate::turning::{about_upright, along, face_at, standing, up_of, FACES, HOLD
 use crate::view::View;
 use brickwright_core::document::{kept, Document, Grid, Placed, UPRIGHT};
 use brickwright_core::form::{Form, Handle, Kind};
+use brickwright_core::overlap::raised;
 use brickwright_render::glam::{Quat, Vec2, Vec3};
 use brickwright_render::{ball, line, Mark};
 
@@ -478,6 +479,10 @@ pub struct Viewport {
     measured: Option<(Placed, Hit)>,
     /// When the turning key went down, while it is down.
     turning: Option<f64>,
+    /// When the fit key went down, while it is held, and where the pointer
+    /// was then: a tap fits the camera, and a hold shows the axes there to
+    /// flip the selected forms along.
+    fitting: Option<(f64, Option<egui::Pos2>)>,
     /// How far off the scene was under the pointer when the middle button
     /// went down: a slide keeps that point under the pointer.
     depth: f32,
@@ -817,6 +822,29 @@ impl Viewport {
         // whose faces stand a form another way on its grid.
         let holding = self.turning.is_some() && now - since >= HOLD;
         let rings = holding && whole;
+        // The fit key: a tap fits the camera to what is worked on. Held, it
+        // shows the three axes where the pointer was, and a click on one
+        // flips every selected form along that axis of its grid, as one
+        // step. They go when the key is let go.
+        match (held(Action::Fit), self.fitting) {
+            (true, None) => self.fitting = Some((now, pointer.latest_pos())),
+            (false, Some((since, _))) => {
+                self.fitting = None;
+                panel.fit |= now - since < HOLD;
+            }
+            _ => {}
+        }
+        let flipping = self.fitting.filter(|(since, _)| now - since >= HOLD);
+        if let Some((_, place)) = flipping.filter(|_| !editor.chosen().is_empty()) {
+            if let Some(axis) = crate::ui::axes(ctx, place.unwrap_or(rect.center())) {
+                for (n, id) in editor.chosen().into_iter().enumerate() {
+                    if let Some(placed) = editor.document.get(id).copied() {
+                        // Not refused: any form can be flipped.
+                        let _ = editor.change_as(crate::console::flipped(&placed, axis), n == 0);
+                    }
+                }
+            }
+        }
         let flying = keys && self.keys(ctx, editor, fly, panel, controls, seconds);
         // How far off the scene is under the pointer, and the way to it.
         let under = |at: Vec2| {
@@ -984,7 +1012,15 @@ impl Viewport {
             let over = at.filter(|at| rect.contains(egui::pos2(at.x, at.y)));
             let onto = panel.onto(editor).and_then(|id| editor.document.grid(id));
             let started = editor.previews.form(form);
-            match over.zip(started).and_then(|(at, started)| landing(onto, &view, started, at)) {
+            let landed =
+                over.zip(started).and_then(|(at, started)| landing(onto, &view, started, at));
+            // On a grid with forms, it is shown set down clear of them, as
+            // it will be added.
+            let clear = |(placed, grid): (Placed, Grid)| match onto {
+                Some(on) => (raised(&editor.document, Placed { grid: on.id, ..placed }), grid),
+                None => (placed, grid),
+            };
+            match landed.map(clear) {
                 Some((placed, _)) if dropped => panel.add(editor, form, Some(placed.at)),
                 Some(landed) => self.carried = Some(landed),
                 None => {
@@ -1108,7 +1144,6 @@ impl Viewport {
                 Action::Remove,
                 Action::Copy,
                 Action::Paste,
-                Action::Fit,
                 Action::Console,
             ];
             once.into_iter().filter(|action| controls.pressed(input, *action)).collect()
@@ -1144,10 +1179,6 @@ impl Viewport {
                         continue;
                     }
                     Command::Paste
-                }
-                (Action::Fit, _) => {
-                    panel.fit = true;
-                    continue;
                 }
                 (Action::Console, _) => {
                     panel.console.open();
@@ -1865,14 +1896,15 @@ mod tests {
     }
 
     /// A form carried from the panel's list and let go over the view is
-    /// added with its middle under the pointer: on the selected form's
-    /// grid, or on a grid of its own where none is selected. Until it is
-    /// let go it is shown in that same place and is not added, and one no
-    /// longer held is carried no more.
+    /// added with its middle under the pointer: on the same grid, whether
+    /// or not a form is selected, or on a grid of its own where the panel
+    /// says a new grid. Until it is let go it is shown in that same place
+    /// and is not added, and one no longer held is carried no more.
     #[test]
     fn a_form_let_go_over_the_view_is_added_under_the_pointer() {
-        for selected in [true, false] {
+        for (selected, new_grid) in [(true, false), (false, false), (false, true)] {
             let mut rig = Rig::new();
+            rig.panel.new_grid = new_grid;
             if !selected {
                 rig.editor.apply(Command::Select(None)).unwrap();
             }
@@ -1882,7 +1914,7 @@ mod tests {
             rig.frame(vec![over.clone()], false);
             let [_, added] = *rig.editor.document.forms() else { panic!("one form added") };
             let grid = *rig.editor.document.grid(added.grid).unwrap();
-            assert_eq!(grid.id == rig.grid().id, selected);
+            assert_eq!(grid.id == rig.grid().id, !new_grid, "selected {selected}");
             let (low, high) = added.bounds();
             let middle = (vec3(low) + vec3(high)) / 2.0 + vec3(added.at);
             let stands =
@@ -1890,14 +1922,77 @@ mod tests {
             assert!((stands - ground).abs().max_element() <= 0.5, "{stands} is not {ground}");
             assert_eq!(rig.panel.carried, None);
 
-            // Carried and not let go, it is shown there and not added.
+            // Carried and not let go, it is shown there and not added: on
+            // the same grid, set down on the one just added there.
             rig.panel.carried = Some(("circle", false));
             rig.frame(vec![over], false);
             let (shown, on) = rig.viewport.carried.expect("shown where it would stand");
-            assert_eq!((shown.id, shown.form, shown.at), (CARRIED, added.form, added.at));
-            assert_eq!((on.at, on.turn), (grid.at, grid.turn));
+            assert_eq!((shown.id, shown.form), (CARRIED, added.form));
+            if new_grid {
+                // A grid of its own again, on the ground, where it stands.
+                assert_eq!((on.at, shown.at[2]), ([0.0; 3], 0));
+            } else {
+                assert_eq!(shown.at[..2], added.at[..2]);
+                let depth = added.bounds().1[2] - added.bounds().0[2];
+                assert_eq!(shown.at[2], added.at[2] + depth, "on top of the circle added there");
+                assert_eq!((on.at, on.turn), (grid.at, grid.turn));
+            }
             assert_eq!((rig.editor.document.forms().len(), rig.panel.carried), (2, None));
         }
+    }
+
+    /// A form carried over another on the grid it goes on is shown set
+    /// down on top of it, where it will be added, and not inside it.
+    #[test]
+    fn a_form_carried_over_another_is_shown_and_added_on_top_of_it() {
+        let mut rig = Rig::new();
+        let cube = rig.cube();
+        let top = cube.at[2] + cube.bounds().1[2];
+        let over = egui::Event::PointerMoved(rig.at(Vec3::new(8.0, 8.0, 0.0)));
+        rig.panel.carried = Some(("circle", false));
+        rig.frame(vec![over.clone()], false);
+        let (shown, _) = rig.viewport.carried.expect("shown where it would stand");
+        assert!(shown.at[2] + shown.bounds().0[2] >= top, "shown on top: {:?}", shown.at);
+        rig.panel.carried = Some(("circle", true));
+        rig.frame(vec![over], false);
+        let added = *rig.editor.document.forms().last().unwrap();
+        assert_eq!(added.at, shown.at, "added where it was shown");
+    }
+
+    /// The fit key tapped fits the camera. Held, it shows the three axes
+    /// where the pointer was, and a click on one flips the selected form
+    /// along that axis of its grid. Let go, it does not fit, and the axes
+    /// are gone: a click there is the view's again.
+    #[test]
+    fn the_fit_key_tapped_fits_and_held_shows_the_axes_to_flip_along() {
+        let mut rig = Rig::new();
+        rig.key(egui::Key::F, true);
+        rig.key(egui::Key::F, false);
+        assert!(rig.panel.fit, "a tap fits");
+        rig.panel.fit = false;
+        // Off the cube, where a click that misses the axes flips nothing,
+        // and far enough from the edges for the axes to stand round it.
+        let place = egui::pos2(SIZE.x / 2.0, 40.0);
+        let click = |rig: &mut Rig| {
+            for pressed in [true, false] {
+                let button = egui::PointerButton::Primary;
+                let modifiers = Default::default();
+                let event = egui::Event::PointerButton { pos: place, button, pressed, modifiers };
+                rig.frame(vec![event], false);
+            }
+        };
+        rig.frame(vec![egui::Event::PointerMoved(place)], false);
+        rig.key(egui::Key::F, true);
+        rig.wait();
+        let before = rig.cube();
+        // The middle of the three is Y.
+        click(&mut rig);
+        let Command::Fold { flip, .. } = crate::console::flipped(&before, 1) else { panic!() };
+        assert_eq!(rig.cube().flip, flip, "flipped along y");
+        rig.key(egui::Key::F, false);
+        assert!(!rig.panel.fit, "a hold does not fit");
+        click(&mut rig);
+        assert_eq!(rig.cube().flip, flip, "the axes are gone");
     }
 
     #[test]

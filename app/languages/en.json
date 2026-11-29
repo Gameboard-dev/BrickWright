@@ -2260,19 +2260,19 @@
       }
     },
     "cut_n_x_from": {
-      "help": "Cut {n} is a block cut out of the form, made by the editor's Slice tool. This is where the block begins along x, in 65536ths of the size along x of the form with nothing cut out of it: 0 is its low side and 65536 its high side. A block of nothing along any axis, as one of all noughts, cuts nothing. A block that is the whole form every way is taken away."
+      "help": "Cut {n} is a block cut out of the form, made by the editor's Box Cut tool. This is where the block begins along x, in 65536ths of the size along x of the form with nothing cut out of it: 0 is its low side and 65536 its high side. A block of nothing along any axis, as one of all noughts, cuts nothing. A block that is the whole form every way is taken away."
     },
     "cut_n_x_to": {
       "help": "Where the block of cut {n} ends along x, in 65536ths of the form's size along x. It is never less than where the block begins."
     },
     "cut_n_y_from": {
-      "help": "Cut {n} is a block cut out of the form, made by the editor's Slice tool. This is where the block begins along y, in 65536ths of the size along y of the form with nothing cut out of it: 0 is its low side and 65536 its high side. A block of nothing along any axis, as one of all noughts, cuts nothing. A block that is the whole form every way is taken away."
+      "help": "Cut {n} is a block cut out of the form, made by the editor's Box Cut tool. This is where the block begins along y, in 65536ths of the size along y of the form with nothing cut out of it: 0 is its low side and 65536 its high side. A block of nothing along any axis, as one of all noughts, cuts nothing. A block that is the whole form every way is taken away."
     },
     "cut_n_y_to": {
       "help": "Where the block of cut {n} ends along y, in 65536ths of the form's size along y. It is never less than where the block begins."
     },
     "cut_n_z_from": {
-      "help": "Cut {n} is a block cut out of the form, made by the editor's Slice tool. This is where the block begins along z, in 65536ths of the size along z of the form with nothing cut out of it: 0 is its low side and 65536 its high side. A block of nothing along any axis, as one of all noughts, cuts nothing. A block that is the whole form every way is taken away."
+      "help": "Cut {n} is a block cut out of the form, made by the editor's Box Cut tool. This is where the block begins along z, in 65536ths of the size along z of the form with nothing cut out of it: 0 is its low side and 65536 its high side. A block of nothing along any axis, as one of all noughts, cuts nothing. A block that is the whole form every way is taken away."
     },
     "cut_n_z_to": {
       "help": "Where the block of cut {n} ends along z, in 65536ths of the form's size along z. It is never less than where the block begins."
@@ -2335,9 +2335,9 @@
     "preset_vase": "Vase",
     "preset_vortex": "Vortex",
     "uncut_name": "Remove cuts",
-    "uncut": "Takes away every cut made in the form with the Slice tool, so that it is whole again. Undo takes back one cut at a time instead.",
-    "slice": "# Slice\n\nCuts a part out of the selected form, by planes across its axes: X, then Y, then Z.\n\n## Put a plane\nMove over the form, and click to keep the plane where its line is.\n\n## Cut a part\nMove over the part to cut out, which darkens, and click.\n\n## Pass over a step\nA **right click** passes over a plane or a cut and goes on to the next axis.\n\n## Leave\n**Esc**, or a click on another form or the ground, leaves the tool with nothing cut.\n\n## Take cuts away\nA form has room for 8 cuts. **Remove cuts** in the panel takes them all away.",
-    "slice_place": "# Slice across {axis}\n\n## Put the plane\nMove over the form. The {colour} line is where the plane goes, and the rows of black lines are every place it can go. Click to keep it.\n\n## Snap\nThe plane snaps {snap}. Turn the wheel forward to snap it more finely, and back to snap it more coarsely.\n\n## Pass over\nA **right click** passes over this plane.\n\n## Leave\n**Esc**, or a click off the form, leaves the tool.",
+    "uncut": "Takes away every cut made in the form with the Box Cut tool, so that it is whole again. Undo takes back one cut at a time instead.",
+    "slice": "# Box Cut\n\nCuts a part out of the selected form, by planes across its axes: X, then Y, then Z.\n\n## Put a plane\nMove over the form, and click to keep the plane where its line is.\n\n## Cut a part\nMove over the part to cut out, which darkens, and click.\n\n## Pass over a step\nA **right click** passes over a plane or a cut and goes on to the next axis.\n\n## Leave\n**Esc**, or a click on another form or the ground, leaves the tool with nothing cut.\n\n## Take cuts away\nA form has room for 8 cuts. **Remove cuts** in the panel takes them all away.",
+    "slice_place": "# Box Cut across {axis}\n\n## Put the plane\nMove over the form. The {colour} line is where the plane goes, and the rows of black lines are every place it can go. Click to keep it.\n\n## Snap\nThe plane snaps {snap}. Turn the wheel forward to snap it more finely, and back to snap it more coarsely.\n\n## Pass over\nA **right click** passes over this plane.\n\n## Leave\n**Esc**, or a click off the form, leaves the tool.",
     "slice_choose": "# Choose what to cut\n\n## Cut a part\nMove over the form: the darkened part is what a click cuts out. Cutting it ends the tool.\n\n## Split it further\nA **right click** keeps the form whole for now and goes on to the next axis, whose plane splits it into more parts.\n\n## Leave\n**Esc**, or a click off the form, leaves the tool with nothing cut.",
     "slice_middle": "to the middle of the form",
     "slice_parts": "to {parts} equal parts of the form",
@@ -2345,9 +2345,6 @@
     "slice_colour_0": "red",
     "slice_colour_1": "green",
     "slice_colour_2": "blue",
-    "flip": "# Flip\n\nFlips the selected form along an axis of its grid: it becomes its mirror image about the middle of its box.\n\n## Choose the axis\nThe window has a button for X, Y and Z. Each press flips the form once more along that axis, so pressing it twice puts it back.\n\n## In the console\n**/flip x** does the same.",
-    "flip_window": "Flips the form along an axis of its grid, about the middle of its box. Pressed again, it flips back.",
-    "flip_axis": "Flips the form along this axis of its grid.",
     "graphics": "Opens the graphics settings: how smooth the edges are, how sharp the view is drawn, shadows, and whether frames wait for the screen. Only what this computer can do is offered.",
     "graphics_title": "Graphics",
     "graphics_how": "Only what this computer can do is offered. A change is seen at once and kept for next time.",
@@ -2408,8 +2405,8 @@
       "help": "Adds what was copied beside where it was copied from, and selects it. Forms go on the grid they came from. A whole grid becomes a new grid. If a prefab (.brz) or a world (.brdb) was copied in Explorer, that file is opened instead."
     },
     "fit": {
-      "name": "Fit view",
-      "help": "Puts the camera back where it takes in the selected form, or its whole grid where whole grids are worked on. With no form selected, it takes in everything."
+      "name": "Fit view and flip",
+      "help": "**Tap:** puts the camera back where it takes in the selected form, or its whole grid where whole grids are worked on. With no form selected, it takes in everything.\n\n**Hold:** shows the buttons X, Y and Z where the pointer is. A click on one flips the selected forms along that axis of their grid, each about the middle of its box. Letting go of the key hides them."
     },
     "drag_form": {
       "name": "Move a form",

@@ -4,7 +4,7 @@
 //! It is for things done now and then, which would otherwise each need a
 //! button: `/flip x` flips the selected form along x, `/grid 2` draws a
 //! grid on the ground. What has a key or a button of its own is not a
-//! command too, except `/flip`, which the Flip tool's buttons also do. The words are the rows of [`COMMANDS`];
+//! command too, except `/flip`, which holding the fit key also does. The words are the rows of [`COMMANDS`];
 //! what each does is in `languages/en.json` under `console`, which `/help`
 //! lists.
 
@@ -129,7 +129,7 @@ pub fn parse(line: &str, selected: Option<&Placed>) -> Result<Asked, String> {
 
 /// What flips a form along `axis` of its grid: it becomes its mirror image
 /// about the middle of its box, and flipped again it is as it was. For
-/// `/flip` and the panel's Flip tool. A form keeps which of its own axes it
+/// `/flip` and the fit key held (see `crate::viewport`). A form keeps which of its own axes it
 /// is flipped along, so that turning it afterwards turns the whole of it:
 /// the grid's axis is the form's own axis that runs along it as the form
 /// is turned.

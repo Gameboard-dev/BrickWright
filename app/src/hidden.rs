@@ -26,7 +26,10 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
         shell.panel.notices.warning(words);
     }
     shell.panel.rulers = options.shows("rulers");
-    for (what, action) in [("arrows", Action::Arrows), ("rings", Action::Rings)] {
+    // Held keys: the arrows, the rings or box of faces, and the axes to
+    // flip along, which the fit key shows held.
+    let keys = [("arrows", Action::Arrows), ("rings", Action::Rings), ("flip", Action::Fit)];
+    for (what, action) in keys {
         if options.shows(what) {
             shell.held.push(shell.controls.bind(action).key);
         }
@@ -42,7 +45,6 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
         shell.panel.slicing = true;
         shell.pointing = (true, choose);
     }
-    shell.panel.flipping = options.shows("flip");
     if options.shows("console") {
         shell.panel.console.open();
     }

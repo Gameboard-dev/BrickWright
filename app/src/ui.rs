@@ -308,12 +308,43 @@ fn hinted(
     corner: egui::Pos2,
     body: impl FnOnce(&mut egui::Ui),
 ) {
-    egui::Area::new(egui::Id::unique(("hint", pivot)))
+    dark(ctx, egui::Id::unique(("hint", pivot)), pivot, corner, false, body);
+}
+
+/// The three axes as buttons, X, Y and Z, on the dark rounded ground the
+/// hints have, its middle at `at`: a choice of axis, made while a key is
+/// held. Returns the axis clicked, if one was.
+pub fn axes(ctx: &egui::Context, at: egui::Pos2) -> Option<usize> {
+    let mut clicked = None;
+    dark(ctx, egui::Id::unique("axes"), egui::Align2::CENTER_CENTER, at, true, |ui| {
+        ui.horizontal(|ui| {
+            for (axis, name) in ["X", "Y", "Z"].into_iter().enumerate() {
+                if choice(ui, name, false).clicked() {
+                    clicked = Some(axis);
+                }
+            }
+        });
+    });
+    clicked
+}
+
+/// Black that the view shows a little through, with rounded corners, over
+/// the view: `pivot` is which point of its own box is put at `corner`.
+/// Hints take no clicks; a prompt's buttons do.
+fn dark(
+    ctx: &egui::Context,
+    id: egui::Id,
+    pivot: egui::Align2,
+    corner: egui::Pos2,
+    clicks: bool,
+    body: impl FnOnce(&mut egui::Ui),
+) {
+    egui::Area::new(id)
         .order(egui::Order::Tooltip)
         .fade_in(false)
         .pivot(pivot)
         .fixed_pos(corner)
-        .interactable(false)
+        .interactable(clicks)
         .show(ctx, |ui| {
             let frame = egui::Frame::new().fill(Color32::from_black_alpha(235)).corner_radius(6);
             frame.inner_margin(8).show(ui, |ui| {
