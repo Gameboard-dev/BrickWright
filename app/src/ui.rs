@@ -38,8 +38,9 @@ impl Tip for egui::Response {
 /// begins `## ` a smaller heading over the lines after it, and one that
 /// begins `- ` a point of a list; and within a line,
 /// `**words**` are strong and `*words*` slanted. Nothing else is read as
-/// Markdown: there are no links, pictures or markup, so the words can ask
-/// for nothing but how they look.
+/// Markdown: there are no links or markup, so the words can ask for
+/// nothing but how they look. Only a page of the help has pictures (see
+/// [`written_at`]).
 ///
 /// The words are the program's own, from `languages/en.json`. Each is read
 /// once from front to back, with no nesting to grow, and egui keeps the
@@ -47,19 +48,32 @@ impl Tip for egui::Response {
 /// https://spec.commonmark.org/
 pub fn written(ui: &mut egui::Ui, words: &str) {
     ui.set_max_width(TIP_WIDTH);
-    write(ui, words, Look::Tip, None);
+    write(ui, words, Look::Tip, None, &mut |_, _, _| {});
 }
 
 /// Words written as [`written`] reads them, in the small grey of a menu
 /// row's help (see [`setting`]).
 pub fn written_small(ui: &mut egui::Ui, words: &str) {
-    write(ui, words, Look::Small, None);
+    write(ui, words, Look::Small, None, &mut |_, _, _| {});
 }
 
+/// Draws a picture of a page: given the words that describe it and the
+/// link to its file, as a line `![words](link)` has them.
+pub type Picture<'a> = &'a mut dyn FnMut(&mut egui::Ui, &str, &str);
+
 /// A page of the help, as [`written`] reads it with larger headings,
-/// scrolled to `heading`, if one is given, as it is drawn.
-pub fn written_at(ui: &mut egui::Ui, words: &str, heading: Option<&str>) {
-    write(ui, words, Look::Page, heading);
+/// scrolled to `heading`, if one is given, as it is drawn. A line that is
+/// all `![words](link)`, Markdown's picture, is drawn by `picture`; the
+/// help knows which files there are (see [`crate::help::PICTURES`]).
+pub fn written_at(ui: &mut egui::Ui, words: &str, heading: Option<&str>, picture: Picture) {
+    write(ui, words, Look::Page, heading, picture);
+}
+
+/// A line's picture, where the line is one: the words that describe it,
+/// and the link to its file.
+fn picture_line(line: &str) -> Option<(&str, &str)> {
+    let (words, link) = line.strip_prefix("![")?.strip_suffix(')')?.split_once("](")?;
+    Some((words, link))
 }
 
 /// How large words are written: in a tooltip, under a menu row, or on a
@@ -71,7 +85,7 @@ enum Look {
     Page,
 }
 
-fn write(ui: &mut egui::Ui, words: &str, look: Look, scroll_to: Option<&str>) {
+fn write(ui: &mut egui::Ui, words: &str, look: Look, scroll_to: Option<&str>, picture: Picture) {
     let small = look == Look::Small;
     ui.spacing_mut().item_spacing.y = 2.0;
     let gap = match look {
@@ -106,6 +120,10 @@ fn write(ui: &mut egui::Ui, words: &str, look: Look, scroll_to: Option<&str>) {
             }
             if let Some(words) = line.strip_prefix("# ") {
                 heading(ui, words, 2.0);
+                continue;
+            }
+            if let Some((words, link)) = picture_line(line).filter(|_| look == Look::Page) {
+                picture(ui, words, link);
                 continue;
             }
             match line.strip_prefix("- ") {
@@ -195,6 +213,15 @@ mod tests {
         assert_eq!(paragraphs(unix), wanted);
         assert_eq!(paragraphs(&windows), wanted);
         assert_eq!(paragraphs("\n\n  \n"), Vec::<Vec<&str>>::new());
+    }
+
+    /// A picture is a whole line of `![words](link)`, and nothing less.
+    #[test]
+    fn a_picture_is_a_whole_line() {
+        assert_eq!(picture_line("![A cone](../cone.png)"), Some(("A cone", "../cone.png")));
+        for line in ["A ![cone](cone.png)", "![A cone](cone.png) here", "[A cone](cone.png)"] {
+            assert_eq!(picture_line(line), None, "{line}");
+        }
     }
 
     /// Strong and slanted words are found, and nothing else is read.

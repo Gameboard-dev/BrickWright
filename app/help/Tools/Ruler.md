@@ -2,6 +2,8 @@
 
 The Ruler measures the selected form in microbricks. Press it at the top right of the view to show the rulers, and press it again to hide them. The button is tinted while they are shown.
 
+![An arch with its rulers on, one up its side with a tick for every microbrick and numbers every five](../../../docs/images/editor-rulers.png)
+
 ## Reading the rulers
 
 Two rulers lie on the face of the form's box that the camera is looking at:

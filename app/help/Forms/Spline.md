@@ -2,6 +2,8 @@
 
 A spline is a flat band along a smooth curve, lying on the ground: a winding wall, a path, or with its loop closed and filled, the floor of a pond. The curve is drawn towards control points, which you drag in the view. Turn it to stand it upright.
 
+![A flat band one microbrick deep winding round two bends, laid as rectangles and ramps](../../../docs/images/spline.png)
+
 ## Control points
 
 Each control point has a blue dot, joined to the next by a thin line. The curve passes through the dots at its two ends only. Elsewhere it touches the middle of each line and bends inside each dot.

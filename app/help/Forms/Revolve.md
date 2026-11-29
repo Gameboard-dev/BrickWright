@@ -2,6 +2,8 @@
 
 A revolve is an outline turned round an upright axis, as clay is shaped on a potter's wheel: a bowl, a bell, a vase, a jet or a vortex. It is built of flat facets with no steps.
 
+![A vase with a round belly, a narrow neck and a flared lip, its surface made of flat facets](../../../docs/images/vase.png)
+
 ## Preset
 
 Preset, at the top of its settings, has outlines to start from: Bell, Bowl, Bulb, Jet, Tube, Vase and Vortex. Choosing one moves the four control points to that outline and sets the Thickness that suits it: 4 for the vortex and 8 for the others.

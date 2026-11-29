@@ -2,6 +2,8 @@
 
 Brickwright turns shapes into Brickadia bricks. You add forms, such as a cube, an arch or a sphere, and set their sizes. The editor then works out every brick of each form for you, exactly to its outline, and you take the build into the game as a prefab or a world.
 
+![The editor: the panel down the left side, with the Add list, the grids and a torus's settings, and the torus in the view with its blue dots](../../docs/images/editor.png)
+
 All sizes and places are in microbricks. A microbrick is the smallest brick the game has, one cell of its grid.
 
 ## A first build

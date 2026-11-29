@@ -2,6 +2,8 @@
 
 A Bézier path is a flat band along a curve through anchors, as a drawing program's path has. Each anchor has two handles, which set how the curve arrives at it and leaves it. The path lies on the ground: turn it to stand it upright.
 
+![A flat band through four anchors, round two bends, laid as rectangles and ramps](../../../docs/images/bezier.png)
+
 Its curve goes through its anchors, and each bend is set by hand. A spline's curve differs: it is smooth of itself, and only drawn towards its dots.
 
 ## Anchors

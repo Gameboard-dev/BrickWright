@@ -2,6 +2,8 @@
 
 A circle is a flat band round a circle, lying on the ground: a ring. It changes as it is shaped:
 
+![A ring seen from straight above: each eighth of it is laid in the same bricks as the others, mirrored](../../../docs/images/ring-from-above.png)
+
 - **A disc:** make the band thick enough to reach the centre.
 - **An ellipse:** drag the dots on its sides to stretch it into an oval.
 - **A torus:** set Cross-Section to Round Tube.

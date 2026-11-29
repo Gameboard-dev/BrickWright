@@ -2,6 +2,8 @@
 
 A sphere is a ball. With all three sizes alike it is round, and sizes that differ make it longer one way than another, which the grid list then names an Ellipsoid. It is built of flat facets with no steps.
 
+![A sphere made of flat triangular and four-sided facets, with no steps](../../../docs/images/sphere.png)
+
 ## Shaping it in the view
 
 A sphere has a blue dot on each of its four sides and one on its top. Each moves its own side and leaves the opposite side where it is. With Shift, a dot first makes it as large every way as the dot's own size, so that it is round, and then grows it.

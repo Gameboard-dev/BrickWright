@@ -2,6 +2,8 @@
 
 Cross-Section is the shape you would see if you sawed straight across a band. A circle, a torus, an arch, a spline and a Bézier path are bands. A band is as wide as its Thickness and as deep as its Depth, and Cross-Section says what fills that rectangle.
 
+![A winding band with a round cross-section: upright sides, a level top and sloped bricks between them](../../../docs/images/spline-tube.png)
+
 ## The choices
 
 - **None:** the section is the rectangle itself, a band with square edges.

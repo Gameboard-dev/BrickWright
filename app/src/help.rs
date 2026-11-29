@@ -49,6 +49,81 @@ pub const NOTES: &[(&str, &str)] = pages![
     "Tools/Ruler",
 ];
 
+/// The pictures, each by its path from the top of the repository, with its
+/// bytes. They are the docs' own pictures, so that each is kept once and
+/// compressed once (CONTRIBUTING.md says how), and a page links one as it
+/// would on GitHub, as `![A cone](../../../docs/images/cone.png)` from
+/// `app/help/Forms/Cone.md`.
+macro_rules! pictures {
+    ($($path:literal),* $(,)?) => {
+        &[$(($path, include_bytes!(concat!("../../", $path)))),*]
+    };
+}
+
+/// Every picture a page shows. The tests check that each link of a page
+/// is here, and that each picture here is shown, so none is carried in the
+/// program for nothing.
+pub const PICTURES: &[(&str, &[u8])] = pictures![
+    "docs/images/arch-face.png",
+    "docs/images/bezier.png",
+    "docs/images/cone.png",
+    "docs/images/editor-rulers.png",
+    "docs/images/editor.png",
+    "docs/images/pyramid-even.png",
+    "docs/images/ring-from-above.png",
+    "docs/images/sphere.png",
+    "docs/images/spline-tube.png",
+    "docs/images/spline.png",
+    "docs/images/torus.png",
+    "docs/images/vase.png",
+];
+
+/// Where a link on a page leads, from the top of the repository: the page
+/// at `path` is the file `app/help/<path>.md`, and the link is read from
+/// its folder, `..` a folder up. A link that leads above the top leads
+/// nowhere.
+fn linked(path: &str, link: &str) -> Option<String> {
+    let mut at: Vec<&str> = ["app", "help"].into_iter().chain(path.split('/')).collect();
+    at.pop();
+    for step in link.split('/') {
+        match step {
+            "." => {}
+            ".." => {
+                at.pop()?;
+            }
+            step => at.push(step),
+        }
+    }
+    Some(at.join("/"))
+}
+
+/// A PNG file's pixels, whatever colours and depth it was saved with:
+/// a compressor may save one with fewer channels or a palette, and these
+/// are turned back into eight bits of red, green, blue and alpha.
+/// https://docs.rs/png/latest/png/struct.Transformations.html
+fn pixels(png: &[u8]) -> Option<egui::ColorImage> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(png));
+    decoder.set_transformations(png::Transformations::normalize_to_color8());
+    let mut reader = decoder.read_info().ok()?;
+    let mut buffer = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut buffer).ok()?;
+    let bytes = &buffer[..info.buffer_size()];
+    let size = [info.width as usize, info.height as usize];
+    let gray = |v: u8, a: u8| egui::Color32::from_rgba_unmultiplied(v, v, v, a);
+    let colours: Vec<egui::Color32> = match info.color_type {
+        png::ColorType::Rgba => {
+            return Some(egui::ColorImage::from_rgba_unmultiplied(size, bytes));
+        }
+        png::ColorType::Rgb => return Some(egui::ColorImage::from_rgb(size, bytes)),
+        png::ColorType::GrayscaleAlpha => {
+            bytes.as_chunks::<2>().0.iter().map(|&[v, a]| gray(v, a)).collect()
+        }
+        png::ColorType::Grayscale => bytes.iter().map(|&v| gray(v, 255)).collect(),
+        png::ColorType::Indexed => return None,
+    };
+    Some(egui::ColorImage::new(size, colours))
+}
+
 /// The words of the page at `path`, as `Forms/Arch`.
 pub fn page(path: &str) -> Option<&'static str> {
     NOTES.iter().find(|(name, _)| *name == path).map(|(_, words)| *words)
@@ -96,6 +171,12 @@ pub struct Help {
     pub open: bool,
     page: String,
     scroll_to: Option<String>,
+    /// The pictures shown so far, by their path, each read from its file
+    /// once, as it is first shown, and kept on the card from then on.
+    textures: std::collections::HashMap<&'static str, egui::TextureHandle>,
+    /// Where the window was last drawn, for the tests.
+    #[cfg(test)]
+    rect: Option<egui::Rect>,
 }
 
 impl Help {
@@ -130,7 +211,7 @@ impl Help {
             .default_size([SIZE.x, SIZE.y])
             .min_size([420.0, 260.0])
             .frame(ui::window_frame());
-        window.show(ctx, |ui| {
+        let _shown = window.show(ctx, |ui| {
             ui::on_dark(ui);
             ui::window_title(ui, &crate::text::panel("help_title"), &mut open);
             let height = ui.available_height();
@@ -156,11 +237,20 @@ impl Help {
                         ui.vertical(|ui| {
                             ui.set_width(page_width);
                             let words = page(&self.page).unwrap_or_default();
-                            ui::written_at(ui, words, self.scroll_to.take().as_deref());
+                            let (path, textures) = (&self.page, &mut self.textures);
+                            let mut picture = |ui: &mut egui::Ui, words: &str, link: &str| {
+                                show_picture(ui, textures, path, words, link);
+                            };
+                            let heading = self.scroll_to.take();
+                            ui::written_at(ui, words, heading.as_deref(), &mut picture);
                         });
                     });
             });
         });
+        #[cfg(test)]
+        if let Some(shown) = _shown {
+            self.rect = Some(shown.response.rect);
+        }
         self.open = open;
     }
 
@@ -183,7 +273,7 @@ impl Help {
         for name in inside.iter().filter(|rest| !rest.contains('/')) {
             let path = format!("{folder}{name}");
             let reading = self.page == path;
-            if ui.selectable_label(reading, *name).clicked() {
+            if ui.add(egui::Button::selectable(reading, *name).wrap()).clicked() {
                 (self.page, self.scroll_to) = (path, None);
             }
             if reading {
@@ -194,15 +284,55 @@ impl Help {
                     .filter_map(|line| line.trim().strip_prefix("## "))
                     .map(str::to_string)
                     .collect();
+                // Each wraps within the outline: a heading wider than it
+                // would widen the window, and the page with it, frame
+                // after frame, out to the edge of the editor.
                 for heading in marks {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_top(|ui| {
                         ui.add_space(14.0);
-                        if ui.selectable_label(false, ui::small(&heading)).clicked() {
+                        let mark = egui::Button::selectable(false, ui::small(&heading)).wrap();
+                        if ui.add(mark).clicked() {
                             self.scroll_to = Some(heading);
                         }
                     });
                 }
             }
+        }
+    }
+}
+
+/// Draws the picture a page at `path` links, as wide as the page at the
+/// most, with the words that describe it for a screen reader. A link to no
+/// picture of [`PICTURES`] draws its words instead, though the tests see
+/// that none does.
+fn show_picture(
+    ui: &mut egui::Ui,
+    textures: &mut std::collections::HashMap<&'static str, egui::TextureHandle>,
+    path: &str,
+    words: &str,
+    link: &str,
+) {
+    let found = linked(path, link)
+        .and_then(|file| PICTURES.iter().find(|(name, _)| *name == file))
+        .and_then(|&(name, png)| match textures.get(name) {
+            Some(texture) => Some(texture.clone()),
+            None => {
+                let texture = ui.ctx().load_texture(name, pixels(png)?, Default::default());
+                textures.insert(name, texture.clone());
+                Some(texture)
+            }
+        });
+    match found {
+        Some(texture) => {
+            let picture = egui::Image::new(&texture)
+                .fit_to_original_size(1.0)
+                .max_width(ui.available_width())
+                .corner_radius(4.0)
+                .alt_text(words);
+            ui.add(picture);
+        }
+        None => {
+            ui.label(ui::small(words).italics());
         }
     }
 }
@@ -224,6 +354,58 @@ mod tests {
             }
         }
         assert!(!has("No/Such page", None));
+    }
+
+    /// Every picture a page links is one of [`PICTURES`], and every one of
+    /// them is linked by a page and reads as a picture.
+    #[test]
+    fn every_picture_is_found_shown_and_read() {
+        let mut shown = std::collections::HashSet::new();
+        for (name, words) in NOTES {
+            for line in words.lines().map(str::trim).filter(|line| line.starts_with("![")) {
+                let link = line.rsplit_once("](").unwrap().1.trim_end_matches(')');
+                let file = linked(name, link).unwrap();
+                assert!(
+                    PICTURES.iter().any(|(p, _)| *p == file),
+                    "{name}: {link} is not in PICTURES"
+                );
+                shown.insert(file);
+            }
+        }
+        for (file, png) in PICTURES {
+            assert!(shown.contains(*file), "{file} is shown on no page");
+            let picture = pixels(png).unwrap_or_else(|| panic!("{file} does not read"));
+            assert!(picture.size[0] > 0 && picture.size[1] > 0, "{file}");
+        }
+        assert_eq!(
+            linked("Forms/Cone", "../../../docs/images/cone.png").unwrap(),
+            "docs/images/cone.png"
+        );
+        assert_eq!(linked("Start here", "../../docs/x.png").unwrap(), "docs/x.png");
+        assert_eq!(linked("Start here", "../../../x.png"), None);
+    }
+
+    /// The window keeps the width it opened at whichever page is read: no
+    /// page pushes it out to the edge of the editor's window.
+    #[test]
+    fn every_page_keeps_the_window_its_width() {
+        let ctx = egui::Context::default();
+        let view = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1600.0, 900.0));
+        let mut help = Help::default();
+        let width = |help: &mut Help| {
+            for _ in 0..4 {
+                let input = egui::RawInput { screen_rect: Some(view), ..Default::default() };
+                let _ = ctx.run_ui(input, |ui| help.show(ui.ctx()));
+            }
+            help.rect.unwrap().width()
+        };
+        help.open_at("Start here", None);
+        let first = width(&mut help);
+        for (name, _) in NOTES {
+            help.open_at(name, None);
+            let now = width(&mut help);
+            assert!((now - first).abs() < 1.0, "{name}: {first} wide, then {now}");
+        }
     }
 
     /// Every page file under `app/help` is in the table, so that none is

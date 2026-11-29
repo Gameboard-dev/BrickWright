@@ -2,6 +2,8 @@
 
 A pyramid slopes from a base on the ground up to an apex. Its base is a rectangle or a triangle, and it can be hollow. A new pyramid is hollow.
 
+![A pyramid of four bricks: four hips meeting at the top, one on each quarter of the base](../../../docs/images/pyramid-even.png)
+
 ## Shaping it in the view
 
 A pyramid has a blue dot on each side of its base and one on its apex. Each dot moves its own side. With Shift, any dot resizes all of it in proportion: its width, its depth and its height grow as many times over as the dot's own size, so it keeps its shape.

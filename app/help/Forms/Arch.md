@@ -2,6 +2,8 @@
 
 An arch is a band over an opening, standing upright with its span along x: a doorway, a window head or a bridge. Filled, it is a solid of the same outline, such as a gable. Turn it to face another way.
 
+![A round arch seen face on, laid as ramps and rectangles](../../../docs/images/arch-face.png)
+
 ## Making an arch
 
 - Set **Span** to the opening's width, and **Rise** to its height above the legs.

@@ -2,6 +2,8 @@
 
 A torus is a ring whose band is a round tube, as a doughnut is. It is a circle that starts with Cross-Section set to Round Tube: a tube 5 microbricks across, round a circle of radius 10. It has the circle's settings and its dots, which the Circle page in this folder describes. Turn it to stand it upright.
 
+![A torus: a ring with an upright wall round its outside and inside, a level top, and sloped bricks between them](../../../docs/images/torus.png)
+
 Across the tube its section is an octagon: an upright wall each side, a level top and foot, and a chamfer between. From above it is as round as a circle.
 
 ## Radius

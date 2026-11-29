@@ -2,6 +2,8 @@
 
 A cone is a round base on the ground, narrowing to an apex. With a different size along x and along y, its base is an oval. It can be hollow.
 
+![A cone built as a stack of round layers of equal height, each a little narrower than the one under it](../../../docs/images/cone.png)
+
 It is built as circles of lessening radius, one on another and all as high as each other, which is how a cone is built in the game. No brick is round, so its side is even steps.
 
 ## Shaping it in the view
