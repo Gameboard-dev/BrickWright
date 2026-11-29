@@ -318,6 +318,13 @@ impl Panel {
         self.notices.show(ctx, view);
     }
 
+    /// Whether a click on a form adds it to the selection, or takes it
+    /// out, given whether Shift is held: with Shift, or with the
+    /// Multi-select tool on. The view and the Grids list both ask this.
+    pub(crate) fn adds(&self, shift: bool) -> bool {
+        self.selecting || shift
+    }
+
     /// Hands a command to the editor, as a step of undo or as more of the
     /// last one, and shows why if it was refused.
     fn apply(&mut self, editor: &mut Editor, command: Command, step: bool) {
@@ -461,7 +468,13 @@ impl Panel {
                 let name = format!("{name} {id}");
                 let row = ui.selectable_label(editor.chosen().contains(&id), name);
                 if row.tip(text::panel("select")).clicked() {
-                    self.apply(editor, Command::Select(Some(id)), true);
+                    // The same Shift the view reads, by the same rule.
+                    let more = self.adds(ui.input(|input| input.modifiers.shift));
+                    editor.click(Some(id), more, self.whole);
+                    // A form selected alone is the one worked on: the
+                    // camera goes where it takes it in, as Reset Camera
+                    // puts it. Adding to a selection leaves the camera.
+                    self.fit |= !more;
                 }
                 if ui.small_button("Remove").tip(text::panel("remove")).clicked() {
                     self.apply(editor, Command::Remove { id }, true);
@@ -932,4 +945,124 @@ impl Panel {
 /// The help's page about a form, as `Forms/Arch`.
 fn form_page(key: &str) -> String {
     format!("Forms/{}", text::form_name(key))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use brickwright_core::document::Document;
+
+    /// A panel and an editor with three cubes on one grid, drawn with no
+    /// window; the mouse is driven by `click`.
+    struct Rig {
+        context: egui::Context,
+        panel: Panel,
+        editor: Editor,
+        /// What the last frame drew.
+        shapes: Vec<egui::epaint::ClippedShape>,
+    }
+
+    impl Rig {
+        fn new() -> Rig {
+            let mut editor = Editor::new(Document::of(Form::new("cube").unwrap()), Vec::new());
+            for _ in 0..2 {
+                let add = Command::Add { form: "cube".into(), grid: Some(0), at: None };
+                editor.apply(add).unwrap();
+            }
+            let (context, panel) = (egui::Context::default(), Panel::default());
+            let mut rig = Rig { context, panel, editor, shapes: Vec::new() };
+            rig.frame(Vec::new(), false);
+            rig
+        }
+
+        /// One frame of the panel with these events, and Shift held or not.
+        fn frame(&mut self, mut events: Vec<egui::Event>, shift: bool) {
+            let modifiers = egui::Modifiers { shift, ..Default::default() };
+            events.insert(0, egui::Event::ModifiersChanged(modifiers));
+            let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 4000.0));
+            let input = egui::RawInput { screen_rect: Some(rect), events, ..Default::default() };
+            let Rig { context, panel, editor, .. } = self;
+            let output = context.run_ui(input, |ui| panel.show(ui, editor, (0, 0), 0.0));
+            self.shapes = output.shapes;
+        }
+
+        /// Where the row of form `id` in the Grids list was drawn.
+        fn row(&self, id: u32) -> egui::Pos2 {
+            let placed = self.editor.document.get(id).expect("the form is there");
+            let name = format!("{} {id}", text::form_name(placed.form.called()));
+            fn find(shape: &egui::Shape, name: &str) -> Option<egui::Pos2> {
+                match shape {
+                    egui::Shape::Vec(shapes) => shapes.iter().find_map(|s| find(s, name)),
+                    egui::Shape::Text(text) if text.galley.text() == name => {
+                        Some(shape.visual_bounding_rect().center())
+                    }
+                    _ => None,
+                }
+            }
+            self.shapes.iter().find_map(|clipped| find(&clipped.shape, &name)).expect("its row")
+        }
+
+        /// A click on form `id`'s row, with Shift held or not.
+        fn click(&mut self, id: u32, shift: bool) {
+            let at = self.row(id);
+            let modifiers = egui::Modifiers { shift, ..Default::default() };
+            let button = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers,
+            };
+            self.frame(vec![egui::Event::PointerMoved(at)], shift);
+            self.frame(vec![button(true)], shift);
+            self.frame(vec![button(false)], shift);
+        }
+
+        fn chosen(&self) -> Vec<u32> {
+            self.editor.chosen().into_iter().collect()
+        }
+    }
+
+    /// A Shift-click on a row of the Grids list adds its form to the
+    /// selection, and another takes it out, as a Shift-click does in the
+    /// view.
+    #[test]
+    fn shift_click_in_the_grids_list_adds_a_form_and_takes_it_out() {
+        let mut rig = Rig::new();
+        rig.click(0, false);
+        assert_eq!(rig.chosen(), [0]);
+        rig.click(2, true);
+        assert_eq!(rig.chosen(), [0, 2], "added");
+        assert_eq!(rig.editor.selected, Some(2), "the one added is shown");
+        rig.click(1, true);
+        assert_eq!(rig.chosen(), [0, 1, 2], "added");
+        rig.click(2, true);
+        assert_eq!(rig.chosen(), [0, 1], "taken out");
+        rig.click(1, false);
+        assert_eq!(rig.chosen(), [1], "a plain click selects it alone");
+    }
+
+    /// A plain click on a row selects its form alone and asks for the
+    /// camera to be put where it takes the form in, as Reset Camera does;
+    /// a Shift-click changes the selection and leaves the camera.
+    #[test]
+    fn a_plain_click_in_the_grids_list_fits_the_camera_and_a_shift_click_does_not() {
+        let mut rig = Rig::new();
+        rig.click(1, false);
+        assert_eq!((rig.chosen(), rig.panel.fit), (vec![1], true));
+        rig.panel.fit = false;
+        rig.click(2, true);
+        assert_eq!((rig.chosen(), rig.panel.fit), (vec![1, 2], false));
+        rig.click(1, true);
+        assert_eq!((rig.chosen(), rig.panel.fit), (vec![2], false), "even down to one");
+    }
+
+    /// Where whole grids are worked on, a click on a row selects every
+    /// form on its grid, as a click in the view does.
+    #[test]
+    fn where_whole_grids_are_worked_on_a_row_selects_its_whole_grid() {
+        let mut rig = Rig::new();
+        rig.panel.whole = true;
+        rig.click(1, false);
+        assert_eq!(rig.chosen(), [0, 1, 2]);
+    }
 }
