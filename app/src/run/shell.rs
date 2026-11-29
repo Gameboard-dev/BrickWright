@@ -5,12 +5,12 @@
 //! with no window shows exactly what the window would. The window feeds it
 //! the mouse and keys; hidden mode feeds it none.
 
-use crate::controls::Controls;
+use crate::editor::stage::Stage;
 use crate::editor::Editor;
-use crate::fly::Fly;
+use crate::menus::controls::Controls;
+use crate::panel::thumbs::Thumbs;
 use crate::panel::Panel;
-use crate::stage::Stage;
-use crate::thumbs::Thumbs;
+use crate::viewport::fly::Fly;
 use crate::viewport::Viewport;
 use brickwright_render::glam::{Quat, Vec3};
 use brickwright_render::{wgpu, Drawn, Gpu, Renderer};
@@ -24,9 +24,9 @@ pub struct Shell {
     /// puts the user's own here.
     pub controls: Controls,
     /// How the picture is drawn, which the Graphics menu changes.
-    pub graphics: crate::graphics::GraphicsMenu,
-    /// The help's window, which a ⓘ opens (see [`crate::help`]).
-    pub help: crate::help::Help,
+    pub graphics: crate::menus::graphics::GraphicsMenu,
+    /// The help's window, which a ⓘ opens (see [`crate::menus::help`]).
+    pub help: crate::menus::help::Help,
     viewport: Viewport,
     /// What draws the pictures of the panel's list of forms, while any is
     /// still to be drawn.
@@ -108,8 +108,8 @@ impl Shell {
             stage: Stage::default(),
             panel: Panel::default(),
             controls: Controls::default(),
-            help: crate::help::Help::default(),
-            graphics: crate::graphics::GraphicsMenu::new(brickwright_render::Allowed::of(gpu, format)),
+            help: crate::menus::help::Help::default(),
+            graphics: crate::menus::graphics::GraphicsMenu::new(brickwright_render::Allowed::of(gpu, format)),
             viewport: Viewport::default(),
             thumbs: None,
             fly: None,
@@ -271,7 +271,7 @@ impl Shell {
         Ok(png)
     }
 
-    /// Lets go of what the card holds to draw (see [`crate::rest`]): with
+    /// Lets go of what the card holds to draw (see [`crate::run::rest`]): with
     /// `bricks`, the forms' bricks too, which the next frame gives again.
     pub fn rest(&mut self, gpu: &Gpu, renderer: &mut Renderer, bricks: bool) {
         renderer.rest(gpu, bricks);
@@ -403,7 +403,7 @@ impl Shell {
         // egui says "never" as the longest time there is.
         let due = due.filter(|delay| *delay < Duration::from_secs(3600));
         // Something in view that moves, as a hologram's bands do, wants
-        // frames too: the window paces those (see `crate::pace`).
+        // frames too: the window paces those (see `crate::run::pace`).
         let next = if now { Some(Duration::ZERO) } else { due };
         Asked { drawn, platform: output.platform_output, next }
     }
@@ -441,7 +441,7 @@ pub fn given_up(gpu: &Gpu, renderer: &Renderer) -> Vec<String> {
 /// the error, every time it is asked, for the caller to act on: the window
 /// opens the card again, and hidden mode, which has nothing else to draw
 /// with, stops or refuses its pictures.
-pub fn faults(gpu: &Gpu, notices: &mut crate::notices::Notices) -> Result<(), String> {
+pub fn faults(gpu: &Gpu, notices: &mut crate::panel::notices::Notices) -> Result<(), String> {
     use crate::text::words;
     use brickwright_render::Fault;
     for fault in gpu.faults.take() {

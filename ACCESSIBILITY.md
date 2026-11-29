@@ -22,7 +22,7 @@ Brickwright makes no claim of conformance with the Web Content Accessibility Gui
 
 A change that alters what a user sees or does keeps Brickwright at least as accessible as it was. In particular:
 
-- **Every new action has a key,** added as a row of the controls table in [app/src/controls.rs](app/src/controls.rs), so that it can be changed in the Controls menu and the help pages name the key as it is set.
+- **Every new action has a key,** added as a row of the controls table in [app/src/menus/controls.rs](app/src/menus/controls.rs), so that it can be changed in the Controls menu and the help pages name the key as it is set.
 
 - **Every new control has a name and a tooltip,** with its words in [app/languages/en.json](app/languages/en.json), never written in the code.
 
@@ -125,7 +125,7 @@ This part is for contributors. It records what it would take to let screen reade
 
 1. The `accesskit` feature of `egui-winit` in [app/Cargo.toml](app/Cargo.toml), for the desktop builds only. A web page is read by the browser's own accessibility, and egui's web support is separate.
 
-2. Starting AccessKit for the window before the window is first shown, with `egui_winit::State::init_accesskit` in [app/src/window.rs](app/src/window.rs). The window is already kept hidden until its first frame is drawn, so the order is right.
+2. Starting AccessKit for the window before the window is first shown, with `egui_winit::State::init_accesskit` in [app/src/run/window.rs](app/src/run/window.rs). The window is already kept hidden until its first frame is drawn, so the order is right.
 
 3. Passing AccessKit's events through the window's event loop: a new kind of `Wake` event, whose action requests, such as "press this button" from a screen reader, go to egui with `on_accesskit_action_request`.
 

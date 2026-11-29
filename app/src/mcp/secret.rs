@@ -15,7 +15,7 @@
 //!
 //! Where the store cannot be used, as on a Linux computer with no Secret
 //! Service running (WSL, a server), the variable `BRICKWRIGHT_MCP_TOKEN` is
-//! used instead (see [`crate::mcp::secret`]).
+//! used instead (see [`crate::mcp::secret()`]).
 
 use keyring_core::Error;
 use std::sync::Arc;

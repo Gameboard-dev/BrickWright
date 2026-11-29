@@ -87,7 +87,7 @@ The help window shows some of the same pictures, so each picture is kept once, i
 ![A cone built as a stack of round layers](../../../docs/images/cone.png)
 ```
 
-That picture must also be listed in the `PICTURES` table in [app/src/help.rs](app/src/help.rs), which builds it into the program. A test fails for a picture a page shows that the table lacks, and for one in the table that no page shows.
+That picture must also be listed in the `PICTURES` table in [app/src/menus/help.rs](app/src/menus/help.rs), which builds it into the program. A test fails for a picture a page shows that the table lacks, and for one in the table that no page shows.
 
 Every picture added or changed is then compressed with [oxipng](https://github.com/oxipng/oxipng), which makes a PNG smaller without changing a pixel, so that the repository and the program stay small. It is a tool for your own computer and not part of the program:
 

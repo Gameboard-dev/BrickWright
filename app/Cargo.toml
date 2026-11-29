@@ -85,7 +85,7 @@ base64 = { version = "0.23", default-features = false, features = ["std"] }
 # builds it already.
 # https://docs.rs/getrandom
 getrandom = { version = "0.4", default-features = false }
-# What the stores of secrets below have in common (see app/src/secret.rs).
+# What the stores of secrets below have in common (see app/src/mcp/secret.rs).
 # keyring itself only gathers the stores of every system; its authors say
 # that a program choosing its own should name them as these lines do.
 # https://docs.rs/keyring-core
@@ -98,7 +98,7 @@ keyring-core = { version = "1.1", default-features = false }
 [target.'cfg(target_os = "linux")'.dependencies]
 winit = { version = "0.30", default-features = false, features = ["rwh_06", "x11", "wayland", "wayland-dlopen"] }
 # The MCP secret is kept in each system's own store for secrets (see
-# app/src/secret.rs): on Linux the Secret Service that GNOME Keyring and
+# app/src/mcp/secret.rs): on Linux the Secret Service that GNOME Keyring and
 # KWallet provide, reached through the system's libdbus, which building
 # needs as libdbus-1-dev. The pure-Rust way to it (zbus) brings 129 crates
 # where this brings 50. Its session is encrypted with pure-Rust crypto.

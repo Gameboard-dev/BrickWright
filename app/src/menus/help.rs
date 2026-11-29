@@ -23,7 +23,7 @@ use egui::RichText;
 /// for a file that is there and not listed.
 macro_rules! pages {
     ($($path:literal),* $(,)?) => {
-        &[$(($path, include_str!(concat!("../help/", $path, ".md")))),*]
+        &[$(($path, include_str!(concat!("../../help/", $path, ".md")))),*]
     };
 }
 
@@ -59,7 +59,7 @@ pub const NOTES: &[(&str, &str)] = pages![
 /// `app/help/Forms/Cone.md`.
 macro_rules! pictures {
     ($($path:literal),* $(,)?) => {
-        &[$(($path, include_bytes!(concat!("../../", $path)))),*]
+        &[$(($path, include_bytes!(concat!("../../../", $path)))),*]
     };
 }
 

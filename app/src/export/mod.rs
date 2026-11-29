@@ -14,8 +14,8 @@ pub mod clipboard;
 pub mod open;
 pub mod save;
 
+use crate::editor::materials::{slider, USUAL};
 use crate::editor::Build;
-use crate::materials::{slider, USUAL};
 use brdb::assets::materials::{GLASS, GLOW, HOLOGRAM, METALLIC, PLASTIC, TRANSLUCENT_PLASTIC};
 use brdb::pending::BrPendingFs;
 use brdb::{BString, BrickSize, BrickType, Direction, Entity, Position, Rotation, World};
@@ -29,7 +29,7 @@ pub const MOST_IN_A_CHUNK: usize = 1_000_000;
 
 /// Where Brickwright's own record of a build is kept inside the game's
 /// file: the forms it was built from, as a save's text (see
-/// [`crate::saves`]). The game reads the entries it knows and passes this
+/// [`crate::editor::saves`]). The game reads the entries it knows and passes this
 /// one by. Brickwright opens it in place of the bricks (see [`open`]), so
 /// one file is both the build for the game and the save for the editor.
 pub const RECORD: &str = "Brickwright/Forms.json";
@@ -74,7 +74,7 @@ fn asset(kind: Kind) -> &'static str {
 }
 
 /// The game's materials, as `brdb` names them, in the order of
-/// [`crate::materials::MATERIALS`], whose names a test checks against
+/// [`crate::editor::materials::MATERIALS`], whose names a test checks against
 /// these: a brick's material is its place in both.
 pub const MATERIALS: [&BString; brickwright_core::brick::MATERIALS] =
     [&PLASTIC, &GLASS, &TRANSLUCENT_PLASTIC, &GLOW, &METALLIC, &HOLOGRAM];
@@ -315,7 +315,7 @@ mod tests {
         assert!(slider(glass).is_some() && slider(0).is_none());
         // The panel's list, which the web page has too, names each as brdb does.
         let game: Vec<&str> = MATERIALS.iter().map(|material| material.as_ref()).collect();
-        let panel: Vec<&str> = crate::materials::MATERIALS.iter().map(|material| material.0).collect();
+        let panel: Vec<&str> = crate::editor::materials::MATERIALS.iter().map(|material| material.0).collect();
         assert_eq!(game, panel);
     }
 

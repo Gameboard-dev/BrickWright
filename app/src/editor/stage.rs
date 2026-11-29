@@ -175,7 +175,7 @@ pub struct Stage {
     /// grid pointed at while grids are being looked into.
     pub glowing: Vec<u32>,
     /// The form being cut by the slice tool, and how it is shown (see
-    /// [`crate::slice`]).
+    /// [`crate::tools::cut`]).
     pub sliced: Option<(u32, Slice)>,
     /// A form shown as if it were in the document, where it would stand
     /// on a grid: the one being carried in from the panel's list. Its id

@@ -50,7 +50,7 @@ impl Way {
 }
 
 /// Why a card could not be opened, with the error wgpu gave. The program
-/// says it in words, with what to do (see `app/src/shell.rs`): this crate
+/// says it in words, with what to do (see `app/src/run/shell.rs`): this crate
 /// has no words of its own.
 #[derive(Debug)]
 pub enum GpuError {

@@ -216,7 +216,7 @@ mod tests {
             .collect();
         for view in [[-70.0, 35.0], [-45.0, 35.0], [0.0, 0.0], [30.0, 80.0]] {
             let fly = Fly::fitting(&corners, view);
-            let seen = crate::view::View::new(&fly.camera(), Vec2::splat(200.0));
+            let seen = crate::viewport::view::View::new(&fly.camera(), Vec2::splat(200.0));
             let at: Vec<_> = corners.iter().map(|c| seen.on_screen(*c).expect("in front")).collect();
             let (low, high) =
                 at.iter().fold((Vec2::splat(f32::MAX), Vec2::splat(f32::MIN)), |(l, h), p| (l.min(*p), h.max(*p)));

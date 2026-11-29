@@ -252,7 +252,7 @@ The bands are worked out in the shader from the height of each point in the worl
 
 A hologram is drawn as glass is (see [Seen through](#seen-through-glass-translucent-plastic-and-hologram)): after everything solid, sorted from far to near with the glass, as one shell, writing no depth and casting no shadow. Only its colour and opacity are its own, from `hologram` in materials.wgsl.
 
-The bands move, so frames are drawn while a hologram is in view. With no hologram in view the editor draws a frame only when something changes, as before. [app/src/pace.rs](../app/src/pace.rs) sets the pace of those frames and the time each one shows.
+The bands move, so frames are drawn while a hologram is in view. With no hologram in view the editor draws a frame only when something changes, as before. [app/src/run/pace.rs](../app/src/run/pace.rs) sets the pace of those frames and the time each one shows.
 
 Motion looks smooth when each frame moves the bands by exactly as long as the frame before it stayed on the screen. A screen shows a new frame only when it refreshes, so a frame stays up for a whole number of refreshes. On a graphics card that waits for the screen (the Graphics menu's Wait for the screen), a frame is drawn at every refresh. The next frame is asked for as soon as one is done, and the card holds it back until the screen has shown the one before, so the screen sets the pace. The time then moves on by the number of refreshes since the frame before, at least one. For example, on a 60 Hz screen each frame moves the bands on by 1/60 of a second, and a frame that comes one refresh late moves them on by 2/60.
 
@@ -260,7 +260,7 @@ Where the card doesn't wait for the screen, frames are drawn on a timer that tic
 
 The time is kept to well under a millisecond however long the window stays open, and starts again from 0 each minute with no jump: each set of stripes passes a point a whole number of times a minute (`MOVES_EVERY` in [render/src/renderer.rs](../render/src/renderer.rs)). A picture drawn with no window is drawn at time 0, so that it is the same each time; `--time` in the development version draws it at another.
 
-The editor used to draw 30 frames a second on a card, on a timer counted from the end of the frame before, with each frame's time read from the clock. Those frames came a little slower than every second refresh of a 60 Hz screen, so most stayed up for two refreshes and some for three, while the bands moved by the same amount each time: that was the stutter. It was measured by drawing the real frame, scene and panel, with no window, against a modelled 60 Hz screen; the table gives the steadiest of three runs. The test `what_moves_moves_by_the_time_each_frame_is_shown` in [pace.rs](../app/src/pace.rs) checks the new way.
+The editor used to draw 30 frames a second on a card, on a timer counted from the end of the frame before, with each frame's time read from the clock. Those frames came a little slower than every second refresh of a 60 Hz screen, so most stayed up for two refreshes and some for three, while the bands moved by the same amount each time: that was the stutter. It was measured by drawing the real frame, scene and panel, with no window, against a modelled 60 Hz screen; the table gives the steadiest of three runs. The test `what_moves_moves_by_the_time_each_frame_is_shown` in [pace.rs](../app/src/run/pace.rs) checks the new way.
 
 | Frames on a card, 60 Hz | Frames a second | Spread of the time each frame stays up | Largest gap between the bands' step and the time shown |
 |---|---|---|---|
@@ -289,7 +289,7 @@ The Graphics menu's Smoothing offers only the sample counts the card can draw (`
 
 ## When the graphics card fails
 
-Once the card is open, it can still fail: its driver can be reset or updated, which loses the device, or it can run out of memory. wgpu reports such an error to a handler on the device, and its own handler stops the program, which would lose the user's unsaved work. So [render/src/faults.rs](../render/src/faults.rs) gives every device a handler that keeps the error instead, and the editor reads what was kept before each frame ([app/src/shell.rs](../app/src/shell.rs), `faults`).
+Once the card is open, it can still fail: its driver can be reset or updated, which loses the device, or it can run out of memory. wgpu reports such an error to a handler on the device, and its own handler stops the program, which would lose the user's unsaved work. So [render/src/faults.rs](../render/src/faults.rs) gives every device a handler that keeps the error instead, and the editor reads what was kept before each frame ([app/src/run/shell.rs](../app/src/run/shell.rs), `faults`).
 
 - **The device is lost.** The window opens the card again, as it did when the window opened, and keeps the same editor, so the forms and their undo history stay as they were. The view goes back to its start, and a notice says what happened. If no card opens, the program ends with the reason, as it does when none opens at first. Hidden mode has nothing else to draw with, so it stops, or refuses each picture the MCP server is asked for.
 
@@ -317,7 +317,7 @@ On WARP or lavapipe every pixel costs the processor time, so what is best there 
 
 The panel, which the egui library draws, was once slower on WARP than the scene. Three choices make it quick, and none costs a graphics card anything:
 
-- **The panel draws through a plain view of the frame.** The scene's colours are worked out in linear light and turned into sRGB as they are stored. egui's colours are sRGB already, so the panel is stored as it is, which is the setup egui is written for. The two views are `Views` in [app/src/shell.rs](../app/src/shell.rs).
+- **The panel draws through a plain view of the frame.** The scene's colours are worked out in linear light and turned into sRGB as they are stored. egui's colours are sRGB already, so the panel is stored as it is, which is the setup egui is written for. The two views are `Views` in [app/src/run/shell.rs](../app/src/run/shell.rs).
 
 - **egui reads its textures itself.** With egui's `predictable_texture_filtering`, its shader reads and blends the four texels it needs with `textureLoad`, where the card's sampler took WARP 40 ms a frame for the panel.
 

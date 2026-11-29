@@ -5,7 +5,12 @@
 //! [`Editor::apply`], so each behaviour (settling a form, undo) is
 //! written once and is the same from every direction.
 
-use crate::stage::stands;
+pub mod materials;
+pub mod saves;
+pub mod scene;
+pub mod stage;
+
+use crate::editor::stage::stands;
 use crate::text;
 use brickwright_core::document::{Document, Grid, Placed, Turn, UPRIGHT};
 use brickwright_core::form::{Form, UNPAINTED};
@@ -253,8 +258,8 @@ pub struct Editor {
     undo: Vec<Document>,
     redo: Vec<Document>,
     /// What each form starts as when it is added, and how its picture is
-    /// taken (see [`crate::previews`]).
-    pub previews: crate::previews::Previews,
+    /// taken (see [`crate::panel::previews`]).
+    pub previews: crate::panel::previews::Previews,
 }
 
 impl Editor {
@@ -347,7 +352,7 @@ impl Editor {
         // A grid with no bricks, as a form of parts alone leaves its own,
         // is not a grid of the game's.
         let turned = grids.chain(parts).filter(|turned| !turned.bricks.is_empty()).collect();
-        let record = crate::saves::to_json(document).to_string();
+        let record = crate::editor::saves::to_json(document).to_string();
         Build { bricks, turned, record }.merged()
     }
 

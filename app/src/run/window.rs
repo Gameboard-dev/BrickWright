@@ -4,14 +4,14 @@
 //! A frame is drawn only in answer to an event: input, a resize, or the
 //! panel asking for another (a drag still going, or an animation of its
 //! own), or something in view that moves, as a hologram's bands do (see
-//! [`crate::pace`]). A window nobody touches, with nothing moving in it,
+//! [`crate::run::pace`]). A window nobody touches, with nothing moving in it,
 //! draws nothing.
 
 use crate::args::Options;
 use crate::editor::Editor;
-use crate::pace::{Pace, Way};
-use crate::rest::{Freed, Rest};
-use crate::shell::Shell;
+use crate::run::pace::{Pace, Way};
+use crate::run::rest::{Freed, Rest};
+use crate::run::shell::Shell;
 use crate::text;
 use brickwright_render::{wgpu, Gpu, Renderer};
 use std::sync::Arc;
@@ -102,15 +102,16 @@ pub struct Live {
 
 impl Live {
     async fn open(window: Arc<Window>, options: Options, editor: Editor) -> Result<Live, String> {
-        let (gpu, surface) =
-            Gpu::for_window(window.clone(), options.software()).await.map_err(|e| crate::shell::trouble(&e))?;
+        let (gpu, surface) = Gpu::for_window(window.clone(), options.software())
+            .await
+            .map_err(|e| crate::run::shell::trouble(&e))?;
         let size = window.inner_size();
         let mut config = surface
             .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
             .ok_or_else(|| text::words!("card", "no_config"))?;
         // The scene's colours are worked out in linear light and stored as
         // sRGB, so it draws through an sRGB view; the panel draws through a
-        // plain view of the same frame (see `crate::shell::Views`). A
+        // plain view of the same frame (see `crate::run::shell::Views`). A
         // browser's canvas is plain itself, a desktop window's is sRGB.
         let format = config.format.add_srgb_suffix();
         // A card that can't see one picture two ways (OpenGL) is given
@@ -134,9 +135,9 @@ impl Live {
         // web page the browser's storage. The self-test reads none of the
         // user's.
         if !options.smoke() {
-            shell.controls = crate::controls::Controls::load();
+            shell.controls = crate::menus::controls::Controls::load();
             let allowed = brickwright_render::Allowed::of(&gpu, format);
-            shell.graphics = crate::graphics::GraphicsMenu::load(allowed);
+            shell.graphics = crate::menus::graphics::GraphicsMenu::load(allowed);
         }
         let scale = window.scale_factor() as f32;
         let input =
@@ -144,7 +145,7 @@ impl Live {
         crate::log("info", &text::words!("run", "card", card = gpu.name));
         let refresh = refresh(&window);
         // What was given up to draw at all is said, and stays said.
-        for words in crate::shell::given_up(&gpu, &renderer) {
+        for words in crate::run::shell::given_up(&gpu, &renderer) {
             crate::log("warn", &words);
             shell.panel.notices.warning(words);
         }
@@ -210,14 +211,14 @@ impl Live {
     }
 
     /// Draws one frame to the window. Returns when the next should follow
-    /// if nothing happens first (see [`crate::shell::Asked::next`]).
+    /// if nothing happens first (see [`crate::run::shell::Asked::next`]).
     fn frame(&mut self) -> Option<Duration> {
         // What went wrong on the card since the last frame is said. A card
         // that was lost draws nothing more.
         if self.lost {
             return None;
         }
-        if let Err(why) = crate::shell::faults(&self.gpu, &mut self.shell.panel.notices) {
+        if let Err(why) = crate::run::shell::faults(&self.gpu, &mut self.shell.panel.notices) {
             crate::log("error", &why);
             self.lost = true;
             return None;
@@ -269,7 +270,7 @@ impl Live {
             &self.gpu,
             &mut self.renderer,
             &mut encoder,
-            crate::shell::Views { scene: &scene, panel: &panel },
+            crate::run::shell::Views { scene: &scene, panel: &panel },
             size,
             input,
             seconds,
@@ -463,11 +464,11 @@ impl ApplicationHandler<Wake> for App {
         // The icon, at the size a title bar shows and at the larger size a
         // taskbar does. A page's icon is the page's own (`app/web/icon.svg`).
         #[cfg(not(target_arch = "wasm32"))]
-        let attributes = attributes.with_window_icon(icon(include_bytes!("../assets/icon-32.png")));
+        let attributes = attributes.with_window_icon(icon(include_bytes!("../../assets/icon-32.png")));
         #[cfg(windows)]
         let attributes = winit::platform::windows::WindowAttributesExtWindows::with_taskbar_icon(
             attributes,
-            icon(include_bytes!("../assets/icon-256.png")),
+            icon(include_bytes!("../../assets/icon-256.png")),
         );
         // On the desktop the window has the size asked for. In a page the
         // canvas is added to the body and takes the size the page's style

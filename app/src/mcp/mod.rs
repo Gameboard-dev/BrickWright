@@ -10,7 +10,7 @@
 //! it, or one in WSL or a container, so every request must carry a secret
 //! that only the user and the AI model's client know, sent as
 //! `Authorization: Bearer <secret>`. The secret is kept in the system's own
-//! store for secrets ([`crate::secret`]), or in [`SECRET_VARIABLE`] where
+//! store for secrets ([`secret`](mod@secret)), or in [`SECRET_VARIABLE`] where
 //! that is set, and the client asks for it with `--mcp-headers`. Where
 //! neither can be had the server does not start, unless `--no-secret` says
 //! to start it open, which is logged as a warning each time. A web page open in a browser on
@@ -26,8 +26,9 @@
 //! and the server thread waits for its answer, so the editor is only ever
 //! touched from its own thread.
 
+use crate::editor::saves;
 use crate::editor::{Command, Editor};
-use crate::{saves, text};
+use crate::text;
 use brickwright_core::form::{Form, Setting};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
@@ -36,6 +37,7 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
 
 mod http;
+pub mod secret;
 
 /// The largest request body read, in bytes.
 const MOST_BYTES: usize = 1 << 20;
@@ -74,7 +76,7 @@ pub enum Outcome {
 }
 
 /// Starts the server on `port` of this computer (0 for any free port),
-/// guarded by the secret (see [`secret`]), or `open` with none. Returns the
+/// guarded by the secret (see [`secret()`]), or `open` with none. Returns the
 /// port it took and where tool calls arrive. `wake` is called from the
 /// server thread whenever a call is waiting.
 pub fn serve(port: u16, open: bool, wake: impl Fn() + Send + 'static) -> Result<(u16, Receiver<Call>), String> {
@@ -96,7 +98,7 @@ pub fn serve(port: u16, open: bool, wake: impl Fn() + Send + 'static) -> Result<
 /// whatever their environments hold: Claude Code takes variables that look
 /// like credentials out of a project helper's environment.
 pub fn secret() -> Result<String, String> {
-    chosen(crate::secret::kept(), std::env::var(SECRET_VARIABLE).ok())
+    chosen(crate::mcp::secret::kept(), std::env::var(SECRET_VARIABLE).ok())
 }
 
 /// The secret from the store's answer, `kept`, or else from the variable's
@@ -259,7 +261,7 @@ fn reply(message: &Value, calls: &Sender<Call>, wake: &impl Fn()) -> Option<Valu
 /// written into the descriptions from the settings tables: a new form or
 /// setting is listed here with no change to the JSON.
 pub fn tools() -> Value {
-    let mut tools: Value = serde_json::from_str(include_str!("../mcp/tools.json")).expect("tools.json parses");
+    let mut tools: Value = serde_json::from_str(include_str!("../../mcp/tools.json")).expect("tools.json parses");
     let mut forms = format!(" {}", text::words!("mcp", "forms"));
     for key in Form::KEYS {
         let form = Form::new(key).expect("a listed form");
@@ -438,7 +440,7 @@ fn changes(editor: &Editor, id: u32, arguments: &Value) -> Result<Vec<Command>, 
         commands.push(Command::Paint { id, colour });
     }
     if let Some(material) = arguments.get("material") {
-        use crate::materials::{name, MATERIALS};
+        use crate::editor::materials::{name, MATERIALS};
         let known = |material: &u64| (*material as usize) < MATERIALS.len();
         let material = material.as_u64().filter(known).ok_or_else(|| {
             let list: Vec<String> = (0..MATERIALS.len() as u8).map(|m| format!("{m} {}", name(m))).collect();

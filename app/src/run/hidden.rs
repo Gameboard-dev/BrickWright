@@ -2,10 +2,10 @@
 //! serves MCP until told to quit.
 
 use crate::args::Options;
-use crate::controls::Action;
 use crate::editor::Editor;
 use crate::mcp::{self, Answer, Outcome};
-use crate::shell::Shell;
+use crate::menus::controls::Action;
+use crate::run::shell::Shell;
 use crate::text;
 #[cfg(feature = "dev")]
 use brickwright_render::{wgpu, Drawn};
@@ -17,7 +17,7 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
     if options.screenshot.is_none() && !measures && !options.claude {
         return Ok(());
     }
-    let gpu = pollster::block_on(Gpu::hidden(options.software())).map_err(|e| crate::shell::trouble(&e))?;
+    let gpu = pollster::block_on(Gpu::hidden(options.software())).map_err(|e| crate::run::shell::trouble(&e))?;
     let mut renderer = Renderer::new(&gpu, Offscreen::FORMAT);
     // What moves is drawn at a set time, so that a picture is the same
     // each time it is drawn.
@@ -29,7 +29,7 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
     }
     // What was given up to draw at all is logged, and shown in pictures
     // as the window shows it.
-    for words in crate::shell::given_up(&gpu, &renderer) {
+    for words in crate::run::shell::given_up(&gpu, &renderer) {
         crate::log("warn", &words);
         shell.panel.notices.warning(words);
     }
@@ -67,11 +67,11 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
     crate::log("info", &built);
     // What went wrong on the card is said; a lost card ends hidden mode,
     // which has nothing else to draw with.
-    crate::shell::faults(&gpu, &mut shell.panel.notices)?;
+    crate::run::shell::faults(&gpu, &mut shell.panel.notices)?;
 
     if let Some(path) = &options.screenshot {
         let png = shell.picture(&gpu, &mut renderer, Offscreen::FORMAT, options.size, options.panel)?;
-        crate::shell::faults(&gpu, &mut shell.panel.notices)?;
+        crate::run::shell::faults(&gpu, &mut shell.panel.notices)?;
         let file = path.display();
         std::fs::write(path, png).map_err(|e| text::words!("run", "unwritten_screenshot", file = file, why = e))?;
         println!("{}", text::words!("run", "screenshot", file = file));
@@ -96,7 +96,7 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
                 Outcome::Screenshot { panel } => {
                     let picture = shell.fit().picture(&gpu, &mut renderer, Offscreen::FORMAT, options.size, panel);
                     // A picture drawn by a lost card is no picture.
-                    let heard = crate::shell::faults(&gpu, &mut shell.panel.notices);
+                    let heard = crate::run::shell::faults(&gpu, &mut shell.panel.notices);
                     picture.and_then(|png| heard.map(|()| png)).map_or_else(Answer::Refused, Answer::Picture)
                 },
                 Outcome::Quit => {
@@ -174,7 +174,7 @@ fn timed_frame(
         gpu,
         renderer,
         &mut encoder,
-        crate::shell::Views { scene: &target.view, panel: &target.plain },
+        crate::run::shell::Views { scene: &target.view, panel: &target.plain },
         size,
         // The window's size, as a window gives it: without it egui lays
         // the panel out on a screen 10000 points tall.
@@ -197,7 +197,7 @@ fn timed_frame(
 #[cfg(feature = "dev")]
 const REST_HOLD: u64 = 5;
 
-/// Measures resting in the background (see [`crate::rest`]) with no window,
+/// Measures resting in the background (see [`crate::run::rest`]) with no window,
 /// through the code the window rests with: draws a frame as the window
 /// does, then holds each state for [`REST_HOLD`] seconds, saying when it
 /// begins so that the process's graphics memory can be read meanwhile, and

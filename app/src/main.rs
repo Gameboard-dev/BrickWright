@@ -11,7 +11,9 @@
 #![windows_subsystem = "windows"]
 
 use brickwright_app::args::{self, Scene};
-use brickwright_app::{export, hidden, log, mcp, scene, window};
+use brickwright_app::editor::scene;
+use brickwright_app::run::{hidden, window};
+use brickwright_app::{export, log, mcp};
 use std::process::ExitCode;
 
 /// Joins the terminal the program was started from, so that what it prints

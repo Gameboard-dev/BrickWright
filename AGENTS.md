@@ -11,6 +11,15 @@ Brickwright is an editor that turns shapes into bricks for the game Brickadia, a
 | `core/` | The forms, how a form is built as bricks, and the bricks' faces. No graphics. |
 | `render/` | The renderer: wgpu, its shaders (`render/src/shaders/*.wgsl`) and its picture tests. |
 | `app/` | The program: the window, the panel, export, the MCP server, the launch arguments. |
+| `app/src/editor/` | The document of forms and the one way it changes, its saves, the materials, the bricks shown beside the forms, and the forms as the renderer has them. |
+| `app/src/run/` | How the program runs: in a window or hidden, the frame both draw, and resting and frame pacing. |
+| `app/src/viewport/` | The view: the mouse and keys in it, the camera, turning a form, and what is drawn over the scene. |
+| `app/src/panel/` | The panel, its notices, and the pictures of the forms in its Add list. |
+| `app/src/menus/` | The windows over the view: the Controls and Graphics menus, the console and the help. |
+| `app/src/tools/` | The tools the panel turns on: the cut and the rulers. |
+| `app/src/export/` | The game's own files: prefabs, worlds, and the clipboard. |
+| `app/src/mcp/` | The MCP server, its HTTP and its secret. |
+| `app/src/ui/` | The pieces the interface is made of, and the little Markdown its words use. |
 | `app/languages/en.json` | Every word the program shows. |
 | `app/help/` | The help window's pages, in Markdown. |
 | `xtask/` | The build and release jobs, run as `cargo xtask <job>`: the web page, the packages, the notices and the checksums. |
@@ -100,7 +109,7 @@ The window's draw, the panel's layout, and anything they call.
 
 - **Work only for what changed.** A change of glow, cut or layer must not redraw the shadow map; only bricks moving, being added or being removed do (`shadows_stale` in `render/src/renderer.rs`). Cache what is the same from frame to frame, such as inverse matrices and bounds, with the flag that says when it is stale.
 
-- **Draw only when something changed.** Frames are asked for by events. Something that moves, such as a hologram's bands, asks for frames only while it is in view, and never while the window rests (`app/src/rest.rs`, `app/src/pace.rs`).
+- **Draw only when something changed.** Frames are asked for by events. Something that moves, such as a hologram's bands, asks for frames only while it is in view, and never while the window rests (`app/src/run/rest.rs`, `app/src/run/pace.rs`).
 
 ### Code that runs for every brick or face
 
@@ -178,7 +187,7 @@ The code is read far more often than it is written, by people and agents who don
 
 - **Search before writing.** Before writing a helper, search for one that does the same, and use or extend it. Two copies of a behaviour drift apart.
 
-- **A setting is written once,** in its table, which drives everything that reads it: a form's settings in its form's file, which the panel, saves, the MCP server and the launch arguments read, and a Graphics setting in `ROWS` in [app/src/graphics.rs](app/src/graphics.rs). A new Graphics setting is one row, its words in `en.json`, a section of `app/help/Menus/Graphics.md`, and a test that its default is right on a card and on the software renderer.
+- **A setting is written once,** in its table, which drives everything that reads it: a form's settings in its form's file, which the panel, saves, the MCP server and the launch arguments read, and a Graphics setting in `ROWS` in [app/src/menus/graphics.rs](app/src/menus/graphics.rs). A new Graphics setting is one row, its words in `en.json`, a section of `app/help/Menus/Graphics.md`, and a test that its default is right on a card and on the software renderer.
 
 - **Each language in its own file.** Shaders are `.wgsl` files, the words the program shows are in `en.json`, the help pages are Markdown in `app/help/`, and the MCP server's schemas are JSON files. Never code of one language in a string of another; that includes SVG, scripts, CSS and SQL. JSON is built with `serde_json`, never with `format!`.
 
@@ -270,7 +279,7 @@ Files, the clipboard, saves, settings files and MCP requests.
 
 ### The MCP server
 
-`app/src/mcp.rs`, and [docs/mcp.md](docs/mcp.md).
+`app/src/mcp/mod.rs`, and [docs/mcp.md](docs/mcp.md).
 
 - **It listens on 127.0.0.1 only,** never on every address.
 

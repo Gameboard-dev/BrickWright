@@ -41,7 +41,7 @@ pub struct Dev {
     pub smoke: bool,
     pub bench: Option<u32>,
     /// Whether hidden mode measures resting in the background (see
-    /// `crate::hidden`).
+    /// `crate::run::hidden`).
     pub rest_test: bool,
     /// What else a hidden screenshot shows: rulers, arrows, rings, the
     /// controls menu and the tools.
@@ -120,7 +120,7 @@ pub struct Options {
     /// sends to the MCP server, and stops.
     pub mcp_headers: bool,
     /// Whether the window never rests in the background (see
-    /// `crate::rest`).
+    /// `crate::run::rest`).
     pub no_rest: bool,
     pub copy: bool,
     pub save_world: Option<String>,
@@ -242,7 +242,7 @@ impl Options {
         if let Some(material) = self.dev.material {
             for id in document.forms().iter().map(|placed| placed.id).collect::<Vec<_>>() {
                 document.change(id, |placed| {
-                    (placed.material, placed.colour) = crate::scene::paint(material, placed.colour);
+                    (placed.material, placed.colour) = crate::editor::scene::paint(material, placed.colour);
                 });
             }
         }
@@ -295,7 +295,7 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
                 let intensity = number(intensity, "--material", 0.0, 10.0)?;
                 let colour = match colour {
                     Some(hex) => {
-                        let [r, g, b, _] = crate::saves::colour_in(&format!("#{hex}")).ok_or_else(wrong)?;
+                        let [r, g, b, _] = crate::editor::saves::colour_in(&format!("#{hex}")).ok_or_else(wrong)?;
                         Some([r, g, b])
                     },
                     None => None,
@@ -349,12 +349,12 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
                     #[cfg(feature = "dev")]
                     (["shapes"], _) => Scene::Shapes,
                     #[cfg(feature = "dev")]
-                    (["glass", subject], _) if crate::scene::GLASS_SCENES.contains(subject) => {
+                    (["glass", subject], _) if crate::editor::scene::GLASS_SCENES.contains(subject) => {
                         Scene::Glass(subject.to_string())
                     },
                     #[cfg(feature = "dev")]
                     (["glass", ..], _) => {
-                        let scenes = crate::scene::GLASS_SCENES.join(", ");
+                        let scenes = crate::editor::scene::GLASS_SCENES.join(", ");
                         return Err(text::words!("launch", "glass", text = text, scenes = scenes));
                     },
                     #[cfg(not(feature = "dev"))]
@@ -417,9 +417,9 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Options>, 
 /// A form from `--scene`: its key, then its settings in the order of its
 /// table, as `cube:17x4x9` or `circle:24x4x4x14x0:tube`. Numbers are joined by
 /// `x`; a choice is written as its word. Settings left out are as the
-/// form starts (see [`crate::previews`]).
+/// form starts (see [`crate::panel::previews`]).
 fn form(parts: &[&str]) -> Option<Result<Form, String>> {
-    let mut form = crate::previews::Previews::default().form(parts.first()?)?;
+    let mut form = crate::panel::previews::Previews::default().form(parts.first()?)?;
     let key = form.key();
     // A part with a digit in it is numbers joined by `x`; one without is a
     // word, which may itself be `x`.
@@ -448,7 +448,7 @@ fn form(parts: &[&str]) -> Option<Result<Form, String>> {
                         text::words!("launch", "choice", words = words.join(", "))
                     },
                     Kind::Flag => text::words!("launch", "flag"),
-                    kind => crate::saves::wanted(kind),
+                    kind => crate::editor::saves::wanted(kind),
                 };
                 return Some(Err(text::words!(
                     "launch",
@@ -588,14 +588,14 @@ mod tests {
     fn forms_and_exports_are_read() {
         let scene = |line: &str| parsed(line).unwrap().unwrap().scene;
         use brickwright_core::form::{Circle, Cube};
-        let starts = crate::previews::Previews::default().form("cube").unwrap();
+        let starts = crate::panel::previews::Previews::default().form("cube").unwrap();
         assert_eq!(scene("--scene cube"), Scene::Form(starts), "as the cube starts");
         let sized = Cube { width: 17, depth: 4, height: 9, ..Default::default() };
         assert_eq!(scene("--scene cube:17x4x9"), Scene::Form(Form::Cube(sized)));
         let ring = Circle { radius: 30, thickness: 5, depth: 6, ..Circle::default() };
         assert_eq!(scene("--scene circle:30x5x6"), Scene::Form(Form::Circle(ring)));
         // Settings left out are as the form starts.
-        let Some(Form::Arch(starts)) = crate::previews::Previews::default().form("arch") else {
+        let Some(Form::Arch(starts)) = crate::panel::previews::Previews::default().form("arch") else {
             panic!("an arch starts as an arch")
         };
         let arch = brickwright_core::form::Arch { kind: 1, span: 30, ..starts };

@@ -27,7 +27,7 @@
 //! A launch argument (`--no-rest`) and the console (`/rest off`) turn it
 //! off. Hidden mode never rests. This file is the plain logic, with no
 //! window, so that the tests can step it through every state; the window
-//! ([`crate::window`]) feeds it events and does what it says.
+//! ([`crate::run::window`]) feeds it events and does what it says.
 
 use std::time::Duration;
 use web_time::Instant;

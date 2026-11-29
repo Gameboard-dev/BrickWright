@@ -39,18 +39,18 @@
 //!
 //! Within a grid, the turning key turns the selected form on its grid, by
 //! quarter turns: a tap about the upright, and a hold by the face of a
-//! box the cursor chooses (see [`crate::turning`]).
+//! box the cursor chooses (see [`crate::viewport::turning`]).
 //!
-//! The keys are those of the controls table (see [`crate::controls`]).
+//! The keys are those of the controls table (see [`crate::menus::controls`]).
 
-use crate::controls::{Action, Controls};
+use crate::editor::stage::{Hit, Stage, CARRIED};
 use crate::editor::{Command, Editor};
-use crate::fly::Fly;
+use crate::menus::controls::{Action, Controls};
 use crate::panel::Panel;
-use crate::slice::{Slicing, Step};
-use crate::stage::{Hit, Stage, CARRIED};
-use crate::turning::{about_upright, along, face_at, standing, up_of, FACES, HOLD};
-use crate::view::View;
+use crate::tools::cut::{Slicing, Step};
+use crate::viewport::fly::Fly;
+use crate::viewport::turning::{about_upright, along, face_at, standing, up_of, FACES, HOLD};
+use crate::viewport::view::View;
 use brickwright_core::document::{kept, Document, Grid, Placed, UPRIGHT};
 use brickwright_core::form::{Form, Handle};
 use brickwright_core::overlap::raised;
@@ -60,9 +60,12 @@ use brickwright_render::{ball, line, Mark};
 
 mod drag;
 mod draw;
+pub mod fly;
 mod handles;
 #[cfg(test)]
 mod tests;
+pub mod turning;
+pub mod view;
 
 use drag::*;
 use draw::*;
@@ -161,7 +164,7 @@ pub struct Viewport {
     drag: Drag,
     /// What is selected with what the drag has hold of.
     others: Others,
-    /// The slice tool, while it is on (see [`crate::slice`]).
+    /// The slice tool, while it is on (see [`crate::tools::cut`]).
     slicing: Option<Slicing>,
     /// The form the slice tool is cutting and how it is shown, for the
     /// stage to show in the frame being made.
@@ -195,7 +198,7 @@ fn vec3(v: [i32; 3]) -> Vec3 {
 /// it would be placed, with its id [`CARRIED`], and the grid it would
 /// stand on. It stands with its middle under the pointer and its foot on
 /// the plane of the grid it goes `onto`, or on the ground where it gets a
-/// grid of its own. It is the form as it starts (see [`crate::previews`]).
+/// grid of its own. It is the form as it starts (see [`crate::panel::previews`]).
 /// Nothing, if the pointer is not over that plane.
 fn landing(onto: Option<&Grid>, view: &View, form: Form, at: Vec2) -> Option<(Placed, Grid)> {
     let placed = *Document::of(form).forms().first()?;
@@ -248,7 +251,7 @@ impl Viewport {
         // Whether whole grids are worked on, or the forms within one.
         let whole = panel.whole;
         // The turning key: a tap is a quarter turn, and a hold shows the
-        // gyroscope and the cube of faces (see `crate::turning`).
+        // gyroscope and the cube of faces (see `crate::viewport::turning`).
         let (now, shift) = ctx.input(|input| (input.time, input.modifiers.shift));
         let ray = at.map(|at| view.ray(at));
         // What the pointer is on, picked once a frame at the most: the grids
@@ -337,7 +340,7 @@ impl Viewport {
             for (n, id) in editor.chosen().into_iter().enumerate() {
                 if let Some(placed) = editor.document.get(id).copied() {
                     // Not refused: any form can be flipped.
-                    let _ = editor.change_as(crate::console::flipped(&placed, axis), n == 0);
+                    let _ = editor.change_as(crate::menus::console::flipped(&placed, axis), n == 0);
                 }
             }
         }

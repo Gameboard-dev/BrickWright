@@ -8,11 +8,11 @@
 //! holds the scene, and is made for the window's format, which need not be
 //! the one egui takes pictures in.
 
+use crate::editor::stage::Stage;
 use crate::editor::Editor;
-use crate::fly::Fly;
+use crate::panel::previews::Previews;
 use crate::panel::Panel;
-use crate::previews::Previews;
-use crate::stage::Stage;
+use crate::viewport::fly::Fly;
 use brickwright_core::document::Document;
 use brickwright_core::form::Form;
 use brickwright_render::{wgpu, Gpu, Renderer};

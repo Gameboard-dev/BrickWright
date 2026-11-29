@@ -5,44 +5,23 @@
 #![forbid(unsafe_code)]
 
 pub mod args;
-pub mod console;
-pub mod controls;
 pub mod editor;
 // A web page can put no file on the clipboard and write no world.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod export;
-pub mod fly;
-pub mod graphics;
-pub mod help;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod hidden;
 // The MCP server listens on a socket, which a web page cannot.
-pub mod materials;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mcp;
-pub mod notices;
-pub mod pace;
+pub mod menus;
 pub mod panel;
 pub mod places;
-pub mod previews;
-pub mod rest;
-pub mod ruler;
-pub mod saves;
-pub mod scene;
-#[cfg(not(target_arch = "wasm32"))]
-pub mod secret;
-pub mod shell;
-pub mod slice;
-pub mod stage;
+pub mod run;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod task;
 pub mod text;
-pub mod thumbs;
-pub mod turning;
+pub mod tools;
 pub mod ui;
-pub mod view;
 pub mod viewport;
-pub mod window;
 
 /// Every file under `folder`, in its folders too: for the tests that check
 /// each source file, or each help page, against a table.
@@ -102,7 +81,7 @@ pub fn escaped(text: &str) -> std::borrow::Cow<'_, str> {
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn start() {
     let options = args::Options::default();
-    if let Err(why) = window::run(options.clone(), options.editor(Vec::new())) {
+    if let Err(why) = run::window::run(options.clone(), options.editor(Vec::new())) {
         log("error", &why);
     }
 }

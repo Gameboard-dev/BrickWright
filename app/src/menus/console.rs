@@ -8,8 +8,8 @@
 //! what each does is in `languages/en.json` under `console`, which `/help`
 //! lists.
 
-use crate::controls::{Action, Controls};
 use crate::editor::{Command, Editor};
+use crate::menus::controls::{Action, Controls};
 use crate::{text, ui};
 use brickwright_core::document::Placed;
 use brickwright_core::shape::ORIENTATIONS;
@@ -72,11 +72,11 @@ pub enum Asked {
     Clear,
     /// The list of commands.
     Help,
-    /// Whether the window rests in the background (see [`crate::rest`]):
+    /// Whether the window rests in the background (see [`crate::run::rest`]):
     /// switched on or off, or with nothing, only said.
     Rest(Option<bool>),
     /// The selected form's box is shown, for the place its kind's picture
-    /// is taken from to be chosen (see [`crate::previews`]).
+    /// is taken from to be chosen (see [`crate::panel::previews`]).
     #[cfg(feature = "dev")]
     SetPreview,
 }

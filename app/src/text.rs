@@ -82,13 +82,13 @@ pub fn choice(form: &str, key: &str, word: &str) -> String {
         .unwrap_or_else(|| word.into())
 }
 
-/// A notice's words, by key (see [`crate::notices`]).
+/// A notice's words, by key (see [`crate::panel::notices`]).
 pub fn notice(key: &str) -> String {
     at(&["notices", key])
 }
 
 /// One of a graphics setting's words, by its key and what: `name`, `help`
-/// and its own (see [`crate::graphics`]).
+/// and its own (see [`crate::menus::graphics`]).
 pub fn graphics(key: &str, what: &str) -> String {
     at(&["graphics", key, what])
 }

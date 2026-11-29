@@ -282,7 +282,7 @@ The server can be reached only from this computer. But every program on this com
 
 Without the secret, any of them could drive the editor while it runs: change and remove your forms, take pictures of your build, and close the editor. With it, none of them can, because none of them can read your password store.
 
-Web pages are kept out by three further checks in [app/src/mcp.rs](../app/src/mcp.rs). A request is refused unless it names this computer as its host, comes from no web page, and is JSON, which a page can't send to another site without asking first.
+Web pages are kept out by three further checks in [app/src/mcp/mod.rs](../app/src/mcp/mod.rs). A request is refused unless it names this computer as its host, comes from no web page, and is JSON, which a page can't send to another site without asking first.
 
 The secret can't protect against harmful software that already runs as you. Such software can read anything you can, the secret included.
 
@@ -292,7 +292,7 @@ The server's own limits keep any program that reaches it from stopping it or fil
 
 ### Where each system keeps it
 
-The secret is 32 random bytes from the system's own random source, written as 64 letters and digits. Brickwright keeps it in the system's own store for secrets, which encrypts it and unlocks it when you sign in ([app/src/secret.rs](../app/src/secret.rs)). On every system, `brickwright --mcp-headers` prints it.
+The secret is 32 random bytes from the system's own random source, written as 64 letters and digits. Brickwright keeps it in the system's own store for secrets, which encrypts it and unlocks it when you sign in ([app/src/mcp/secret.rs](../app/src/mcp/secret.rs)). On every system, `brickwright --mcp-headers` prints it.
 
 To change the secret, remove it from the store. Brickwright makes a new one the next time it is needed. Then close and start Brickwright again, since a running editor keeps the secret it started with, and reconnect Claude Code with `/mcp`. Removing it is also how to clean up after uninstalling Brickwright.
 

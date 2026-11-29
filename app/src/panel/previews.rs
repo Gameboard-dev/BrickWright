@@ -13,7 +13,7 @@
 //! low end of y and the top, `[1, 0, 1]` the middle of the top edge at
 //! high x, and `[0, 0, 1]` the middle of the top.
 //!
-//! `/set_preview` (see [`crate::console`]) shows the selected form's box,
+//! `/set_preview` (see [`crate::menus::console`]) shows the selected form's box,
 //! and its face, edge or corner that is clicked is where its kind's
 //! picture is taken from; the form as it is now is what its kind starts
 //! as (see [`make`]). That rewrites the file in the source folder the
@@ -30,7 +30,7 @@ use brickwright_core::shape::ORIENTATIONS;
 use std::collections::BTreeMap;
 
 /// The previews built into the editor.
-const BUILT_IN: &str = include_str!("../assets/previews.json");
+const BUILT_IN: &str = include_str!("../../assets/previews.json");
 
 /// The file in the source folder that `/set_preview` writes. It is fixed
 /// when the editor is built, and never taken from a setting.

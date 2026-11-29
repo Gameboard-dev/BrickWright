@@ -30,7 +30,7 @@ pub(super) const EDGE_REACH: f32 = 10.0;
 pub(super) const GLOW: [u8; 3] = [255, 196, 64];
 
 /// While the place the selected form's picture is taken from is chosen
-/// (see [`crate::previews`]): its box is drawn, the face, edge or corner
+/// (see [`crate::panel::previews`]): its box is drawn, the face, edge or corner
 /// the pointer is over glows, and a click on it is the place. A click on
 /// nothing, or Escape, stops. Returns whether the pointer is the
 /// chooser's: the view does nothing else with it then.
@@ -79,7 +79,7 @@ pub(super) fn choose_preview(
         turn.iter().map(corner).collect()
     };
     let set = |place: &[i8; 3]| place.iter().filter(|way| **way != 0).count();
-    let all: Vec<[i8; 3]> = crate::previews::places().collect();
+    let all: Vec<[i8; 3]> = crate::panel::previews::places().collect();
     let of = |count: usize| all.iter().copied().filter(move |place| set(place) == count);
     let nearest = |reach: f32, far: &dyn Fn([i8; 3], Vec2) -> Option<f32>, count: usize| {
         let at = at?;
@@ -126,7 +126,7 @@ pub(super) fn choose_preview(
     if pressed {
         panel.previewing = false;
         if let Some(place) = lit {
-            let (index, said) = crate::previews::make(editor, place);
+            let (index, said) = crate::panel::previews::make(editor, place);
             panel.thumbs[index] = None;
             panel.notices.done(said);
         }
@@ -180,7 +180,7 @@ pub(super) fn draw(
             let at = world(local);
             point(at).filter(|_| !Stand::hidden(view, stage, at))
         };
-        crate::ruler::draw(painter, marks, scale, world, place, seen, view.eye, low, high);
+        crate::tools::ruler::draw(painter, marks, scale, world, place, seen, view.eye, low, high);
     }
     // The dots of every form selected: balls the card draws, and hides
     // where a form is in front. The one under the pointer is lit.

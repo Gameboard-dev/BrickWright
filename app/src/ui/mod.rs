@@ -346,7 +346,7 @@ pub fn window_title(ui: &mut egui::Ui, title: &str, open: &mut bool) {
 /// an empty page. A circle with an i in it, drawn here, as fonts differ in
 /// whether they have the sign.
 pub fn info(ui: &mut egui::Ui, page: &str, heading: Option<&str>) {
-    if !crate::help::has(page, heading) {
+    if !crate::menus::help::has(page, heading) {
         return;
     }
     let side = ui.text_style_height(&egui::TextStyle::Body);
@@ -361,6 +361,6 @@ pub fn info(ui: &mut egui::Ui, page: &str, heading: Option<&str>) {
     painter.text(rect.center(), egui::Align2::CENTER_CENTER, "i", font, colour);
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
     if response.tip(crate::text::panel("help_open")).clicked() {
-        crate::help::ask(ui.ctx(), page, heading);
+        crate::menus::help::ask(ui.ctx(), page, heading);
     }
 }

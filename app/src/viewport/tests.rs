@@ -246,7 +246,7 @@ fn the_flip_key_held_shows_the_axes_to_flip_along() {
     let before = rig.cube();
     // The middle of the three is Y.
     click(&mut rig);
-    let Command::Fold { flip, .. } = crate::console::flipped(&before, 1) else { panic!() };
+    let Command::Fold { flip, .. } = crate::menus::console::flipped(&before, 1) else { panic!() };
     assert_eq!(rig.cube().flip, flip, "flipped along y");
     // Let go over the button just clicked: no second flip.
     rig.key(egui::Key::F, false);

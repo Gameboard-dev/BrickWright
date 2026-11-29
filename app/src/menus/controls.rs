@@ -297,7 +297,7 @@ impl crate::places::Kept for Controls {
         let value: serde_json::Value =
             serde_json::from_str(text).map_err(|e| text::words!("files", "not_json", why = e))?;
         let known: Vec<&str> = ROWS.iter().map(|row| row.key).collect();
-        let object = crate::saves::keys(&value, &text::words!("files", "the_file"), &known)?;
+        let object = crate::editor::saves::keys(&value, &text::words!("files", "the_file"), &known)?;
         let mut binds = self.binds;
         for (at, row) in ROWS.iter().enumerate() {
             let Some(value) = object.get(row.key) else { continue };

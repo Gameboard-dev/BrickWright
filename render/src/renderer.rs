@@ -390,7 +390,7 @@ impl Renderer {
     /// drawn into and the shadow map, which the next frame makes again. With
     /// `bricks`, every set's bricks go too, and each set must be given again
     /// ([`Renderer::set_bricks`]) to be drawn. For a window at rest in the
-    /// background (`app/src/rest.rs`).
+    /// background (`app/src/run/rest.rs`).
     pub fn rest(&mut self, gpu: &Gpu, bricks: bool) {
         self.targets = None;
         self.fixed.make_shadow_map(&gpu.device, 1);

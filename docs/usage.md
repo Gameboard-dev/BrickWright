@@ -178,7 +178,7 @@ A file:
 
 ## Resting in the background
 
-While you work in another program, such as the game, the editor rests, so that the other program has the graphics card's memory. Resting is on unless the editor was started with `--no-rest`, and the console's `/rest` says whether it is on; `/rest off` and `/rest on` switch it until the editor closes. Hidden mode never rests. The code is [app/src/rest.rs](../app/src/rest.rs).
+While you work in another program, such as the game, the editor rests, so that the other program has the graphics card's memory. Resting is on unless the editor was started with `--no-rest`, and the console's `/rest` says whether it is on; `/rest off` and `/rest on` switch it until the editor closes. Hidden mode never rests. The code is [app/src/run/rest.rs](../app/src/run/rest.rs).
 
 What the editor lets go of depends on how its window is seen:
 

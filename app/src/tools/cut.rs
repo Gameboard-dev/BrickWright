@@ -23,9 +23,9 @@
 //! The axes are those of the form's bricks as it stands on its grid, so
 //! that its x is the grid's x however the form is turned.
 
+use crate::editor::stage::{stands, Stage};
 use crate::editor::{Command, Editor};
-use crate::stage::{stands, Stage};
-use crate::view::View;
+use crate::viewport::view::View;
 use brickwright_render::glam::{Vec2, Vec3};
 use brickwright_render::{Rows, Slice};
 

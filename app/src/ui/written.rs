@@ -20,7 +20,7 @@ const TIP_GAP: f32 = 7.0;
 /// [`written_at`]).
 ///
 /// `{key:rings}` is not Markdown but the program's own: it is drawn as the
-/// key of the control whose row is `rings` (see [`crate::controls`]), as
+/// key of the control whose row is `rings` (see [`crate::menus::controls`]), as
 /// that key is set now, so words never name a key the user has changed.
 ///
 /// The words are the program's own, from `languages/en.json`. Each is read
@@ -47,7 +47,7 @@ pub type Picture<'a> = &'a mut dyn FnMut(&mut egui::Ui, &str, &str);
 /// the section under its heading (see [`Focus`]) is lit from behind by as
 /// much as asked, from 0 to 1, as the help flashes it. A line that is all `![words](link)`,
 /// Markdown's picture, is drawn by `picture`; the help knows which files
-/// there are (see [`crate::help::PICTURES`]).
+/// there are (see [`crate::menus::help::PICTURES`]).
 ///
 /// Gives where the page's last heading was drawn, so that the help can
 /// leave room under the page for it to scroll to the top.
@@ -249,7 +249,7 @@ fn styled(ui: &egui::Ui, line: &str, small: bool) -> egui::text::LayoutJob {
         let mut part = match key {
             // A key is drawn as a key cap: strong, on a grey of its own,
             // with a space each side inside it.
-            true => match crate::controls::named(ui.ctx(), words) {
+            true => match crate::menus::controls::named(ui.ctx(), words) {
                 Some(key) => RichText::new(format!(" {key} ")).strong().background_color(Color32::from_gray(60)),
                 None => RichText::new(words),
             },
@@ -402,16 +402,16 @@ mod tests {
         fn keys(words: &str, path: &str) {
             for span in words.lines().flat_map(spans).filter(|span| span.key) {
                 let ctx = egui::Context::default();
-                assert!(crate::controls::named(&ctx, span.words).is_some(), "{path}: {}", span.words);
+                assert!(crate::menus::controls::named(&ctx, span.words).is_some(), "{path}: {}", span.words);
             }
         }
         crate::text::each_string(|path, words| keys(words, path));
-        for (name, words) in crate::help::NOTES {
+        for (name, words) in crate::menus::help::NOTES {
             keys(words, name);
         }
         let ctx = egui::Context::default();
-        assert_eq!(crate::controls::named(&ctx, "rings").as_deref(), Some("R"));
-        assert_eq!(crate::controls::named(&ctx, "no such control"), None);
+        assert_eq!(crate::menus::controls::named(&ctx, "rings").as_deref(), Some("R"));
+        assert_eq!(crate::menus::controls::named(&ctx, "no such control"), None);
     }
 
     /// Every text the program shows has its marks in pairs: no line is

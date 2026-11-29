@@ -16,7 +16,7 @@
 //! save is, by an allowlist of keys.
 
 use super::{asset, MATERIALS, RECORD};
-use crate::materials::slider;
+use crate::editor::materials::slider;
 use crate::places::{read_at_most, Unread};
 use crate::task::Progress;
 use crate::text::words;
@@ -164,11 +164,12 @@ fn read<T: BrFsReader>(file: &BrReader<T>, progress: &Progress) -> Result<Opened
 /// would be quicker, but a box says nothing of how few bricks fill it, and
 /// would refuse a single large form the editor builds easily.
 fn recorded(record: Vec<u8>, most: usize, progress: &Progress) -> Result<Document, String> {
-    if record.len() as u64 > crate::saves::MOST_BYTES {
+    if record.len() as u64 > crate::editor::saves::MOST_BYTES {
         return Err(words!("export", "large_record"));
     }
     let text = String::from_utf8(record).map_err(|_| words!("export", "record_not_text"))?;
-    let document = crate::saves::from_text(&text).map_err(|why| words!("export", "unread_record", why = why))?;
+    let document =
+        crate::editor::saves::from_text(&text).map_err(|why| words!("export", "unread_record", why = why))?;
     let (forms, mut bricks) = (document.forms(), 0usize);
     for (done, placed) in forms.iter().enumerate() {
         progress.set(done as f32 / forms.len() as f32);
@@ -269,7 +270,7 @@ mod tests {
     /// is left out and named.
     #[test]
     fn a_prefab_made_elsewhere_opens_as_its_bricks_and_names_the_rest() {
-        let ours = crate::scene::shapes();
+        let ours = crate::editor::scene::shapes();
         let mut world = super::super::prefab(&Build::of(ours.clone())).unwrap();
         let other = brdb::Brick { asset: BrickType::str("PB_DefaultPole"), ..Default::default() };
         world.bricks.extend([other.clone(), other]);

@@ -5,9 +5,13 @@
 //! for any one form. Their words come from `languages/en.json`. Every change is a
 //! [`Command`] handed to the editor.
 
-use crate::console::{Console, Done};
-use crate::controls::Controls;
+pub mod notices;
+pub mod previews;
+pub mod thumbs;
+
 use crate::editor::{Command, Editor};
+use crate::menus::console::{Console, Done};
+use crate::menus::controls::Controls;
 use crate::ui::Tip;
 use crate::{text, ui};
 use brickwright_core::document::{Grid, Placed};
@@ -80,7 +84,7 @@ pub struct Panel {
     /// The grid a form was last selected on, for a new form to go on
     /// when none is selected (see [`Panel::onto`]).
     last_grid: Option<u32>,
-    /// Whether the slice tool is on (see [`crate::slice`]): the view turns
+    /// Whether the slice tool is on (see [`crate::tools::cut`]): the view turns
     /// it off when it is done.
     pub slicing: bool,
     /// Whether grids are looked into: the grid of the form pointed at is
@@ -93,12 +97,12 @@ pub struct Panel {
     pub grid: (u32, bool),
     /// The messages shown over the foot of the view: what was done, why
     /// something could not be, and what the program had to give up.
-    pub notices: crate::notices::Notices,
-    /// Whether the window rests in the background (see [`crate::rest`]):
+    pub notices: crate::panel::notices::Notices,
+    /// Whether the window rests in the background (see [`crate::run::rest`]):
     /// on unless `--no-rest` said otherwise, and switched by `/rest`.
     pub rest: bool,
     /// Whether the place the selected form's picture is taken from is
-    /// being chosen on its box (see [`crate::previews`]).
+    /// being chosen on its box (see [`crate::panel::previews`]).
     #[cfg(feature = "dev")]
     pub previewing: bool,
 }
@@ -668,7 +672,7 @@ impl Panel {
             ui.label(&label).tip(words("help"));
             // Its form's page, at its heading; or, for a setting several
             // forms have, its own page.
-            match crate::help::has(&form_page(form.key()), Some(&label)) {
+            match crate::menus::help::has(&form_page(form.key()), Some(&label)) {
                 true => ui::info(ui, &form_page(form.key()), Some(&label)),
                 false => ui::info(ui, &format!("Settings/{label}"), None),
             }
@@ -768,7 +772,7 @@ impl Panel {
     /// The form's material, from the game's own list, and how far it is
     /// seen through where the material is one that is.
     fn material(&mut self, ui: &mut egui::Ui, editor: &mut Editor, id: u32, colour: [u8; 4]) {
-        use crate::materials::{name, slider, MATERIALS, USUAL};
+        use crate::editor::materials::{name, slider, MATERIALS, USUAL};
         use brickwright_core::brick::{alpha, intensity, MOST_INTENSE};
         let Some(was) = editor.document.get(id).map(|placed| placed.material) else { return };
         ui.horizontal(|ui| {
