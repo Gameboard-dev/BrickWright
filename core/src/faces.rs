@@ -375,15 +375,19 @@ fn meet(a: Rect, b: Rect) -> Rect {
 /// that overlap, as two forms set into each other do, are no trouble: no
 /// areas are added up.
 fn covered(rect: Rect, rects: &[Rect]) -> bool {
-    let within: Vec<Rect> =
-        rects.iter().map(|other| meet(rect, *other)).filter(|part| area_of(*part) > 0).collect();
-    if within.contains(&rect) {
+    // The parts of them inside it, looked at where they are needed and
+    // kept nowhere: every side of every brick asks this, and a list made
+    // at each cut cost more than going through the few near rectangles
+    // again.
+    let within = rects.iter().map(|other| meet(rect, *other)).filter(|part| area_of(*part) > 0);
+    if within.clone().any(|part| part == rect) {
         return true;
     }
-    // A part that is not the whole has an edge inside it.
-    crossing(rect, within.iter().copied()).is_some_and(|cut| {
+    // A part that is not the whole has an edge inside it. Each half is
+    // inside `rect`, so the parts inside it are found among `rects` alike.
+    crossing(rect, within).is_some_and(|cut| {
         let [low, high] = split(rect, cut);
-        covered(low, &within) && covered(high, &within)
+        covered(low, rects) && covered(high, rects)
     })
 }
 

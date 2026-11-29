@@ -142,6 +142,10 @@ const SOLID: u16 = (1 << GROUPS) - 1;
 
 struct Set {
     model: Mat4,
+    /// The world back to the set's frame: `model`'s inverse, kept, as
+    /// every pass asks it of every tile to find the sides that face the
+    /// camera or the sun.
+    inverse: Mat4,
     /// How much the set glows white, from 0 to 1.
     glow: f32,
     /// Which of two surfaces in one plane is drawn in front: the set of
@@ -213,9 +217,18 @@ pub struct Renderer {
     /// Whether tiles out of view and sides facing away are skipped. Always
     /// on; the tests turn it off to check that skipping changes no pixel.
     pub skip_unseen: bool,
-    /// Set when the sets changed: the slots and the shadow map are remade
-    /// at the next frame.
-    stale: bool,
+    /// Set when the tiles' uniforms must be written again at the next
+    /// frame: a set was given, moved, cut, made to glow or put on another
+    /// layer.
+    slots_stale: bool,
+    /// Set when what casts shadows changed: a set was given, moved or
+    /// removed. The shadow map and the box round everything are remade at
+    /// the next frame. A change of glow, slice or layer leaves both: a
+    /// 4096-texel map is not drawn again for a form the pointer is on.
+    shadows_stale: bool,
+    /// The box round everything ([`Renderer::bounds`]), as it was when
+    /// the sets last changed, which the sun's view is fitted to.
+    held_bounds: Option<(Vec3, Vec3)>,
     /// What is behind everything: the sky's colour, unless another is
     /// given, as amounts of light.
     pub sky: wgpu::Color,
@@ -255,7 +268,9 @@ impl Renderer {
             sets: BTreeMap::new(),
             sun: Sun::default(),
             skip_unseen: true,
-            stale: true,
+            slots_stale: true,
+            shadows_stale: true,
+            held_bounds: None,
             sky: SKY,
             ground: true,
             grid: 0.0,
@@ -302,8 +317,9 @@ impl Renderer {
         let kept = |set: &Set| (set.glow, set.layer, set.slice);
         let (glow, layer, slice) = self.sets.get(&id).map_or(Default::default(), kept);
         let materials = tiles.iter().fold(0, |bits, tile| bits | tile.materials);
-        self.sets.insert(id, Set { model, glow, layer, slice, tiles, materials });
-        self.stale = true;
+        let inverse = model.inverse();
+        self.sets.insert(id, Set { model, inverse, glow, layer, slice, tiles, materials });
+        (self.slots_stale, self.shadows_stale) = (true, true);
         faces
     }
 
@@ -313,7 +329,7 @@ impl Renderer {
     pub fn set_layer(&mut self, id: u32, layer: u32) {
         if let Some(set) = self.sets.get_mut(&id).filter(|set| set.layer != layer as f32) {
             set.layer = layer as f32;
-            self.stale = true;
+            self.slots_stale = true;
         }
     }
 
@@ -322,7 +338,7 @@ impl Renderer {
     pub fn set_glow(&mut self, id: u32, glow: f32) {
         if let Some(set) = self.sets.get_mut(&id).filter(|set| set.glow != glow) {
             set.glow = glow;
-            self.stale = true;
+            self.slots_stale = true;
         }
     }
 
@@ -331,7 +347,7 @@ impl Renderer {
     pub fn set_slice(&mut self, id: u32, slice: Slice) {
         if let Some(set) = self.sets.get_mut(&id).filter(|set| set.slice != slice) {
             set.slice = slice;
-            self.stale = true;
+            self.slots_stale = true;
         }
     }
 
@@ -353,20 +369,23 @@ impl Renderer {
         if graphics != self.graphics {
             self.fixed = Pipelines::new(gpu, self.fixed.format, graphics);
             self.graphics = graphics;
-            (self.targets, self.slots, self.stale) = (None, None, true);
+            (self.targets, self.slots) = (None, None);
+            (self.slots_stale, self.shadows_stale) = (true, true);
         }
     }
 
     /// Moves or turns set `id` without giving its bricks again.
     pub fn set_model(&mut self, id: u32, model: Mat4) {
         if let Some(set) = self.sets.get_mut(&id) {
-            set.model = model;
-            self.stale = true;
+            (set.model, set.inverse) = (model, model.inverse());
+            (self.slots_stale, self.shadows_stale) = (true, true);
         }
     }
 
     pub fn remove(&mut self, id: u32) {
-        self.stale |= self.sets.remove(&id).is_some();
+        if self.sets.remove(&id).is_some() {
+            (self.slots_stale, self.shadows_stale) = (true, true);
+        }
     }
 
     /// The box round everything, in the world. `None` when there is nothing.
@@ -507,7 +526,7 @@ impl Renderer {
         // A side looking down an axis can be seen only from beyond it:
         // the low sides from below the tile's high edge, the high sides
         // from above its low edge.
-        let eye = set.model.inverse().transform_point3(eye);
+        let eye = set.inverse.transform_point3(eye);
         facing([0, 1, 2].map(|a| (eye[a] < tile.high[a], eye[a] > tile.low[a])))
     }
 
@@ -546,7 +565,7 @@ impl Renderer {
                 return;
             }
             let middle = set.model.transform_point3((low + high) / 2.0);
-            let eye = set.model.inverse().transform_point3(camera.eye);
+            let eye = set.inverse.transform_point3(camera.eye);
             order.push((middle.distance_squared(camera.eye), slot, tile, eye));
         });
         // Farthest first; ties in a fixed order, so that a frame drawn
@@ -616,11 +635,14 @@ impl Renderer {
         size: (u32, u32),
         camera: &Camera,
     ) -> Drawn {
-        let remake_shadows = std::mem::take(&mut self.stale);
-        if remake_shadows {
+        if std::mem::take(&mut self.slots_stale) {
             self.fill_slots(gpu);
         }
-        let (low, high) = self.bounds().unwrap_or((Vec3::ZERO, Vec3::ONE));
+        let remake_shadows = std::mem::take(&mut self.shadows_stale);
+        if remake_shadows {
+            self.held_bounds = self.bounds();
+        }
+        let (low, high) = self.held_bounds.unwrap_or((Vec3::ZERO, Vec3::ONE));
         let view_proj = camera.view_proj(size.0 as f32 / size.1.max(1) as f32);
         // The ground under the bricks is shadowed too, so the shadow map
         // takes it in.
@@ -680,7 +702,7 @@ impl Renderer {
             let to_sun = self.sun.to_sun;
             self.draw_tiles(&mut pass, |set, _| {
                 // Only the sides that face the sun can be lit or cast.
-                let d = set.model.inverse().transform_vector3(to_sun);
+                let d = set.inverse.transform_vector3(to_sun);
                 facing([d.x, d.y, d.z].map(|v| (v < 0.0, v > 0.0)))
             });
         }

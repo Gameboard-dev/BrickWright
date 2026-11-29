@@ -195,6 +195,15 @@ fn from_rows(along: f32, pixel: f32) -> f32 {
 // lies in a plane does not change along its axis, and is not a line: the
 // faces across it show where it is.
 fn sliced(lit: vec3<f32>, local: vec3<f32>) -> vec3<f32> {
+    // A tile not being cut, as nearly every tile is, has no box, no rows
+    // and its planes far off (`NO_PLANE` in `renderer.rs`), which change
+    // no pixel: it leaves at once. The test is on the tile's uniform, the
+    // same for every pixel of a draw, so the measures across pixels below
+    // are still taken together. It made a frame of a landscape of 200,000
+    // bricks on Windows' software renderer 2 to 4 ms shorter (56 ms).
+    if tile.shade_high.w < 0.5 && tile.rows.x < 0.0 && all(tile.planes.xyz > vec3<f32>(1.0e8)) {
+        return lit;
+    }
     var out = lit;
     let inside = all(local >= tile.shade_low.xyz) && all(local <= tile.shade_high.xyz);
     if tile.shade_high.w > 0.5 && inside {

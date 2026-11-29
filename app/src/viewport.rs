@@ -773,11 +773,15 @@ impl Viewport {
         // gyroscope and the cube of faces (see `crate::turning`).
         let (now, shift) = ctx.input(|input| (input.time, input.modifiers.shift));
         let ray = at.map(|at| view.ray(at));
+        // What the pointer is on, picked once a frame at the most: the grids
+        // looked into, the pointer's look, a double click and the wheel all
+        // ask it of this one ray, and a pick goes through every form.
+        let here = std::cell::OnceCell::new();
+        let hit_here = || *here.get_or_init(|| ray.and_then(|ray| stage.pick(view.eye, ray)));
         self.marks.clear();
         // While grids are looked into, the grid of the form under the
         // pointer: its forms glow, and its box is drawn.
-        let pointed =
-            ray.filter(|_| panel.debug && over_view).and_then(|ray| stage.pick(view.eye, ray));
+        let pointed = (panel.debug && over_view).then(hit_here).flatten();
         let pointed = pointed.and_then(|hit| editor.document.get(hit.id));
         // Forms selected show it by their dots alone, and do not glow.
         // Where whole grids are worked on, the grids selected are shown by
@@ -869,10 +873,7 @@ impl Viewport {
         }
         let flying = keys && self.keys(ctx, editor, fly, panel, controls, seconds);
         // How far off the scene is under the pointer, and the way to it.
-        let under = |at: Vec2| {
-            let ray = view.ray(at);
-            (ray, stage.pick(view.eye, ray).map_or(FAR, |hit| hit.far))
-        };
+        let under = |at: Vec2| (view.ray(at), hit_here().map_or(FAR, |hit| hit.far));
         // The slice tool, started and stopped by its button, has the
         // pointer's presses, the wheel while it puts a plane, and Escape.
         match (panel.slicing, &self.slicing) {
@@ -1083,7 +1084,7 @@ impl Viewport {
         // under the pointer shows its own way instead.
         let on_form = match (self.drag, ray) {
             (Drag::Form { .. }, _) => true,
-            (Drag::Nothing, Some(ray)) if over_view => stage.pick(view.eye, ray).is_some(),
+            (Drag::Nothing, Some(_)) if over_view => hit_here().is_some(),
             _ => false,
         };
         let icon = held.and_then(|(grip, _)| pointer_for(&view, &grip, at));
@@ -1098,8 +1099,8 @@ impl Viewport {
         // A double click on a brick, with the rulers on, puts them along
         // that brick alone. Its first click selected the brick's form.
         let twice = pointer.button_double_clicked(egui::PointerButton::Primary) && over_view;
-        if let (true, true, Some(ray)) = (twice, rulers, ray) {
-            let hit = stage.pick(view.eye, ray);
+        if twice && rulers {
+            let hit = hit_here();
             self.measured = hit.and_then(|hit| Some((*editor.document.get(hit.id)?, hit)));
         }
         // The brick is the one measured only while its form is selected

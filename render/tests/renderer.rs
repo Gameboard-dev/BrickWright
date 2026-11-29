@@ -120,6 +120,39 @@ fn a_smaller_scene_stretched_is_the_same_picture() {
     }
 }
 
+/// A set that glows, is cut or is put on another layer keeps its shadow,
+/// though the shadow map is not drawn again for those; a set that moves
+/// takes its shadow with it, as the map is drawn again for that.
+#[test]
+fn the_shadow_map_follows_the_bricks_and_not_their_glow() {
+    let gpu = gpu();
+    let floor = cube([-60, -60, 0], [120, 120, 1], [255, 255, 255]);
+    let slab = cube([-10, -10, 30], [20, 20, 2], [255, 0, 0]);
+    let mut renderer = Renderer::new(&gpu, Offscreen::FORMAT);
+    renderer.set_bricks(&gpu, 0, &[floor], &Seen::every_side(&[floor]), Mat4::IDENTITY);
+    renderer.set_bricks(&gpu, 1, &[slab], &Seen::every_side(&[slab]), Mat4::IDENTITY);
+    let camera = Camera::orbit(Vec3::ZERO, 0.3, 1.2, 160.0);
+    let first = draw(&gpu, &mut renderer, &camera);
+    renderer.set_glow(1, 1.0);
+    renderer.set_layer(1, 2);
+    renderer.set_slice(1, Slice { planes: [Some(0.0), None, None], ..Slice::default() });
+    let changed = draw(&gpu, &mut renderer, &camera);
+    // The floor is drawn as it was, its shadow and all; only the slab and
+    // the line round it differ.
+    let sun = brickwright_render::Sun::default().to_sun;
+    let shadow = Vec3::new(0.0, 0.0, 1.0) - sun * (30.0 / sun.z) * Vec3::new(1.0, 1.0, 0.0);
+    let open = Vec3::new(40.0, -40.0, 1.0);
+    let at = |picture: &[u8], world| brightness(colour_at(picture, &camera, world));
+    for world in [shadow, open] {
+        assert_eq!(at(&first, world), at(&changed, world), "{world}");
+    }
+    assert!(at(&changed, shadow) * 100 < at(&changed, open) * 87, "the shadow is kept");
+    // Moved far off, the slab shadows that spot no more.
+    renderer.set_model(1, Mat4::from_translation(Vec3::new(500.0, 0.0, 0.0)));
+    let moved = draw(&gpu, &mut renderer, &camera);
+    assert!(at(&moved, shadow) * 100 > at(&moved, open) * 95, "the shadow went with it");
+}
+
 /// The median time of `frames` frames of what `renderer` holds, at
 /// `size`, while the camera turns round it, each frame drawn after
 /// `change` and waited for: the processor's work to issue it and the

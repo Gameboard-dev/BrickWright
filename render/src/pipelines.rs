@@ -396,7 +396,10 @@ impl Pipelines {
             entries: &[wgpu::BindGroupEntry { binding: 0, resource: globals.as_entire_binding() }],
         });
         let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
-        let side = (SHADOW_SIZE, SHADOW_SIZE);
+        // Without shadows the map is never drawn or read, but its group
+        // must still be bound: one texel, where the map would take 64 MiB.
+        let side = if graphics.shadows { SHADOW_SIZE } else { 1 };
+        let side = (side, side);
         let shadow_view = crate::gpu::picture(device, "shadow map", side, DEPTH, 1, usage, &[]);
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("shadow map"),
