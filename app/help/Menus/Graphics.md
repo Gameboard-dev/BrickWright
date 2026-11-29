@@ -16,7 +16,7 @@ The time saved matters only where the processor draws, and even there it is litt
 
 Whether bricks cast shadows on each other and on the ground.
 
-Shadows are on, except on a Windows computer that draws on its processor. There Windows' software renderer draws them very slowly: a small build that takes 11 ms a frame takes about 165 ms with shadows. They are off there unless you tick them. On Linux, the software renderer draws them quickly, and they are on.
+Shadows are on, except on a Windows computer that draws on its processor. There Windows' software renderer draws them slowly: a landscape of 200,000 bricks that takes 51 ms a frame takes 82 ms with shadows, and a small build 13 ms where it takes 9. They are off there unless you tick them. On Linux, the software renderer draws them quickly, and they are on.
 
 ## Soft shadows
 
