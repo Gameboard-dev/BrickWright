@@ -57,21 +57,38 @@ struct Seen {
     @builtin(frag_depth) depth: f32,
 }
 
+// Where the line of sight through a pixel meets the ground, and how far
+// along it that is; not past 0 where it looks away from the ground.
+fn sighted(screen: vec2<f32>) -> vec4<f32> {
+    let far = globals.from_clip * vec4<f32>(screen, 0.5, 1.0);
+    let ray = normalize(far.xyz / far.w - globals.eye.xyz);
+    let along = -globals.eye.z / ray.z;
+    return vec4<f32>(globals.eye.xyz + ray * along, along);
+}
+
+// The depth of a point of the world, as the picture keeps it.
+fn depth_of(at: vec3<f32>) -> f32 {
+    let clip = globals.view_proj * vec4<f32>(at, 1.0);
+    return clip.z / clip.w;
+}
+
 @fragment
 fn ground_fragment(in: Sight) -> Seen {
     // The line of sight through this pixel, and where it meets z = 0.
-    let far = globals.from_clip * vec4<f32>(in.screen, 0.5, 1.0);
-    let ray = normalize(far.xyz / far.w - globals.eye.xyz);
-    let along = -globals.eye.z / ray.z;
+    let sight = sighted(in.screen);
+    let along = sight.w;
     if (!(along > 0.0)) {
         // Looking away from the ground: this pixel is sky.
         discard;
     }
-    let at = globals.eye.xyz + ray * along;
+    let at = sight.xyz;
+    let depth = depth_of(at);
 
-    // Lit as a matt face that looks up, or down when seen from beneath.
+    // Lit as a matt face that looks up, or down when seen from beneath,
+    // where it is seen through and nothing on it is in the occlusion.
     let normal = vec3<f32>(0.0, 0.0, sign(globals.eye.z));
-    var lit = GROUND * matt(normal, sunlight_or_open(at, normal));
+    let open = select(1.0, open_at(in.position.xy, depth), globals.eye.z >= 0.0);
+    var lit = GROUND * matt(normal, sunlight_or_open(at, normal), open);
 
     let cell = globals.grid.x;
     if (cell > 0.0) {
@@ -84,7 +101,23 @@ fn ground_fragment(in: Sight) -> Seen {
     let haze = along / (along + HAZE);
     let opaque = select(1.0, BENEATH, globals.eye.z < 0.0);
     out.colour = vec4<f32>(mix(tone_map(lit), globals.sky.rgb, haze), opaque);
-    let clip = globals.view_proj * vec4<f32>(at, 1.0);
-    out.depth = clip.z / clip.w;
+    out.depth = depth;
     return out;
+}
+
+// The ground's depth and its normal, for the ambient occlusion worked out
+// before the picture (see `occlusion.wgsl`), as `normal_fragment` in
+// `brick.wgsl` gives a face's. Only seen from above.
+struct Facing {
+    @location(0) normal: vec4<f32>,
+    @builtin(frag_depth) depth: f32,
+}
+
+@fragment
+fn ground_normal_fragment(in: Sight) -> Facing {
+    let sight = sighted(in.screen);
+    if (!(sight.w > 0.0)) {
+        discard;
+    }
+    return Facing(vec4<f32>(0.0, 0.0, 1.0, 1.0), depth_of(sight.xyz));
 }

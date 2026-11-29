@@ -182,7 +182,7 @@ fn trace_fragment(in: Lit) -> @location(0) vec4<f32> {
 @fragment
 fn metal_fragment(in: Lit) -> @location(0) vec4<f32> {
     let slope = fwidth(in.clip.z);
-    let given = lighting(in);
+    let given = lighting(in, open_at(in.clip.xy, in.clip.z));
     if !shown_here(in.clip.z, slope, vec2<i32>(in.clip.xy)) {
         discard;
     }

@@ -181,6 +181,9 @@ struct Targets {
     traced: Option<crate::ssr::Traced>,
     /// How many frames in a row have not wanted `post`.
     idle: u32,
+    /// The ambient occlusion's pictures, and what the lit faces read them
+    /// through, where it is drawn (see `occlusion.rs`).
+    occlusion: Option<(crate::occlusion::Maps, wgpu::BindGroup)>,
 }
 
 /// How many frames in a row the pictures of the passes after the picture
@@ -754,6 +757,7 @@ impl Renderer {
                 post: None,
                 traced: None,
                 idle: 0,
+                occlusion: None,
             });
         }
         let targets = self.targets.as_mut().expect("made above");
@@ -771,7 +775,28 @@ impl Renderer {
             let traced = self.fixed.ssr.traced(&gpu.device, picture, &targets.depth, inner);
             targets.traced = Some(traced);
         }
+        if let (Some(occlusion), None) = (&self.fixed.occlusion, &targets.occlusion) {
+            let maps = occlusion.maps(&gpu.device, inner);
+            let group = self.fixed.lighting_group(&gpu.device, &maps);
+            targets.occlusion = Some((maps, group));
+        }
         let targets = self.targets.as_ref().expect("made above");
+        let beneath = camera.eye.z < 0.0;
+        // The ambient occlusion, before the picture that reads it: the solid
+        // faces' and the ground's depth and normals, at half size, then the
+        // occlusion worked out from them. The ground seen from beneath is
+        // seen through, and is left out.
+        if let (Some(occlusion), Some((maps, _))) = (&self.fixed.occlusion, &targets.occlusion) {
+            let mut pass = occlusion.depth_pass(encoder, maps);
+            self.draw_tiles(&mut pass, |set, tile| self.seen_sides(set, tile, view_proj, eye));
+            if self.ground && !beneath {
+                occlusion.ground(&mut pass);
+            }
+            drop(pass);
+            occlusion.work_out(encoder, maps, &self.fixed.globals_group);
+        }
+        // What the lit faces and the ground read beside their globals.
+        let lighting = targets.occlusion.as_ref().map_or(&self.fixed.shadow_group, |(_, g)| g);
         // Where the scene ends up: the picture, or the smaller scene.
         let scene = targets.smaller.as_ref().map_or(target, |(scene, _)| scene);
         // Where the solid faces are drawn: there, or first into a picture
@@ -804,14 +829,13 @@ impl Renderer {
             ..Default::default()
         });
         pass.set_pipeline(&self.fixed.lit);
-        pass.set_bind_group(2, &self.fixed.shadow_group, &[]);
+        pass.set_bind_group(2, lighting, &[]);
         let solid =
             self.draw_tiles(&mut pass, |set, tile| self.seen_sides(set, tile, view_proj, eye));
         // After the bricks, so that it is worked out only where no brick
         // is in front of it. Seen from above it is solid, and glass on it
         // is laid over it; seen from beneath it is seen through itself,
         // and is nearer than anything on it, so it is laid over the glass.
-        let beneath = camera.eye.z < 0.0;
         let ground = |pass: &mut wgpu::RenderPass| {
             if self.ground {
                 pass.set_pipeline(&self.fixed.ground[beneath as usize]);
@@ -819,7 +843,7 @@ impl Renderer {
                 // Unread, but in its layout (see the ground's in `pipelines.rs`).
                 let slots = self.slots.as_ref().expect("made with the first frame");
                 pass.set_bind_group(1, &slots.group, &[0]);
-                pass.set_bind_group(2, &self.fixed.shadow_group, &[]);
+                pass.set_bind_group(2, lighting, &[]);
                 pass.draw(0..3, 0..1);
             }
         };
@@ -863,7 +887,7 @@ impl Renderer {
             };
             let traced = targets.traced.as_ref().expect("made with the pictures");
             let ssr = &self.fixed.ssr;
-            let mut pass = ssr.trace_pass(encoder, traced, &self.fixed.shadow_group);
+            let mut pass = ssr.trace_pass(encoder, traced, lighting);
             self.draw_tiles(&mut pass, sides);
             drop(pass);
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -873,7 +897,7 @@ impl Renderer {
             });
             self.fixed.post.copy(&mut pass, picture);
             pass.set_pipeline(&ssr.shade);
-            pass.set_bind_group(2, &self.fixed.shadow_group, &[]);
+            pass.set_bind_group(2, lighting, &[]);
             pass.set_bind_group(3, &traced.shade_group, &[]);
             self.draw_tiles(&mut pass, sides);
             drop(pass);

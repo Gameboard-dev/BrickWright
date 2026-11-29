@@ -51,13 +51,15 @@ Tiles stay on the card until their bricks change, so a frame of a still scene se
 
 ## A frame
 
-A frame is up to three passes, all in [render/src/renderer.rs](../render/src/renderer.rs), and more only where a material in view needs them (see [Materials](#materials)):
+A frame is up to four steps, all in [render/src/renderer.rs](../render/src/renderer.rs), and more only where a material in view needs them (see [Materials](#materials)):
 
 1. **The shadow map**: The scene's depth as the sun sees it, drawn only when the scene changes and Shadows is on in the Graphics menu.
 
-2. **The picture**: Each face lit by a warm sun, a weak blue light from the other side and a little light from everywhere, and darkened where the shadow map says something stands between it and the sun. A dark line round every face shows where one brick ends and the next begins. The line fades out on faces too small to hold it, so that a distant lawn doesn't turn dark. The solid faces are drawn first, then the ground, then the faces of glass and translucent plastic over them.
+2. **The ambient occlusion**, when it is on in the Graphics menu: how much of the sky each point sees, worked out at half size in three passes (see [Ambient occlusion](#ambient-occlusion)).
 
-3. **The stretch**, only when the Graphics menu's View size is smaller than Full: the smaller picture is stretched over the view ([render/src/shaders/copy.wgsl](../render/src/shaders/copy.wgsl), which also copies the picture back after the reflections). The picture is a whole number of times smaller each way, so each pixel of it fills an equal square of the view, with no blur.
+3. **The picture**: Each face lit by a warm sun and by the sky and the ground round the build (see [Light from round the build](#light-from-round-the-build)), and darkened where the shadow map says something stands between it and the sun. A dark line round every face shows where one brick ends and the next begins. The line fades out on faces too small to hold it, so that a distant lawn doesn't turn dark. The solid faces are drawn first, then the ground, then the faces of glass and translucent plastic over them.
+
+4. **The stretch**, only when the Graphics menu's View size is smaller than Full: the smaller picture is stretched over the view ([render/src/shaders/copy.wgsl](../render/src/shaders/copy.wgsl), which also copies the picture back after the reflections). The picture is a whole number of times smaller each way, so each pixel of it fills an equal square of the view, with no blur.
 
 The Graphics menu's Smoothing sets how many samples each pixel is drawn with. They are averaged, which smooths the edges of bricks.
 
@@ -81,6 +83,79 @@ Each brick carries its material and the material's intensity to the card: the ma
 
 What a material needs beyond its own colours is written once, in the table `LOOKS` in [core/src/brick.rs](../core/src/brick.rs): when bricks of it are seen through, whether it mirrors what is round it, and whether its look moves. The renderer and the hiding of sides ask that table and never name a material. Each tile notes the materials of its faces when it is made, and each set notes those of its tiles. So a frame knows which passes it needs without looking at a brick, and a scene with none of those materials skips even that look.
 
+### Light from round the build
+
+Every lit face takes two kinds of light: the sun's, which casts shadows, and the light of the sky and the ground round the build, which reaches the faces the sun does not. Both are in [common.wgsl](../render/src/shaders/common.wgsl). The surroundings are one function, `environment`, the same that metal mirrors where its reflection leaves the screen: a sky pale at the horizon and deep blue overhead, and ground below the horizon that darkens downwards. Plastic, glass, metal and the ground all take their light from it.
+
+How much light the surroundings shed on a matt face depends on which way the face looks. A face looking up sees the whole sky, a face looking down sees only the ground, and a face looking sideways sees half of each. The light on a face is the sum of the light from every direction it can see, each weighted by the cosine of its angle from the face's normal. That sum is worked out once, as the method of Ravi Ramamoorthi and Pat Hanrahan does for any surroundings ([An Efficient Representation for Irradiance Environment Maps](https://graphics.stanford.edu/papers/envmap/), 2001). The surroundings are written as a sum of three simple curves of a direction's height $`t`$, from $`-1`$ straight down to $`1`$ straight up: the Legendre polynomials $`1`$, $`t`$ and $`(3t^2 - 1)/2`$. A face lets through all of the first, two thirds of the second and a quarter of the third, so the light on a face looking at height $`z`$ is
+
+```math
+E(z) = \tfrac{1}{2} I_0 + I_1 z + \tfrac{5}{8} I_2 \cdot \tfrac{3z^2 - 1}{2}
+```
+
+where $`I_0`$, $`I_1`$ and $`I_2`$ are the integrals of the surroundings against the three curves. In words: a constant, plus a part that grows the more the face looks up, plus a small part that bends the curve. Ramamoorthi and Hanrahan found these three terms within a few percent of the exact light for any surroundings, and for a face looking straight up here they are within 3%. The integrals are worked out from the colours of `environment` by the shader's compiler, as constants (`irradiance`), so the light and what a mirror shows cannot drift apart. A frame pays for a few multiplications a pixel; on Windows' software renderer frames took as long as before.
+
+The light is less blue than the surroundings it comes from. All of their blue made a white sphere's shaded side and the ground in shadow deep blue, because the sky overhead is a deep blue for mirrors to show which way they face. The light keeps a third of it (`sky_light`), so a face looking up is lit 1.6 times as blue as red, as the old editor's blue fill light lit it. Its strength makes a face that looks sideways as bright as the old editor's light from everywhere made it. A face looking down, which sees only the ground, has about two fifths of the light of a face looking sideways; it is darker, and not black (the test `the_sky_lights_every_face_and_an_underside_is_not_black` in [render/tests/materials.rs](../render/tests/materials.rs)).
+
+The light a rough metal face reflects, which is blurred into the average of the half of the world it faces, is the same sum with all its blue (`irradiance`), so that it matches what a smooth metal face mirrors.
+### Ambient occlusion
+
+Where two surfaces meet, each hides part of the sky from the other: the floor round the foot of a brick sees less sky than open floor, and so does the inside corner of a wall. Ambient occlusion darkens the light from round the build there, and only that light. The sun's light is shadowed by the shadow map already, and a glowing brick is lit by nothing. It is a setting in the Graphics menu, on by default on a graphics card and off on the processor.
+
+The method is ground-truth ambient occlusion, GTAO, by Jorge Jimenez and others ([Practical Real-Time Strategies for Accurate Indirect Occlusion](https://www.activision.com/cdn/research/Practical_Real_Time_Strategies_for_Accurate_Indirect_Occlusion_NEW%20VERSION_COLOR.pdf), 2016), in [render/src/shaders/occlusion.wgsl](../render/src/shaders/occlusion.wgsl) and [render/src/occlusion.rs](../render/src/occlusion.rs). For each pixel, a few slices are cut through the point, each a plane that holds the line from the point to the eye. In each slice the depth of the picture is read in steps on either side of the point, out to 8 microbricks in the world, about a brick and a half. The highest point found on each side is the horizon on that side, and what lies between the two horizons is open sky. The light that open sky sheds on the face is worked out exactly by the paper's integral, and the slices' shares are averaged.
+
+It is worked out before the picture, in three passes at half the scene's size each way, a quarter of its pixels:
+
+1. The solid faces and the ground are drawn with only their depth and their normals.
+
+2. The occlusion is worked out from those, two slices a pixel and six steps on each side. Neighbouring pixels turn their slices by a quarter of the angle between them, in squares of four.
+
+3. Each pixel is averaged with the fifteen round it that lie on the same surface, so that every point takes eight slices.
+
+The picture's pass then reads it (`open_at` in [common.wgsl](../render/src/shaders/common.wgsl)), blending the four texels round each pixel that lie on the same surface as the pixel, so that a brick's shade does not spill onto the floor seen past its edge. Working it out afterwards, over the finished picture, would have darkened the sun's light and glowing bricks too, or needed the two kinds of light kept in two pictures. Faces seen through are not in it and do not read it.
+
+A level floor of many bricks shows no seams: nothing at a join between two bricks rises above the floor, so the floor is lit exactly as without occlusion (the test `a_flat_floor_of_many_bricks_and_the_ground_are_evenly_open` in [render/tests/occlusion.rs](../render/tests/occlusion.rs)). Three things made that so. The normals are kept as half floats, since in eight bits a level face leaned by a 256th. Each step reads the face at the pixel it lands in and takes the point where the line of sight meets that face's plane, since the pixel's middle lies off the slice by up to half a pixel. And the light is taken as a share of what the same slices find with nothing round the point, which a few slices do not quite give as 1. The ground far off, seen nearly edge on, can still come out a level of 255 darker in places.
+
+Median frames at 1600 by 900, in hidden mode:
+
+| Scene | Card, off | Card, on | WARP, off | WARP, on |
+|---|---|---|---|---|
+| Generated landscape, 1,600,000 bricks | 1.97 ms | 3.41 ms | | |
+| Generated landscape, 200,000 bricks | | | 52 ms | 172 ms |
+| Sphere 40 across | 0.40 ms | 0.67 ms | 13 ms | 69 ms |
+
+On the card most of the cost of a large scene is drawing its faces a second time, for their depth and normals; the occlusion itself costs about 0.3 ms. On the processor it costs every pixel, so it is off there unless asked for.
+### Soft shadows
+
+The sun is not a point, so a shadow is sharp where it falls near what casts it and softer farther away: the edge of a tower's shadow is crisp at its foot and blurred at its tip. Soft shadows draw this, as the method of Randima Fernando does ([Percentage-Closer Soft Shadows](https://developer.download.nvidia.com/shaderlibrary/docs/shadow_PCSS.pdf), NVIDIA, 2005). It is a setting in the Graphics menu that only means something with Shadows on; with Shadows off its box is greyed and unticked.
+
+For each point, the shadow map is first searched round the point, at 8 points of a disc, for what stands between the point and the sun. The average distance of what is found, towards the sun, says how wide the soft edge is there:
+
+```math
+w = 2 \tan(\alpha) \, d
+```
+
+In words: the edge is as wide as the sun's angular width times the distance $`d`$ from what casts the shadow. Then the map is compared with the point at 16 points of a disc that wide, each blended over four texels by the card, and the share of them in the sun is how much of the sun reaches the point. The disc's points are spread by the golden angle ([Vogel, 1979](https://doi.org/10.1016/0025-5564(79)90080-4)) and are the same at every pixel: turned from pixel to pixel, they made a grain that showed as specks along every soft edge. Where the search finds nothing in the way, or nothing but, the point is far from any edge, and it takes the plain shadow without the blend. The code is `soft_sunlight` in [common.wgsl](../render/src/shaders/common.wgsl).
+
+The sun spans 0.53°, and Unreal's directional light is that wide unless it is set otherwise. Then a shadow 25 microbricks from what casts it is a quarter of a microbrick soft, finer than the shadow map's texels, which are a third of a microbrick on a large build. So the editor takes the sun as four times as wide, 2.1°, as through a little haze. On the ground under a tower 200 high, the edge of its shadow is 1.1 microbricks wide 20 microbricks from its foot and 3.7 wide 130 from it, where the plain shadow's edge is under a tenth of a microbrick at both (the test `a_shadow_is_softer_farther_from_what_casts_it` in [render/tests/shadows.rs](../render/tests/shadows.rs)).
+
+Soft shadows are an override as Shadows are (`soft_shadows` in [common.wgsl](../render/src/shaders/common.wgsl)), so with them off the shader is the one before, and its pictures are the same to the byte. Median frames at 1600 by 900 on an RTX 4060 Ti, with ambient occlusion on:
+
+| Scene | Off | On |
+|---|---|---|
+| Generated landscape, 1,600,000 bricks | 3.4 ms | 6.0 ms |
+| Sphere 40 across | 0.67 ms | 1.04 ms |
+
+The landscape costs the most because its turf of small bricks is nearly all near the edge of some shadow. Shadows are not offered on DirectX 12 yet, which is what Windows' software renderer is, so neither are soft shadows there.
+### Plastic
+
+Plastic is lit as Unreal Engine lights a material it is given no settings for, since the game is made with Unreal: a dielectric whose Specular is 0.5 and whose Roughness is 0.5 ([Unreal's page on physically based materials](https://dev.epicgames.com/documentation/en-us/unreal-engine/physically-based-materials-in-unreal-engine)). A dielectric is a material that does not conduct, such as plastic or glass. Its light has two parts. The light that enters it is scattered by its colour and comes out every way, which is what gives a red brick its red. A little of the light is reflected at its surface before it enters, and that part is not coloured. Unreal takes a Specular of 0.5 as 4% reflected seen square on, the share for a refractive index of 1.5, as most plastics have. Seen more edge on, the surface reflects more, by Schlick's curve (see [Glass](#seen-through-glass-translucent-plastic-and-hologram)).
+
+The reflected part is the sun's highlight and a soft reflection of what is round the brick. The highlight is the same `specular` that lights metal and glass (see [Metallic](#metallic)). A roughness of 0.5 spreads it into a broad, soft sheen over the part of a form that faces between the sun and the eye. A smoother surface would give a small bright spot that looks wet or varnished, and a rougher one hardly any sheen at all. What is round the brick is the `environment` that metal mirrors, blurred by the roughness, as `surroundings` in [materials.wgsl](../render/src/shaders/materials.wgsl). It is taken as grey, at the brightness of the sky and ground it shows. Reflected in its own deep blue, it turned the sunlit top of a red brick pink: its blue rose from 46 to 75 of 255 while its red stayed.
+
+The colour keeps only the light that the surface did not reflect, so a face's sheen does not wash its colour out. Seen from the sun's side, as a face the sun lights is mostly seen, the middle of a face is within six levels of 255 of the same face drawn matt, in each channel, for 64 paints across the range (the test `plastic_facing_the_sun_keeps_its_colour` in [render/tests/materials.rs](../render/tests/materials.rs)). The dark line round each face darkens the sheen with the rest, so the edges of bricks stay dark lines. Glass and Translucent Plastic are dielectrics too, and take their light from the same function, `dielectric`.
+
+On a graphics card the sheen cost nothing that could be measured: the generated landscape took 2.0 ms a frame before and after. On Windows' software renderer it made a cube filling the view take 17 ms a frame where it took 11, and the 200,000 brick landscape 62 ms where it took 55. So the software renderers draw plastic matt, as before, with the sheen left out of the compiled shader by an override, `sheen` in [common.wgsl](../render/src/shaders/common.wgsl).
 ### Seen through: Glass, Translucent Plastic and Hologram
 
 A brick of Glass or Translucent Plastic is seen through by its Transparency, the 0 to 10 of its slider; at 0 it is a solid brick. A hologram is always seen through, and its slider says how opaque it is. All three are drawn one way, the way Brickadia draws them, since the game is made with Unreal Engine and uses its usual translucency. Unreal's project setting Translucent Sort Policy is by default the distance from the camera to the middle of each object's bounds ([Rendering Settings](https://dev.epicgames.com/documentation/en-us/unreal-engine/rendering-settings-in-the-unreal-engine-project-settings)), and objects of equal priority are drawn from back to front by it ([Using Transparency](https://dev.epicgames.com/documentation/unreal-engine/using-transparency-in-unreal-engine-materials)). Every solid face is drawn first, and writes its depth. The faces seen through are drawn after them, each laid over what is already in the picture by its opacity:
@@ -107,9 +182,9 @@ The two materials also look different, as they do in the game. Both are worked o
   R(\theta) = R_0 + (1 - R_0)(1 - \cos\theta)^5
   ```
 
-  In words: a surface seen square on, where $`\theta`$ is 0, reflects $`R_0`$, which is 0.04 for glass, and seen ever more edge on it reflects ever more, all the light at a grazing angle. Seen square on, Glass is as opaque as its Transparency says; only what it reflects beyond $`R_0`$ is added, as a dim reflection of the sky.
+  In words: a surface seen square on, where $`\theta`$ is 0, reflects $`R_0`$, which is 0.04 for glass, and seen ever more edge on it reflects ever more, all the light at a grazing angle. Seen square on, Glass is as opaque as its Transparency says; only what it reflects beyond $`R_0`$ is added. What it reflects is the sky and the ground round it, in grey, as plastic reflects them (see [Plastic](#plastic)).
 
-- Translucent Plastic is milky and matt. Light is scattered inside it, so it lays a pale haze of its own colour over what is behind it, and shows no highlight. The haze is the face's only: the line round each face stays the dark line every brick has.
+- Translucent Plastic is milky. Light is scattered inside it, so it lays a pale haze of its own colour over what is behind it. It has the soft sheen of plastic, under the haze, and not the sharp highlight of glass. The haze is the face's only: the line round each face stays the dark line every brick has.
 
 Nothing seen through casts a shadow: Glass and Translucent Plastic at any Transparency above 0, and Hologram always. The shadow map holds one depth for each of its texels, so a shadow is all or nothing: a pane that lets most of the light through would cast as dark a shadow as a wall, and a hologram is light with no body.
 
@@ -159,7 +234,7 @@ What a face mirrors comes from two places:
 
 - **What is on the screen**, by screen-space reflections, as the game draws them ([render/src/ssr.rs](../render/src/ssr.rs), [render/src/shaders/ssr.wgsl](../render/src/shaders/ssr.wgsl)). The picture of everything solid is already drawn, with its depth. So each pixel of a metal face follows its mirror ray across the picture in steps, and where the ray first passes just behind what the picture shows, it has hit that. The steps follow the method of Morgan McGuire and Michael Mara, ["Efficient GPU Screen-Space Ray Tracing"](https://jcgt.org/published/0003/04/04/) (2014): evenly along the ray's line on the screen, cut where the line leaves the picture, with the distance worked out from one over the distance at each step. A ray takes at most 48 steps on a card and 16 on the processor, and stops at its first hit.
 
-- **What is off the screen**, where a ray leaves the picture or meets nothing: `environment` in materials.wgsl, worked out with no texture. It is a sky pale at the horizon and deep blue overhead, and ground below the horizon that darkens downwards. The view's own sky is one colour, and a mirror of one colour showed every face turned up alike, like a clear glass ball. The game's metal sphere shows each face a different brightness.
+- **What is off the screen**, where a ray leaves the picture or meets nothing: `environment` in [common.wgsl](../render/src/shaders/common.wgsl), worked out with no texture. It is a sky pale at the horizon and deep blue overhead, and ground below the horizon that darkens downwards. The view's own sky is one colour, and a mirror of one colour showed every face turned up alike, like a clear glass ball. The game's metal sphere shows each face a different brightness.
 
 The reflections cost a frame only when a metal brick is in view, in two passes after the picture, which draw only the metal faces. Every other face is moved behind the eye at its corners, so it reaches no pixel:
 
@@ -219,6 +294,8 @@ On WARP or lavapipe every pixel costs the processor time, so what is best there 
 - **One sample a pixel.** One cube on WARP took 50 ms a frame at 1600 by 900 with four samples, and 11 ms with one. The edges of bricks are then jagged, and the warning says so.
 
 - **The view at full size.** Drawing it half as large each way saves only about 6 ms more, too little for how much coarser it looks. View size still offers smaller sizes, for a slower processor.
+
+- **No ambient occlusion.** It makes a frame of a sphere 40 across take 69 ms where it took 13; it can be ticked in the Graphics menu all the same.
 
 - **No shadows on DirectX 12.** WARP is a DirectX 12 device, and Shadows isn't offered on DirectX 12. It was held back because the ground came out shadowed where nothing casts a shadow, the binding fault above, which is now fixed: WARP's shadows now match the card's. Offering them there waits on a check on a DirectX 12 card. On WARP they cost the ground's read of the shadow map, about 120 ms a frame at 1600 by 900.
 

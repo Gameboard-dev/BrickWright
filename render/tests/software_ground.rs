@@ -62,7 +62,8 @@ fn the_ground_without_shadows_reads_no_shadow_map_in_software() {
     // as the mean of many: Windows counts a process's time in steps of
     // about 16 ms.
     let frame = |shadows: bool| {
-        let graphics = Graphics { samples: 1, shrink: 1, shadows };
+        let graphics =
+            Graphics { samples: 1, shrink: 1, shadows, soft_shadows: false, occlusion: false };
         let mut renderer = Renderer::with(&gpu, Offscreen::FORMAT, graphics);
         let mut draw = || {
             let mut encoder = gpu.device.create_command_encoder(&Default::default());

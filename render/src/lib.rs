@@ -12,6 +12,7 @@ pub mod camera;
 mod gpu;
 pub mod graphics;
 // Reading a picture back waits for the card, which a browser forbids.
+mod occlusion;
 #[cfg(not(target_arch = "wasm32"))]
 mod offscreen;
 mod pipelines;

@@ -1,12 +1,13 @@
 //! How the picture is drawn: what the editor's Graphics menu chooses among,
 //! within what the card can do.
 //!
-//! Three things can be chosen. How many samples a pixel has, which smooths
+//! Five things can be chosen. How many samples a pixel has, which smooths
 //! the edges of bricks: more costs a graphics card little and a processor a
 //! great deal. How many times smaller each way than the picture the scene
 //! is drawn and then stretched over it: a quarter of the pixels is a
 //! quarter of the work for a processor, at the cost of a coarser picture.
-//! And whether bricks cast shadows.
+//! Whether bricks cast shadows, and whether those shadows are soft. And
+//! whether corners are darkened by ambient occlusion.
 //!
 //! What the card can do is found when it is opened ([`Allowed::of`]): the
 //! sample counts it can draw into the picture's format and the depth's,
@@ -30,6 +31,12 @@ pub struct Graphics {
     pub shrink: u32,
     /// Whether bricks cast shadows.
     pub shadows: bool,
+    /// Whether shadows are sharp near what casts them and softer farther
+    /// away (see `sunlight` in `shaders/common.wgsl`). Only with shadows.
+    pub soft_shadows: bool,
+    /// Whether the light from round the build is darkened where surfaces
+    /// meet, in corners and under overhangs (see `occlusion.rs`).
+    pub occlusion: bool,
 }
 
 /// The most times smaller each way the scene may be drawn: a sixteenth of
@@ -73,7 +80,9 @@ impl Allowed {
     /// processor one. One sample is what keeps the processor up: one cube
     /// on Windows' software renderer takes 11 ms a frame at 1600 by 900,
     /// where four took 50. Drawing the scene half as large each way would
-    /// save another 6 ms, too little for how much coarser it looks.
+    /// save another 6 ms, too little for how much coarser it looks. Soft
+    /// shadows and ambient occlusion on a graphics card, and not on the
+    /// processor, where each costs every pixel time.
     pub fn best(&self) -> Graphics {
         let most = match (self.software, self.discrete) {
             (true, _) => 1,
@@ -81,18 +90,27 @@ impl Allowed {
             (false, false) => 4,
         };
         let samples = self.samples.iter().copied().filter(|n| *n <= most).max().unwrap_or(1);
-        Graphics { samples, shrink: 1, shadows: self.shadows }
+        let card = !self.software;
+        Graphics {
+            samples,
+            shrink: 1,
+            shadows: self.shadows,
+            soft_shadows: self.shadows && card,
+            occlusion: card,
+        }
     }
 
     /// `asked`, held to what the card can do: the most samples it offers
-    /// up to those asked for, the shrink within its range, and shadows only
-    /// where they come out right.
+    /// up to those asked for, the shrink within its range, shadows only
+    /// where they come out right, and soft shadows only with shadows.
     pub fn hold(&self, asked: Graphics) -> Graphics {
         let samples = self.samples.iter().copied().filter(|n| *n <= asked.samples).max();
         Graphics {
             samples: samples.unwrap_or(1),
             shrink: asked.shrink.clamp(1, MOST_SHRINK),
             shadows: asked.shadows && self.shadows,
+            soft_shadows: asked.soft_shadows && asked.shadows && self.shadows,
+            occlusion: asked.occlusion,
         }
     }
 }
@@ -101,24 +119,33 @@ impl Allowed {
 mod tests {
     use super::*;
 
+    fn graphics(samples: u32, shrink: u32, shadows: bool) -> Graphics {
+        Graphics { samples, shrink, shadows, soft_shadows: shadows, occlusion: true }
+    }
+
     #[test]
     fn what_is_asked_is_held_to_what_the_card_can_do() {
         let card =
             Allowed { samples: vec![1, 2, 4], shadows: true, software: false, discrete: false };
         let best = card.best();
-        assert_eq!(best, Graphics { samples: 4, shrink: 1, shadows: true });
+        assert_eq!(best, graphics(4, 1, true));
         // A card of its own takes the most it offers, up to eight.
         let own = Allowed { samples: vec![1, 2, 4, 8], discrete: true, ..card.clone() };
         assert_eq!(own.best().samples, 8);
         let built_in = Allowed { discrete: false, ..own.clone() };
         assert_eq!(built_in.best().samples, 4);
-        let asked = Graphics { samples: 8, shrink: 9, shadows: true };
-        assert_eq!(card.hold(asked), Graphics { samples: 4, shrink: MOST_SHRINK, shadows: true });
-        let asked = Graphics { samples: 3, shrink: 0, shadows: false };
-        assert_eq!(card.hold(asked), Graphics { samples: 2, shrink: 1, shadows: false });
-        // Windows' software renderer: no samples to spare, shadows not right.
+        assert_eq!(card.hold(graphics(8, 9, true)), graphics(4, MOST_SHRINK, true));
+        assert_eq!(card.hold(graphics(3, 0, false)), graphics(2, 1, false));
+        // Soft shadows are shadows made soft: with none, there are none.
+        let asked = Graphics { shadows: false, ..graphics(4, 1, true) };
+        assert!(!card.hold(asked).soft_shadows);
+        // Windows' software renderer: no samples to spare, shadows not
+        // right, and neither soft shadows nor occlusion unless asked for.
         let warp = Allowed { samples: vec![1, 4], shadows: false, software: true, discrete: false };
-        assert_eq!(warp.best(), Graphics { samples: 1, shrink: 1, shadows: false });
-        assert!(!warp.hold(Graphics { samples: 4, shrink: 1, shadows: true }).shadows);
+        let plain = Graphics { occlusion: false, ..graphics(1, 1, false) };
+        assert_eq!(warp.best(), plain);
+        assert!(!warp.hold(graphics(4, 1, true)).shadows);
+        assert!(!warp.hold(graphics(4, 1, true)).soft_shadows);
+        assert!(warp.hold(graphics(4, 1, true)).occlusion, "asked for, it is drawn");
     }
 }
