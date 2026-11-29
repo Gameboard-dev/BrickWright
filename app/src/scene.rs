@@ -3,6 +3,9 @@
 //! backdrop for measuring and testing, shown and exported with the
 //! document but not part of it.
 
+// Read by the scenes for development and by `load`, which the web page
+// has neither of.
+#[cfg(any(feature = "dev", not(target_arch = "wasm32")))]
 use brickwright_core::Brick;
 
 /// A rolling landscape of about `bricks` bricks: for every microbrick of
