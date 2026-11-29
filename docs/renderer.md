@@ -20,7 +20,7 @@ It works on rectangles, not cells. A brick's side is a rectangle in the plane it
 
 To find a side's neighbours quickly, each plane's rectangles are kept in square buckets, so a side looks only in the buckets it touches. The six directions share no data, so they run on six threads. On a landscape of 1.58 million bricks this takes about 0.1 seconds.
 
-A side of glass is worked out further, so that a form of glass is drawn as one shell (see [Glass and translucent plastic](#glass-and-translucent-plastic)). What touches it may cover only part of it, and may be triangles: the triangular side of a ramp or a tetrahedron is half of its box's side, cut along a diagonal. The part of the glass side that nothing touches is then found by cutting the side's rectangle along every edge of what touches it, until each piece is wholly covered, wholly open, or cut in half along its own diagonal. For example, a square side with a ramp's triangle against half of it keeps the other half, a triangle. Each part that is left is drawn as a face of a box one microbrick deep, so the card is given it in the same 16-byte record as any face, and the shader draws it as any face. A scene with no glass skips all of this, and takes as long as before. The generated landscape (`--scene synthetic`) is the hardest case, 1.6 million bricks in columns one microbrick wide: its sides take about 0.7 seconds to find, and with its turf made glass, finding the parts adds about 0.3.
+A side seen through, of Glass, Translucent Plastic or Hologram (here all called glass), is worked out further, so that a form of glass is drawn as one shell (see [Seen through](#seen-through-glass-translucent-plastic-and-hologram)). What touches it may cover only part of it, and may be triangles: the triangular side of a ramp or a tetrahedron is half of its box's side, cut along a diagonal. The part of the glass side that nothing touches is then found by cutting the side's rectangle along every edge of what touches it, until each piece is wholly covered, wholly open, or cut in half along its own diagonal. For example, a square side with a ramp's triangle against half of it keeps the other half, a triangle. Each part that is left is drawn as a face of a box one microbrick deep, so the card is given it in the same 16-byte record as any face, and the shader draws it as any face. A scene with no glass skips all of this, and takes as long as before. The generated landscape (`--scene synthetic`) is the hardest case, 1.6 million bricks in columns one microbrick wide: its sides take about 0.7 seconds to find, and with its turf made glass, finding the parts adds about 0.3.
 
 ## The graphics card is given faces, grouped by tile and direction
 
@@ -45,7 +45,7 @@ The records are grouped twice, and each grouping lets a frame skip work:
 
 - **By direction within a tile.** The faces that look towards low x are stored together, then those towards high x, and so on, with the sloped faces last. A camera above a landscape can see no undersides, so those groups are skipped whole.
 
-A tile's faces of glass and translucent plastic come after its solid ones, in groups of their own by the same directions, because they are drawn after every solid face (see [Glass and translucent plastic](#glass-and-translucent-plastic)).
+A tile's faces seen through, of Glass, Translucent Plastic and Hologram, come after its solid ones, in groups of their own by the same directions, because they are drawn after every solid face (see [Seen through](#seen-through-glass-translucent-plastic-and-hologram)).
 
 Tiles stay on the card until their bricks change, so a frame of a still scene sends nothing.
 
@@ -133,7 +133,7 @@ A scene with nothing seen through costs what it did. Glass costs for every pixel
 | The same, Glass (`--scene glass:sphere`) | 0.45 ms | 127 to 128 ms |
 | Three panes before three cubes (`--scene glass:panes`) | 0.44 to 0.46 ms | 10 to 12 ms |
 
-Drawing a form of glass as one shell made the glass sphere faster on the card: 0.75 ms a frame when every side between its bricks was drawn, 0.45 ms now. On WARP it made no difference, 128 to 132 ms then and 127 to 128 now. There the time follows the picture's size, not the number of faces: at 800 by 450 the sphere takes 33 ms with either. A glass face that only returns one colour costs as much, so the time is not in the shader either; what WARP spends it on is not yet known. The landscape's turf is glass of 64 shades of green, and neighbours rarely share one, so it keeps nearly all its faces (2,990,604 of 3,005,163) and its frames are as before.
+Drawing a form of glass as one shell made the glass sphere faster on the card: 0.75 ms a frame when every side between its bricks was drawn, 0.45 ms now. On WARP it made no difference, 128 to 132 ms then and 127 to 128 now. There the time follows the picture's size, not the number of faces: at 800 by 450 the sphere takes 33 ms with either. A glass face that only returns one colour costs as much, so the time is not in the shader either. Nor is it in drawing the faces seen through: with them left out of the frame, the glass sphere still takes 127 ms on WARP and the three panes 15 ms. A scene of no bricks at all, only the ground, takes 127 ms too, and the same with one small plastic brick 7 ms. What WARP spends that time on is not yet known. A hologram is drawn as glass is, so a hologram sphere also takes 126 ms there; drawn apart and unsorted, as it was at first, it took 15 ms. The landscape's turf is glass of 64 shades of green, and neighbours rarely share one, so it keeps nearly all its faces (2,990,604 of 3,005,163) and its frames are as before.
 
 ### Glow
 
@@ -174,6 +174,16 @@ The bands are worked out in the shader from the height of each point in the worl
 A hologram is drawn as glass is (see [Seen through](#seen-through-glass-translucent-plastic-and-hologram)): after everything solid, sorted from far to near with the glass, as one shell, writing no depth and casting no shadow. Only its colour and opacity are its own, from `hologram` in materials.wgsl.
 
 The bands move, so a frame is drawn now and then while a hologram is in view: 30 times a second on a graphics card, smooth enough for bands that drift a few microbricks a second and half the work of a 60 Hz screen, and 15 times a second on the processor. With no hologram in view the editor draws a frame only when something changes, as before. Each set of stripes passes a point a whole number of times a minute, so the time can start again from 0 each minute with no jump (`MOVES_EVERY` in [render/src/renderer.rs](../render/src/renderer.rs)). A picture drawn with no window is drawn at time 0, so that it is the same each time; `--time` in the development version draws it at another.
+
+What each material costs a frame, the median at 1600 by 900 in hidden mode, for the sphere form (`--scene sphere --material <number>:<intensity>`), and for one block of each material on a floor of metal behind a pane of glass (`--scene glass:materials`):
+
+| Scene | RTX 4060 Ti | WARP |
+|---|---|---|
+| Sphere, Plastic | 0.43 to 0.47 ms | 9 to 10 ms |
+| Sphere, Glow at 5 | 0.40 ms | 9.4 ms |
+| Sphere, Metallic at 0 | 0.68 ms | 19 ms |
+| Sphere, Hologram at 5 | 0.43 ms | 126 ms |
+| One block of each material | 0.68 ms | 14 ms |
 
 ## Opening the graphics card
 

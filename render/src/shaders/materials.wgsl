@@ -169,11 +169,13 @@ fn let_through(in: Lit, clearer: f32) -> f32 {
 // surface.
 const GLASS_F0 = 0.04;
 // Smooth enough for a small sharp highlight, as the game's glass sphere
-// shows, and as wide as the Blinn-Phong highlight of exponent 120 it
-// replaced: GGX with roughness r matches exponent 2 / r⁴ - 2 (Walter et
-// al., "Microfacet Models for Refraction through Rough Surfaces", EGSR
-// 2007, https://doi.org/10.2312/EGWR/EGSR07/195-206), and 0.4 gives 76,
-// whose longer tail spreads as far.
+// shows. Glass's highlight was first Blinn-Phong's of exponent 120; GGX of
+// roughness r is about as wide as Blinn-Phong of exponent 2 / r⁴ - 2
+// (Walter et al., "Microfacet Models for Refraction through Rough
+// Surfaces", EGSR 2007, https://doi.org/10.2312/EGWR/EGSR07/195-206), so
+// 0.4 is about exponent 76, whose longer tail made its white middle about
+// as large as before: as many white pixels within a factor of two from
+// four views of the white glass sphere.
 const GLASS_ROUGHNESS = 0.4;
 // How strong the highlight is: white over its middle, where the sun's
 // light it reflects, as `specular` gives it, is above 1 / GLASS_HIGHLIGHT,

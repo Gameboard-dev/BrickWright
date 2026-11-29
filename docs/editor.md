@@ -218,7 +218,7 @@ The choices are kept in `graphics.json`, beside `controls.json`.
 
 The colour button sets the colour of every brick of the form. **Pick**, beside it, takes the colour of the next form you click and gives it to the selected one.
 
-**Material** is what the bricks are made of in the game: Plastic, the usual one, Glass, Translucent Plastic, Glow, Metallic or Hologram. The list is the game's own, taken from the `brdb` crate. Every material but Plastic has a slider from 0 to 10, as in the game, named for what it does: Transparency for Glass and Translucent Plastic, Glow for Glow, Reflectivity for Metallic (0 is like a mirror and 10 doesn't reflect at all), and Opaqueness for Hologram. A form starts at 5, the game's usual. The view shows Glass and Translucent Plastic seen through by their Transparency (see [renderer.md](renderer.md#glass-and-translucent-plastic)), and draws Glow, Metallic and Hologram as plastic for now; each is written to the game as itself.
+**Material** is what the bricks are made of in the game: Plastic, the usual one, Glass, Translucent Plastic, Glow, Metallic or Hologram. The list is the game's own, taken from the `brdb` crate. Every material but Plastic has a slider from 0 to 10, as in the game, named for what it does: Transparency for Glass and Translucent Plastic, Glow for Glow, Reflectivity for Metallic (0 is like a mirror and 10 doesn't reflect at all), and Opaqueness for Hologram. A form starts at 5, the game's usual. The view draws each material as the game does (see [renderer.md](renderer.md#materials)): Glass and Translucent Plastic seen through by their Transparency, Glow unlit, Metallic mirroring what is round it, and Hologram seen through with moving bands. Each is written to the game as itself.
 
 ## Saves
 

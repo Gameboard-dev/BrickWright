@@ -1,4 +1,4 @@
-//! What the renderer makes once and keeps: the two pipelines, the layouts
+//! What the renderer makes once and keeps: the pipelines, the layouts
 //! of what they are given, and the shadow map.
 
 use crate::Gpu;
