@@ -3,10 +3,13 @@
 //!
 //! A frame is drawn only in answer to an event: input, a resize, or the
 //! panel asking for another (a drag still going, or an animation of its
-//! own). A window nobody touches draws nothing.
+//! own), or something in view that moves, as a hologram's bands do (see
+//! [`crate::pace`]). A window nobody touches, with nothing moving in it,
+//! draws nothing.
 
 use crate::args::Options;
 use crate::editor::Editor;
+use crate::pace::{Pace, Way};
 use crate::shell::Shell;
 use crate::text;
 use brickwright_render::{wgpu, Gpu, Renderer};
@@ -81,9 +84,11 @@ pub struct Live {
     input: egui_winit::State,
     options: Options,
     last_frame: Instant,
-    /// When the window opened: what moves, as a hologram's stripes, moves
-    /// with the time since.
-    opened: Instant,
+    /// The pace of frames while something in view moves, as a hologram's
+    /// bands do, and the time they show it at.
+    pace: Pace,
+    /// How long the screen the window is on takes to refresh, in seconds.
+    refresh: f64,
     frames: u32,
     /// Where MCP calls arrive, if the server was asked for.
     #[cfg(not(target_arch = "wasm32"))]
@@ -141,6 +146,7 @@ impl Live {
             None,
         );
         crate::log("info", &text::words!("run", "card", card = gpu.name));
+        let refresh = refresh(&window);
         // What was given up to draw at all is said, and stays said.
         for words in crate::shell::given_up(&gpu, &renderer) {
             crate::log("warn", &words);
@@ -157,7 +163,8 @@ impl Live {
             input,
             options,
             last_frame: Instant::now(),
-            opened: Instant::now(),
+            pace: Pace::new(Instant::now()),
+            refresh,
             frames: 0,
             #[cfg(not(target_arch = "wasm32"))]
             calls: None,
@@ -202,8 +209,19 @@ impl Live {
         let now = Instant::now();
         let seconds = (now - self.last_frame).as_secs_f32();
         self.last_frame = now;
-        // The renderer takes it round the minute what moves repeats in.
-        self.renderer.time = (now - self.opened).as_secs_f32();
+        // A frame at every refresh where the card waits for the screen;
+        // otherwise on a timer, at the screen's rate on a card, and slower
+        // on the processor (see `SOFTWARE_RATE`).
+        let vsync = self.shell.graphics.vsync && self.options.vsync();
+        (self.pace.way, self.pace.period) = match (self.gpu.software(), vsync) {
+            (false, true) => (Way::Screen, self.refresh),
+            (false, false) => (Way::Timer, self.refresh),
+            (true, _) => {
+                let refreshes = (SOFTWARE_RATE * self.refresh).recip().round().max(1.0);
+                (Way::Timer, self.refresh * refreshes)
+            }
+        };
+        self.renderer.time = self.pace.time_at(now);
         let spinning = self.options.spin() || self.options.smoke();
         if spinning {
             self.shell.turn(0.3 * seconds.min(0.1));
@@ -245,7 +263,7 @@ impl Live {
         self.input.handle_platform_output(&self.window, asked.platform);
         // Waiting for the screen, as the Graphics menu says, unless the
         // program was told not to.
-        let mode = match self.shell.graphics.vsync && self.options.vsync() {
+        let mode = match vsync {
             true => wgpu::PresentMode::AutoVsync,
             false => wgpu::PresentMode::AutoNoVsync,
         };
@@ -258,11 +276,33 @@ impl Live {
         self.gpu.queue.present(texture);
         self.frames += 1;
         if spinning {
-            Some(Duration::ZERO)
-        } else {
-            asked.next
+            return Some(Duration::ZERO);
+        }
+        // Something in view moves: the next frame is due at the pace's
+        // next step, or sooner if the panel wants one sooner.
+        match asked.drawn.moving() {
+            true => {
+                let step = self.pace.wait(Instant::now());
+                Some(asked.next.map_or(step, |next| next.min(step)))
+            }
+            false => asked.next,
         }
     }
+}
+
+/// About how many frames a second are drawn on the processor while
+/// something moves: a whole number of the screen's refreshes apart, so that
+/// each frame is shown for as long as the one before. A frame of a hologram
+/// sphere with the panel at 1600 by 900 took WARP 16 ms, and drawing 15 a
+/// second kept 2.4 of the processor's threads busy, 15% of a 16-thread
+/// processor. Every refresh of a 60 Hz screen would take four times that.
+const SOFTWARE_RATE: f64 = 15.0;
+
+/// How long the screen the window is on takes to refresh, in seconds: 60
+/// times a second where the system doesn't say, as in a browser.
+fn refresh(window: &Window) -> f64 {
+    let millihertz = window.current_monitor().and_then(|screen| screen.refresh_rate_millihertz());
+    1000.0 / millihertz.filter(|&mhz| mhz >= 1000).unwrap_or(60_000) as f64
 }
 
 struct App {
@@ -433,6 +473,8 @@ impl ApplicationHandler<Wake> for App {
             WindowEvent::CloseRequested => return event_loop.exit(),
             WindowEvent::RedrawRequested => return self.draw(event_loop),
             WindowEvent::Resized(size) => live.resize(*size),
+            // Taken to another screen, which may refresh at another rate.
+            WindowEvent::Moved(_) => live.refresh = refresh(&live.window),
             // A prefab or a world dropped on the window is opened.
             #[cfg(not(target_arch = "wasm32"))]
             WindowEvent::DroppedFile(file) if crate::export::open::takes(file) => {

@@ -416,24 +416,11 @@ impl Shell {
         let due = output.viewport_output.values().map(|viewport| viewport.repaint_delay).min();
         // egui says "never" as the longest time there is.
         let due = due.filter(|delay| *delay < Duration::from_secs(3600));
+        // Something in view that moves, as a hologram's bands do, wants
+        // frames too: the window paces those (see `crate::pace`).
         let next = if now { Some(Duration::ZERO) } else { due };
-        // Something that moves, as a hologram's stripes do, is drawn again
-        // after a while, at a capped rate, and only while it is in view.
-        let next = match drawn.moving() {
-            true => Some(next.map_or(moving_frame(gpu), |next| next.min(moving_frame(gpu)))),
-            false => next,
-        };
         Asked { drawn, platform: output.platform_output, next }
     }
-}
-
-/// How long after a frame the next is drawn while something moves: 30
-/// frames a second on a graphics card, smooth enough for stripes that drift
-/// a few microbricks a second and half the work of a 60 Hz screen, and 15 on
-/// the processor, where a frame of a large build takes tens of
-/// milliseconds of it.
-fn moving_frame(gpu: &Gpu) -> Duration {
-    Duration::from_secs_f32(if gpu.software() { 1.0 / 15.0 } else { 1.0 / 30.0 })
 }
 
 /// What the program gave up to draw at all, in words for the notices and

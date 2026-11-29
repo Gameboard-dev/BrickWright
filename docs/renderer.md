@@ -177,7 +177,20 @@ The bands are worked out in the shader from the height of each point in the worl
 
 A hologram is drawn as glass is (see [Seen through](#seen-through-glass-translucent-plastic-and-hologram)): after everything solid, sorted from far to near with the glass, as one shell, writing no depth and casting no shadow. Only its colour and opacity are its own, from `hologram` in materials.wgsl.
 
-The bands move, so a frame is drawn now and then while a hologram is in view: 30 times a second on a graphics card, smooth enough for bands that drift a few microbricks a second and half the work of a 60 Hz screen, and 15 times a second on the processor. With no hologram in view the editor draws a frame only when something changes, as before. Each set of stripes passes a point a whole number of times a minute, so the time can start again from 0 each minute with no jump (`MOVES_EVERY` in [render/src/renderer.rs](../render/src/renderer.rs)). A picture drawn with no window is drawn at time 0, so that it is the same each time; `--time` in the development version draws it at another.
+The bands move, so frames are drawn while a hologram is in view. With no hologram in view the editor draws a frame only when something changes, as before. [app/src/pace.rs](../app/src/pace.rs) sets the pace of those frames and the time each one shows.
+
+Motion looks smooth when each frame moves the bands by exactly as long as the frame before it stayed on the screen. A screen shows a new frame only when it refreshes, so a frame stays up for a whole number of refreshes. On a graphics card that waits for the screen (the Graphics menu's Wait for the screen), a frame is drawn at every refresh. The next frame is asked for as soon as one is done, and the card holds it back until the screen has shown the one before, so the screen sets the pace. The time then moves on by the number of refreshes since the frame before, at least one. For example, on a 60 Hz screen each frame moves the bands on by 1/60 of a second, and a frame that comes one refresh late moves them on by 2/60.
+
+Where the card doesn't wait for the screen, frames are drawn on a timer that ticks at the screen's rate, and each frame shows the time of the tick nearest it. On the processor the timer ticks about 15 times a second, a whole number of refreshes apart: a frame of a hologram with the panel took Windows' software renderer 16 ms at 1600 by 900, and 15 frames a second kept 15% of a 16-thread processor busy.
+
+The time is kept to well under a millisecond however long the window stays open, and starts again from 0 each minute with no jump: each set of stripes passes a point a whole number of times a minute (`MOVES_EVERY` in [render/src/renderer.rs](../render/src/renderer.rs)). A picture drawn with no window is drawn at time 0, so that it is the same each time; `--time` in the development version draws it at another.
+
+The editor used to draw 30 frames a second on a card, on a timer counted from the end of the frame before, with each frame's time read from the clock. Those frames came a little slower than every second refresh of a 60 Hz screen, so most stayed up for two refreshes and some for three, while the bands moved by the same amount each time: that was the stutter. It was measured by drawing the real frame, scene and panel, with no window, against a modelled 60 Hz screen; the table gives the steadiest of three runs. The test `what_moves_moves_by_the_time_each_frame_is_shown` in [pace.rs](../app/src/pace.rs) checks the new way.
+
+| Frames on a card, 60 Hz | Frames a second | Spread of the time each frame stays up | Largest gap between the bands' step and the time shown |
+|---|---|---|---|
+| Before: a timer at 30 a second | 29 | 5.7 ms | 33 ms |
+| Now: every refresh | 60 | 0 ms | 0.001 ms |
 
 What each material costs a frame, the median at 1600 by 900 in hidden mode, for the sphere form (`--scene sphere --material <number>:<intensity>`), and for one block of each material on a floor of metal behind a pane of glass (`--scene glass:materials`):
 

@@ -20,6 +20,7 @@ pub mod hidden;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod mcp;
 pub mod notices;
+pub mod pace;
 pub mod panel;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod places;
