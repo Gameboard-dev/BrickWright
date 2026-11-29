@@ -22,7 +22,7 @@ The game has an optional exact mode, "Multi Layer Alpha Blending", which its own
 
 ## Code signing on Windows and macOS
 
-The release packages are built only by GitHub, from the published code, and each comes with a signed attestation that anyone can check (see [CONTRIBUTING.md](../CONTRIBUTING.md)). They are not signed with a Windows or Apple code-signing certificate. That signature is what Windows SmartScreen and macOS Gatekeeper look for, and getting one costs money every month or year.
+The release packages are built only by GitHub, from the published code, and each comes with a signed attestation that anyone can check (see [CONTRIBUTING.md](../CONTRIBUTING.md)). They are not signed with a Windows or Apple code-signing certificate. That signature is what Windows SmartScreen and macOS Gatekeeper look for. Getting one costs money every month or year, except through the Microsoft Store, which costs work instead (see below).
 
 For a free, open-source program made by one person, that cost buys little. The program still runs once the user allows it:
 
@@ -32,9 +32,19 @@ For a free, open-source program made by one person, that cost buys little. The p
 
 If the program ever needs signing, these are the official routes:
 
-- **Windows:** [Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/overview), formerly Trusted Signing, is Microsoft's own signing service, which Microsoft recommends for programs given out other than through its Store. Its price starts at $9.99 a month. Even signed, a program earns SmartScreen's trust only as people download it ([Microsoft's page on SmartScreen reputation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)).
+- **Windows, free, through the Microsoft Store:** registering as a developer is free, after an identity check ([Microsoft's page](https://learn.microsoft.com/en-us/windows/apps/publish/partner-center/open-a-developer-account)). A program sent to the Store as an MSIX package is signed by Microsoft, and Microsoft says users "will never see a SmartScreen warning" for it ([SmartScreen reputation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)). A plain `.exe` sent to the Store must already be signed with one's own certificate, so only MSIX avoids the cost. It was not taken for three reasons:
 
-- **macOS:** a [Developer ID](https://developer.apple.com/developer-id/) certificate to sign with, and [notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution), in which Apple checks the signed app. Both come with the [Apple Developer Program](https://developer.apple.com/programs/), at $99 a year.
+  - **Packaging.** Every release would need an MSIX package as well, and a Store review before it reaches users.
+
+  - **Two downloads.** The Store's copy is re-signed by Microsoft, so it is not the file the release workflow built and attested.
+
+  - **Saving for the game.** A packaged program's new files in AppData "are written to a private per-user, per-app location" ([how packaged programs run](https://learn.microsoft.com/en-us/windows/msix/desktop/desktop-to-uwp-behind-the-scenes)), which other programs don't see. Brickwright writes worlds into the game's folder and the copied prefab into its own, both under AppData, so the game might not find either. Whether a package may turn that off, and whether the Store would allow it, has not been checked.
+
+  The route for publishing a Windows program in the Store starts at [Publish Windows apps to Microsoft Store](https://learn.microsoft.com/en-us/windows/apps/publish/).
+
+- **Windows, paid:** [Artifact Signing](https://learn.microsoft.com/en-us/azure/artifact-signing/overview), formerly Trusted Signing, is Microsoft's own signing service, which Microsoft recommends for programs given out other than through its Store. Its price starts at $9.99 a month. Even signed, a program earns SmartScreen's trust only as people download it ([Microsoft's page on SmartScreen reputation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation)).
+
+- **macOS, paid:** a [Developer ID](https://developer.apple.com/developer-id/) certificate to sign with, and [notarization](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution), in which Apple checks the signed app. Both come with the [Apple Developer Program](https://developer.apple.com/programs/), at $99 a year.
 
 - **Free, for open-source projects, on Windows:** the [SignPath Foundation](https://signpath.org/) signs open-source software free of charge, for projects it accepts. It suits a project that already has releases and users.
 
