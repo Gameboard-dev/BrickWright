@@ -9,6 +9,7 @@
 #![forbid(unsafe_code)]
 
 pub mod camera;
+mod faults;
 mod gpu;
 pub mod graphics;
 // Reading a picture back waits for the card, which a browser forbids.
@@ -22,6 +23,7 @@ mod ssr;
 pub mod tiles;
 
 pub use camera::{Camera, Sun};
+pub use faults::{Fault, Faults};
 pub use glam;
 pub use gpu::{Fallback, Gpu, GpuError, ReadError};
 pub use graphics::{Allowed, Graphics};

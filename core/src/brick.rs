@@ -120,12 +120,22 @@ impl Brick {
             material: b[19],
             colour: [b[20], b[21], b[22], b[23]],
         };
-        let sound = crate::shape::shape(brick.shape).is_some()
-            && brick.ext.iter().all(|&e| e > 0)
-            // far inside i32, so no later sum of a corner and a size overflows
-            && brick.min.iter().all(|&m| m.abs() < 1 << 28);
+        let sound =
+            crate::shape::shape(brick.shape).is_some() && brick.ext.iter().all(|&e| e > 0) && within_reach(brick.min);
         sound.then_some(brick)
     }
+}
+
+/// How far from the origin the low corner of a brick read from outside
+/// the program may lie, along each axis, in microbricks. It is far inside
+/// `i32`, so that no later sum of a corner and sizes overflows: a brick's
+/// size is at most `u16::MAX`, and export doubles a corner and adds a size.
+pub const FARTHEST: i32 = 1 << 28;
+
+/// Whether a corner lies within [`FARTHEST`] of the origin along every
+/// axis. `unsigned_abs` because `i32::MIN.abs()` overflows.
+pub fn within_reach(corner: [i32; 3]) -> bool {
+    corner.iter().all(|&m| m.unsigned_abs() < FARTHEST.unsigned_abs())
 }
 
 /// How many materials the game has. A brick's material is its place in
@@ -278,6 +288,8 @@ mod tests {
             Brick { shape: 0x03, ..good },           // a flat mask is no shape
             Brick { ext: [1, 0, 1], ..good },        // an empty box
             Brick { min: [i32::MAX, 0, 0], ..good }, // would overflow min + ext
+            Brick { min: [0, i32::MIN, 0], ..good }, // whose abs() overflows
+            Brick { min: [0, 0, FARTHEST], ..good }, // just out of reach
         ];
         for brick in bad {
             assert_eq!(Brick::from_bytes(&brick.to_bytes()), None, "{brick:?}");

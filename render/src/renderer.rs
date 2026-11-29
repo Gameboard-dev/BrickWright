@@ -15,6 +15,7 @@
 //! solid ones from back to front (see [`Renderer::draw_seen_through`]).
 
 use crate::camera::out_of_view;
+use crate::gpu::filled;
 use crate::pipelines::{at, Pipelines, DEPTH, TILE_BYTES};
 use crate::tiles::{tiles, ALL_GROUPS, GROUPS};
 use crate::{Allowed, Graphics};
@@ -23,7 +24,6 @@ use brickwright_core::faces::Seen;
 use brickwright_core::{brick, Brick};
 use glam::{Mat4, Vec3};
 use std::collections::BTreeMap;
-use wgpu::util::DeviceExt;
 
 /// The sky, in linear light.
 const SKY: wgpu::Color = wgpu::Color { r: 0.42, g: 0.60, b: 0.85, a: 1.0 };
@@ -286,18 +286,29 @@ impl Renderer {
     /// what can be seen of them (`brickwright_core::faces::seen`), and `model`
     /// places the set's grid in the world. Returns how many faces the card
     /// was given.
+    ///
+    /// Bricks the card has no memory for are not given at all: the set is
+    /// taken away, [`crate::Fault::OutOfMemory`] is kept in the card's
+    /// faults, and 0 is returned. A set whose buffers failed would make
+    /// every later frame fail with it, the panel's included; without it,
+    /// the rest goes on being drawn.
     pub fn set_bricks(&mut self, gpu: &Gpu, id: u32, bricks: &[Brick], seen: &Seen, model: Mat4) -> usize {
+        // A browser answers an error scope only later, so there the error
+        // is left to the device's handler, which keeps it all the same.
+        #[cfg(not(target_arch = "wasm32"))]
+        let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::OutOfMemory);
         let tiles: Vec<Tile> = tiles(bricks, seen)
             .into_iter()
             .map(|tile| {
                 let point = |v: [i32; 3]| Vec3::from(v.map(|v| v as f32));
                 let through = tile.starts[ALL_GROUPS] > tile.starts[GROUPS];
                 Tile {
-                    faces: gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                        label: Some("tile faces"),
-                        contents: bytemuck::cast_slice(&tile.faces),
-                        usage: wgpu::BufferUsages::VERTEX,
-                    }),
+                    faces: filled(
+                        &gpu.device,
+                        "tile faces",
+                        bytemuck::cast_slice(&tile.faces),
+                        wgpu::BufferUsages::VERTEX,
+                    ),
                     starts: tile.starts,
                     materials: tile.materials,
                     origin: point(tile.origin),
@@ -307,6 +318,12 @@ impl Renderer {
                 }
             })
             .collect();
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(error) = crate::faults::at_once(scope.pop()).flatten() {
+            gpu.faults.error(error);
+            self.remove(id);
+            return 0;
+        }
         let faces = tiles.iter().map(|tile| tile.starts[ALL_GROUPS] as usize).sum();
         // A set given bricks again glows, and is cut, as it was.
         let kept = |set: &Set| (set.glow, set.layer, set.slice);
@@ -839,11 +856,7 @@ impl Renderer {
             if !marks.is_empty() {
                 // A few dozen marks at most, so a buffer made for the frame
                 // costs less than keeping one and tracking its size.
-                let buffer = gpu.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some("marks"),
-                    contents: bytemuck::cast_slice(&marks),
-                    usage: wgpu::BufferUsages::VERTEX,
-                });
+                let buffer = filled(&gpu.device, "marks", bytemuck::cast_slice(&marks), wgpu::BufferUsages::VERTEX);
                 pass.set_bind_group(0, &self.fixed.globals_group, &[]);
                 pass.set_vertex_buffer(0, buffer.slice(..));
                 pass.set_pipeline(&self.fixed.marks);

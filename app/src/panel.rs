@@ -240,13 +240,18 @@ impl Panel {
             let corner = view.left_bottom() + egui::vec2(14.0, -14.0);
             ui::hint(ctx, egui::Align2::LEFT_BOTTOM, corner, words);
         }
-        // A task under way shows its bar; one that is done leaves its result.
+        // A task under way shows its bar; one that is done leaves its result,
+        // and one that failed says why.
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(task) = &self.task {
             match task.finished() {
-                Some(worked) => {
+                Some(Ok(worked)) => {
                     self.task = None;
                     self.finish(editor, worked);
+                },
+                Some(Err(why)) => {
+                    self.task = None;
+                    self.notices.refused(why);
                 },
                 None => task.show(ctx, view),
             }
@@ -1008,5 +1013,28 @@ mod tests {
         rig.panel.whole = true;
         rig.click(1, false);
         assert_eq!(rig.chosen(), [0, 1, 2]);
+    }
+
+    /// Work that panics, as opening a hostile file can, leaves the panel
+    /// free: the failure is said, and the next Open or Save as World is
+    /// taken. Before, the panel kept the task for good and refused every
+    /// later one.
+    #[test]
+    fn a_task_that_panics_leaves_the_panel_free() {
+        let mut rig = Rig::new();
+        rig.panel.start("failing".into(), |_| panic!("capacity overflow"));
+        let (controls, began) = (Controls::default(), std::time::Instant::now());
+        while rig.panel.task.is_some() {
+            assert!(began.elapsed().as_secs() < 10, "the task never ended");
+            let Rig { context, panel, editor, .. } = &mut rig;
+            let mut output = context
+                .run_ui(egui::RawInput::default(), |ui| panel.commands(ui.ctx(), ui.max_rect(), editor, &controls));
+            // No card here: the panel's textures are not made.
+            output.textures_delta.clear();
+        }
+        let said = crate::text::words!("panel", "task_failed", why = "capacity overflow");
+        assert!(rig.panel.notices.words().contains(&said.as_str()), "{:?}", rig.panel.notices.words());
+        rig.panel.start("next".into(), |_| Worked::Said("done".into()));
+        assert!(rig.panel.task.is_some(), "the next task is taken");
     }
 }

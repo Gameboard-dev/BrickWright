@@ -92,6 +92,9 @@ pub struct Live {
     /// How the window is seen, for resting in the background.
     rest: Rest,
     frames: u32,
+    /// Set when the card was lost: nothing more is drawn with it, and on
+    /// the desktop it is opened again (see `App::reopen`).
+    lost: bool,
     /// Where MCP calls arrive, if the server was asked for.
     #[cfg(not(target_arch = "wasm32"))]
     calls: Option<std::sync::mpsc::Receiver<crate::mcp::Call>>,
@@ -161,6 +164,7 @@ impl Live {
             due: None,
             rest: Rest::new(Instant::now()),
             frames: 0,
+            lost: false,
             #[cfg(not(target_arch = "wasm32"))]
             calls: None,
         })
@@ -208,6 +212,16 @@ impl Live {
     /// Draws one frame to the window. Returns when the next should follow
     /// if nothing happens first (see [`crate::shell::Asked::next`]).
     fn frame(&mut self) -> Option<Duration> {
+        // What went wrong on the card since the last frame is said. A card
+        // that was lost draws nothing more.
+        if self.lost {
+            return None;
+        }
+        if let Err(why) = crate::shell::faults(&self.gpu, &mut self.shell.panel.notices) {
+            crate::log("error", &why);
+            self.lost = true;
+            return None;
+        }
         let now = Instant::now();
         let seconds = (now - self.last_frame).as_secs_f32();
         self.last_frame = now;
@@ -373,6 +387,34 @@ impl App {
         }
     }
 
+    /// The card was lost: it is opened again for the same window, as when
+    /// the window opened, with the same editor, so the forms and their undo
+    /// are kept, and the same MCP server. The panel and the view start
+    /// afresh, and a notice says what happened. If no card opens, the
+    /// program ends with the reason, as it does when none opens at first.
+    /// A browser opens a card only asynchronously, so a page is left as it
+    /// is, its log saying why.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn reopen(&mut self, event_loop: &ActiveEventLoop) {
+        let Some(mut live) = self.live.take() else { return };
+        let editor = std::mem::take(&mut live.shell.editor);
+        let (window, options, calls) = (live.window.clone(), live.options.clone(), live.calls.take());
+        // The old device and its surface go before the new are made.
+        drop(live);
+        match pollster::block_on(Live::open(window.clone(), options, editor)) {
+            Ok(mut live) => {
+                live.calls = calls;
+                live.shell.panel.notices.warning(text::words!("card", "reopened"));
+                self.live = Some(live);
+                window.request_redraw();
+            },
+            Err(why) => {
+                crate::log("error", &why);
+                event_loop.exit();
+            },
+        }
+    }
+
     fn draw(&mut self, event_loop: &ActiveEventLoop) {
         let Some(live) = &mut self.live else { return };
         if live.options.smoke() && live.frames >= SMOKE_FRAMES {
@@ -384,6 +426,10 @@ impl App {
             return;
         }
         let next = live.frame();
+        #[cfg(not(target_arch = "wasm32"))]
+        if live.lost {
+            return self.reopen(event_loop);
+        }
         if live.options.smoke() && live.frames == SMOKE_FRAMES {
             let ms = format!("{:.2}", live.shell.frame_ms);
             println!("{}", text::words!("run", "smoke", frames = SMOKE_FRAMES, ms = ms));

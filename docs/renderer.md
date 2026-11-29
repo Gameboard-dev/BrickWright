@@ -287,6 +287,18 @@ Only Vulkan and DirectX 12 are built into the Windows program, and only Vulkan a
 
 The Graphics menu's Smoothing offers only the sample counts the card can draw (`Gpu::samples`). WebGPU promises every card 1 and 4 samples, and holds a device to that unless it is opened with [`TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES`](https://docs.rs/wgpu/30.0.2/wgpu/struct.Features.html#associatedconstant.TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES), which lets it use what its own card can do. So the device is opened with that feature wherever the card has it, and `Gpu::samples` reads the features the device was opened with. Before it did, Windows' software renderer once offered 8 samples that the device hadn't been opened for, and the program stopped at its first frame. The test `every_sample_count_offered_can_be_drawn` now draws with every count offered, on the card and on WARP. What is best ([render/src/graphics.rs](../render/src/graphics.rs), `Allowed::best`) is 8 samples on a graphics card of its own, 4 on graphics built into the processor, or in each case the most under that which the card can draw, and 1 on the processor.
 
+## When the graphics card fails
+
+Once the card is open, it can still fail: its driver can be reset or updated, which loses the device, or it can run out of memory. wgpu reports such an error to a handler on the device, and its own handler stops the program, which would lose the user's unsaved work. So [render/src/faults.rs](../render/src/faults.rs) gives every device a handler that keeps the error instead, and the editor reads what was kept before each frame ([app/src/shell.rs](../app/src/shell.rs), `faults`).
+
+- **The device is lost.** The window opens the card again, as it did when the window opened, and keeps the same editor, so the forms and their undo history stay as they were. The view goes back to its start, and a notice says what happened. If no card opens, the program ends with the reason, as it does when none opens at first. Hidden mode has nothing else to draw with, so it stops, or refuses each picture the MCP server is asked for.
+
+- **The card runs out of memory.** A set of bricks the card had no room for is not given to it at all: [render/src/renderer.rs](../render/src/renderer.rs) makes a set's buffers inside an error scope for running out of memory, and on that error takes the set away. A set whose buffers failed would make every later frame fail with it, the panel's included; without it, everything else goes on being drawn. A notice says so, with what to do.
+
+- **The card refuses a call.** That is a fault in the program, so it is written to the log, with the card's description of it, and the editor goes on.
+
+Each fault is said once, however often it repeats. Buffers are filled the way wgpu's own `create_buffer_init` fills them, mapped as they are made, but that function stops the program where the mapping fails, as it does on a lost device; `filled` in [render/src/gpu.rs](../render/src/gpu.rs) leaves such a buffer empty instead. The tests `a_refused_call_is_kept_and_does_not_panic` and `a_lost_card_is_said_and_drawing_with_it_does_not_panic` in [render/tests/renderer.rs](../render/tests/renderer.rs) check the first and the last. Running out of memory can't be brought about in a test without filling the card.
+
 ## Drawing on the processor
 
 On WARP or lavapipe every pixel costs the processor time, so what is best there keeps each frame short:

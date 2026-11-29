@@ -434,6 +434,30 @@ pub fn given_up(gpu: &Gpu, renderer: &Renderer) -> Vec<String> {
     words
 }
 
+/// Says what has gone wrong on the card since this was last asked (see
+/// [`brickwright_render::Faults`]): in the log, and where there is
+/// something to do about it, in the notices too. A refused call is logged
+/// only, since it is a fault in the program. A lost card is given back as
+/// the error, every time it is asked, for the caller to act on: the window
+/// opens the card again, and hidden mode, which has nothing else to draw
+/// with, stops or refuses its pictures.
+pub fn faults(gpu: &Gpu, notices: &mut crate::notices::Notices) -> Result<(), String> {
+    use crate::text::words;
+    use brickwright_render::Fault;
+    for fault in gpu.faults.take() {
+        match fault {
+            Fault::Lost(_) => {},
+            Fault::OutOfMemory => {
+                let said = words!("card", "out_of_memory");
+                crate::log("error", &said);
+                notices.warning(said);
+            },
+            Fault::Error(why) => crate::log("error", &words!("card", "refused_call", why = why)),
+        }
+    }
+    gpu.faults.lost().map_or(Ok(()), |why| Err(words!("card", "lost", why = why)))
+}
+
 /// Why no card could be opened, in words, with what to do about it.
 pub fn trouble(error: &brickwright_render::GpuError) -> String {
     use crate::text::words;

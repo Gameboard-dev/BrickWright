@@ -292,12 +292,12 @@ pub fn load(path: &std::path::Path) -> Result<Vec<Brick>, String> {
         true => words!("launch", "scene_unopened_dev", file = file, why = why),
         false => words!("launch", "scene_unopened", file = file, why = why),
     };
-    let length = std::fs::metadata(path).map_err(|e| failed(e.to_string()))?.len();
+    use crate::places::Unread;
     let most = (16 + raw::MOST * Brick::BYTES) as u64;
-    if length > most {
-        return Err(failed(words!("launch", "large_scene", length = length, most = most)));
-    }
-    let bytes = std::fs::read(path).map_err(|e| failed(e.to_string()))?;
+    let bytes = crate::places::read_at_most(path, most).map_err(|unread| match unread {
+        Unread::Failed(e) => failed(e.to_string()),
+        Unread::Large(length) => failed(words!("launch", "large_scene", length = length, most = most)),
+    })?;
     let unraw = |error: RawError| match error {
         RawError::Header => words!("launch", "raw_header"),
         RawError::TooMany { count } => {
