@@ -81,7 +81,7 @@ These are medians at 1600 by 900 in a release build, from `--bench`. A change mu
 | Scene | Graphics card (RTX 4060 Ti, Vulkan) | Windows' software renderer (WARP) |
 |---|---|---|
 | A sphere | about 0.4 ms a frame (1.0 ms with ambient occlusion and soft shadows) | about 10 to 13 ms |
-| The generated landscape, 1.6 million bricks (200,000 on WARP) | about 2.0 ms (6.0 ms with both) | about 53 to 55 ms |
+| The generated landscape, 1.6 million bricks (200,000 on WARP) | about 2.0 ms (5.5 ms with both) | about 53 to 55 ms |
 | Building the 1.6 million brick landscape | about 700 ms | |
 
 [docs/renderer.md](docs/renderer.md) keeps the full tables. Update them when a change moves the numbers.

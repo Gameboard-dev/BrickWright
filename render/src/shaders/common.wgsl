@@ -25,7 +25,6 @@ struct Globals {
 
 @group(0) @binding(0) var<uniform> globals: Globals;
 @group(2) @binding(0) var shadow_map: texture_depth_2d;
-@group(2) @binding(1) var shadow_sampler: sampler_comparison;
 
 // Whether bricks cast shadows: whether a shadow map is drawn to read. It is
 // fixed when the pipelines are made, which they are again when the setting
@@ -49,8 +48,8 @@ override occlusion: bool;
 // The ambient occlusion and the depth it was worked out at, half the
 // scene's size each way (see `occlusion.wgsl`); one texel each when there
 // is none.
-@group(2) @binding(2) var occlusion_map: texture_2d<f32>;
-@group(2) @binding(3) var occlusion_depth: texture_depth_2d;
+@group(2) @binding(1) var occlusion_map: texture_2d<f32>;
+@group(2) @binding(2) var occlusion_depth: texture_depth_2d;
 
 // How far apart in depth, as a share of a pixel's own, a texel of the
 // occlusion may be and still be taken as the same surface, at the least:
@@ -93,7 +92,7 @@ fn open_at(pixel: vec2<f32>, depth: f32) -> f32 {
 }
 
 // How much of the sun reaches a point: 1 in the open, 0 in shadow, between
-// at a shadow's edge (the sampler compares four texels and blends).
+// at a shadow's edge (`lit_share` compares four texels and blends).
 fn sunlight(at: vec3<f32>, normal: vec3<f32>) -> f32 {
     if !shadows {
         return 1.0;
@@ -105,7 +104,28 @@ fn sunlight(at: vec3<f32>, normal: vec3<f32>) -> f32 {
     if soft_shadows {
         return soft_sunlight(uv, p.z - 0.0005);
     }
-    return textureSampleCompareLevel(shadow_map, shadow_sampler, uv, p.z - 0.0005);
+    return lit_share(uv, p.z - 0.0005);
+}
+
+// How much of the sun reaches the point at `uv` in the shadow map, `depth`
+// deep: the four texels round it are each compared with the point, 1 where
+// the point is no deeper and so lit, and the four blended by how near each
+// is. This is what a comparison sampler with linear filtering gives, read
+// with `textureLoad`. Windows' software renderer, WARP, took about 150 ms
+// a frame at 1600 by 900 over every pixel's `textureSampleCompareLevel`,
+// and takes about 4 ms over these four loads; egui's shader reads its
+// textures the same way for the same reason (see `docs/renderer.md`).
+fn lit_share(uv: vec2<f32>, depth: f32) -> f32 {
+    let last = vec2<i32>(textureDimensions(shadow_map)) - 1;
+    let at = uv * vec2<f32>(last + 1) - 0.5;
+    let low = vec2<i32>(floor(at));
+    let part = at - floor(at);
+    var lit: array<f32, 4>;
+    for (var k = 0; k < 4; k++) {
+        let texel = clamp(low + vec2<i32>(k & 1, k >> 1u), vec2<i32>(0), last);
+        lit[k] = select(0.0, 1.0, depth <= textureLoad(shadow_map, texel, 0));
+    }
+    return mix(mix(lit[0], lit[1], part.x), mix(lit[2], lit[3], part.x), part.y);
 }
 
 // Whether shadows are soft: sharp near what casts them and softer
@@ -171,7 +191,7 @@ fn soft_sunlight(uv: vec2<f32>, depth: f32) -> f32 {
     // The disc is the same at every pixel. Turned from pixel to pixel, its
     // few points blended into a grain that showed as specks in every soft
     // edge; the same everywhere, each of them a blend of four texels by
-    // the card's sampler, they make a smooth edge.
+    // `lit_share`, they make a smooth edge.
     // What shades the point, within the widest soft edge.
     let search = SOFTEST * 0.5 * across;
 
@@ -191,7 +211,7 @@ fn soft_sunlight(uv: vec2<f32>, depth: f32) -> f32 {
     // small brick that the search's few points missed showed as a lit
     // speck in its shadow.
     if found == 0.0 || found == f32(SEARCH_TAPS) {
-        return textureSampleCompareLevel(shadow_map, shadow_sampler, uv, depth);
+        return lit_share(uv, depth);
     }
     // How far what shades it is, in microbricks, and how wide the soft
     // edge is there: at least a texel, as the plain shadow's is.
@@ -201,7 +221,7 @@ fn soft_sunlight(uv: vec2<f32>, depth: f32) -> f32 {
     var lit = 0.0;
     for (var i = 0; i < SOFT_TAPS; i++) {
         let tap = uv + disc(i, SOFT_TAPS) * radius;
-        lit += textureSampleCompareLevel(shadow_map, shadow_sampler, tap, depth);
+        lit += lit_share(tap, depth);
     }
     return lit / f32(SOFT_TAPS);
 }

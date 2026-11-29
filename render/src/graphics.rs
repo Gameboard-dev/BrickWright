@@ -55,12 +55,11 @@ pub struct Allowed {
     pub samples: Vec<u32>,
     /// Whether it draws on the processor, where each pixel costs time.
     pub software: bool,
-    /// Whether shadows make its frames many times slower, so that they are
-    /// off unless asked for. Windows' software renderer, WARP, is: shadows
-    /// made a frame of a sphere at 1600 by 900 take about 165 ms where it
-    /// took 11. Mesa's lavapipe, on the processor too, is not: 5 ms
-    /// without, 5 to 7 with. Why WARP is slow is not known: a shadow map a
-    /// sixteenth the size and a read with no blending were each no quicker.
+    /// Whether shadows make its frames much slower, so that they are off
+    /// unless asked for. Windows' software renderer, WARP, is: at 1600 by
+    /// 900, shadows make a frame of the 200,000 brick landscape take 82 ms
+    /// where it takes 51, and a sphere's 13 where it takes 9. Mesa's
+    /// lavapipe, on the processor too, is not: 5 ms without, 5 to 7 with.
     pub slow_shadows: bool,
     /// Whether it is a graphics card of its own, apart from the processor,
     /// which has time to spare for smoothing.

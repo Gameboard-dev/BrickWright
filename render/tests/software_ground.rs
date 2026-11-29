@@ -43,17 +43,17 @@ fn processor_ms() -> f64 {
     (ticks(t[2]) + ticks(t[3])) as f64 / 10_000.0
 }
 
-/// With no shadows, a frame of the ground alone costs WARP a small part of
-/// what it costs with shadows: the shadow map is not read. The ground read
-/// it at every pixel whatever the setting, as the flag that said there were
-/// no shadows was a number in the frame's globals, which skipped the read's
-/// result but not the read, and a frame took WARP 127 ms at 1600 by 900.
-/// With the read compiled out (the `shadows` override in `common.wgsl`),
-/// a frame with no shadows takes a tenth of the time of one with them;
-/// with the read left in, the two took the same. The measure is a ratio of
-/// two frames of the same scene, so it holds on a slower or faster processor.
+/// Shadows cost a frame of the ground alone on Windows' software renderer,
+/// WARP, a part of what the frame costs without them. Read through a
+/// comparison sampler (`textureSampleCompareLevel`), the shadow map made a
+/// frame at 1600 by 900 take WARP about 15 times as long, some 150 ms; read
+/// with `textureLoad` and compared in the shader (`lit_share` in
+/// `common.wgsl`), it adds about half. The measure is a ratio of two frames
+/// of the same scene, so it holds on a slower or faster processor, and each
+/// side is the least of a few measures, so that a moment when the
+/// processor was busy with something else does not decide it.
 #[test]
-fn the_ground_without_shadows_reads_no_shadow_map_in_software() {
+fn shadows_cost_the_ground_little_in_software() {
     let gpu = common::software();
     let size = (1600, 900);
     let target = Offscreen::new(&gpu, size);
@@ -74,14 +74,21 @@ fn the_ground_without_shadows_reads_no_shadow_map_in_software() {
         // The first frame makes the renderer's pictures and draws the
         // shadow map, which the others do not.
         draw();
-        let start = processor_ms();
-        (0..FRAMES).for_each(|_| draw());
-        (processor_ms() - start) / FRAMES as f64
+        let mut least = f64::INFINITY;
+        for _ in 0..MEASURES {
+            let start = processor_ms();
+            (0..FRAMES).for_each(|_| draw());
+            least = least.min((processor_ms() - start) / FRAMES as f64);
+        }
+        least
     };
     let (without, with) = (frame(false), frame(true));
     println!("processor time a frame: {without:.1} ms without shadows, {with:.1} ms with");
-    assert!(without < with / 3.0, "{without:.1} ms without shadows, {with:.1} ms with");
+    assert!(with < 4.0 * without, "{without:.1} ms without shadows, {with:.1} ms with");
 }
+
+/// How many times each side is measured.
+const MEASURES: u32 = 3;
 
 /// How many frames each measure is the mean of.
 const FRAMES: u32 = 20;

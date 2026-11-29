@@ -76,7 +76,6 @@ pub(crate) struct Pipelines {
     /// What the shadow map is made with again (see
     /// [`Pipelines::make_shadow_map`]), and its side as made.
     shadow_layout: wgpu::BindGroupLayout,
-    shadow_sampler: wgpu::Sampler,
     shadow_made: u32,
     /// The one texel of occlusion and of its depth in `shadow_group`.
     no_occlusion: [wgpu::TextureView; 2],
@@ -257,14 +256,8 @@ impl Pipelines {
             "lighting",
             &[
                 texture_entry(0, wgpu::TextureSampleType::Depth, false),
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison),
-                    count: None,
-                },
-                texture_entry(2, wgpu::TextureSampleType::Float { filterable: false }, false),
-                texture_entry(3, wgpu::TextureSampleType::Depth, false),
+                texture_entry(1, wgpu::TextureSampleType::Float { filterable: false }, false),
+                texture_entry(2, wgpu::TextureSampleType::Depth, false),
             ],
         );
         let scene = [Some(&globals_layout), Some(&tile_layout), Some(&shadow_layout)];
@@ -408,19 +401,12 @@ impl Pipelines {
             layout: &globals_layout,
             entries: &[wgpu::BindGroupEntry { binding: 0, resource: globals.as_entire_binding() }],
         });
-        let shadow_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
-            label: Some("shadow map"),
-            mag_filter: wgpu::FilterMode::Linear,
-            min_filter: wgpu::FilterMode::Linear,
-            compare: Some(wgpu::CompareFunction::LessEqual),
-            ..Default::default()
-        });
         // In the occlusion's place where there is none: one texel each.
         let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
         let texel = |label, format| crate::gpu::picture(device, label, (1, 1), format, 1, usage, &[]);
         let no_occlusion = [texel("no occlusion", crate::occlusion::OCCLUSION), texel("no occlusion depth", DEPTH)];
         let side = Pipelines::shadow_side(graphics);
-        let (shadow_view, shadow_group) = shadow_map(device, &shadow_layout, &shadow_sampler, side, &no_occlusion);
+        let (shadow_view, shadow_group) = shadow_map(device, &shadow_layout, side, &no_occlusion);
         let occlusion = graphics.occlusion.then(|| {
             crate::occlusion::Occlusion::new(device, faces.clone(), &ground_shader, &globals_layout, &tile_layout)
         });
@@ -444,7 +430,6 @@ impl Pipelines {
             shadow_view,
             shadow_group,
             shadow_layout,
-            shadow_sampler,
             shadow_made: side,
             no_occlusion,
             occlusion,
@@ -469,8 +454,7 @@ impl Pipelines {
     /// `Renderer::rest`), and the full side makes it again.
     pub fn make_shadow_map(&mut self, device: &wgpu::Device, side: u32) {
         if side != self.shadow_made {
-            (self.shadow_view, self.shadow_group) =
-                shadow_map(device, &self.shadow_layout, &self.shadow_sampler, side, &self.no_occlusion);
+            (self.shadow_view, self.shadow_group) = shadow_map(device, &self.shadow_layout, side, &self.no_occlusion);
             self.shadow_made = side;
         }
     }
@@ -481,7 +465,7 @@ impl Pipelines {
     /// made again (see `Renderer::rest` and `Renderer::set_graphics`).
     pub fn lighting_group(&self, device: &wgpu::Device, maps: &crate::occlusion::Maps) -> wgpu::BindGroup {
         let views = [&self.shadow_view, &maps.occlusion, &maps.depth];
-        lighting_group(device, &self.shadow_layout, views, &self.shadow_sampler)
+        lighting_group(device, &self.shadow_layout, views)
     }
 }
 
@@ -490,34 +474,27 @@ impl Pipelines {
 fn shadow_map(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
-    sampler: &wgpu::Sampler,
     side: u32,
     [open, open_depth]: &[wgpu::TextureView; 2],
 ) -> (wgpu::TextureView, wgpu::BindGroup) {
     let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
     let view = crate::gpu::picture(device, "shadow map", (side, side), DEPTH, 1, usage, &[]);
-    let group = lighting_group(device, layout, [&view, open, open_depth], sampler);
+    let group = lighting_group(device, layout, [&view, open, open_depth]);
     (view, group)
 }
 
-/// What the lit faces and the ground read in group 2: the shadow map with
-/// its sampler, then the occlusion and the depth it was worked out at.
+/// What the lit faces and the ground read in group 2: the shadow map, then
+/// the occlusion and the depth it was worked out at.
 fn lighting_group(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
     [shadow, occlusion, depth]: [&wgpu::TextureView; 3],
-    sampler: &wgpu::Sampler,
 ) -> wgpu::BindGroup {
     let view = |binding, view| wgpu::BindGroupEntry { binding, resource: wgpu::BindingResource::TextureView(view) };
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("lighting"),
         layout,
-        entries: &[
-            view(0, shadow),
-            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(sampler) },
-            view(2, occlusion),
-            view(3, depth),
-        ],
+        entries: &[view(0, shadow), view(1, occlusion), view(2, depth)],
     })
 }
 #[cfg(test)]

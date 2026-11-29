@@ -187,12 +187,14 @@ fn median_frame(
 
 /// How long a frame takes in Windows' software renderer, at the usual
 /// window's size, for one cube, a large sphere and a large ring, with the
-/// scene at full size and at half. A measurement, run by hand: `cargo test
-/// --release -p brickwright-render --test renderer software_frames --
-/// --ignored --nocapture`. It fails above 40 ms a frame, far over what it
-/// takes (7 to 11 ms at full size here, 4 to 6 at half), to catch a change
-/// that makes software drawing as slow again as it was (50 ms for one cube
-/// with four samples, and 134 ms with a filtered stretch).
+/// scene at full size and at half, and with shadows off and on. A
+/// measurement, run by hand: `cargo test --release -p brickwright-render
+/// --test renderer software_frames -- --ignored --nocapture`. It fails
+/// above 40 ms a frame, far over what it takes (7 to 15 ms at full size
+/// here, 4 to 8 at half), to catch a change that makes software drawing as
+/// slow again as it was (50 ms for one cube with four samples, 134 ms with
+/// a filtered stretch, and 162 ms for a sphere whose shadows were read
+/// through a comparison sampler).
 #[cfg(windows)]
 #[test]
 #[ignore]
@@ -203,14 +205,15 @@ fn software_frames_are_quick() {
     let mut ring = Form::new("circle").unwrap();
     ring.set(0, 200);
     let scenes = [("cube", Form::new("cube").unwrap()), ("sphere", sphere), ("ring", ring)];
-    for ((name, form), shrink) in scenes.iter().flat_map(|s| [(s, 1), (s, 2)]) {
+    let runs = scenes.iter().flat_map(|s| [(s, 1), (s, 2)]).flat_map(|run| [(run, false), (run, true)]);
+    for (((name, form), shrink), shadows) in runs {
         let bricks = form.bricks(UNPAINTED);
-        let graphics =
-            Graphics { samples: 1, shrink, shadows: false, soft_shadows: false, occlusion: false, sheen: false };
+        let graphics = Graphics { samples: 1, shrink, shadows, soft_shadows: false, occlusion: false, sheen: false };
         let mut renderer = Renderer::with(&gpu, Offscreen::FORMAT, graphics);
         renderer.set_bricks(&gpu, 0, &bricks, &seen(&bricks), Mat4::IDENTITY);
         let median = median_frame(&gpu, &mut renderer, (1600, 900), 40, |_, _| {});
-        println!("{name}, 1/{shrink}: {} bricks, median {median:.1} ms a frame", bricks.len());
+        let shadows = if shadows { "with shadows" } else { "without" };
+        println!("{name}, 1/{shrink}, {shadows}: {} bricks, median {median:.1} ms a frame", bricks.len());
         assert!(median < 40.0, "{name}: {median:.1} ms a frame in software");
     }
 }
