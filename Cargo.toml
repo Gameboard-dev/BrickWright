@@ -53,6 +53,8 @@ opt-level = 2
 #    counts read from it were trusted before anything else checked them,
 #    and a world was opened with SQLite's default trust. The fork's branch
 #    `limits` bounds them, refuses a blob over 256 MiB before expanding it,
-#    and opens a world with SQLite's settings for untrusted files.
+#    opens a world with SQLite's settings for untrusted files, and walks a
+#    file's folders without recursing, at most 64 deep:
+#    https://github.com/brickadia-community/brdb/pull/10.
 [patch.crates-io]
-brdb = { git = "https://github.com/Gameboard-dev/brdb", rev = "8978d3b5fc3b8196110854d62d2f02a1973de973" }
+brdb = { git = "https://github.com/Gameboard-dev/brdb", rev = "b7963823feab4e5511ed8002ba32e020b5a3238a" }
