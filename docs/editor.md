@@ -52,7 +52,7 @@ Most settings can also be changed in the view, by dragging the form's blue dots 
 
 Some forms are named by what they look like at the moment. The grid list and the panel call a circle a Torus while its band is a round tube, an Ellipse while it is stretched into an oval, and a Circle otherwise. A sphere is an Ellipsoid while its three sizes aren't all alike. The Torus in the Add list is a circle that starts as a round tube. Ellipse and Ellipsoid aren't in the Add list at all: you get one by stretching a circle or a sphere.
 
-A round circle has a **Radius**. Stretched into an oval, it shows **X** and **Y** in its place: how far the oval reaches from its middle along each axis, to the middle of its band. A stretched circle also has a **Make round** button, which makes it as wide both ways as its longer side.
+A round circle has a **Radius**. Stretched into an oval, it shows **X** and **Y** in its place: how far the oval reaches from its middle along each axis, to the middle of its band. Shift and a side's dot make a stretched circle round again, as wide both ways as its longer side, and then grow it evenly.
 
 ### Cross-section
 

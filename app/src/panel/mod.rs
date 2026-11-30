@@ -452,11 +452,6 @@ impl Panel {
                 self.tabs(ui, editor, placed.id);
                 self.settings(ui, editor, placed.id, placed.form);
                 self.place_and_colour(ui, editor, placed.id, placed.at, placed.colour);
-                if let Some(form) = placed.form.unstretched() {
-                    if ui.button(text::panel("unstretch_name")).tip(text::panel("unstretch")).clicked() {
-                        self.apply(editor, Command::Shape { id: placed.id, form }, true);
-                    }
-                }
                 ui.separator();
             }
             self.grid(ui, editor, placed);

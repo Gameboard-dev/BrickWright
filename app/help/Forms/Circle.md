@@ -18,9 +18,7 @@ Turn it to stand it upright. The grid list names it by what it is now: a Torus w
 
 - **The dot on its top** sets its depth.
 
-- **Shift and a side's dot** grow its radius, so that it stays round, and leave its thickness and depth alone.
-
-- **Make round**, a button in the panel while the circle is stretched, makes it round again, as wide both ways as its longer side.
+- **Shift and a side's dot** grow its radius, so that it stays round, and leave its thickness and depth alone. A stretched circle is first made round again, as wide both ways as its longer side.
 
 ## Radius
 
