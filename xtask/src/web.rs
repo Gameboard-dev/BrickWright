@@ -176,5 +176,8 @@ mod tests {
         assert!(policy.contains(&format!("script-src 'wasm-unsafe-eval' {}", super::SCRIPTS)), "{policy}");
         assert!(policy.contains(&format!("style-src {}", super::STYLE)), "{policy}");
         assert!(policy.starts_with("default-src 'none'") && !policy.contains("unsafe-inline"), "{policy}");
+        // Pictures only as data in the page, or made by the page itself:
+        // the editor's own pointer is shown from a blob: address.
+        assert!(policy.contains("img-src data: blob:;"), "{policy}");
     }
 }
