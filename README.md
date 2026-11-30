@@ -88,6 +88,8 @@ Ctrl+C reaches the clipboard on Windows only. On macOS and Linux it saves the pr
 
 - [docs/scope.md](docs/scope.md): What Brickwright deliberately leaves out, such as the game's advanced lighting and paid code signing, and why.
 
+- [PLANNED.md](PLANNED.md): What is planned after 1.0.0, such as glass that bends what is behind it, ray tracing and new forms.
+
 Inside the editor, the small circled i beside a control opens the help window at the page about that control.
 
 ## The source

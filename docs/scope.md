@@ -8,7 +8,7 @@ The editor's view shows each material well enough to see what a build will look 
 
 - **Proto Lumen,** the game's global lighting: light that bounces from one surface onto another, such as sunlight off the ground onto a wall, and light cast by glowing bricks onto the bricks around them. Working out bounced light costs a great deal on every frame, and the game already does it properly.
 
-- **Hardware ray tracing,** which some graphics cards offer to trace shadows, reflections and lighting exactly. It needs such a card, and wgpu, which Brickwright draws with, offers ray tracing only as an experimental feature on some systems. The editor's shadows come from one shadow map of the sun, which works on every card and on the processor.
+- **Hardware ray tracing,** which some graphics cards offer to trace shadows, reflections and lighting exactly, is planned for after 1.0.0, as settings offered only where the card has it ([PLANNED.md](../PLANNED.md#ray-tracing)). Until then, and on every card without it, the editor's shadows come from one shadow map of the sun, which works on every card and on the processor.
 
 - **Real mirrors.** A metallic brick in the editor reflects only what is on the screen, by tracing its reflection across the picture already drawn (screen-space reflection), and a simple sky where that finds nothing. Things behind the camera or off the edge of the picture don't appear in it, as they would in a true mirror. Showing them would mean drawing the scene again from each mirror, or tracing rays.
 
