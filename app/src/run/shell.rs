@@ -115,21 +115,42 @@ impl Shell {
             fly: None,
             view,
             context: egui::Context::default(),
-            painter: egui_wgpu::Renderer::new(
-                &gpu.device,
-                gpu.panel_format(format),
-                // egui reads its textures with `textureLoad` and blends the
-                // four texels itself, where a card's sampler would. On a
-                // card the two cost the same; Windows' software renderer
-                // took 80 ns a pixel to sample, 40 ms a frame for the panel.
-                egui_wgpu::RendererOptions { predictable_texture_filtering: true, ..Default::default() },
-            ),
+            painter: painter(gpu, format),
             held: Vec::new(),
             pointing: (false, false),
             frame_ms: 0.0,
             shown_ms: (0.0, 0.0),
             sent: (Vec::new(), [0, 0], 0.0),
         }
+    }
+
+    /// The card was lost, and `gpu` is the one opened in its place, for
+    /// pictures of `format`. What was on the lost card is made again on
+    /// this one: egui's painter, with every texture it had, and the forms'
+    /// bricks, which the next frame gives the new renderer. Everything
+    /// else is kept: the editor, the camera, the panel with its open menus,
+    /// notices and any task under way, and egui's own state, so the next
+    /// frame shows what the last one did.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn reopen(&mut self, gpu: &Gpu, format: wgpu::TextureFormat) {
+        self.painter = painter(gpu, format);
+        self.sent = (Vec::new(), [0, 0], 0.0);
+        // egui sends a texture to the painter once, as it is made or
+        // changed, and keeps no copy of it, apart from the letters' atlas.
+        // The atlas is sent whole again (none exists before the first
+        // frame); the help's pictures and the forms' are made again as
+        // they are next shown.
+        if self.context.cumulative_pass_nr() > 0 {
+            use egui::epaint::{ImageDelta, TextureAtlas};
+            let letters = self.context.fonts(|fonts| fonts.image());
+            let delta = ImageDelta::full(letters, TextureAtlas::texture_options());
+            self.context.tex_manager().write().set(egui::TextureId::default(), delta);
+        }
+        self.help.forget_pictures();
+        self.thumbs = None;
+        self.panel.thumbs.fill(None);
+        self.stage.forget();
+        self.graphics.allow(brickwright_render::Allowed::of(gpu, format));
     }
 
     /// The box in the world of what is being worked on: the selected form,
@@ -353,6 +374,8 @@ impl Shell {
         self.stage.glowing = std::mem::take(&mut self.viewport.glowing);
         self.stage.sliced = self.viewport.sliced.take();
         self.stage.carried = self.viewport.carried.take();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.stage.take_built(std::mem::take(&mut self.panel.built));
         self.stage.sync(&self.editor, gpu, renderer);
         let camera = fly.camera();
         if std::mem::take(&mut self.panel.fit) {
@@ -407,6 +430,19 @@ impl Shell {
         let next = if now { Some(Duration::ZERO) } else { due };
         Asked { drawn, platform: output.platform_output, next }
     }
+}
+
+/// What draws the panel on the card, for pictures of `format`.
+fn painter(gpu: &Gpu, format: wgpu::TextureFormat) -> egui_wgpu::Renderer {
+    egui_wgpu::Renderer::new(
+        &gpu.device,
+        gpu.panel_format(format),
+        // egui reads its textures with `textureLoad` and blends the four
+        // texels itself, where a card's sampler would. On a card the two
+        // cost the same; Windows' software renderer took 80 ns a pixel to
+        // sample, 40 ms a frame for the panel.
+        egui_wgpu::RendererOptions { predictable_texture_filtering: true, ..Default::default() },
+    )
 }
 
 /// What the program gave up to draw at all, in words for the notices and
@@ -504,5 +540,42 @@ mod tests {
         assert!(!same(&red, &moved), "a clip changed");
         assert!(!same(&red, &[]), "a mesh went");
         assert!(!same(&red, &[square(egui::Color32::RED), square(egui::Color32::RED)]));
+    }
+
+    /// A card that was lost is opened again under the same shell, and the
+    /// shell shows what it showed: the camera where it was moved to, the
+    /// panel with a menu open and its notices, and a picture the same to
+    /// the byte as the one drawn on the lost card, so the panel's letters
+    /// and the forms' pictures in its list reached the new card. A lost
+    /// card can't be brought about in a test; a second card opened in its
+    /// place, with the first let go, is what the window does once it is.
+    #[test]
+    fn a_reopened_card_shows_what_was_shown() {
+        use brickwright_core::document::Document;
+        use brickwright_core::form::Form;
+        use brickwright_render::Offscreen;
+        let open = || pollster::block_on(Gpu::hidden(false)).expect("a card, or the software renderer");
+        let (format, size) = (Offscreen::FORMAT, (800, 600));
+        let gpu = open();
+        let mut renderer = Renderer::new(&gpu, format);
+        let editor = Editor::new(Document::of(Form::new("cube").expect("a form")), Vec::new());
+        let mut shell = Shell::new(&gpu, format, editor, [35.0, 30.0, 1.0]);
+        shell.panel.graphics = true;
+        shell.panel.notices.warning("kept");
+        // The first picture makes the camera and the forms' pictures.
+        shell.picture(&gpu, &mut renderer, format, size, true).expect("a picture");
+        shell.turn(0.7);
+        let camera = shell.fly.expect("made by the first picture").camera();
+        let before = shell.picture(&gpu, &mut renderer, format, size, true).expect("a picture");
+
+        drop((renderer, gpu));
+        let gpu = open();
+        let mut renderer = Renderer::new(&gpu, format);
+        shell.reopen(&gpu, format);
+        let after = shell.picture(&gpu, &mut renderer, format, size, true).expect("a picture");
+        assert_eq!(shell.fly.map(|fly| fly.camera()), Some(camera), "the camera is where it was");
+        assert!(shell.panel.graphics, "the menu is still open");
+        assert_eq!(shell.panel.notices.words(), ["kept"]);
+        assert!(before == after, "the picture on the new card is the one on the old");
     }
 }

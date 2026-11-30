@@ -23,6 +23,7 @@
 use crate::editor::Editor;
 use brickwright_core::document::{Grid, Placed};
 use brickwright_core::faces::{seen, Seen};
+use brickwright_core::form::Form;
 use brickwright_core::shape::{shape, Face, CUBE};
 use brickwright_core::solid::Frame;
 use brickwright_core::Brick;
@@ -107,9 +108,18 @@ impl Shown {
 /// and for each of those bodies in turn, which sides of its bricks can be
 /// seen. Finding those is most of the work for a form of few, very large
 /// bricks, so it is done with the build and not when the card is given it.
-type Built = (Placed, Vec<Brick>, Vec<(Frame, Vec<Brick>)>, Vec<Seen>);
+pub type Built = (Placed, Vec<Brick>, Vec<(Frame, Vec<Brick>)>, Vec<Seen>);
 
-fn built(placed: Placed) -> Built {
+/// What a form's bricks are made from. Its places are not part of it: they
+/// are in the matrix. Two forms alike in this build the same bricks.
+fn made(placed: &Placed) -> (Form, [u8; 4], u8, u8, u8) {
+    (placed.form, placed.colour, placed.material, placed.quarter, placed.flip)
+}
+
+/// Builds a form: the one way a form's bricks are built for the editor,
+/// on the stage, on its builder's thread, or as a file is opened (see
+/// [`Stage::take_built`]).
+pub fn built(placed: Placed) -> Built {
     let (bricks, parts) = (placed.bricks(), placed.parts());
     let bodies = std::iter::once(&bricks).chain(parts.iter().map(|(_, bricks)| bricks));
     let sides = bodies.map(|bricks| seen(bricks)).collect();
@@ -118,9 +128,11 @@ fn built(placed: Placed) -> Built {
 
 /// Builds forms on a thread of its own, one at a time.
 ///
-/// One thread does every build, and lives as long as the stage: the
-/// outlines it has laid are kept by thread (see `brickwright_core::solid`),
-/// so a form whose depth or colour changes is not laid again.
+/// One thread does every build the stage asks for, and lives as long as
+/// the stage: the outlines it has laid are kept by thread (see
+/// `brickwright_core::solid`), so a form whose depth or colour changes is
+/// not laid again. A form built as its file was opened was laid on the
+/// task's thread, so its first such change lays it here once more.
 ///
 /// While a form is being built, further changes to the document wait.
 /// When the build comes back it is shown, and the form is then built as
@@ -190,6 +202,9 @@ pub struct Stage {
     /// Set when the card has let go of every brick: each form, and the
     /// backdrop, are given again at the next sync.
     forgotten: bool,
+    /// Forms built as a file was opened (see [`Stage::take_built`]),
+    /// until the next refresh shows them.
+    ready: Vec<Built>,
     /// Where forms are built, if not in place.
     #[cfg(not(target_arch = "wasm32"))]
     builder: Option<Builder>,
@@ -299,22 +314,30 @@ impl Stage {
         }
         for (placed, grid) in &staged {
             let grid = *grid;
-            // What a form's bricks are made from. Its places are not part
-            // of it: they are in the matrix.
-            let made = |placed: &Placed| (placed.form, placed.colour, placed.material, placed.quarter, placed.flip);
             match self.shown.get_mut(&placed.id) {
                 Some(shown) if shown.placed == *placed && shown.grid == grid => {},
                 Some(shown) if made(&shown.placed) == made(placed) => {
                     (shown.placed, shown.grid) = (*placed, grid);
                     changes.push(Change::Placed(placed.id));
                 },
-                // Until it is built, it is shown as it was, where it was.
+                // A form built as its file was opened is shown as it was
+                // built, where it now stands. Any other is built, and until
+                // it is, it is shown as it was, where it was.
                 _ => {
-                    let built = self.build(placed);
+                    let ready = self.ready.iter().position(|built| made(&built.0) == made(placed));
+                    let built = match ready {
+                        Some(at) => {
+                            let (_, bricks, parts, sides) = self.ready.swap_remove(at);
+                            Some((*placed, bricks, parts, sides))
+                        },
+                        None => self.build(placed),
+                    };
                     changes.extend(built.map(|built| show(&mut self.shown, built, grid)));
                 },
             }
         }
+        // What was built for forms no longer there is not kept.
+        self.ready.clear();
         changes
     }
 
@@ -364,6 +387,15 @@ impl Stage {
             renderer.set_slice(set(*id, 0), sliced.map_or(Slice::default(), |(_, slice)| slice));
         }
         !changes.is_empty()
+    }
+
+    /// Forms built as a file was opened, to check that they were not too
+    /// many bricks: the next refresh shows each form the document then has
+    /// that is unbuilt and was built the same, with these bricks, in place
+    /// of building it again. Those it finds no form for are dropped.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn take_built(&mut self, built: Vec<Built>) {
+        self.ready.extend(built);
     }
 
     /// The card has let go of every brick ([`Renderer::rest`]): the next
@@ -591,6 +623,38 @@ mod tests {
         stage.forget();
         assert_eq!(kinds(stage.refresh(&editor)), ["backdrop", "built"]);
         assert!(stage.refresh(&editor).is_empty());
+    }
+
+    /// A file's forms, built as it was opened to count their bricks, are
+    /// shown with those bricks, where the editor put them, and none is
+    /// built again: nothing is sent to the builder.
+    #[test]
+    fn a_files_forms_are_not_built_again_to_be_shown() {
+        let mut editor = Editor::default();
+        for form in ["arch", "sphere", "sphere", "pyramid"] {
+            editor.apply(Command::Add { form: form.into(), grid: None, at: None }).unwrap();
+        }
+        editor.apply(Command::Turn { id: 1, by: 15 }).unwrap();
+        editor.apply(Command::Fold { id: 2, flip: 0b1 }).unwrap();
+        let bytes = crate::export::prefab_bytes(&editor.build()).unwrap();
+        let opened = crate::export::open::prefab(&bytes, &Default::default()).unwrap();
+        // Opened beside a form, which the editor builds.
+        let mut into = Editor::new(Document::of(Form::new("cube").unwrap()), Vec::new());
+        into.apply(Command::Insert(opened.document.expect("its record"))).unwrap();
+        let mut stage = Stage::default();
+        stage.in_background();
+        stage.take_built(opened.built);
+        stage.refresh(&into);
+        let (cube, opened) = into.document.forms().split_first().expect("forms");
+        assert_eq!(stage.builder.as_ref().and_then(|builder| builder.busy).map(|(id, _)| id), Some(cube.id));
+        let as_built = |placed: &Placed| {
+            stage
+                .shown
+                .get(&placed.id)
+                .is_some_and(|shown| shown.placed == *placed && shown.bricks == placed.bricks())
+        };
+        assert!(opened.iter().all(as_built), "each form opened is shown at once, as it was built to be counted");
+        assert!(stage.ready.is_empty(), "and nothing built is kept past the refresh");
     }
 
     /// A form carried in is shown with the document's forms, on the grid

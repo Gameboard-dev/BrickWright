@@ -17,6 +17,7 @@
 
 use super::{asset, MATERIALS, RECORD};
 use crate::editor::materials::slider;
+use crate::editor::stage::Built;
 use crate::places::{read_at_most, Unread};
 use crate::task::Progress;
 use crate::text::words;
@@ -46,6 +47,10 @@ pub const KINDS: [&str; 2] = ["brz", "brdb"];
 pub struct Opened {
     /// The forms of Brickwright's own record, if the file has one.
     pub document: Option<Document>,
+    /// The record's forms as built to count their bricks, in its order,
+    /// for the editor to show without building them again (see
+    /// [`crate::editor::stage::Stage::take_built`]).
+    pub built: Vec<Built>,
     /// With no record: the bricks of the world's own grid that the editor
     /// has a shape for.
     pub bricks: Vec<Brick>,
@@ -95,8 +100,8 @@ pub fn prefab(bytes: &[u8], progress: &Progress) -> Result<Opened, String> {
 fn read<T: BrFsReader>(file: &BrReader<T>, progress: &Progress) -> Result<Opened, String> {
     // Brickwright's own record, if there is one, is the whole of it.
     if let Ok(record) = file.read_file(RECORD) {
-        let document = recorded(record, MOST_BRICKS, progress)?;
-        return Ok(Opened { document: Some(document), ..Opened::default() });
+        let (document, built) = recorded(record, MOST_BRICKS, progress)?;
+        return Ok(Opened { document: Some(document), built, ..Opened::default() });
     }
     let unread = |e: brdb::BrError| words!("export", "unread_bricks", why = e);
     let data = file.read_global_data().map_err(unread)?;
@@ -152,7 +157,7 @@ fn read<T: BrFsReader>(file: &BrReader<T>, progress: &Progress) -> Result<Opened
 }
 
 /// The forms of Brickwright's own record, if they build no more than
-/// `most` bricks.
+/// `most` bricks, with each form as built.
 ///
 /// Each form's settings are bounded, but a record of many forms at their
 /// largest builds more than the memory holds: 10,000 of the largest
@@ -160,25 +165,35 @@ fn read<T: BrFsReader>(file: &BrReader<T>, progress: &Progress) -> Result<Opened
 /// on the task's thread, while the window goes on drawing, and counted one
 /// by one. The count stops at the form that passes `most`, so a hostile
 /// record costs at most `most` bricks and one form more, and is refused
-/// before the editor builds any of it. Counting the forms' boxes instead
+/// before the editor has any of it. Counting the forms' boxes instead
 /// would be quicker, but a box says nothing of how few bricks fill it, and
 /// would refuse a single large form the editor builds easily.
-fn recorded(record: Vec<u8>, most: usize, progress: &Progress) -> Result<Document, String> {
+///
+/// A record that is taken is shown with the forms built here, built as
+/// the editor's stage builds them, which then builds none of them again.
+/// For a record of 94 forms and 1.9 million bricks, building the forms to
+/// count them and again to show them took 4.9 s of the processor; once
+/// takes 3.1 s.
+fn recorded(record: Vec<u8>, most: usize, progress: &Progress) -> Result<(Document, Vec<Built>), String> {
     if record.len() as u64 > crate::editor::saves::MOST_BYTES {
         return Err(words!("export", "large_record"));
     }
     let text = String::from_utf8(record).map_err(|_| words!("export", "record_not_text"))?;
     let document =
         crate::editor::saves::from_text(&text).map_err(|why| words!("export", "unread_record", why = why))?;
-    let (forms, mut bricks) = (document.forms(), 0usize);
+    let (forms, mut bricks, mut built) = (document.forms(), 0usize, Vec::new());
     for (done, placed) in forms.iter().enumerate() {
         progress.set(done as f32 / forms.len() as f32);
-        bricks = bricks.saturating_add(placed.brick_count());
+        let form = crate::editor::stage::built(*placed);
+        let (_, own, parts, _) = &form;
+        let counted = own.len() + parts.iter().map(|(_, bricks)| bricks.len()).sum::<usize>();
+        bricks = bricks.saturating_add(counted);
         if bricks > most {
             return Err(words!("export", "many_built", most = most));
         }
+        built.push(form);
     }
-    Ok(document)
+    Ok((document, built))
 }
 
 /// The mask of the game's brick of a name as it lies before it is turned,
@@ -297,9 +312,11 @@ mod tests {
         let one = r#"{"form": "sphere", "settings": {"width": 40, "depth": 40, "height": 40}}"#;
         let save = |n: usize| format!(r#"{{"brickwright": 2, "forms": [{}]}}"#, vec![one; n].join(", ")).into_bytes();
         let progress = Progress::default();
-        let each = recorded(save(1), usize::MAX, &progress).unwrap().forms()[0].brick_count();
+        // A sphere has no parts on grids of their own.
+        let each = recorded(save(1), usize::MAX, &progress).unwrap().0.forms()[0].bricks().len();
         let most = 3 * each;
-        assert_eq!(recorded(save(3), most, &progress).map(|document| document.forms().len()), Ok(3));
+        let counts = |(document, built): (Document, Vec<Built>)| (document.forms().len(), built.len());
+        assert_eq!(recorded(save(3), most, &progress).map(counts), Ok((3, 3)));
         assert_eq!(recorded(save(4), most, &progress).unwrap_err(), words!("export", "many_built", most = most));
     }
 

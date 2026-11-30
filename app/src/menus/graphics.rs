@@ -146,6 +146,16 @@ impl GraphicsMenu {
         Ok(())
     }
 
+    /// Another card is drawn with, which can do `allowed`: the choice is
+    /// held to it, and drawn with from the next frame.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn allow(&mut self, allowed: Allowed) {
+        let asked = self.choice();
+        self.allowed = allowed;
+        self.hold(asked);
+        self.changed = true;
+    }
+
     fn choice(&self) -> Choice {
         Choice { graphics: self.chosen, vsync: self.vsync }
     }
