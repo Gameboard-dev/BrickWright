@@ -94,7 +94,7 @@ This part is for contributors. Both ways are written with the [`brdb`](https://d
 
 **Places and sizes.** The game places a brick by its centre, in units of half a microbrick, and sizes it by half its extent. So a brick whose cells run from `min` to `min + ext` along an axis is centred at `2 min + ext` units, and its half-extent is `ext` units. The game's ground is at 0, so a brick whose cells start at height 0 rests on it.
 
-**Shapes.** Each of Brickwright's brick shapes is one of the game's micro wedge bricks, turned one of the game's 24 ways. One table in [core/src/shape.rs](../core/src/shape.rs) holds both, so the table that draws a shape in the editor also says how to write it to the game. The scene `--scene shapes`, in the development version, shows every shape in every pose, 125 bricks, each 2 by 3 by 4 microbricks so that a brick turned or sized wrongly in the game stands out against the editor.
+**Shapes.** Each of Brickwright's brick shapes is one of the game's micro wedge bricks, turned one of the game's 24 ways. One table in [core/src/brick/shape.rs](../core/src/brick/shape.rs) holds both, so the table that draws a shape in the editor also says how to write it to the game. The scene `--scene shapes`, in the development version, shows every shape in every pose, 125 bricks, each 2 by 3 by 4 microbricks so that a brick turned or sized wrongly in the game stands out against the editor.
 
 **Materials.** Each brick is written in its form's material, by the game's own name for it. Every material but plastic has an intensity from 0 to 10, from the form's slider for that material. Plastic is written with the game's usual intensity of 5.
 

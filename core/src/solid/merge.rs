@@ -8,7 +8,7 @@
 //! `digest`, which the tests use, is the check: it is equal before and
 //! after.
 
-use crate::shape::Mask;
+use crate::brick::shape::Mask;
 use crate::Brick;
 
 /// The game's longest brick along any axis, in microbricks.
@@ -23,7 +23,7 @@ pub fn merge(bricks: Vec<Brick>) -> Vec<Brick> {
 /// could join are next to each other, then runs are joined in one sweep:
 /// n log n for n bricks, whatever their arrangement.
 pub fn along(mut bricks: Vec<Brick>, axis: usize) -> Vec<Brick> {
-    let (a, b) = crate::shape::across(axis);
+    let (a, b) = crate::brick::shape::across(axis);
     // Everything but the place and length along `axis`, then the place.
     let key = |k: &Brick| (k.shape, k.colour, k.material, k.min[a], k.min[b], k.ext[a], k.ext[b], k.min[axis]);
     bricks.sort_unstable_by_key(key);
@@ -62,7 +62,7 @@ fn same_along(mask: Mask, axis: usize) -> bool {
 pub(crate) fn digest(bricks: &[Brick]) -> u64 {
     let mut sum = 0u64;
     for brick in bricks {
-        let Some(shape) = crate::shape::shape(brick.shape) else { continue };
+        let Some(shape) = crate::brick::shape::shape(brick.shape) else { continue };
         // In quarters of a cell, so that the samples, at a quarter and three
         // quarters across each cell, are whole numbers.
         let ext = brick.ext.map(|e| 4 * e as i64);

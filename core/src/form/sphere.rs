@@ -1,6 +1,6 @@
 //! The sphere: a ball, which can be longer one way than another.
 //!
-//! It is built by the numbered cuts of [`crate::numbered`], whole, with no
+//! It is built by the numbered cuts of [`crate::solid::numbered`], whole, with no
 //! steps. A sphere is `x² + y² + z² <= r²`: a sum of one term for each
 //! axis. Each axis is cut at distances from the middle numbered 0 to `K`,
 //! with cut `i` where its term is `i / K` of `r²`, which is at
@@ -19,8 +19,8 @@
 //! With its lower half cut out it is a dome, and with its upper half a bowl.
 
 use super::{form, Handle, Kind};
-use crate::merge::{merge, LONGEST};
-use crate::numbered::{self, mirrored, Cut, Round, HOLLOW_RADIUS, SLACKS, WALL};
+use crate::solid::merge::{merge, LONGEST};
+use crate::solid::numbered::{self, mirrored, Cut, Round, HOLLOW_RADIUS, SLACKS, WALL};
 use crate::solid::Solid;
 
 const SIZE: Kind = Kind::Whole { min: 2, max: LONGEST as i64 };
@@ -412,7 +412,8 @@ mod tests {
             // Along x and y the middle is half a microbrick over where the
             // size is odd.
             for (axis, twice) in [(0, width % 2), (1, depth % 2), (2, height)] {
-                let mirrored = crate::merge::merge(bricks.iter().map(|b| b.across(axis, twice as i32)).collect());
+                let mirrored =
+                    crate::solid::merge::merge(bricks.iter().map(|b| b.across(axis, twice as i32)).collect());
                 let key = |b: &Brick| (b.min, b.ext, b.shape);
                 let (mut a, mut b): (Vec<_>, Vec<_>) =
                     (bricks.iter().map(key).collect(), mirrored.iter().map(key).collect());

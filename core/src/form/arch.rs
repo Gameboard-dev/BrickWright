@@ -12,8 +12,8 @@
 
 use super::profile::{self, layers, PROFILES};
 use super::{form, Handle, Kind};
-use crate::merge::LONGEST;
-use crate::region::Region;
+use crate::geometry::region::Region;
+use crate::solid::merge::LONGEST;
 use crate::solid::{Slab, Solid};
 
 const KINDS: &[&str] = &["curved", "pointed"];
@@ -171,7 +171,7 @@ impl Arch {
                 .fold(0, |mask, c| mask | 1 << (c & 1 | (c & 2) << 1 | (c & 4) >> 1)),
             ..brick
         };
-        let bricks = crate::merge::merge(flat.into_iter().map(stood).collect());
+        let bricks = crate::solid::merge::merge(flat.into_iter().map(stood).collect());
         Some(Solid { bricks, ..Solid::default() })
     }
 
@@ -317,7 +317,7 @@ mod tests {
 
     /// The cells of the arch's face, as it is laid on the lattice.
     fn laid(made: &Arch) -> std::collections::BTreeMap<[i32; 2], u8> {
-        crate::quantise::shape_of(&crate::solid::pieces(&made.slabs([0; 4])[0].region))
+        crate::solid::quantise::shape_of(&crate::solid::pieces(&made.slabs([0; 4])[0].region))
     }
 
     #[test]
@@ -432,7 +432,7 @@ mod tests {
     /// is left of the outline when the edges along the ground are taken
     /// away.
     fn sides(made: &Arch) -> Option<Vec<Vec<[i64; 2]>>> {
-        let loops = crate::quantise::taut::outlines(&crate::solid::pieces(&made.slabs([0; 4])[0].region))?;
+        let loops = crate::solid::quantise::taut::outlines(&crate::solid::pieces(&made.slabs([0; 4])[0].region))?;
         let [ring] = &loops[..] else { return None };
         let n = ring.len();
         let grounded = |k: usize| ring[k % n][1] == 0 && ring[(k + 1) % n][1] == 0;

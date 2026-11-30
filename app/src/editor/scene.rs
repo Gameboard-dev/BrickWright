@@ -53,7 +53,7 @@ pub fn synthetic(bricks: usize) -> Vec<Brick> {
 /// between the editor and the game.
 #[cfg(any(test, feature = "dev"))]
 pub fn shapes() -> Vec<Brick> {
-    use brickwright_core::shape::{shape, Kind};
+    use brickwright_core::brick::shape::{shape, Kind};
     const KINDS: [(Kind, [u8; 3]); 9] = [
         (Kind::Cube, [214, 208, 196]),
         (Kind::Ramp, [200, 60, 50]),
@@ -285,7 +285,7 @@ fn hash(x: u32, y: u32) -> u32 {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn load(path: &std::path::Path) -> Result<Vec<Brick>, String> {
     use crate::text::words;
-    use brickwright_core::raw::{self, RawError};
+    use brickwright_core::brick::raw::{self, RawError};
     let file = path.display();
     // Only a build for development takes the generated landscape.
     let failed = |why: String| match cfg!(feature = "dev") {
@@ -334,7 +334,7 @@ mod tests {
         // Each column is earth from the ground up and turf directly on it.
         for pair in bricks.chunks(2) {
             assert_eq!(pair[1].min, [pair[0].min[0], pair[0].min[1], pair[0].max()[2]]);
-            assert!(brickwright_core::shape::shape(pair[1].shape).is_some());
+            assert!(brickwright_core::brick::shape::shape(pair[1].shape).is_some());
         }
     }
 }

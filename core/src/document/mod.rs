@@ -18,8 +18,8 @@
 //! a save is this and nothing more: bricks are never saved, since they are a
 //! pure function of it.
 
+use crate::brick::shape::{ORIENTATIONS, UPRIGHT as UNTURNED};
 use crate::form::{Form, Handle, PARTS, UNPAINTED};
-use crate::shape::{ORIENTATIONS, UPRIGHT as UNTURNED};
 use crate::solid::{Block, Frame, Part, Solid};
 use crate::Brick;
 
@@ -439,9 +439,9 @@ impl Document {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::brick::shape::quarter;
     use crate::form::{Cube, Form};
-    use crate::merge::digest;
-    use crate::shape::quarter;
+    use crate::solid::merge::digest;
 
     fn cube(width: i64, depth: i64, height: i64) -> Form {
         Form::Cube(Cube { width, depth, height, ..Default::default() })
@@ -624,7 +624,7 @@ mod tests {
         // Four quarter turns are none.
         let mut turned = after;
         for _ in 0..3 {
-            turned.quarter = crate::shape::compose(turned.quarter, quarter(2));
+            turned.quarter = crate::brick::shape::compose(turned.quarter, quarter(2));
         }
         assert_eq!(digest(&turned.bricks()), digest(&before.bricks()));
     }
@@ -647,7 +647,7 @@ mod tests {
         let arch = Form::Arch(Arch { rise: 14, ..Arch::default() });
         let mut document = Document::of(arch);
         let plain = document.forms()[0];
-        let cells = |placed: &Placed| crate::merge::digest(&placed.bricks());
+        let cells = |placed: &Placed| crate::solid::merge::digest(&placed.bricks());
         // The image of a brick list in the plane across `axis` where the
         // coordinate is half of `twice`.
         let image = |bricks: Vec<Brick>, axis: usize, twice: i32| -> Vec<Brick> {
@@ -658,7 +658,7 @@ mod tests {
         document.change(0, |placed| placed.flip = 0b100);
         let flipped = document.forms()[0];
         assert_eq!(flipped.bounds(), plain.bounds());
-        assert_eq!(cells(&flipped), crate::merge::digest(&image(plain.bricks(), 2, low[2] + high[2])));
+        assert_eq!(cells(&flipped), crate::solid::merge::digest(&image(plain.bricks(), 2, low[2] + high[2])));
         assert_ne!(cells(&flipped), cells(&plain));
         // Along x it is its own mirror image already, so nothing changes.
         let mut same = Document::of(arch);

@@ -4,7 +4,7 @@
 mod common;
 
 use brickwright_core::brick;
-use brickwright_core::faces::{seen, Seen};
+use brickwright_core::brick::faces::{seen, Seen};
 use brickwright_core::form::{Form, UNPAINTED};
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat4, Vec3};

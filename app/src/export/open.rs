@@ -22,9 +22,9 @@ use crate::places::{read_at_most, Unread};
 use crate::task::Progress;
 use crate::text::words;
 use brdb::{BrFsReader, BrReader, Brdb, BrickType, Brz, IntoReader};
+use brickwright_core::brick::shape::{shape, Mask, ORIENTATIONS};
 use brickwright_core::brick::{alpha, within_reach};
 use brickwright_core::document::Document;
-use brickwright_core::shape::{shape, Mask, ORIENTATIONS};
 use brickwright_core::Brick;
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -199,7 +199,7 @@ fn recorded(record: Vec<u8>, most: usize, progress: &Progress) -> Result<(Docume
 /// The mask of the game's brick of a name as it lies before it is turned,
 /// if the editor has a shape of that name.
 fn unturned(name: &str) -> Option<Mask> {
-    let upright = brickwright_core::shape::UPRIGHT;
+    let upright = brickwright_core::brick::shape::UPRIGHT;
     let named = |mask: &Mask| shape(*mask).is_some_and(|s| asset(s.kind) == name && s.orientation == upright);
     (0..=255).find(named)
 }

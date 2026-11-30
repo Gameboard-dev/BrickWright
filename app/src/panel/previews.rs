@@ -23,10 +23,10 @@
 #[cfg(feature = "dev")]
 use crate::editor::Editor;
 #[cfg(feature = "dev")]
+use brickwright_core::brick::shape::ORIENTATIONS;
+#[cfg(feature = "dev")]
 use brickwright_core::document::Placed;
 use brickwright_core::form::{Form, Kind};
-#[cfg(feature = "dev")]
-use brickwright_core::shape::ORIENTATIONS;
 use std::collections::BTreeMap;
 
 /// The previews built into the editor.

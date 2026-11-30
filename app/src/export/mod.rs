@@ -26,7 +26,7 @@ use brdb::assets::materials::{GLASS, GLOW, HOLOGRAM, METALLIC, PLASTIC, TRANSLUC
 use brdb::pending::BrPendingFs;
 use brdb::{BString, BrickSize, BrickType, Direction, Entity, Position, Rotation, World};
 use brickwright_core::brick::intensity;
-use brickwright_core::shape::{shape, Kind, ORIENTATIONS};
+use brickwright_core::brick::shape::{shape, Kind, ORIENTATIONS};
 use brickwright_core::Brick;
 
 /// The most bricks the game reads in one chunk of one grid. A chunk is a

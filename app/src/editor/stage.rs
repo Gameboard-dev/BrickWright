@@ -21,10 +21,10 @@
 //! what `refresh` changed.
 
 use crate::editor::Editor;
+use brickwright_core::brick::faces::{seen, Seen};
+use brickwright_core::brick::shape::{shape, Face, CUBE};
 use brickwright_core::document::{Grid, Placed};
-use brickwright_core::faces::{seen, Seen};
 use brickwright_core::form::Form;
-use brickwright_core::shape::{shape, Face, CUBE};
 use brickwright_core::solid::Frame;
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat3, Mat4, Quat, Vec3};
@@ -198,7 +198,7 @@ pub struct Stage {
     backdrop: Option<(usize, usize)>,
     /// Which sides of the backdrop's bricks can be seen, kept so that it
     /// is given again quickly after a rest (see [`Stage::forget`]).
-    backdrop_seen: Option<brickwright_core::faces::Seen>,
+    backdrop_seen: Option<brickwright_core::brick::faces::Seen>,
     /// Set when the card has let go of every brick: each form, and the
     /// backdrop, are given again at the next sync.
     forgotten: bool,

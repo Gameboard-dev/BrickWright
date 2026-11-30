@@ -22,8 +22,8 @@
 //! the corners the rule puts deeper than the wall's thickness. A box the
 //! smaller solid cuts through holds what is left of the box.
 
-use crate::merge::merge;
-use crate::shape::{rest, shape, Mask, CUBE};
+use crate::brick::shape::{rest, shape, Mask, CUBE};
+use crate::solid::merge::merge;
 use crate::Brick;
 
 /// A cut across an axis: where it is, and its number.
@@ -266,7 +266,7 @@ pub fn bricks(cuts: [&[Cut]; 3], over: impl Fn([i32; 3]) -> i32, wall: Option<i3
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shape::Kind;
+    use crate::brick::shape::Kind;
 
     /// Numbers that count from 0 at the middle to `count` at `reach`, in
     /// even steps.

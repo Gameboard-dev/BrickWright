@@ -9,7 +9,7 @@
 //! The six directions are numbered +x, -x, +y, -y, up, down: twice the
 //! axis, and one more for the low end.
 
-use brickwright_core::shape::{compose, quarter, ORIENTATIONS, UPRIGHT};
+use brickwright_core::brick::shape::{compose, quarter, ORIENTATIONS, UPRIGHT};
 use brickwright_render::glam::Vec3;
 
 /// How long the key is held before it is a hold, in seconds: shorter is a

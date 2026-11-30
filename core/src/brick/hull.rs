@@ -1,7 +1,7 @@
 //! Whether two bricks' solids share space, exactly.
 //!
 //! A brick is the part of its box that its shape keeps (see
-//! [`crate::shape`]): one convex hull of the box's corners, or two for an
+//! [`crate::brick::shape`]): one convex hull of the box's corners, or two for an
 //! inner corner. Two convex solids share no space exactly when a plane
 //! lies between them, each on its own side of it or on it. For two
 //! polyhedra, where there is such a plane there is one that faces along a
@@ -22,9 +22,9 @@
 //! most 2 · 65,535², about 8.6 · 10⁹, and its product with a corner at most
 //! 3 · 8.6 · 10⁹ · 131,070, about 3.4 · 10¹⁵: far inside an `i64`.
 
+use crate::brick::shape::{self, Mask, CUBE};
 use crate::brick::Brick;
-use crate::shape::{self, Mask, CUBE};
-use crate::{cross3, dot3, sub3};
+use crate::geometry::{cross3, dot3, sub3};
 
 type V = [i64; 3];
 

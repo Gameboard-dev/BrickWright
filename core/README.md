@@ -6,23 +6,17 @@ Every form takes one path to its bricks. The form describes its solid exactly; t
 
 ## The code
 
-| File or folder | What it holds |
+Each folder is one layer, in the order a form goes through them: what the user describes, its exact geometry, its bricks as they are built, each brick, and the document that places the forms.
+
+| Folder or file | What it holds |
 |---|---|
-| `lib.rs` | What the crate offers the others. |
-| `form/` | The forms, one file each, and in `form/mod.rs` the table of settings every form is written as, which the panel, saves, the MCP server and the launch arguments all read. `form/profile/` holds the cross-sections a band can have. |
-| `solid.rs` | The one path from a form's exact description to its bricks. |
-| `region.rs` | Flat regions, described exactly. |
-| `quantise/` | Laying an exact region on the lattice of cells, and in `quantise/taut.rs` its last step: each outline pulled taut, which the solid and the round profiles also use. |
-| `numbered.rs` | Solids sloped both ways at once, built with no steps. |
-| `curve.rs` | Smooth curves through control points, for the spline, the Bézier path and the revolve. |
-| `hull.rs` | Whether two bricks' solids share space, exactly, and at what heights one raised meets the other. |
-| `merge.rs` | Joining bricks that can be one brick. |
-| `faces.rs` | Which sides of each brick can be seen. |
-| `shape.rs` | The shapes a brick can have, as corner masks. |
-| `brick.rs` | One brick on a grid, with its material and colour. |
+| `form/` | What the user describes: the forms, one file each, and in `form/mod.rs` the table of settings every form is written as, which the panel, saves, the MCP server and the launch arguments all read. `form/profile/` holds the cross-sections a band can have. |
+| `geometry/` | Exact geometry, before anything is on the lattice: smooth curves through control points (`curve.rs`, for the spline, the Bézier path and the revolve), flat regions (`region.rs`), and the arithmetic of points and vectors the crate shares (`mod.rs`). |
+| `solid/` | How a form becomes bricks: the one path from a form's exact description to its bricks (`mod.rs`); laying a region on the lattice of cells, and pulling each outline taut (`quantise/`); solids sloped both ways at once, built with no steps (`numbered.rs`); and joining bricks that can be one (`merge.rs`). |
+| `brick/` | A brick and what is known of it: one brick on a grid, with its material and colour (`mod.rs`); the shapes a brick can have, as corner masks (`shape.rs`); which of its sides can be seen (`faces.rs`); whether two bricks' solids share space, and at what heights one raised meets another (`hull.rs`); and raw brick files, a list of bricks and nothing else (`raw.rs`, [docs/building.md](../docs/building.md#raw-brick-files)). |
 | `document/` | A document: the forms of a build and the grids they stand on, and in `document/overlap.rs` the rule that two forms on one grid don't overlap, and how far a form dragged over others climbs onto them. |
-| `raw.rs` | Raw brick files: a list of bricks and nothing else ([docs/building.md](../docs/building.md#raw-brick-files)). |
 | `fill.rs` | Filling in a template's `{name}`s, which the editor's words and xtask both use. |
+| `lib.rs` | What the crate offers the others. |
 
 ## Testing
 

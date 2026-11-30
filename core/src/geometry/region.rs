@@ -1,7 +1,7 @@
 //! Flat regions, described exactly.
 //!
 //! A form's outline is kept as geometry: a circle is a centre and a radius,
-//! never a list of cells. Cells come later and once, in [`crate::quantise`].
+//! never a list of cells. Cells come later and once, in [`crate::solid::quantise`](mod@crate::solid::quantise).
 //! Keeping the outline exact until then is what makes a form symmetric and
 //! its edges smooth: nothing is rounded twice.
 
@@ -70,7 +70,7 @@ fn off_ends(path: &[[f64; 2]], p: [f64; 2]) -> f64 {
 /// How near a curve a point is taken to be on it, in microbricks.
 const ON_THE_CURVE: f64 = 1e-9;
 
-use crate::curve::off;
+use crate::geometry::curve::off;
 
 impl Region {
     /// Negative inside the region, zero on its edge, positive outside. Only

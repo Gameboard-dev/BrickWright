@@ -12,10 +12,10 @@ pub mod stage;
 
 use crate::editor::stage::stands;
 use crate::text;
+use brickwright_core::brick::shape::compose;
 use brickwright_core::document::overlap;
 use brickwright_core::document::{Document, Grid, Placed, Turn, UPRIGHT};
 use brickwright_core::form::{Form, UNPAINTED};
-use brickwright_core::shape::compose;
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat4, Quat, Vec3};
 use std::collections::{BTreeSet, HashMap};
@@ -661,7 +661,7 @@ pub fn no_setting(form: &Form, key: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use brickwright_core::shape::quarter;
+    use brickwright_core::brick::shape::quarter;
 
     /// Adds a form: on a grid of its own, or on `grid`.
     fn add(editor: &mut Editor, form: &str, grid: Option<u32>) -> u32 {
@@ -941,7 +941,7 @@ mod tests {
         for _ in 0..3 {
             editor.apply(Command::Turn { id: cube, by: quarter(2) }).unwrap();
         }
-        assert_eq!(editor.document.get(cube).unwrap().quarter, brickwright_core::shape::UPRIGHT);
+        assert_eq!(editor.document.get(cube).unwrap().quarter, brickwright_core::brick::shape::UPRIGHT);
         editor.apply(Command::Orient { id: cube, quarter: 250 }).unwrap();
         assert!(editor.document.get(cube).unwrap().quarter < 24, "held to the 24 there are");
     }

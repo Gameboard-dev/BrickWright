@@ -11,8 +11,8 @@
 use crate::editor::{Command, Editor};
 use crate::menus::controls::{Action, Controls};
 use crate::{text, ui};
+use brickwright_core::brick::shape::ORIENTATIONS;
 use brickwright_core::document::Placed;
-use brickwright_core::shape::ORIENTATIONS;
 
 /// What follows a command's word.
 #[derive(Clone, Copy, PartialEq)]
@@ -444,7 +444,7 @@ mod tests {
         assert_eq!(editor.selected().unwrap().flip, 0, "typed again, it flips back");
         // Turned a quarter about z, the grid's x is the form's own y.
         let id = editor.selected().unwrap().id;
-        editor.apply(Command::Turn { id, by: brickwright_core::shape::quarter(2) }).unwrap();
+        editor.apply(Command::Turn { id, by: brickwright_core::brick::shape::quarter(2) }).unwrap();
         run(&mut editor, "/flip x").unwrap();
         assert_eq!(editor.selected().unwrap().flip, 0b010);
         editor.apply(Command::Undo).unwrap();

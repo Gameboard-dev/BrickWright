@@ -3,9 +3,9 @@
 
 mod common;
 
+use brickwright_core::brick::faces::{seen, Seen};
+use brickwright_core::brick::shape::shape;
 use brickwright_core::brick::{GLASS, PLASTIC, TRANSLUCENT_PLASTIC};
-use brickwright_core::faces::{seen, Seen};
-use brickwright_core::shape::shape;
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat4, Vec3};
 use brickwright_render::{Camera, Gpu, Offscreen, Renderer, Sun};

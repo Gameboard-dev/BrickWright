@@ -68,7 +68,7 @@ pub fn draw(
     };
     let faces = (0..3).flat_map(|a| [(a, false), (a, true)]);
     let Some(face) = faces.max_by(|a, b| turned(a).total_cmp(&turned(b))) else { return };
-    let (u, v) = brickwright_core::shape::across(face.0);
+    let (u, v) = brickwright_core::brick::shape::across(face.0);
     // The middle on the screen of the face's edge at a side of an axis.
     let edge = |a: usize, high_side: bool| place(on(&[face, (a, high_side)]));
     let (Some(u_low), Some(u_high), Some(v_low), Some(v_high)) =

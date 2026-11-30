@@ -1,7 +1,7 @@
 //! Bricks as the card is given them: faces, sorted into tiles and directions.
 //!
 //! The card draws faces, not bricks. Each face that can be seen (see
-//! `brickwright_core::faces`) becomes one 16-byte instance. A buried brick
+//! `brickwright_core::brick::faces`) becomes one 16-byte instance. A buried brick
 //! becomes nothing, and a brick on a flat lawn becomes one face, so the card
 //! is given only what could reach the screen.
 //!
@@ -18,8 +18,8 @@
 //! same way, because they are drawn after every solid face (see
 //! `Renderer::draw_seen_through`).
 
-use brickwright_core::faces::Seen;
-use brickwright_core::shape::shape;
+use brickwright_core::brick::faces::Seen;
+use brickwright_core::brick::shape::shape;
 use brickwright_core::Brick;
 use std::collections::HashMap;
 
@@ -110,7 +110,7 @@ fn take_in(low: &mut [i32; 3], high: &mut [i32; 3], min: [i32; 3], max: [i32; 3]
 }
 
 /// Sorts the faces of `bricks` into tiles, as `seen` says which can be seen
-/// (see `brickwright_core::faces::seen`).
+/// (see `brickwright_core::brick::faces::seen`).
 ///
 /// A part of a side seen through is drawn as a face of its own box (see
 /// `Part::face`), which goes in the tile its low corner is in: a large
@@ -173,7 +173,7 @@ pub fn tiles(bricks: &[Brick], seen: &Seen) -> Vec<Tile> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use brickwright_core::faces::seen;
+    use brickwright_core::brick::faces::seen;
 
     #[test]
     fn faces_keep_their_brick_and_their_group() {

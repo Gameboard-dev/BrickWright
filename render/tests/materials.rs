@@ -3,8 +3,8 @@
 
 mod common;
 
+use brickwright_core::brick::faces::seen;
 use brickwright_core::brick::{GLOW, HOLOGRAM, METALLIC, PLASTIC};
-use brickwright_core::faces::seen;
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat4, Vec3};
 use brickwright_render::{Camera, Gpu, Graphics, Offscreen, Renderer, MOVES_EVERY};

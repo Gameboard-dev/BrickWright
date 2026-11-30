@@ -5,19 +5,23 @@
 //! floor is a rectangle one slab deep, a ring is a disc less a disc. The path
 //! from there is the same for all of them:
 //!
-//! 1. each slab's region is laid on the lattice once ([`crate::quantise`]);
+//! 1. each slab's region is laid on the lattice once ([`crate::solid::quantise`](mod@crate::solid::quantise));
 //!
 //! 2. each cell and ramp of it is given the slab's depth, which makes a brick;
 //!
 //! 3. bricks that are one above another through the depth are joined
-//!    ([`crate::merge`]). Across a slab's plane nothing is joined here:
+//!    ([`crate::solid::merge`]). Across a slab's plane nothing is joined here:
 //!    step 1 has already laid the plane in the fewest, largest pieces, and
 //!    with the region's own symmetry.
 
-use crate::merge::{along, LONGEST};
-use crate::quantise::{quantise, Piece};
-use crate::region::Region;
+use crate::geometry::region::Region;
+use crate::solid::merge::{along, LONGEST};
+use crate::solid::quantise::{quantise, Piece};
 use crate::Brick;
+
+pub mod merge;
+pub mod numbered;
+pub mod quantise;
 
 /// A flat region with a depth.
 #[derive(Clone, Debug, PartialEq)]
@@ -44,7 +48,7 @@ impl Frame {
     /// The frame turned by one of the game's orientations, about the
     /// origin of the frame it is set in.
     pub fn turned(self, quarter: u8) -> Frame {
-        let turn = crate::shape::ORIENTATIONS[quarter as usize % 24];
+        let turn = crate::brick::shape::ORIENTATIONS[quarter as usize % 24];
         let turned = |v: [f32; 3]| -> [f32; 3] {
             std::array::from_fn(|i| {
                 let along = v[turn.axis[i] as usize];
@@ -180,7 +184,7 @@ pub fn trimmed(bricks: Vec<Brick>, holes: &[Hole]) -> Vec<Brick> {
             let (from, to) = ends(&brick, axis);
             let sticks_out = from < hole[axis][0] || to > hole[axis][1];
             let middle = (from + to).div_euclid(2);
-            !crate::shape::runs_along(brick.shape, axis)
+            !crate::brick::shape::runs_along(brick.shape, axis)
                 && sticks_out
                 && !(hole[axis][0]..hole[axis][1]).contains(&middle)
         };
@@ -190,7 +194,7 @@ pub fn trimmed(bricks: Vec<Brick>, holes: &[Hole]) -> Vec<Brick> {
         // What is left of it: the parts past the hole along each axis in
         // turn, each cut off what is still to be looked at.
         let (mut kept, mut rest) = (Vec::new(), brick);
-        for axis in (0..3).filter(|axis| crate::shape::runs_along(brick.shape, *axis)) {
+        for axis in (0..3).filter(|axis| crate::brick::shape::runs_along(brick.shape, *axis)) {
             let (from, to) = ends(&rest, axis);
             let part = |from: i32, to: i32| {
                 let mut part = rest;
@@ -283,7 +287,7 @@ fn laid(region: &Region) -> Laid {
     if let Some(laid) = LAID.with_borrow(kept) {
         return laid;
     }
-    let exact = region.outline().and_then(|loops| crate::quantise::taut::exact(&loops));
+    let exact = region.outline().and_then(|loops| crate::solid::quantise::taut::exact(&loops));
     let made = exact.map(|pieces| (pieces, true)).unwrap_or_else(|| {
         let (low, high) = region.bounds();
         // Two cells of margin: the quantiser needs to see past every edge.
@@ -352,7 +356,7 @@ fn brick(piece: &Piece, slab: &Slab, from: i32, depth: i32) -> Brick {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shape::{shape, Kind};
+    use crate::brick::shape::{shape, Kind};
 
     #[test]
     fn a_ring_is_cubes_and_ramps_of_the_slab_depth_along_any_axis() {

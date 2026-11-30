@@ -21,7 +21,7 @@
 //! by the game's 24 orientations ([`ORIENTATIONS`]). So the table that draws
 //! a shape also says how to write it to the game.
 
-use crate::{cross3, dot3, sub3};
+use crate::geometry::{cross3, dot3, sub3};
 use std::sync::OnceLock;
 
 pub type Mask = u8;

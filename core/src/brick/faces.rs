@@ -31,7 +31,7 @@
 //!
 //! The six directions share nothing, so each runs on its own thread.
 
-use crate::shape::{axes_of, shape, CUBE, SLOPE};
+use crate::brick::shape::{axes_of, shape, CUBE, SLOPE};
 use crate::Brick;
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::sync::OnceLock;
@@ -98,7 +98,7 @@ impl Part {
     /// The part as a face of a box one microbrick deep against its plane,
     /// so that the renderer draws it as it draws any face: the box's low
     /// corner and size, and the face's corners in strip order, outward as a
-    /// shape's are (see [`crate::shape::Face`]).
+    /// shape's are (see [`crate::brick::shape::Face`]).
     pub fn face(&self) -> ([i32; 3], [u16; 3], [u8; 4]) {
         let (axis, high, u, v) = axes_of(self.side);
         let (mut min, mut ext) = ([0; 3], [1; 3]);
@@ -478,7 +478,7 @@ fn on(piece: Piece, rect: Rect) -> On {
 /// through those it crosses. `None` if no such line crosses `rect`.
 fn on_lattice(piece: Piece, rect: Rect) -> Option<(usize, i32)> {
     let size = [piece.rect[2] - piece.rect[0], piece.rect[3] - piece.rect[1]];
-    let g = crate::gcd(size[0] as i64, size[1] as i64) as i32;
+    let g = crate::geometry::gcd(size[0] as i64, size[1] as i64) as i32;
     (0..2).find_map(|a| {
         let step = size[a] / g;
         let at = piece.rect[a] + ((rect[a] - piece.rect[a]).div_euclid(step) + 1) * step;
@@ -616,8 +616,8 @@ fn add(remains: &mut Remains, rect: Rect, half: u8) -> Result<(), Rough> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::brick::shape::CUBE;
     use crate::brick::{GLASS, GLOW, HOLOGRAM, TRANSLUCENT_PLASTIC};
-    use crate::shape::CUBE;
 
     fn cube(min: [i32; 3], ext: [u16; 3]) -> Brick {
         Brick { min, ext, shape: CUBE, material: 0, colour: [200, 200, 200, 255] }

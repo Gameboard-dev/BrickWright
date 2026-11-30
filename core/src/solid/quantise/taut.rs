@@ -51,8 +51,8 @@
 //! and the region is said not to fit: a form whose setting brought that
 //! about passes the setting over.
 
-use crate::cross;
-use crate::quantise::{Laid, Piece};
+use crate::geometry::cross;
+use crate::solid::quantise::{Laid, Piece};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 type Point = [i32; 2];
@@ -469,7 +469,7 @@ struct Edge {
 impl Edge {
     fn of(a: Point, b: Point, turn: i64) -> Edge {
         let d = sub(b, a);
-        let count = crate::gcd(d[0], d[1]);
+        let count = crate::geometry::gcd(d[0], d[1]);
         Edge { a, unit: [d[0] / count, d[1] / count], count, turn }
     }
 
@@ -494,7 +494,7 @@ impl Edge {
     /// has, and all region (see [`Rows::agrees`]).
     fn fits(&self, id: usize, rows: &Rows, owner: &HashMap<Point, usize>, k: i64, steps: i64) -> bool {
         let (from, to) = (self.at(k), self.at(k + steps));
-        let most = crate::merge::LONGEST as i64;
+        let most = crate::solid::merge::LONGEST as i64;
         sub(to, from).iter().all(|side| side.abs() <= most)
             && cells(from, to).all(|cell| owner.get(&cell).is_none_or(|other| *other == id))
             && rows.agrees(from, sub(to, from))
@@ -837,7 +837,7 @@ impl Whole {
         let mut search = Search { runs: &runs, heights: vec![0; columns], fresh: vec![0; columns], round: 0 };
         // No brick is longer than the game's longest, so the search starts
         // in boxes no larger than that.
-        let most = crate::merge::LONGEST as usize;
+        let most = crate::solid::merge::LONGEST as usize;
         let size = self.size;
         let mut boxes: Vec<Cells> = (0..size[0])
             .step_by(most)
@@ -890,7 +890,7 @@ impl Whole {
         let [wide, high] = self.size;
         // A rectangle and its image may be one brick only if that brick is
         // no longer than the game's longest.
-        let fits = wide.max(high) <= crate::merge::LONGEST as i32;
+        let fits = wide.max(high) <= crate::solid::merge::LONGEST as i32;
         let across = fits && self.same(|x, y| (wide - 1 - x, y));
         let upright = fits && self.same(|x, y| (x, high - 1 - y));
         let diagonal = across && upright && wide == high && self.same(|x, y| (y, x));
@@ -1052,7 +1052,10 @@ mod tests {
                 stairs.push(cell(x, y));
             }
         }
-        assert_eq!(crate::quantise::shape_of(&taut(stairs.clone(), &|_| false).0), crate::quantise::shape_of(&stairs));
+        assert_eq!(
+            crate::solid::quantise::shape_of(&taut(stairs.clone(), &|_| false).0),
+            crate::solid::quantise::shape_of(&stairs)
+        );
     }
 
     /// A lone wedge with level cells either side is a dent: one corner bends
@@ -1098,11 +1101,11 @@ mod tests {
                 far <= outer && far > inner
             };
             let edge = outer as i32 + 3;
-            let pieces = crate::quantise::lay([-edge, -edge], [edge, edge], holds);
+            let pieces = crate::solid::quantise::lay([-edge, -edge], [edge, edge], holds);
             let loops: Vec<Vec<Point>> = outlines(&pieces).unwrap().iter().map(|ring| smooth(ring, &holds)).collect();
             let together = fill(&joined(&loops).unwrap());
             let together = together.unwrap_or_else(|| panic!("ring {inner} to {outer}: two wedges want one cell"));
-            let shape = crate::quantise::shape_of;
+            let shape = crate::solid::quantise::shape_of;
             let sloped = |pieces: &[Piece]| pieces.iter().filter(|p| p.corners != 0xf).count();
             // With every ramp its own piece. Where an edge was left whole
             // and is too deep for its band, it cannot be laid so at all.

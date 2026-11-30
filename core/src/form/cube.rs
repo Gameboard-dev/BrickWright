@@ -1,8 +1,8 @@
 //! The cube: a box of whole microbricks.
 
 use super::{form, Handle, Kind};
-use crate::merge::LONGEST;
-use crate::region::Region;
+use crate::geometry::region::Region;
+use crate::solid::merge::LONGEST;
 use crate::solid::{Slab, Solid};
 
 const SIZE: Kind = Kind::Whole { min: 1, max: LONGEST as i64 };

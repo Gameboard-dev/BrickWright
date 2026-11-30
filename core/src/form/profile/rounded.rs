@@ -33,9 +33,9 @@
 //! lies between that and a face is whole boxes.
 
 use super::tube::brick;
-use crate::cross;
-use crate::quantise::Piece;
-use crate::shape::shape;
+use crate::brick::shape::shape;
+use crate::geometry::cross;
+use crate::solid::quantise::Piece;
 use crate::Brick;
 
 type Point = [i32; 2];
@@ -396,7 +396,7 @@ pub(crate) fn band(pieces: &[Piece], chamfer: i32, deep: i32, colour: [u8; 4]) -
     if chamfer < 1 || deep < 2 * chamfer {
         return None;
     }
-    let outlines: Vec<Outline> = crate::quantise::taut::outlines(pieces)?
+    let outlines: Vec<Outline> = crate::solid::quantise::taut::outlines(pieces)?
         .iter()
         .map(|ring| Outline::of(ring, chamfer).filter(|outline| outline.holds(chamfer)))
         .collect::<Option<_>>()?;
@@ -404,7 +404,7 @@ pub(crate) fn band(pieces: &[Piece], chamfer: i32, deep: i32, colour: [u8; 4]) -
     if top.iter().any(|ring| ring.len() < 3) {
         return None;
     }
-    let mut made: Vec<Option<Brick>> = crate::quantise::taut::exact(&top)?
+    let mut made: Vec<Option<Brick>> = crate::solid::quantise::taut::exact(&top)?
         .into_iter()
         .map(|piece| Some(brick(piece.low, piece.ext, [0, deep], piece.corners, piece.corners, colour)))
         .collect();
@@ -495,7 +495,7 @@ pub(crate) fn band(pieces: &[Piece], chamfer: i32, deep: i32, colour: [u8; 4]) -
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::region::Region;
+    use crate::geometry::region::Region;
 
     /// How many bricks hold a place given in sixty-fourths.
     fn held(bricks: &[Brick], p: [i64; 3]) -> usize {

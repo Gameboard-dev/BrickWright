@@ -36,7 +36,7 @@ Each picture shows the shape in yellow inside a grey outline of its box.
 
 ### How shapes are described in the code
 
-This part is for contributors; [core/src/shape.rs](../core/src/shape.rs) and [core/src/brick.rs](../core/src/brick.rs) hold the code.
+This part is for contributors; [core/src/brick/shape.rs](../core/src/brick/shape.rs) and [core/src/brick/mod.rs](../core/src/brick/mod.rs) hold the code.
 
 A brick is a box, given by its low corner and its size along each axis, and a shape. Brickwright describes the shape by which of the box's eight corners it holds. All but one of the shapes are the convex hull of their corners: the solid that shrink-wrap stretched round those corners would enclose. So the corners alone give the whole shape.
 
@@ -62,11 +62,11 @@ Some shapes fill a box together with one other: a ramp and the ramp facing it, a
 
 A form is a few plain numbers, such as a cube's three sizes. From them it describes its solid as slabs: flat regions, each with a depth. A floor is a rectangle one slab deep. A ring is a disc with a smaller disc taken out, as deep as the ring is tall.
 
-A region is kept as geometry, in [core/src/region.rs](../core/src/region.rs): a rectangle, a disc, an oval, the room under a curve (which is how an arch's head is described), or one region less another (which is how a ring and an arch's band are described). A circle stays a centre and a radius here, never a list of cells. Each form has its own file in [core/src/form/](../core/src/form/), and reads nothing but its own settings.
+A region is kept as geometry, in [core/src/geometry/region.rs](../core/src/geometry/region.rs): a rectangle, a disc, an oval, the room under a curve (which is how an arch's head is described), or one region less another (which is how a ring and an arch's band are described). A circle stays a centre and a radius here, never a list of cells. Each form has its own file in [core/src/form/](../core/src/form/), and reads nothing but its own settings.
 
 ## Step 2: one rule lays a region on the grid
 
-A brick's corners are always on the grid, so a region's curved edge has to be moved onto it. [core/src/quantise/mod.rs](../core/src/quantise/mod.rs) does this for every form, in four steps:
+A brick's corners are always on the grid, so a region's curved edge has to be moved onto it. [core/src/solid/quantise/mod.rs](../core/src/solid/quantise/mod.rs) does this for every form, in four steps:
 
 1. **Sides.** Each side of each cell is judged in or out of the region at its middle. A cell is whole when three or four of its sides are in, or two opposite ones. It is a sloped wedge when two sides that meet at a corner are in, so the edge cuts off the opposite corner. Otherwise it is empty.
 
@@ -84,7 +84,7 @@ An arch 40 wide and 30 high, seen face on (`--scene arch --view 90,5,0.9`).
 
 ### Pulling the outline taut
 
-A dent is a corner of the outline that bends the other way from the corners either side of it. [core/src/quantise/taut.rs](../core/src/quantise/taut.rs) walks each outline and removes dents, smallest first, by joining the corners either side with a straight edge. It keeps to these limits:
+A dent is a corner of the outline that bends the other way from the corners either side of it. [core/src/solid/quantise/taut.rs](../core/src/solid/quantise/taut.rs) walks each outline and removes dents, smallest first, by joining the corners either side with a straight edge. It keeps to these limits:
 
 - **Less than one microbrick.** A corner is removed only if the new edge stays within one microbrick of the outline that the first three steps laid, so repeated passes can't drift.
 
@@ -118,11 +118,11 @@ A region made only of straight edges between grid points is on the grid already,
 
 ## Step 3: depth makes bricks, and bricks are joined
 
-Each piece of a slab is given the slab's depth, which makes it a brick ([core/src/solid.rs](../core/src/solid.rs)). Then [core/src/merge.rs](../core/src/merge.rs) joins bricks that stand one above another through the depth. Two bricks become one only where the solid stays exactly the same: they must have the same shape, colour and material, touch on a whole side, and match across it. So a solid cube of any size is one brick, up to the game's longest brick of 4,000 microbricks.
+Each piece of a slab is given the slab's depth, which makes it a brick ([core/src/solid/mod.rs](../core/src/solid/mod.rs)). Then [core/src/solid/merge.rs](../core/src/solid/merge.rs) joins bricks that stand one above another through the depth. Two bricks become one only where the solid stays exactly the same: they must have the same shape, colour and material, touch on a whole side, and match across it. So a solid cube of any size is one brick, up to the game's longest brick of 4,000 microbricks.
 
 Fewer bricks are never bought with a changed outline. The check is `digest`, in the same file: it samples every cell of every brick at eight points and mixes the results into one number, so two lists of bricks that fill space identically give the same number. The tests compare it before and after joining.
 
-A form whose depth or colour changes keeps the outline it had from the last time it was laid, so only its bricks are made again ([core/src/solid.rs](../core/src/solid.rs)).
+A form whose depth or colour changes keeps the outline it had from the last time it was laid, so only its bricks are made again ([core/src/solid/mod.rs](../core/src/solid/mod.rs)).
 
 ## How each form is built
 
@@ -146,7 +146,7 @@ An arch, a spline and a Bézier path are round tubes by the same stacking ([core
 
 ### Splines
 
-A spline is a band along a smooth curve drawn towards control points ([core/src/form/spline.rs](../core/src/form/spline.rs), [core/src/curve.rs](../core/src/curve.rs)). Join the control points in turn by straight lines: the curve touches the middle of each line, heading along it, and between two such middles it bends inside the control point they share. So the curve has no corners, never leaves the outline of its control points, and moving one point changes only the curve near it. In mathematical terms it is a rational quadratic B-spline, the curve of a NURBS of degree 2 with evenly spaced knots.
+A spline is a band along a smooth curve drawn towards control points ([core/src/form/spline.rs](../core/src/form/spline.rs), [core/src/geometry/curve.rs](../core/src/geometry/curve.rs)). Join the control points in turn by straight lines: the curve touches the middle of each line, heading along it, and between two such middles it bends inside the control point they share. So the curve has no corners, never leaves the outline of its control points, and moving one point changes only the curve near it. In mathematical terms it is a rational quadratic B-spline, the curve of a NURBS of degree 2 with evenly spaced knots.
 
 Each piece of the curve runs from one middle, $`P_0`$, to the next, $`P_2`$, with the control point $`P_1`$ between as its handle. Each point has a weight $`w`$, and a place on the piece is
 
@@ -156,7 +156,7 @@ Each piece of the curve runs from one middle, $`P_0`$, to the next, $`P_2`$, wit
 
 which reads: a weighted average of the three places. As $`t`$ goes from 0 to 1 the weight passes from the first place to the last by way of the handle, and a handle with a larger weight takes more of the average, so the curve comes nearer to it. A point's pull, from 0 to 100, sets its weight: 1 at 50, 16 at 100, and a sixteenth at 0.
 
-The band is every point within half the thickness of the curve. An open band ends square across each end of the curve; a closed one comes back round, and filled, the space it goes round is in the band too. It is laid on the grid as a circle is. Where it can't be laid with a taut outline, as in a narrow slot between two parts of the curve, the change that caused it is passed over ([core/src/document.rs](../core/src/document.rs)).
+The band is every point within half the thickness of the curve. An open band ends square across each end of the curve; a closed one comes back round, and filled, the space it goes round is in the band too. It is laid on the grid as a circle is. Where it can't be laid with a taut outline, as in a narrow slot between two parts of the curve, the change that caused it is passed over ([core/src/document/mod.rs](../core/src/document/mod.rs)).
 
 <img src="images/spline.png" width="640" alt="A flat band one microbrick deep winding round two bends, laid as rectangles and ramps"> <img src="images/spline-tube.png" width="640" alt="The same winding band as a round tube: upright sides, a level top and sloped bricks between them, with its two ends cut at the corners">
 
@@ -178,7 +178,7 @@ A pyramid needs no laying on the grid, because the game has a brick for each of 
 
 Left, a pyramid 24 by 24 and 16 high, 4 bricks (`--scene pyramid:square:24x24x16x0`). Right, one 25 by 17 and 12 high, 9 bricks (`--scene pyramid:square:25x17x12x0`).
 
-Both pyramids are built by one small rule ([core/src/numbered.rs](../core/src/numbered.rs)). Space is cut into boxes, and each corner of a box is numbered by how many steps it is in from the edge and how many up. A corner is in the pyramid when it is no higher than it is far in from the nearer edge. Each box then gets the one brick whose corners are its corners in the pyramid, which is a ramp on a slope and a hip on a ridge, so neighbouring bricks meet face to face with no steps.
+Both pyramids are built by one small rule ([core/src/solid/numbered.rs](../core/src/solid/numbered.rs)). Space is cut into boxes, and each corner of a box is numbered by how many steps it is in from the edge and how many up. A corner is in the pyramid when it is no higher than it is far in from the nearer edge. Each box then gets the one brick whose corners are its corners in the pyramid, which is a ramp on a slope and a hip on a ridge, so neighbouring bricks meet face to face with no steps.
 
 A hollow pyramid is only its surface, open underneath, with a wall of the same thickness everywhere. For the wall to be whole bricks, the slope is walked in whole steps: a pyramid 24 by 24 and 16 high rises 16 over 12, which is 4 steps of 3 along and 4 up, and the wall is one step thick. Sizes that share no step, such as a run of 12 and a height of 7, leave no room for a hollow, so they are passed over and the nearest sizes that do are built.
 
@@ -192,7 +192,7 @@ A pyramid on a triangle with three equal sides can't be built on one grid. Its f
 
 A hollow pyramid on a triangle with sides of 48, 30 high (`--scene pyramid:triangle:48x42x30`).
 
-A form's parts on grids of their own are described in its solid (`Part` in [core/src/solid.rs](../core/src/solid.rs)). The editor draws each as a set of its own, and export writes each as a grid of the game's (see [export.md](export.md)).
+A form's parts on grids of their own are described in its solid (`Part` in [core/src/solid/mod.rs](../core/src/solid/mod.rs)). The editor draws each as a set of its own, and export writes each as a grid of the game's (see [export.md](export.md)).
 
 ### Cones
 
@@ -232,7 +232,7 @@ It is built on cuts like the sphere's. Seen from above, every level is a circle,
 
 ## Cuts
 
-A form can have blocks cut out of it with the editor's Box Cut tool ([core/src/solid.rs](../core/src/solid.rs)). A block is a box, given as shares of the form's size in 65536ths. That number is a power of two, so halves, quarters and eighths are exact, and fine enough that a cut placed at a whole microbrick stays there for any form under 65536 microbricks across. A form built from regions is cut before it is laid on the grid, so its cut edges are straight edges of the outline and can fall anywhere. A form built of bricks directly has its bricks cut: a cube is cut through, and a sloped brick is kept or left out by where its middle is. So such a form places its bricks' edges where a cut is to go, where it can: a sphere and a revolve each hold a cut at every side.
+A form can have blocks cut out of it with the editor's Box Cut tool ([core/src/solid/mod.rs](../core/src/solid/mod.rs)). A block is a box, given as shares of the form's size in 65536ths. That number is a power of two, so halves, quarters and eighths are exact, and fine enough that a cut placed at a whole microbrick stays there for any form under 65536 microbricks across. A form built from regions is cut before it is laid on the grid, so its cut edges are straight edges of the outline and can fall anywhere. A form built of bricks directly has its bricks cut: a cube is cut through, and a sloped brick is kept or left out by where its middle is. So such a form places its bricks' edges where a cut is to go, where it can: a sphere and a revolve each hold a cut at every side.
 
 <img src="images/dome.png" width="640" alt="A dome: the upper half of a faceted sphere, its flat cut face underneath">
 
@@ -240,7 +240,7 @@ A sphere 64 across with its lower half cut away, left 32 microbricks above the g
 
 ## Large forms: the work follows the edge
 
-A circle of radius 2000 covers twelve million cells, nearly all of them far from its edge. Three things keep the work in proportion to the edge instead of the area ([core/src/quantise/mod.rs](../core/src/quantise/mod.rs)):
+A circle of radius 2000 covers twelve million cells, nearly all of them far from its edge. Three things keep the work in proportion to the edge instead of the area ([core/src/solid/quantise/mod.rs](../core/src/solid/quantise/mod.rs)):
 
 - A region can say how far a point is from its edge (`Region::far`), so a point 300 microbricks inside a disc answers for the next 299 along its line.
 

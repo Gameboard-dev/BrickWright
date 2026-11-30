@@ -4,7 +4,7 @@
 //! brick either, so its side is steps.
 
 use super::{form, pyramid, Handle, Kind};
-use crate::region::Region;
+use crate::geometry::region::Region;
 use crate::solid::{Slab, Solid};
 
 form! {

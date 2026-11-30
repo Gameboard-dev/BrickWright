@@ -205,7 +205,7 @@ pub fn from_text(text: &str) -> Result<Document, String> {
             },
         };
         let quarter = match entry.get("quarter") {
-            None => brickwright_core::shape::UPRIGHT,
+            None => brickwright_core::brick::shape::UPRIGHT,
             Some(value) => quarter(value).ok_or_else(|| text::words!("saves", "quarter", what = what))?,
         };
         // A form that names no grid stands on a level one of its own.

@@ -20,7 +20,7 @@
 //! where one of its four corners goes into the solid or comes out, so a
 //! brick's sloped face runs straight from one ring's height to the next
 //! ring's (see [`slabs`]). Each box is filled with the bricks that have its corners in the solid
-//! for their own (see [`crate::shape::pieces`]). Most boxes take one
+//! for their own (see [`crate::brick::shape::pieces`]). Most boxes take one
 //! brick. A box at the bottom of a dip in the surface, or at the top of a
 //! ridge, takes two. Neighbouring boxes share their corners, so their
 //! bricks meet along every edge and the surface has no steps, whichever
@@ -37,9 +37,9 @@
 //! few microbricks is then still cut by several rings, and is round.
 
 use super::{form, Handle, Kind};
-use crate::merge::{merge, LONGEST};
-use crate::numbered::{self, Round, SLACKS};
-use crate::shape::{pieces, CUBE};
+use crate::brick::shape::{pieces, CUBE};
+use crate::solid::merge::{merge, LONGEST};
+use crate::solid::numbered::{self, Round, SLACKS};
 use crate::solid::Solid;
 use crate::Brick;
 use std::collections::BTreeMap;
@@ -917,7 +917,7 @@ mod tests {
                 let min = b.min.map(|low| 16 * low as i64);
                 let at = [px - min[0], py - min[1], z - min[2]];
                 let ext = b.ext.map(|side| 16 * side as i64);
-                (0..=ext[2]).contains(&at[2]) && crate::shape::shape(b.shape).unwrap().holds(ext, at)
+                (0..=ext[2]).contains(&at[2]) && crate::brick::shape::shape(b.shape).unwrap().holds(ext, at)
             })
         };
         (low..=high).rev().find(held)
@@ -1157,7 +1157,7 @@ mod tests {
                     let at: [i64; 3] = std::array::from_fn(|a| p[a] - 16 * b.min[a] as i64);
                     let ext: [i64; 3] = std::array::from_fn(|a| 16 * b.ext[a] as i64);
                     (0..3).all(|a| (0..=ext[a]).contains(&at[a]))
-                        && crate::shape::shape(b.shape).unwrap().holds(ext, at)
+                        && crate::brick::shape::shape(b.shape).unwrap().holds(ext, at)
                 })
             };
             for z in points[0][1]..48 {
@@ -1181,7 +1181,8 @@ mod tests {
             bricks.iter().any(|b| {
                 let at: [i64; 3] = std::array::from_fn(|a| p[a] - 16 * b.min[a] as i64);
                 let ext: [i64; 3] = std::array::from_fn(|a| 16 * b.ext[a] as i64);
-                (0..3).all(|a| (0..=ext[a]).contains(&at[a])) && crate::shape::shape(b.shape).unwrap().holds(ext, at)
+                (0..3).all(|a| (0..=ext[a]).contains(&at[a]))
+                    && crate::brick::shape::shape(b.shape).unwrap().holds(ext, at)
             })
         };
         let (mut worst, mut off) = (0.0f64, 0);
@@ -1215,7 +1216,7 @@ mod tests {
                 let ext = [0, 1, 2].map(|a| b.ext[a] as i64 * 4);
                 let q = [0, 1, 2].map(|a| ((p[a] - b.min[a] as f64) * 4.0).floor() as i64);
                 (0..3).all(|a| q[a] >= 0 && q[a] < ext[a])
-                    && crate::shape::shape(b.shape).is_some_and(|shape| shape.holds(ext, q))
+                    && crate::brick::shape::shape(b.shape).is_some_and(|shape| shape.holds(ext, q))
             })
         };
         for turn in 0..24 {

@@ -6,8 +6,8 @@
 use super::profile::tube;
 use super::profile::{self, layers, PROFILES, TUBE};
 use super::{form, Handle, Kind, Setting};
-use crate::merge::LONGEST;
-use crate::region::Region;
+use crate::geometry::region::Region;
+use crate::solid::merge::LONGEST;
 use crate::solid::{Slab, Solid};
 
 /// How far a circle may be stretched or squeezed along an axis.
@@ -237,7 +237,8 @@ mod tests {
             bricks.iter().any(|b| {
                 let at: [i64; 3] = std::array::from_fn(|a| p[a] - 2 * b.min[a] as i64);
                 let ext: [i64; 3] = std::array::from_fn(|a| 2 * b.ext[a] as i64);
-                (0..3).all(|a| (0..=ext[a]).contains(&at[a])) && crate::shape::shape(b.shape).unwrap().holds(ext, at)
+                (0..3).all(|a| (0..=ext[a]).contains(&at[a]))
+                    && crate::brick::shape::shape(b.shape).unwrap().holds(ext, at)
             })
         };
         (0..4000).find(|far| held(*far)).expect("a brick on the axis")

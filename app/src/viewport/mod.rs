@@ -51,10 +51,10 @@ use crate::tools::cut::{Slicing, Step};
 use crate::viewport::fly::Fly;
 use crate::viewport::turning::{about_upright, along, face_at, face_name, standing, up_of, HOLD};
 use crate::viewport::view::View;
+use brickwright_core::brick::shape::{across, axes_of};
 use brickwright_core::document::overlap::raised;
 use brickwright_core::document::{kept, Document, Grid, Placed, UPRIGHT};
 use brickwright_core::form::{Form, Handle};
-use brickwright_core::shape::{across, axes_of};
 use brickwright_render::glam::{Quat, Vec2, Vec3};
 use brickwright_render::{ball, line, Mark};
 

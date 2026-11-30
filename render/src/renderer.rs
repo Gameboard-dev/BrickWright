@@ -20,7 +20,7 @@ use crate::pipelines::{at, Pipelines, DEPTH, TILE_BYTES};
 use crate::tiles::{tiles, ALL_GROUPS, GROUPS};
 use crate::{Allowed, Graphics};
 use crate::{Camera, Gpu, Sun};
-use brickwright_core::faces::Seen;
+use brickwright_core::brick::faces::Seen;
 use brickwright_core::{brick, Brick};
 use glam::{Mat4, Vec3};
 use std::collections::BTreeMap;
@@ -283,7 +283,7 @@ impl Renderer {
     }
 
     /// Gives the bricks of set `id`, replacing what the set had. `seen` is
-    /// what can be seen of them (`brickwright_core::faces::seen`), and `model`
+    /// what can be seen of them (`brickwright_core::brick::faces::seen`), and `model`
     /// places the set's grid in the world. Returns how many faces the card
     /// was given.
     ///
@@ -930,7 +930,7 @@ fn facing(axes: [(bool, bool); 3]) -> u8 {
         .iter()
         .enumerate()
         .fold(0, |bits, (a, &(low, high))| bits | (low as u8) << (2 * a) | (high as u8) << (2 * a + 1));
-    sides | 1 << brickwright_core::shape::SLOPE
+    sides | 1 << brickwright_core::brick::shape::SLOPE
 }
 
 #[cfg(test)]

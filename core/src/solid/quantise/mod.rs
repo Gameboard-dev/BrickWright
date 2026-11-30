@@ -67,7 +67,7 @@ pub fn quantise(
     inside: impl Fn([f64; 2]) -> bool,
     far: impl Fn([f64; 2]) -> f64,
 ) -> (Vec<Piece>, bool) {
-    crate::quantise::taut::taut(laid(low, high, &inside, far), &inside)
+    crate::solid::quantise::taut::taut(laid(low, high, &inside, far), &inside)
 }
 
 /// A region laid on the lattice (steps 1 to 3), kept in two parts so that
@@ -489,7 +489,7 @@ pub(crate) fn shape_of(pieces: &[Piece]) -> std::collections::BTreeMap<[i32; 2],
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::region::Region;
+    use crate::geometry::region::Region;
 
     fn laid(region: &Region) -> Vec<Piece> {
         let (low, high) = region.bounds();
@@ -597,7 +597,7 @@ mod tests {
     }
 
     fn outlines(pieces: &[Piece]) -> Vec<Vec<[i32; 2]>> {
-        crate::quantise::taut::outlines(pieces).expect("the outline does not touch itself")
+        crate::solid::quantise::taut::outlines(pieces).expect("the outline does not touch itself")
     }
 
     /// How many corners of a loop turn right, walking it as given. A convex

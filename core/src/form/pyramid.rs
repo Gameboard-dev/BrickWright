@@ -2,7 +2,7 @@
 //! is a rectangle or a triangle.
 //!
 //! **On a rectangle** it is built by the numbered cuts of
-//! [`crate::numbered`]: each axis is cut and each cut numbered, a rule
+//! [`crate::solid::numbered`]: each axis is cut and each cut numbered, a rule
 //! says from a corner's three numbers whether it is in the pyramid, and
 //! each box of the cuts gets the brick whose corners are its corners in
 //! the pyramid. It is exact, because the game has the brick for each part
@@ -20,9 +20,9 @@
 //! `faced`).
 
 use super::{form, Handle, Kind};
-use crate::merge::LONGEST;
-use crate::numbered::{self, mirrored, Cut};
-use crate::region::Region;
+use crate::geometry::region::Region;
+use crate::solid::merge::LONGEST;
+use crate::solid::numbered::{self, mirrored, Cut};
 use crate::solid::{Frame, Part, Slab, Solid};
 use crate::Brick;
 
@@ -89,7 +89,7 @@ impl Pyramid {
     /// and many more of them: sizes of 402, 402 and 201 could be cut
     /// into 201 steps, a staircase of ramps a microbrick long.
     fn steps(&self) -> i64 {
-        let shared = self.stepped().into_iter().fold(0, crate::gcd);
+        let shared = self.stepped().into_iter().fold(0, crate::geometry::gcd);
         match self.hollow {
             0 => 1,
             _ => (1..=MOST_STEPS).rev().find(|steps| shared % steps == 0).unwrap_or(1),
@@ -331,7 +331,7 @@ mod tests {
     }
 
     use super::*;
-    use crate::shape::{shape, Kind as Shape};
+    use crate::brick::shape::{shape, Kind as Shape};
     use crate::Brick;
 
     fn bricks(pyramid: Pyramid) -> Vec<Brick> {

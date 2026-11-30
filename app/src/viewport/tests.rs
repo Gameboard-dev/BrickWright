@@ -675,7 +675,7 @@ fn the_rings_work_only_while_their_key_is_held_and_turn_the_grid_by_any_angle() 
     assert!(turned.angle_between(wanted) < 0.01, "37 degrees about z: {:?}", rig.grid().turn);
     let now = rig.centre();
     assert!((now - centre).length() < 0.01, "its middle stayed: {now:?} against {centre:?}");
-    assert_eq!(rig.cube().quarter, brickwright_core::shape::UPRIGHT, "the form did not turn on its grid");
+    assert_eq!(rig.cube().quarter, brickwright_core::brick::shape::UPRIGHT, "the form did not turn on its grid");
     rig.editor.apply(Command::Undo).unwrap();
     assert!(rig.grid().is_level() && rig.grid().at == [0.0; 3], "one step of undo");
 }
@@ -1021,7 +1021,7 @@ fn ctrl_z_undoes_and_does_not_turn_the_form() {
     let z = egui::Event::Key { key: egui::Key::Z, physical_key: None, pressed: true, repeat: false, modifiers: ctrl };
     rig.frame_with(vec![z], ctrl);
     let cube = rig.cube();
-    assert_eq!((cube.at, cube.quarter), ([0, 0, 0], brickwright_core::shape::UPRIGHT));
+    assert_eq!((cube.at, cube.quarter), ([0, 0, 0], brickwright_core::brick::shape::UPRIGHT));
     assert!(rig.editor.can_redo());
 }
 
@@ -1341,7 +1341,7 @@ fn a_tap_of_the_turning_key_is_a_quarter_turn_about_the_upright() {
     // With Shift, the other way: back where it was.
     rig.frame_with(vec![key(egui::Key::R, true)], shift());
     rig.frame_with(vec![key(egui::Key::R, false)], shift());
-    assert_eq!(rig.cube().quarter, brickwright_core::shape::UPRIGHT);
+    assert_eq!(rig.cube().quarter, brickwright_core::brick::shape::UPRIGHT);
     rig.editor.apply(Command::Undo).unwrap();
     assert_eq!(rig.cube().quarter, about_upright(true), "each tap is a step of undo");
 }
@@ -1364,7 +1364,7 @@ fn held_the_turning_key_stands_the_form_the_way_the_cursor_chooses() {
     rig.frame(vec![egui::Event::PointerMoved(beside)], false);
     rig.key(egui::Key::R, true);
     rig.wait();
-    assert_eq!(rig.cube().quarter, brickwright_core::shape::UPRIGHT, "nothing until let go");
+    assert_eq!(rig.cube().quarter, brickwright_core::brick::shape::UPRIGHT, "nothing until let go");
     rig.key(egui::Key::R, false);
     assert_eq!(up_of(rig.cube().quarter), 0, "its top faces +x");
     // Held again with the cursor above it: stood up again.

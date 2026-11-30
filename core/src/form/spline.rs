@@ -4,9 +4,9 @@
 
 use super::profile::{self, band, PROFILES};
 use super::{form, Form, Handle, Kind};
-use crate::curve::{self, Point};
-use crate::merge::LONGEST;
-use crate::region::Region;
+use crate::geometry::curve::{self, Point};
+use crate::geometry::region::Region;
+use crate::solid::merge::LONGEST;
 use crate::solid::Solid;
 
 /// The most control points a spline has.

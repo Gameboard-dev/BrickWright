@@ -3,7 +3,7 @@
 //! Two forms overlap where a brick of one and a brick of the other share
 //! any space, as the game judges it: more than a face, an edge or a
 //! corner. A sloped brick takes up only its solid, not its whole box
-//! ([`crate::hull`]), so a ramp turned over fits flush against another
+//! ([`crate::brick::hull`]), so a ramp turned over fits flush against another
 //! ramp, though their boxes overlap, as it can in the game. A form's
 //! parts on grids of their own take up nothing on its grid.
 //!
@@ -24,11 +24,11 @@
 //!
 //! [`Form::bounds`]: crate::form::Form::bounds
 
+use crate::brick::hull;
+use crate::brick::shape::CUBE;
 use crate::brick::Brick;
 use crate::document::{Document, Placed};
 use crate::form::Form;
-use crate::hull;
-use crate::shape::CUBE;
 use std::cell::RefCell;
 use std::rc::Rc;
 

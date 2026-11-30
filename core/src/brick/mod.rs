@@ -1,6 +1,11 @@
 //! One brick on a grid.
 
-use crate::shape::Mask;
+use crate::brick::shape::Mask;
+
+pub mod faces;
+pub mod hull;
+pub mod raw;
+pub mod shape;
 
 /// A brick: a box of microbricks and the shape cut from it.
 ///
@@ -15,7 +20,7 @@ pub struct Brick {
     pub min: [i32; 3],
     /// The size of the box, in microbricks. Never zero.
     pub ext: [u16; 3],
-    /// Which corners of the box the shape keeps (see [`crate::shape`]).
+    /// Which corners of the box the shape keeps (see [`crate::brick::shape`]).
     pub shape: Mask,
     /// The game's material, as its place in the list export has of them.
     /// 0 is plastic, and it is less than [`MATERIALS`].
@@ -38,7 +43,7 @@ impl Brick {
     /// Six times the brick's volume, in cubic microbricks: a whole number
     /// for every shape.
     pub fn volume6(&self) -> i64 {
-        let share = crate::shape::shape(self.shape).map_or(0, |shape| shape.volume6());
+        let share = crate::brick::shape::shape(self.shape).map_or(0, |shape| shape.volume6());
         share as i64 * self.ext.iter().map(|&e| e as i64).product::<i64>()
     }
 
@@ -55,7 +60,7 @@ impl Brick {
     /// The brick turned about the origin by one of the game's orientations.
     /// Its box stays on the lattice, and its shape turns with it.
     pub fn turned(&self, orientation: u8) -> Brick {
-        let turn = crate::shape::ORIENTATIONS[orientation as usize % 24];
+        let turn = crate::brick::shape::ORIENTATIONS[orientation as usize % 24];
         let (low, high) = (self.min, self.max());
         let ends: [(i32, i32); 3] = std::array::from_fn(|i| turn.stretch(i, low, high));
         Brick {
@@ -82,7 +87,7 @@ impl Brick {
     /// Whether this brick and `other` are seen through and of one kind: one
     /// material and one colour, intensity and all. Where two such bricks
     /// touch there is no pane between them, so a form of them is drawn as
-    /// one shell (see [`crate::faces`]).
+    /// one shell (see [`crate::brick::faces`]).
     pub fn one_kind_seen_through(&self, other: &Brick) -> bool {
         self.kind_seen_through().is_some_and(|kind| other.kind_seen_through() == Some(kind))
     }
@@ -120,8 +125,9 @@ impl Brick {
             material: b[19],
             colour: [b[20], b[21], b[22], b[23]],
         };
-        let sound =
-            crate::shape::shape(brick.shape).is_some() && brick.ext.iter().all(|&e| e > 0) && within_reach(brick.min);
+        let sound = crate::brick::shape::shape(brick.shape).is_some()
+            && brick.ext.iter().all(|&e| e > 0)
+            && within_reach(brick.min);
         sound.then_some(brick)
     }
 }

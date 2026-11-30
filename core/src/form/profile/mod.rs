@@ -58,7 +58,7 @@ pub fn band(
     thickness: i64,
     depth: i64,
     colour: [u8; 4],
-    region: impl Fn(i64) -> crate::region::Region,
+    region: impl Fn(i64) -> crate::geometry::region::Region,
 ) -> crate::solid::Solid {
     let rounded = (profile == TUBE).then(|| {
         let chamfer = tube::chamfer(thickness as i32, depth as i32);
@@ -66,7 +66,7 @@ pub fn band(
         rounded::band(&pieces, chamfer, depth as i32, colour)
     });
     if let Some(bricks) = rounded.flatten() {
-        return crate::solid::Solid { bricks: crate::merge::merge(bricks), ..Default::default() };
+        return crate::solid::Solid { bricks: crate::solid::merge::merge(bricks), ..Default::default() };
     }
     let slab = |(from, to, width)| crate::solid::Slab { region: region(width), axis: 2, from, to, colour };
     let slabs = layers(profile != NONE, thickness, depth).into_iter().map(slab).collect();
