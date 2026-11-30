@@ -101,7 +101,7 @@ The window's draw, the panel's layout, and anything they call.
 
 - **No file or network access.** Read files once and keep what was read.
 
-- **Work only for what changed.** A change of glow, cut or layer must not redraw the shadow map; only bricks moving, being added or being removed do (`shadows_stale` in `render/src/renderer.rs`). Cache what is the same from frame to frame, such as inverse matrices and bounds, with the flag that says when it is stale.
+- **Work only for what changed.** A change of glow, cut or layer must not redraw the shadow map; only bricks moving, being added or being removed do (`shadows_stale` in `render/src/scene/mod.rs`). Cache what is the same from frame to frame, such as inverse matrices and bounds, with the flag that says when it is stale.
 
 - **Draw only when something changed.** Frames are asked for by events. Something that moves, such as a hologram's bands, asks for frames only while it is in view, and never while the window rests (`app/src/run/rest.rs`, `app/src/run/pace.rs`).
 

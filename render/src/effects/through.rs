@@ -28,7 +28,7 @@
 //! formats are ones WebGPU promises every card can draw into, blend and
 //! average with 4 samples a pixel (see [`crate::Gpu::samples`] for more).
 
-use crate::pipelines::{depth, layout, module, pipeline, texture_entry, Recipe};
+use crate::scene::pipelines::{depth, layout, module, pipeline, texture_entry, Recipe};
 
 /// The sum's format: half floats, as the paper's, so that weights of many
 /// sizes add without the colour being rounded away.
@@ -38,7 +38,7 @@ pub(crate) const WEIGHTS: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
 
 /// One shader for the pass over the screen; the faces are drawn by the
 /// bricks' shader.
-const SHADER: &str = concat!(include_str!("shaders/screen.wgsl"), "\n", include_str!("shaders/through.wgsl"));
+const SHADER: &str = concat!(include_str!("../shaders/screen.wgsl"), "\n", include_str!("../shaders/through.wgsl"));
 
 /// The colour added and the alpha multiplied, for both pictures: the
 /// weights have no alpha, so they are only added.
@@ -143,7 +143,7 @@ impl Through {
         let drawn = wgpu::TextureUsages::RENDER_ATTACHMENT;
         let read = drawn | wgpu::TextureUsages::TEXTURE_BINDING;
         let picture =
-            |label, format, samples, usage| crate::gpu::picture(device, label, size, format, samples, usage, &[]);
+            |label, format, samples, usage| crate::card::picture(device, label, size, format, samples, usage, &[]);
         let (drawn, averaged) = match self.samples {
             1 => ([picture("sum", SUM, 1, read), picture("weights", WEIGHTS, 1, read)], None),
             n => (

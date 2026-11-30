@@ -22,7 +22,7 @@
 //! blending the four texels round each pixel that are on the same surface.
 //! Faces seen through are not in it, and do not read it.
 
-use crate::pipelines::{layout, module, pipeline, texture_entry, Recipe, DEPTH, FACES};
+use crate::scene::pipelines::{layout, module, pipeline, texture_entry, Recipe, DEPTH, FACES};
 
 /// The format of the faces' normals: half floats, which hold 0 and 1
 /// exactly. In eight bits a level normal leaned by a 256th, and a level
@@ -36,11 +36,11 @@ pub(crate) const OCCLUSION: wgpu::TextureFormat = wgpu::TextureFormat::R8Unorm;
 /// The occlusion's shader: what the scene's shaders share, one triangle
 /// over the picture, and the method.
 const SHADER: &str = concat!(
-    include_str!("shaders/common.wgsl"),
+    include_str!("../shaders/common.wgsl"),
     "\n",
-    include_str!("shaders/screen.wgsl"),
+    include_str!("../shaders/screen.wgsl"),
     "\n",
-    include_str!("shaders/occlusion.wgsl")
+    include_str!("../shaders/occlusion.wgsl")
 );
 
 /// What is made once: the four pipelines and what two of them read.
@@ -143,7 +143,7 @@ impl Occlusion {
     pub fn maps(&self, device: &wgpu::Device, size: (u32, u32)) -> Maps {
         let half = (size.0.div_ceil(2), size.1.div_ceil(2));
         let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
-        let view = |label, format| crate::gpu::picture(device, label, half, format, 1, usage, &[]);
+        let view = |label, format| crate::card::picture(device, label, half, format, 1, usage, &[]);
         let depth = view("occlusion depth", DEPTH);
         let normals = view("occlusion normals", NORMALS);
         let unblurred = view("occlusion unblurred", OCCLUSION);

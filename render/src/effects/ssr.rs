@@ -23,7 +23,7 @@
 //! On the software renderer each ray takes at most a third as many steps:
 //! each pixel there costs the processor time.
 
-use crate::pipelines::{layout, pipeline, texture_entry, Recipe};
+use crate::scene::pipelines::{layout, pipeline, texture_entry, Recipe};
 
 /// The format of the traced reflections: one every backend can draw into
 /// and filter, the web's and OpenGL's too.
@@ -102,7 +102,7 @@ impl Ssr {
     ) -> Traced {
         let half = (size.0.div_ceil(2), size.1.div_ceil(2));
         let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
-        let view = crate::gpu::picture(device, "reflections", half, TRACED_FORMAT, 1, usage, &[]);
+        let view = crate::card::picture(device, "reflections", half, TRACED_FORMAT, 1, usage, &[]);
         let bind = |binding, resource| wgpu::BindGroupEntry { binding, resource };
         let group = |label, layout, entries: &[wgpu::BindGroupEntry]| {
             device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some(label), layout, entries })

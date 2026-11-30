@@ -15,16 +15,20 @@
 //! pictures of their own that are then laid over the solid ones (see
 //! `through.rs`).
 
-use crate::camera::out_of_view;
-use crate::gpu::filled;
-use crate::pipelines::{at, Pipelines, DEPTH, TILE_BYTES};
-use crate::tiles::{tiles, ALL_GROUPS, GROUPS};
+use crate::card::filled;
+use crate::scene::camera::out_of_view;
+use crate::scene::pipelines::{at, Pipelines, DEPTH, TILE_BYTES};
+use crate::scene::tiles::{tiles, ALL_GROUPS, GROUPS};
 use crate::{Allowed, Graphics};
 use crate::{Camera, Gpu, Sun};
 use brickwright_core::brick::faces::Seen;
 use brickwright_core::{brick, Brick};
 use glam::{Mat4, Vec2, Vec3};
 use std::collections::BTreeMap;
+
+pub mod camera;
+pub(crate) mod pipelines;
+pub mod tiles;
 
 /// The sky, in linear light.
 const SKY: wgpu::Color = wgpu::Color { r: 0.42, g: 0.60, b: 0.85, a: 1.0 };
@@ -174,22 +178,22 @@ struct Targets {
     depth: wgpu::TextureView,
     /// What the passes drawn from the finished picture draw into and read,
     /// made the first time one is drawn (see `post.rs`).
-    post: Option<crate::post::Picture>,
+    post: Option<crate::effects::post::Picture>,
     /// Whether `depth` can be read as a texture, as reflections read it.
     readable: bool,
     /// What reflections are traced into (see `ssr.rs`), made the first
     /// time a reflecting face is in view.
-    traced: Option<crate::ssr::Traced>,
+    traced: Option<crate::effects::ssr::Traced>,
     /// How many frames in a row have not wanted `post`.
     idle: u32,
     /// What the faces seen through are drawn into (see `through.rs`),
     /// made the first time one is in view.
-    layers: Option<crate::through::Layers>,
+    layers: Option<crate::effects::through::Layers>,
     /// How many frames in a row have had no face seen through in view.
     layers_idle: u32,
     /// The ambient occlusion's pictures, and what the lit faces read them
     /// through, where it is drawn (see `occlusion.rs`).
-    occlusion: Option<(crate::occlusion::Maps, wgpu::BindGroup)>,
+    occlusion: Option<(crate::effects::occlusion::Maps, wgpu::BindGroup)>,
 }
 
 /// How many frames in a row the pictures of the passes after the picture
@@ -346,7 +350,7 @@ impl Renderer {
             })
             .collect();
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(error) = crate::faults::at_once(scope.pop()).flatten() {
+        if let Some(error) = crate::card::faults::at_once(scope.pop()).flatten() {
             gpu.faults.error(error);
             self.remove(id);
             return 0;
@@ -640,7 +644,7 @@ impl Renderer {
     }
 
     /// Draws the faces seen through into `pass`, the pass of
-    /// [`crate::through::Through::pass`]: every one in view, in any order,
+    /// [`crate::effects::through::Through::pass`]: every one in view, in any order,
     /// both sides of each. Every material seen through is drawn this one
     /// way: each face's colour and how opaque it is come from its
     /// material's function in `materials.wgsl`.
@@ -758,7 +762,7 @@ impl Renderer {
             // averaged into `target`, which smooths the edges of bricks; or
             // in software, into a smaller scene that is then stretched.
             let view = |label, format, samples, usage| {
-                crate::gpu::picture(&gpu.device, label, inner, format, samples, usage, &[])
+                crate::card::picture(&gpu.device, label, inner, format, samples, usage, &[])
             };
             let drawn = wgpu::TextureUsages::RENDER_ATTACHMENT;
             let samples = self.fixed.samples;

@@ -10,12 +10,12 @@
 //! - A scene drawn smaller than the picture, as a renderer that draws on
 //!   the processor does, is stretched over the picture.
 
-use crate::pipelines::{layout, module, pipeline, texture_entry, Recipe};
+use crate::scene::pipelines::{layout, module, pipeline, texture_entry, Recipe};
 
 /// The copy and the stretch as one shader: each needs one triangle over the
 /// picture, and they differ only in how many of the picture's pixels one of
 /// what they read covers.
-const COPY: &str = concat!(include_str!("shaders/screen.wgsl"), "\n", include_str!("shaders/copy.wgsl"));
+const COPY: &str = concat!(include_str!("../shaders/screen.wgsl"), "\n", include_str!("../shaders/copy.wgsl"));
 
 /// What is made once: the two pipelines and the layout of what they read.
 pub(crate) struct Post {
@@ -73,7 +73,7 @@ impl Post {
     /// drawn into and read from.
     pub fn picture(&self, device: &wgpu::Device, format: wgpu::TextureFormat, size: (u32, u32)) -> Picture {
         let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
-        let view = crate::gpu::picture(device, "picture", size, format, 1, usage, &[]);
+        let view = crate::card::picture(device, "picture", size, format, 1, usage, &[]);
         Picture { group: self.source(device, &view), view }
     }
 

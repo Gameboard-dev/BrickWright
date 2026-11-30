@@ -17,6 +17,11 @@
 //! https://docs.mesa3d.org/drivers/llvmpipe.html
 //! https://docs.mesa3d.org/drivers/d3d12.html
 
+pub mod faults;
+// Reading a picture back waits for the card, which a browser forbids.
+#[cfg(not(target_arch = "wasm32"))]
+pub mod offscreen;
+
 /// A way the card was opened that does less than the usual way.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fallback {
@@ -270,7 +275,7 @@ impl Gpu {
             true => self.adapter.get_texture_format_features(format),
             false => format.guaranteed_format_features(features),
         };
-        let colours = [format, crate::through::SUM, crate::through::WEIGHTS];
+        let colours = [format, crate::effects::through::SUM, crate::effects::through::WEIGHTS];
         let resolve = wgpu::TextureFormatFeatureFlags::MULTISAMPLE_RESOLVE;
         let resolves = samples == 1 || colours.into_iter().all(|f| can(f).flags.contains(resolve));
         resolves && colours.into_iter().chain([depth]).all(|f| can(f).flags.sample_count_supported(samples))

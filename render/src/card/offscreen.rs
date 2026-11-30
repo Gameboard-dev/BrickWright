@@ -27,7 +27,7 @@ impl Offscreen {
         let panel = gpu.panel_format(format);
         let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC;
         let also = if panel == format { &[][..] } else { std::slice::from_ref(&panel) };
-        let view = crate::gpu::picture(&gpu.device, "offscreen", size, format, 1, usage, also);
+        let view = crate::card::picture(&gpu.device, "offscreen", size, format, 1, usage, also);
         let plain = view
             .texture()
             .create_view(&wgpu::TextureViewDescriptor { format: Some(panel), ..Default::default() });

@@ -18,7 +18,7 @@
 use crate::Gpu;
 
 /// The depth format of the picture, which a sample count must suit too.
-const DEPTH: wgpu::TextureFormat = crate::pipelines::DEPTH;
+const DEPTH: wgpu::TextureFormat = crate::scene::pipelines::DEPTH;
 
 /// What the picture is drawn with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

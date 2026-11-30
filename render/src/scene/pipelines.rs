@@ -58,7 +58,7 @@ pub(crate) struct Pipelines {
     pub lit: wgpu::RenderPipeline,
     /// Draws the faces seen through, in any order, and lays them over the
     /// picture.
-    pub through: crate::through::Through,
+    pub through: crate::effects::through::Through,
     /// Draws the shadow map: the same faces from the sun, depth only.
     pub shadow: wgpu::RenderPipeline,
     /// The camera's and the sun's matrices, written every frame.
@@ -80,7 +80,7 @@ pub(crate) struct Pipelines {
     /// The one texel of occlusion and of its depth in `shadow_group`.
     no_occlusion: [wgpu::TextureView; 2],
     /// Ambient occlusion's pipelines, where it is drawn.
-    pub occlusion: Option<crate::occlusion::Occlusion>,
+    pub occlusion: Option<crate::effects::occlusion::Occlusion>,
     /// Draw the ground plane: from above, and from beneath, where it is
     /// seen through and writes no depth.
     pub ground: [wgpu::RenderPipeline; 2],
@@ -89,9 +89,9 @@ pub(crate) struct Pipelines {
     pub marks: wgpu::RenderPipeline,
     /// Copies one picture into another: the picture back after the passes
     /// that read it, and a smaller scene stretched over the picture.
-    pub post: crate::post::Post,
+    pub post: crate::effects::post::Post,
     /// What metal faces mirror of the picture.
-    pub ssr: crate::ssr::Ssr,
+    pub ssr: crate::effects::ssr::Ssr,
 }
 
 /// The bytes of the frame's globals (see [`at::globals`]).
@@ -102,20 +102,20 @@ const GLOBALS_BYTES: u64 = 4 * at::globals::ALL as u64;
 /// another, and WGSL finds a function wherever in the module it is.
 macro_rules! joined {
     ($($file:literal),+) => {
-        concat!(include_str!("shaders/common.wgsl") $(, "\n", include_str!($file))+)
+        concat!(include_str!("../shaders/common.wgsl") $(, "\n", include_str!($file))+)
     };
 }
 
 /// The bricks' shader: each material's look, and the faces that use them.
-pub(crate) const BRICK: &str = joined!("shaders/materials.wgsl", "shaders/brick.wgsl");
+pub(crate) const BRICK: &str = joined!("../shaders/materials.wgsl", "../shaders/brick.wgsl");
 /// The same with the screen-space reflections (see `ssr.rs`), reading the
 /// picture's depth drawn with one sample a pixel, or with several.
 const REFLECTIONS_ONE: &str =
-    joined!("shaders/materials.wgsl", "shaders/brick.wgsl", "shaders/depth_one.wgsl", "shaders/ssr.wgsl");
+    joined!("../shaders/materials.wgsl", "../shaders/brick.wgsl", "../shaders/depth_one.wgsl", "../shaders/ssr.wgsl");
 const REFLECTIONS_SAMPLES: &str =
-    joined!("shaders/materials.wgsl", "shaders/brick.wgsl", "shaders/depth_samples.wgsl", "shaders/ssr.wgsl");
-const GROUND: &str = joined!("shaders/screen.wgsl", "shaders/ground.wgsl");
-const MARKS: &str = joined!("shaders/marks.wgsl");
+    joined!("../shaders/materials.wgsl", "../shaders/brick.wgsl", "../shaders/depth_samples.wgsl", "../shaders/ssr.wgsl");
+const GROUND: &str = joined!("../shaders/screen.wgsl", "../shaders/ground.wgsl");
+const MARKS: &str = joined!("../shaders/marks.wgsl");
 
 /// What the faces' pipelines are given: one instance a face, four u32
 /// that `shaders/brick.wgsl` reads its corners from (see `tiles.rs`).
@@ -354,7 +354,7 @@ impl Pipelines {
 
         // Faces seen through, drawn after every solid face, in any order
         // (see `through.rs`).
-        let through = crate::through::Through::new(device, faces.clone(), format);
+        let through = crate::effects::through::Through::new(device, faces.clone(), format);
         // The marks: lines and dots over the scene, tested against the
         // bricks' depths and writing none of their own, so that one mark
         // never hides another.
@@ -393,15 +393,22 @@ impl Pipelines {
         });
         // In the occlusion's place where there is none: one texel each.
         let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
-        let texel = |label, format| crate::gpu::picture(device, label, (1, 1), format, 1, usage, &[]);
-        let no_occlusion = [texel("no occlusion", crate::occlusion::OCCLUSION), texel("no occlusion depth", DEPTH)];
+        let texel = |label, format| crate::card::picture(device, label, (1, 1), format, 1, usage, &[]);
+        let no_occlusion =
+            [texel("no occlusion", crate::effects::occlusion::OCCLUSION), texel("no occlusion depth", DEPTH)];
         let side = Pipelines::shadow_side(graphics);
         let (shadow_view, shadow_group) = shadow_map(device, &shadow_layout, side, &no_occlusion);
         let occlusion = graphics.occlusion.then(|| {
-            crate::occlusion::Occlusion::new(device, faces.clone(), &ground_shader, &globals_layout, &tile_layout)
+            crate::effects::occlusion::Occlusion::new(
+                device,
+                faces.clone(),
+                &ground_shader,
+                &globals_layout,
+                &tile_layout,
+            )
         });
         let reflections = if samples > 1 { REFLECTIONS_SAMPLES } else { REFLECTIONS_ONE };
-        let ssr = crate::ssr::Ssr::new(
+        let ssr = crate::effects::ssr::Ssr::new(
             device,
             Recipe { module: &module(device, "reflections", reflections), ..faces },
             gpu.software(),
@@ -423,7 +430,7 @@ impl Pipelines {
             shadow_made: side,
             no_occlusion,
             occlusion,
-            post: crate::post::Post::new(device, format, samples, graphics.shrink),
+            post: crate::effects::post::Post::new(device, format, samples, graphics.shrink),
             ssr,
         }
     }
@@ -453,7 +460,7 @@ impl Pipelines {
     /// has ambient occlusion: the shadow map, and `maps`' occlusion. Made
     /// again with the maps, which are let go whenever the shadow map is
     /// made again (see `Renderer::rest` and `Renderer::set_graphics`).
-    pub fn lighting_group(&self, device: &wgpu::Device, maps: &crate::occlusion::Maps) -> wgpu::BindGroup {
+    pub fn lighting_group(&self, device: &wgpu::Device, maps: &crate::effects::occlusion::Maps) -> wgpu::BindGroup {
         let views = [&self.shadow_view, &maps.occlusion, &maps.depth];
         lighting_group(device, &self.shadow_layout, views)
     }
@@ -468,7 +475,7 @@ fn shadow_map(
     [open, open_depth]: &[wgpu::TextureView; 2],
 ) -> (wgpu::TextureView, wgpu::BindGroup) {
     let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
-    let view = crate::gpu::picture(device, "shadow map", (side, side), DEPTH, 1, usage, &[]);
+    let view = crate::card::picture(device, "shadow map", (side, side), DEPTH, 1, usage, &[]);
     let group = lighting_group(device, layout, [&view, open, open_depth]);
     (view, group)
 }
@@ -539,7 +546,7 @@ mod tests {
             pairs.iter().map(|&(name, at)| (name.to_string(), at)).collect()
         };
         assert_eq!(
-            fields(include_str!("shaders/common.wgsl"), "Globals"),
+            fields(include_str!("../shaders/common.wgsl"), "Globals"),
             named(&[
                 ("VIEW_PROJ", globals::VIEW_PROJ),
                 ("SUN_PROJ", globals::SUN_PROJ),
@@ -553,7 +560,7 @@ mod tests {
             ])
         );
         assert_eq!(
-            fields(include_str!("shaders/brick.wgsl"), "Tile"),
+            fields(include_str!("../shaders/brick.wgsl"), "Tile"),
             named(&[
                 ("MODEL", tile::MODEL),
                 ("GLOW", tile::GLOW),
@@ -573,6 +580,6 @@ mod tests {
     fn the_shader_reflects_the_materials_core_says_reflect() {
         let reflecting = brickwright_core::brick::having(|look| look.reflects);
         let line = format!("const REFLECTING = {reflecting}u;");
-        assert!(include_str!("shaders/ssr.wgsl").contains(&line), "ssr.wgsl lacks `{line}`");
+        assert!(include_str!("../shaders/ssr.wgsl").contains(&line), "ssr.wgsl lacks `{line}`");
     }
 }

@@ -152,7 +152,7 @@ pub const MATERIALS: usize = 6;
 /// Each material by its place in that list (`app/src/export/mod.rs`,
 /// `MATERIALS`, whose test checks they agree). The renderer's shader has
 /// the same numbers (`render/src/shaders/brick.wgsl`, checked by a test
-/// in `render/src/pipelines.rs`).
+/// in `render/src/scene/pipelines.rs`).
 pub const PLASTIC: u8 = 0;
 pub const GLASS: u8 = 1;
 pub const TRANSLUCENT_PLASTIC: u8 = 2;
