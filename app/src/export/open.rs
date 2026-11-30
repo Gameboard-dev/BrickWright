@@ -309,8 +309,9 @@ mod tests {
     /// the editor's is [`MOST_BRICKS`].
     #[test]
     fn a_record_that_builds_too_many_bricks_is_refused() {
-        let one = r#"{"form": "sphere", "settings": {"width": 40, "depth": 40, "height": 40}}"#;
-        let save = |n: usize| format!(r#"{{"brickwright": 2, "forms": [{}]}}"#, vec![one; n].join(", ")).into_bytes();
+        let one = serde_json::json!({"form": "sphere", "settings": {"width": 40, "depth": 40, "height": 40}});
+        let save =
+            |n: usize| serde_json::json!({"brickwright": 2, "forms": vec![one.clone(); n]}).to_string().into_bytes();
         let progress = Progress::default();
         // A sphere has no parts on grids of their own.
         let each = recorded(save(1), usize::MAX, &progress).unwrap().0.forms()[0].bricks().len();
