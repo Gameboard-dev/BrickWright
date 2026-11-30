@@ -17,7 +17,7 @@
   "unread": "{file} could not be read ({why}).",
   "unwritten": "{file} could not be written ({why}).",
   "uncopied": "{from} could not be copied to {to} ({why}).",
-  "no_html_tag": "app/web/index.html no longer has the tag {tag}, which this job replaces.",
+  "page_places": "app/web/index.html has the places {found} to fill, and this job fills {places}: the page must have each of these, and no other.",
   "page": "page: {file} ({bytes} bytes). Open it in Chrome or Edge.",
   "made": "made: {file}",
   "not_made": "{file} was not made, though every step said it had worked.",

@@ -5,9 +5,11 @@
 //! several files needs a web server. This job makes it one file. It
 //! compiles the editor to WebAssembly with the `dist` profile, as the
 //! desktop packages are built, runs `wasm-bindgen` over it, and writes
-//! `dist/index.html` from `app/web/index.html` with every file that page
-//! names put inside it: the style, the icon, the scripts, and the compiled
-//! program, compressed and then written as base64 text.
+//! `dist/index.html` from `app/web/index.html`, which is the page with a
+//! place for each file it carries, written as a name in braces ([`PLACES`]):
+//! the style, the icon, the scripts, and the compiled program, compressed
+//! and then written as base64 text. The page's HTML is written there alone;
+//! this job puts in what goes in each place, and nothing else.
 //!
 //! Base64 takes four bytes of text for three of the program, so the
 //! program is compressed first: about 13 MB of WebAssembly goes into the
@@ -34,14 +36,15 @@ const PROFILE: &str = "dist";
 /// since it is done once for each build and saves every download.
 const PACKING: u8 = 10;
 
-/// The words in `app/web/index.html`'s Content Security Policy that stand
-/// for the hashes of the page's inline scripts and of its style, which are
-/// known only once they are built. A browser runs an inline script, or
-/// takes an inline style, only if the policy names its hash, so nothing
-/// put into the page later, by a fault or by anyone else, would run.
+/// The places in `app/web/index.html` this job fills, each written there as
+/// its name in braces. Two are in the page's Content Security Policy: the
+/// hashes of its inline scripts and of its style, known only once they are
+/// built. A browser runs an inline script, or takes an inline style, only
+/// if the policy names its hash, so nothing put into the page later, by a
+/// fault or by anyone else, would run.
 /// https://www.w3.org/TR/CSP3/#grammardef-hash-source
-const SCRIPTS: &str = "'inline-scripts'";
-const STYLE: &str = "'inline-style'";
+const PLACES: [&str; 8] =
+    ["bindings", "icon", "loader", "program", "program_bytes", "script_hashes", "style", "style_hash"];
 
 /// The policy's word for an inline script or style: the SHA-256 of its
 /// text, exactly as it stands between its tags, in base64.
@@ -91,47 +94,32 @@ pub fn build() -> Result<PathBuf, String> {
     // What goes inside each inline script and the style, as the page holds
     // it: the page's policy names each by its hash.
     let style = format!("\n{}", text(web.join("style.css"))?);
-    let program_js = format!("\n{}", script(text(bound.join("brickwright_app.js"))?));
+    let bindings = format!("\n{}", script(text(bound.join("brickwright_app.js"))?));
     let loader = format!("\n{}", script(text(web.join("loader.js"))?));
     // The compiled program, whose size the loading screen's bar counts up
     // to, and the icon, which the page shows twice: as its tab's icon and
     // on the loading screen.
     let program = read(bound.join("brickwright_app_bg.wasm"))?;
     let icon = base64(read(web.join("icon.svg"))?);
-    let mut page = text(web.join("index.html"))?;
-    let inlined = [
-        (SCRIPTS.to_string(), [&program_js, &loader].map(|script| hash(script)).join(" ")),
-        (STYLE.to_string(), hash(&style)),
-        (
-            r#"<link rel="icon" href="icon.svg">"#.to_string(),
-            format!(r#"<link rel="icon" href="data:image/svg+xml;base64,{icon}">"#),
-        ),
-        (
-            r#"<img id="logo" src="icon.svg""#.to_string(),
-            format!(r#"<img id="logo" src="data:image/svg+xml;base64,{icon}""#),
-        ),
-        (r#"<link rel="stylesheet" href="style.css">"#.to_string(), format!("<style>{style}</style>")),
-        (
-            r#"<script id="wasm" type="application/wasm-zlib-base64" src="brickwright_app_bg.wasm"></script>"#
-                .to_string(),
-            format!(
-                r#"<script id="wasm" type="application/wasm-zlib-base64" data-bytes="{}">{}</script>"#,
-                program.len(),
-                base64(miniz_oxide::deflate::compress_to_vec_zlib(&program, PACKING))
-            ),
-        ),
-        (
-            r#"<script src="brickwright_app.js"></script>"#.to_string(),
-            format!("<script>{program_js}</script>"),
-        ),
-        (r#"<script src="loader.js"></script>"#.to_string(), format!("<script>{loader}</script>")),
-    ];
-    for (tag, with) in inlined {
-        if !page.contains(&tag) {
-            return Err(words("no_html_tag", &[("tag", &tag)]));
-        }
-        page = page.replace(&tag, &with);
+    let template = text(web.join("index.html"))?;
+    // The page has a place for each of these, and no other: a place left
+    // empty, or a file put in nowhere, is a fault in the page.
+    let found = brickwright_core::fill::placeholders(&template);
+    if !found.iter().copied().eq(PLACES) {
+        let found = found.into_iter().collect::<Vec<_>>().join(", ");
+        return Err(words("page_places", &[("found", &found), ("places", &PLACES.join(", "))]));
     }
+    let values: [(&str, &dyn std::fmt::Display); 8] = [
+        ("bindings", &bindings),
+        ("icon", &icon),
+        ("loader", &loader),
+        ("program", &base64(miniz_oxide::deflate::compress_to_vec_zlib(&program, PACKING))),
+        ("program_bytes", &program.len()),
+        ("script_hashes", &[&bindings, &loader].map(|script| hash(script)).join(" ")),
+        ("style", &style),
+        ("style_hash", &hash(&style)),
+    ];
+    let page = brickwright_core::fill::fill(&template, &values);
     let out = root.join("dist").join("index.html");
     std::fs::create_dir_all(out.parent().expect("the page is in a folder"))
         .and_then(|()| std::fs::write(&out, &page))
@@ -160,6 +148,14 @@ mod tests {
         assert_eq!(miniz_oxide::inflate::decompress_to_vec_zlib(&packed).unwrap(), program);
     }
 
+    /// The page has a place for each file this job fills, and no other.
+    #[test]
+    fn the_page_has_every_place_and_no_other() {
+        let page =
+            std::fs::read_to_string(crate::workspace::root().join("app").join("web").join("index.html")).unwrap();
+        assert!(brickwright_core::fill::placeholders(&page).into_iter().eq(super::PLACES));
+    }
+
     /// The page's policy has a place for each kind of hash, and loads
     /// nothing from anywhere: every other kind of source is 'none'.
     #[test]
@@ -173,8 +169,8 @@ mod tests {
             .split('"')
             .next()
             .unwrap();
-        assert!(policy.contains(&format!("script-src 'wasm-unsafe-eval' {}", super::SCRIPTS)), "{policy}");
-        assert!(policy.contains(&format!("style-src {}", super::STYLE)), "{policy}");
+        assert!(policy.contains("script-src 'wasm-unsafe-eval' {script_hashes};"), "{policy}");
+        assert!(policy.contains("style-src {style_hash};"), "{policy}");
         assert!(policy.starts_with("default-src 'none'") && !policy.contains("unsafe-inline"), "{policy}");
         // Pictures only as data in the page, or made by the page itself:
         // the editor's own pointer is shown from a blob: address.

@@ -1,25 +1,28 @@
 <!doctype html>
 <html lang="en">
+<!-- The web page as cargo xtask web writes it, with a place for each file
+     it carries, written as a name in braces: the style, the icon, the
+     scripts and the compiled program, and in the page's policy the hashes
+     of its scripts and style, known only once they are built. -->
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Brickwright</title>
   <!-- What the page may run and load: WebAssembly, its own two scripts and
-       its style, each named by its hash, which cargo xtask web writes in
-       place of the two words that stand for them here; the icon, carried
-       in the page as data; and pictures the page makes itself, at blob:
-       addresses, which is how a pointer of the editor's own picture is
-       shown. Nothing is fetched. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'wasm-unsafe-eval' 'inline-scripts'; style-src 'inline-style'; img-src data: blob:; base-uri 'none'; form-action 'none'">
-  <link rel="icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css">
+       its style, each named by its hash; the icon, carried in the page as
+       data; and pictures the page makes itself, at blob: addresses, which
+       is how a pointer of the editor's own picture is shown. Nothing is
+       fetched. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'wasm-unsafe-eval' {script_hashes}; style-src {style_hash}; img-src data: blob:; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="data:image/svg+xml;base64,{icon}">
+  <style>{style}</style>
 </head>
 <body>
   <!-- Shown while the browser unpacks and compiles the editor, and gone
        once the editor's canvas is in the page (style.css). The bar is the
        editor's own task bar, as egui draws it. -->
   <div id="loading">
-    <img id="logo" src="icon.svg" alt="" width="96" height="96">
+    <img id="logo" src="data:image/svg+xml;base64,{icon}" alt="" width="96" height="96">
     <div class="task">
       <p id="loading-words" data-starting="Starting the editor">Loading Brickwright</p>
       <div class="bar"><div id="loaded"></div></div>
@@ -29,8 +32,11 @@
     This page needs WebGPU, which this browser does not offer. Use a current
     version of Chrome or Edge, or the desktop program.
   </p>
-  <script id="wasm" type="application/wasm-zlib-base64" src="brickwright_app_bg.wasm"></script>
-  <script src="brickwright_app.js"></script>
-  <script src="loader.js"></script>
+  <!-- The compiled program, compressed and written as base64 text, with
+       its size unpacked; then wasm-bindgen's script that binds it, and the
+       script that starts it (loader.js). -->
+  <script id="wasm" type="application/wasm-zlib-base64" data-bytes="{program_bytes}">{program}</script>
+  <script>{bindings}</script>
+  <script>{loader}</script>
 </body>
 </html>
