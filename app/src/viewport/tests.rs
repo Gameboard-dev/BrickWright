@@ -16,8 +16,10 @@ struct Rig {
     controls: Controls,
     /// The time egui is told, which each frame moves on.
     clock: f64,
-    /// The pointer the last frame asked for.
+    /// The pointer the last frame asked for, and whether it asked for a
+    /// picture of its own in its place.
     icon: egui::CursorIcon,
+    picture: bool,
 }
 
 impl Rig {
@@ -33,6 +35,7 @@ impl Rig {
             controls: Controls::default(),
             clock: 0.0,
             icon: egui::CursorIcon::Default,
+            picture: false,
         }
     }
 
@@ -59,12 +62,12 @@ impl Rig {
         let time = Some(self.clock);
         let input = egui::RawInput { screen_rect: Some(rect), events, time, ..Default::default() };
         let stage = Stage::built(&self.editor);
-        let Rig { context, viewport, editor, fly, panel, controls, icon, .. } = self;
+        let Rig { context, viewport, editor, fly, panel, controls, icon, picture, .. } = self;
         let mut flying = false;
         let mut output = context.run_ui(input, |ui| {
             flying = viewport.show(ui.ctx(), rect, editor, &stage, fly, panel, controls, true, 0.016)
         });
-        *icon = output.platform_output.cursor_icon;
+        (*icon, *picture) = (output.platform_output.cursor_icon, output.platform_output.cursor_image.is_some());
         // No card here: the panel's textures are not made.
         output.textures_delta.clear();
         flying
@@ -1203,6 +1206,7 @@ fn the_slice_tool_puts_a_plane_and_cuts_the_side_chosen() {
     let middle = (low[0] as f32 + 0.5 * (high[0] - low[0]) as f32).round();
     let (id, shown) = rig.viewport.sliced.expect("the form is shown sliced");
     assert_eq!((id, shown.planes, shown.shade), (0, [Some(middle), None, None], None));
+    assert!(rig.picture, "while a plane is put, the pointer is the mouse with its wheel");
     let click = |rig: &mut Rig| {
         let button = |pressed| egui::Event::PointerButton {
             pos: at,
@@ -1217,11 +1221,14 @@ fn the_slice_tool_puts_a_plane_and_cuts_the_side_chosen() {
     rig.frame(Vec::new(), false);
     let (_, shown) = rig.viewport.sliced.unwrap();
     let (shade_low, _) = shown.shade.expect("the part under the pointer is darkened");
+    assert!(!rig.picture && rig.icon == egui::CursorIcon::Crosshair, "a cross while a part is chosen");
     assert_eq!(shade_low.x, middle, "the high side of the plane, where the pointer is");
     assert_eq!(rig.cube().form.cuts(), 0, "nothing is cut until the part is clicked");
     click(&mut rig);
     assert_eq!(rig.cube().form.cuts(), 1);
     assert!(!rig.panel.slicing && rig.viewport.slicing.is_none(), "the tool is done");
+    rig.frame(Vec::new(), false);
+    assert!(!rig.picture, "and the usual pointer is back");
     let bricks = rig.cube().bricks();
     assert!(bricks.iter().all(|b| b.max()[0] as f32 <= middle), "the high side is gone");
     assert!(!bricks.is_empty() && bricks != whole);

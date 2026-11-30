@@ -578,14 +578,19 @@ impl Viewport {
         }
         // While the slice tool is on, what to do next.
         let corner = rect.right_bottom() - egui::vec2(14.0, 14.0);
+        let mut wheel = false;
         let hint = |words: String| {
             let words = egui::RichText::new(words).color(egui::Color32::WHITE);
             crate::ui::hint(ctx, egui::Align2::RIGHT_BOTTOM, corner, words);
         };
         if let Some(slicing) = &self.slicing {
             crate::ui::note(ctx, egui::Align2::RIGHT_BOTTOM, corner, &slicing.words(editor));
+            // Over the form, the pointer is a mouse with its wheel while a
+            // plane is put, which the wheel snaps; a cross while a part is
+            // chosen, for which the wheel does nothing.
             if on_form {
                 ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+                wheel = slicing.placing();
             }
         } else if let Drag::Form { upright, moved, .. } = self.drag {
             if moved >= CLICK {
@@ -595,6 +600,10 @@ impl Viewport {
             // With a control point chosen, what the wheel does to it.
             hint(crate::text::panel("pull_hint"));
         }
+        // The system shows the picture as its own pointer. egui keeps it
+        // from frame to frame, so it is taken away each frame it is not
+        // wanted.
+        ctx.set_cursor_image(if wheel { crate::tools::cut::pointer(ctx.pixels_per_point()) } else { None });
         flying
     }
 

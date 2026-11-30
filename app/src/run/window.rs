@@ -248,7 +248,7 @@ impl Live {
 
     /// Draws one frame to the window. Returns when the next should follow
     /// if nothing happens first (see [`crate::run::shell::Asked::next`]).
-    fn frame(&mut self) -> Option<Duration> {
+    fn frame(&mut self, event_loop: &ActiveEventLoop) -> Option<Duration> {
         // What went wrong on the card since the last frame is said. A card
         // that was lost draws nothing more.
         if self.lost {
@@ -312,7 +312,9 @@ impl Live {
             seconds,
             true,
         );
-        self.input.handle_platform_output(&self.window, asked.platform);
+        // With the event loop, so that a pointer of the editor's own
+        // picture can be made (see `tools::cut::pointer`).
+        self.input.handle_platform_output_with_event_loop(&self.window, event_loop, asked.platform);
         // Waiting for the screen, as the Graphics menu says, unless the
         // program was told not to.
         let mode = match vsync {
@@ -455,7 +457,7 @@ impl App {
         if !live.rest.draws(live.shell.panel.rest) {
             return;
         }
-        let next = live.frame();
+        let next = live.frame(event_loop);
         #[cfg(not(target_arch = "wasm32"))]
         if live.lost {
             return self.reopen(event_loop);

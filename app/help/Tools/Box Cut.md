@@ -18,7 +18,7 @@ A right drag still turns the camera while the tool is on.
 
 ## Snapping
 
-A plane snaps to the middle of the form at first. Rows of black lines show every other place it can go as it snaps now.
+A plane snaps to the middle of the form at first. Rows of black lines show every other place it can go as it snaps now. While a plane is being put, the pointer over the form is a mouse with its wheel, as a reminder that the wheel snaps it.
 
 - **Wheel forward:** Snaps more finely, to quarters, then eighths, and on down to whole microbricks.
 

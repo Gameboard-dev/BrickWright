@@ -22,12 +22,46 @@
 //!
 //! The axes are those of the form's bricks as it stands on its grid, so
 //! that its x is the grid's x however the form is turned.
+//!
+//! While a plane is put, the pointer over the form is a mouse with its
+//! wheel and an arrow either way ([`pointer`]), so that a player sees the
+//! wheel has work to do. The system draws it as its own pointer, from a
+//! picture in `assets/`, in place of the usual one.
 
 use crate::editor::stage::{stands, Stage};
 use crate::editor::{Command, Editor};
 use crate::viewport::view::View;
 use brickwright_render::glam::{Vec2, Vec3};
 use brickwright_render::{Rows, Slice};
+
+/// The pointer pictures, at the system's usual pointer size and twice it.
+const POINTERS: [&[u8]; 2] = [
+    include_bytes!("../../assets/wheel-pointer-32.png"),
+    include_bytes!("../../assets/wheel-pointer-64.png"),
+];
+
+/// The mouse-and-wheel pointer, for a screen of `scale` pixels to the
+/// point: the larger picture from one and a half up. Each is read once
+/// and then shared, so egui's integration, which knows a pointer by its
+/// pixels' place in memory, hands it to the system once. Its hot spot is
+/// its middle. `None` only if a picture does not read, a fault in the
+/// build: the usual pointer then shows.
+pub fn pointer(scale: f32) -> Option<egui::CustomCursorImage> {
+    static READ: std::sync::OnceLock<[Option<egui::CustomCursorImage>; 2]> = std::sync::OnceLock::new();
+    let read = READ.get_or_init(|| {
+        POINTERS.map(|png| {
+            let picture = crate::ui::pixels(png)?;
+            let [width, height] = picture.size.map(|side| u16::try_from(side).ok());
+            let rgba: Vec<u8> = picture.pixels.iter().flat_map(|colour| colour.to_srgba_unmultiplied()).collect();
+            Some(egui::CustomCursorImage {
+                rgba: rgba.into(),
+                size: [width?, height?],
+                hotspot: [width? / 2, height? / 2],
+            })
+        })
+    });
+    read[usize::from(scale >= 1.5)].clone()
+}
 
 /// The tool at work on one form.
 pub struct Slicing {
@@ -219,6 +253,19 @@ impl Slicing {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Both pointer pictures read, square, the larger twice the other,
+    /// with the hot spot at the middle; the same one is handed out each
+    /// time, so it goes to the system once.
+    #[test]
+    fn the_wheel_pointer_reads_once_at_each_size() {
+        let (small, large) = (pointer(1.0).unwrap(), pointer(2.0).unwrap());
+        assert_eq!((small.size, small.hotspot), ([32, 32], [16, 16]));
+        assert_eq!((large.size, large.hotspot), ([64, 64], [32, 32]));
+        assert_eq!(small.rgba.len(), 32 * 32 * 4);
+        assert!(std::sync::Arc::ptr_eq(&small.rgba, &pointer(1.25).unwrap().rgba));
+        assert!(small.rgba.chunks(4).any(|p| p[3] == 0) && small.rgba.chunks(4).any(|p| p[3] == 255));
+    }
 
     /// A plane snaps to the middle at first, then finer to quarters and
     /// on to whole microbricks, and is always on a whole microbrick
