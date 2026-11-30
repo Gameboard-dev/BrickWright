@@ -34,7 +34,10 @@ pub(super) const GLOW: [u8; 3] = [255, 196, 64];
 /// the pointer is over glows, and a click on it is the place. A click on
 /// nothing, or Escape, stops. Returns whether the pointer is the
 /// chooser's: the view does nothing else with it then.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the view's painter, camera and the editor's state are each borrowed from a different owner for this call"
+)]
 #[cfg(feature = "dev")]
 pub(super) fn choose_preview(
     ctx: &egui::Context,
@@ -152,7 +155,10 @@ pub(super) struct Shown {
 
 /// What stands over the selected form: its white dots, its rulers if they
 /// are on, and its grid's arrows and rings while their keys are held.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the view's painter, camera and the editor's state are each borrowed from a different owner for this call"
+)]
 pub(super) fn draw(
     painter: &egui::Painter,
     marks: &mut Vec<Mark>,

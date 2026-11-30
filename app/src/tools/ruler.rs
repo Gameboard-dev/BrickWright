@@ -32,7 +32,10 @@ const OFF: f32 = 0.03;
 /// does not take it for hidden behind the face it lies on. Its ticks point
 /// out of the face along it, or towards the camera where that would be
 /// down into the ground.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "what is measured and the view it is drawn in come from different owners, each borrowed for this call only"
+)]
 pub fn draw(
     painter: &egui::Painter,
     marks: &mut Vec<Mark>,

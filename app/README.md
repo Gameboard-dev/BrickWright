@@ -13,7 +13,8 @@ Each folder of `src/` holds one part of the editor; each file's first comment sa
 | `main.rs` | The desktop program: reads the launch arguments, then runs the window, hidden mode, or an export. |
 | `lib.rs` | What both builds share, and the web page's entry. |
 | `args.rs` | The launch arguments, each described in [docs/usage.md](../docs/usage.md), which `--help` prints. |
-| `text.rs` | The program's words, read from `languages/en.json`. |
+| `language.rs` | The languages the program has, the one chosen at the foot of the panel, and where its words and help pages are. |
+| `text.rs` | The program's words, read from the chosen language's file in `languages/`, and from English where it has none. |
 | `places.rs` | Where the program keeps its own files, on each system, and the browser's storage on the web page. |
 | `task.rs` | Long work done off the window's thread, with a bar. Desktop only. |
 | `editor/` | The document of forms and the one way it changes, its saves, the materials, the bricks shown beside the forms, and the forms as the renderer has them. |
@@ -30,7 +31,7 @@ Beside `src/`:
 
 | Folder or file | What it holds |
 |---|---|
-| `languages/en.json` | Every word the program shows. |
+| `languages/` | Every word the program shows, a file for each language: `en.json` is English, which every other is checked against. |
 | `help/` | The help window's pages, in Markdown, each listed in `menus/help.rs`. |
 | `assets/` | The program's icon, the mouse-and-wheel pointer that Box Cut shows (at two sizes), and where each form's picture in the panel is taken from (`previews.json`). |
 | `mcp/tools.json` | The MCP server's tools, as JSON schemas. |

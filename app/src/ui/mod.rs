@@ -17,11 +17,12 @@ const SMALL: f32 = 11.5;
 /// little through.
 pub const DARK: Color32 = Color32::from_black_alpha(235);
 
-/// A PNG file's pixels, whatever colours and depth it was saved with:
-/// a compressor may save one with fewer channels or a palette, and these
-/// are turned back into eight bits of red, green, blue and alpha.
+/// A PNG file's pixels as red, green, blue and alpha, eight bits each and
+/// not premultiplied, with its width and height, whatever colours and
+/// depth it was saved with: a compressor may save one with fewer channels
+/// or a palette, and these are turned back into the four.
 /// https://docs.rs/png/latest/png/struct.Transformations.html
-pub fn pixels(png: &[u8]) -> Option<egui::ColorImage> {
+pub fn rgba(png: &[u8]) -> Option<([usize; 2], Vec<u8>)> {
     let mut decoder = png::Decoder::new(std::io::Cursor::new(png));
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder.read_info().ok()?;
@@ -29,17 +30,21 @@ pub fn pixels(png: &[u8]) -> Option<egui::ColorImage> {
     let info = reader.next_frame(&mut buffer).ok()?;
     let bytes = &buffer[..info.buffer_size()];
     let size = [info.width as usize, info.height as usize];
-    let gray = |v: u8, a: u8| egui::Color32::from_rgba_unmultiplied(v, v, v, a);
-    let colours: Vec<egui::Color32> = match info.color_type {
-        png::ColorType::Rgba => {
-            return Some(egui::ColorImage::from_rgba_unmultiplied(size, bytes));
-        },
-        png::ColorType::Rgb => return Some(egui::ColorImage::from_rgb(size, bytes)),
-        png::ColorType::GrayscaleAlpha => bytes.as_chunks::<2>().0.iter().map(|&[v, a]| gray(v, a)).collect(),
-        png::ColorType::Grayscale => bytes.iter().map(|&v| gray(v, 255)).collect(),
+    let rgba = match info.color_type {
+        png::ColorType::Rgba => bytes.to_vec(),
+        png::ColorType::Rgb => bytes.as_chunks::<3>().0.iter().flat_map(|&[r, g, b]| [r, g, b, 255]).collect(),
+        png::ColorType::GrayscaleAlpha => bytes.as_chunks::<2>().0.iter().flat_map(|&[v, a]| [v, v, v, a]).collect(),
+        png::ColorType::Grayscale => bytes.iter().flat_map(|&v| [v, v, v, 255]).collect(),
+        // Normalising turns a palette into colours, so none is left.
         png::ColorType::Indexed => return None,
     };
-    Some(egui::ColorImage::new(size, colours))
+    Some((size, rgba))
+}
+
+/// A PNG file's pixels as egui draws them (see [`rgba`]).
+pub fn pixels(png: &[u8]) -> Option<egui::ColorImage> {
+    let (size, rgba) = rgba(png)?;
+    Some(egui::ColorImage::from_rgba_unmultiplied(size, &rgba))
 }
 
 /// Small, quiet text: help beneath a name, a line of explanation.

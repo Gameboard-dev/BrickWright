@@ -165,7 +165,7 @@ The code is read far more often than it is written, by people and agents who don
 
   No TypeScript, no Python, and no scripts of other languages in the repository.
 
-- **No unsafe code:** every crate forbids it, apart from one marked block in [app/src/main.rs](app/src/main.rs).
+- **No unsafe code:** every crate forbids it, apart from two marked blocks: one in [app/src/main.rs](app/src/main.rs) that joins the terminal on Windows, and one in the test [render/tests/software_ground.rs](render/tests/software_ground.rs) that reads the processor time Windows has given the test, which the standard library can't.
 
 - **One exception to both: prebuilt native libraries loaded at run time,** such as the C++ libraries of stable-diffusion.cpp for a picture generator. Such a library is never committed: it is downloaded only when the user asks, from a fixed release, and checked against a hash written in the code before it is loaded. The unsafe code that calls it stays in one module of its own, which is the only other place a crate allows unsafe code, with a `// SAFETY:` comment on each block saying why the call is sound.
 

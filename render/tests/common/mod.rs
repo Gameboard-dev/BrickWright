@@ -1,5 +1,7 @@
 //! What the picture tests share: a card, bricks, and pictures of them.
 
+// Each test file is its own program and uses only some of these, so the
+// rest are unused in it.
 #![allow(dead_code)]
 
 use brickwright_core::brick::alpha;

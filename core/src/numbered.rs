@@ -130,7 +130,10 @@ pub const SLACKS: [f64; 4] = [1.0, 2.0, 4.0, 8.0];
 /// together, by an exact search from the outside in over the few lattice
 /// places near each ideal one. The state is a cut and the gap outside it.
 /// https://en.wikipedia.org/wiki/Dynamic_programming
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the cuts are given as the numbers the solid is described by, each its own measure; a struct would only name them twice"
+)]
 pub fn cuts(
     radius: f64,
     side: f64,

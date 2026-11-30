@@ -32,7 +32,7 @@ pub fn run(options: Options, editor: Editor) -> Result<(), String> {
     let event_loop = EventLoop::<Wake>::with_user_event()
         .build()
         .map_err(|e| text::words!("run", "no_window_system", why = e))?;
-    #[allow(unused_mut)]
+    #[cfg_attr(target_arch = "wasm32", expect(unused_mut, reason = "the page's loop takes the app by value"))]
     let mut app = App { options, editor: Some(editor), ready: event_loop.create_proxy(), live: None };
     #[cfg(not(target_arch = "wasm32"))]
     return event_loop.run_app(&mut app).map_err(|e| text::words!("run", "window_stopped", why = e));
@@ -62,10 +62,8 @@ pub enum Wake {
 /// then simply has no icon.
 #[cfg(not(target_arch = "wasm32"))]
 fn icon(png: &[u8]) -> Option<winit::window::Icon> {
-    let mut reader = png::Decoder::new(std::io::Cursor::new(png)).read_info().ok()?;
-    let mut pixels = vec![0; reader.output_buffer_size()?];
-    let info = reader.next_frame(&mut pixels).ok()?;
-    winit::window::Icon::from_rgba(pixels, info.width, info.height).ok()
+    let ([width, height], rgba) = crate::ui::rgba(png)?;
+    winit::window::Icon::from_rgba(rgba, u32::try_from(width).ok()?, u32::try_from(height).ok()?).ok()
 }
 
 /// What the window draws with on the card: the device, the window's

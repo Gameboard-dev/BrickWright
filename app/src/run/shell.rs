@@ -306,7 +306,10 @@ impl Shell {
     /// to date, the scene is drawn, and the panel over it. `input` is the
     /// mouse and keys since the last frame, and `seconds` the time since
     /// it. With `panel` off, only the scene is drawn.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "each is held by a different owner, the window or a hidden run, and borrowed apart; a struct of them would be built only to be taken apart here"
+    )]
     pub fn frame(
         &mut self,
         gpu: &Gpu,

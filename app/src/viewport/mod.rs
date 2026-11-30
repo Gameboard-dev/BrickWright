@@ -223,7 +223,10 @@ impl Viewport {
     /// Returns whether the camera is flying or coming to rest. A key held down sends no
     /// events of its own, so whoever draws the frames must draw the next
     /// one without waiting for an event, or the flight stops and starts.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the editor, stage, camera, panel and controls are each owned elsewhere in the shell and borrowed apart for the frame"
+    )]
     pub fn show(
         &mut self,
         ctx: &egui::Context,

@@ -50,9 +50,8 @@ pub fn pointer(scale: f32) -> Option<egui::CustomCursorImage> {
     static READ: std::sync::OnceLock<[Option<egui::CustomCursorImage>; 2]> = std::sync::OnceLock::new();
     let read = READ.get_or_init(|| {
         POINTERS.map(|png| {
-            let picture = crate::ui::pixels(png)?;
-            let [width, height] = picture.size.map(|side| u16::try_from(side).ok());
-            let rgba: Vec<u8> = picture.pixels.iter().flat_map(|colour| colour.to_srgba_unmultiplied()).collect();
+            let (size, rgba) = crate::ui::rgba(png)?;
+            let [width, height] = size.map(|side| u16::try_from(side).ok());
             Some(egui::CustomCursorImage {
                 rgba: rgba.into(),
                 size: [width?, height?],
@@ -149,7 +148,10 @@ impl Slicing {
     /// it was pressed there, whether the right button was clicked, the
     /// wheel's notches forward, and whether Escape was pressed. The tool
     /// stops if its form is no longer the one selected.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the frame's pointer, buttons, wheel and keys come from egui's input one by one, and the editor, stage and view from their owners"
+    )]
     pub fn frame(
         &mut self,
         editor: &Editor,
