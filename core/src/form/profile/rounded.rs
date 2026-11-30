@@ -396,7 +396,7 @@ pub(crate) fn band(pieces: &[Piece], chamfer: i32, deep: i32, colour: [u8; 4]) -
     if chamfer < 1 || deep < 2 * chamfer {
         return None;
     }
-    let outlines: Vec<Outline> = crate::taut::outlines(pieces)?
+    let outlines: Vec<Outline> = crate::quantise::taut::outlines(pieces)?
         .iter()
         .map(|ring| Outline::of(ring, chamfer).filter(|outline| outline.holds(chamfer)))
         .collect::<Option<_>>()?;
@@ -404,7 +404,7 @@ pub(crate) fn band(pieces: &[Piece], chamfer: i32, deep: i32, colour: [u8; 4]) -
     if top.iter().any(|ring| ring.len() < 3) {
         return None;
     }
-    let mut made: Vec<Option<Brick>> = crate::taut::exact(&top)?
+    let mut made: Vec<Option<Brick>> = crate::quantise::taut::exact(&top)?
         .into_iter()
         .map(|piece| Some(brick(piece.low, piece.ext, [0, deep], piece.corners, piece.corners, colour)))
         .collect();

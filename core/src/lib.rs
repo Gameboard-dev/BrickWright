@@ -14,13 +14,11 @@ pub mod form;
 pub mod hull;
 pub mod merge;
 pub mod numbered;
-pub mod overlap;
 pub mod quantise;
 pub mod raw;
 pub mod region;
 pub mod shape;
 pub mod solid;
-mod taut;
 
 pub use brick::Brick;
 

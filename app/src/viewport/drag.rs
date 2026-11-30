@@ -41,7 +41,7 @@ impl Others {
     /// command with `main`, the form the drag has hold of, so that none is
     /// stopped by another moving with it. With `climb`, as along the
     /// ground, they are raised together onto whatever they would meet
-    /// ([`brickwright_core::overlap::lift`]); otherwise, where one would
+    /// ([`brickwright_core::document::overlap::lift`]); otherwise, where one would
     /// overlap a form that is not moving, none of them moves.
     pub(super) fn moved(
         &self,
@@ -60,7 +60,7 @@ impl Others {
             let document = &editor.document;
             let to: Vec<Placed> =
                 moves.iter().filter_map(|&(id, at)| Some(Placed { at, ..*document.get(id)? })).collect();
-            let up = brickwright_core::overlap::lift(document, &to);
+            let up = brickwright_core::document::overlap::lift(document, &to);
             moves.iter_mut().for_each(|(_, at)| at[2] = at[2].saturating_add(up));
         }
         if !moves.is_empty() {

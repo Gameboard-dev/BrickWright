@@ -35,6 +35,8 @@
 //! The rule is the same turned or mirrored any way, so a region that is its
 //! own mirror image is laid as one.
 
+pub(crate) mod taut;
+
 /// A cell or a ramp: a box of cells and the corners of the box the region
 /// holds. Bit `u | v << 1` is the corner at the low or high end of each axis.
 /// A whole cell holds all four; a wedge and a ramp hold three.
@@ -65,7 +67,7 @@ pub fn quantise(
     inside: impl Fn([f64; 2]) -> bool,
     far: impl Fn([f64; 2]) -> f64,
 ) -> (Vec<Piece>, bool) {
-    crate::taut::taut(laid(low, high, &inside, far), &inside)
+    crate::quantise::taut::taut(laid(low, high, &inside, far), &inside)
 }
 
 /// A region laid on the lattice (steps 1 to 3), kept in two parts so that
@@ -595,7 +597,7 @@ mod tests {
     }
 
     fn outlines(pieces: &[Piece]) -> Vec<Vec<[i32; 2]>> {
-        crate::taut::outlines(pieces).expect("the outline does not touch itself")
+        crate::quantise::taut::outlines(pieces).expect("the outline does not touch itself")
     }
 
     /// How many corners of a loop turn right, walking it as given. A convex

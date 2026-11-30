@@ -1285,10 +1285,10 @@ fn a_dragged_form_climbs_over_others_and_a_grown_one_pushes_them() {
     rig.editor.apply(Command::Move { id: first, at: [0, 0, 0] }).unwrap();
     rig.editor.apply(Command::Move { id: second, at: [14, 0, 0] }).unwrap();
     let get = |rig: &Rig, id| *rig.editor.document.get(id).unwrap();
-    assert!(!brickwright_core::overlap::overlap(&get(&rig, first), &get(&rig, second)));
+    assert!(!brickwright_core::document::overlap::overlap(&get(&rig, first), &get(&rig, second)));
     rig.pull(|h| h.axis == 0 && h.high, 4.0, true);
     let (a, b) = (get(&rig, first), get(&rig, second));
-    assert!(!brickwright_core::overlap::overlap(&a, &b), "pushed clear");
+    assert!(!brickwright_core::document::overlap::overlap(&a, &b), "pushed clear");
     assert!(b.at[0] > 14 && b.at[1] == 0 && b.at[2] == 0, "along x: {:?}", b.at);
     rig.editor.apply(Command::Undo).unwrap();
     assert_eq!(at(&rig, second), [14, 0, 0], "one step takes back the push too");

@@ -283,7 +283,7 @@ fn laid(region: &Region) -> Laid {
     if let Some(laid) = LAID.with_borrow(kept) {
         return laid;
     }
-    let exact = region.outline().and_then(|loops| crate::taut::exact(&loops));
+    let exact = region.outline().and_then(|loops| crate::quantise::taut::exact(&loops));
     let made = exact.map(|pieces| (pieces, true)).unwrap_or_else(|| {
         let (low, high) = region.bounds();
         // Two cells of margin: the quantiser needs to see past every edge.

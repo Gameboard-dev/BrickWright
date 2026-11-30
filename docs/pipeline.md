@@ -66,7 +66,7 @@ A region is kept as geometry, in [core/src/region.rs](../core/src/region.rs): a 
 
 ## Step 2: one rule lays a region on the grid
 
-A brick's corners are always on the grid, so a region's curved edge has to be moved onto it. [core/src/quantise.rs](../core/src/quantise.rs) does this for every form, in four steps:
+A brick's corners are always on the grid, so a region's curved edge has to be moved onto it. [core/src/quantise/mod.rs](../core/src/quantise/mod.rs) does this for every form, in four steps:
 
 1. **Sides.** Each side of each cell is judged in or out of the region at its middle. A cell is whole when three or four of its sides are in, or two opposite ones. It is a sloped wedge when two sides that meet at a corner are in, so the edge cuts off the opposite corner. Otherwise it is empty.
 
@@ -84,7 +84,7 @@ An arch 40 wide and 30 high, seen face on (`--scene arch --view 90,5,0.9`).
 
 ### Pulling the outline taut
 
-A dent is a corner of the outline that bends the other way from the corners either side of it. [core/src/taut.rs](../core/src/taut.rs) walks each outline and removes dents, smallest first, by joining the corners either side with a straight edge. It keeps to these limits:
+A dent is a corner of the outline that bends the other way from the corners either side of it. [core/src/quantise/taut.rs](../core/src/quantise/taut.rs) walks each outline and removes dents, smallest first, by joining the corners either side with a straight edge. It keeps to these limits:
 
 - **Less than one microbrick.** A corner is removed only if the new edge stays within one microbrick of the outline that the first three steps laid, so repeated passes can't drift.
 
@@ -240,7 +240,7 @@ A sphere 64 across with its lower half cut away, left 32 microbricks above the g
 
 ## Large forms: the work follows the edge
 
-A circle of radius 2000 covers twelve million cells, nearly all of them far from its edge. Three things keep the work in proportion to the edge instead of the area ([core/src/quantise.rs](../core/src/quantise.rs)):
+A circle of radius 2000 covers twelve million cells, nearly all of them far from its edge. Three things keep the work in proportion to the edge instead of the area ([core/src/quantise/mod.rs](../core/src/quantise/mod.rs)):
 
 - A region can say how far a point is from its edge (`Region::far`), so a point 300 microbricks inside a disc answers for the next 299 along its line.
 

@@ -12,9 +12,9 @@ pub mod stage;
 
 use crate::editor::stage::stands;
 use crate::text;
+use brickwright_core::document::overlap;
 use brickwright_core::document::{Document, Grid, Placed, Turn, UPRIGHT};
 use brickwright_core::form::{Form, UNPAINTED};
-use brickwright_core::overlap;
 use brickwright_core::shape::compose;
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat4, Quat, Vec3};
@@ -61,7 +61,7 @@ pub enum Command {
         form: Form,
     },
     /// A form's place on its grid. Refused where it would overlap another
-    /// form on its grid (see `brickwright_core::overlap`).
+    /// form on its grid (see `brickwright_core::document::overlap`).
     Move {
         id: u32,
         at: [i32; 3],

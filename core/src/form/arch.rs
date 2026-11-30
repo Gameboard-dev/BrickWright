@@ -432,7 +432,7 @@ mod tests {
     /// is left of the outline when the edges along the ground are taken
     /// away.
     fn sides(made: &Arch) -> Option<Vec<Vec<[i64; 2]>>> {
-        let loops = crate::taut::outlines(&crate::solid::pieces(&made.slabs([0; 4])[0].region))?;
+        let loops = crate::quantise::taut::outlines(&crate::solid::pieces(&made.slabs([0; 4])[0].region))?;
         let [ring] = &loops[..] else { return None };
         let n = ring.len();
         let grounded = |k: usize| ring[k % n][1] == 0 && ring[(k + 1) % n][1] == 0;

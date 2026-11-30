@@ -23,6 +23,8 @@ use crate::shape::{ORIENTATIONS, UPRIGHT as UNTURNED};
 use crate::solid::{Block, Frame, Part, Solid};
 use crate::Brick;
 
+pub mod overlap;
+
 /// The most forms a document may hold. A document can come from a file or
 /// from MCP, so its size is bounded.
 pub const MOST_FORMS: usize = 10_000;

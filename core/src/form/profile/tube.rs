@@ -27,7 +27,7 @@
 //! faces meet along the lattice lines between their boxes, so the chamfer
 //! is one surface with no steps. All within the top's outline is whole
 //! from foot to top, laid as a flat band's bricks are (see
-//! [`crate::taut::exact`]).
+//! [`crate::quantise::taut::exact`]).
 //!
 //! Edges that lie in one line are built together where they can be: so
 //! many edges over as many outlines are one sloped face through the
@@ -302,7 +302,7 @@ impl Outline {
     fn pieces(&self) -> Option<Vec<Piece>> {
         let hole = self.hole.iter().map(|hole| hole.ring().into_iter().rev().collect());
         let loops: Vec<Vec<Point>> = std::iter::once(self.outer.ring()).chain(hole).collect();
-        crate::taut::exact(&loops)
+        crate::quantise::taut::exact(&loops)
     }
 }
 
@@ -511,7 +511,7 @@ pub(crate) fn chamfer(thick: i32, deep: i32) -> i32 {
 ///
 /// The bricks are as few as the faces allow. All within the top's outline
 /// is whole from the foot to the top, and is laid once, as a flat band is
-/// (see [`crate::taut::exact`]). Outside that, each outline's edges each
+/// (see [`crate::quantise::taut::exact`]). Outside that, each outline's edges each
 /// cross a box of the lattice, and the tube is whole in that box between
 /// two heights: one brick. Above that is the brick the sloped face of
 /// the next outline out cuts a corner off, and above that the corner
