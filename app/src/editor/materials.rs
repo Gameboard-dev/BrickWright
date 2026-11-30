@@ -24,19 +24,13 @@ pub const MATERIALS: [(&str, Option<&str>); COUNT] = [
 /// whose material is first given one.
 pub const USUAL: u8 = 5;
 
-/// A material's name as the panel shows it, from the game's own name for
-/// it: `BMC_TranslucentPlastic` is "Translucent Plastic". Empty for a
-/// material the list doesn't have.
+/// A material's name as the panel shows it, from the language's words for
+/// the game's own name for it: `BMC_TranslucentPlastic` is "Translucent
+/// Plastic". Empty for a material the list doesn't have.
 pub fn name(material: u8) -> String {
-    let Some((game, _)) = MATERIALS.get(material as usize) else { return String::new() };
-    let mut words = String::new();
-    for letter in game.trim_start_matches("BMC_").chars() {
-        if letter.is_uppercase() && !words.is_empty() {
-            words.push(' ');
-        }
-        words.push(letter);
-    }
-    words
+    MATERIALS
+        .get(material as usize)
+        .map_or_else(String::new, |(game, _)| crate::text::material_name(game))
 }
 
 /// What a material's intensity is called, if it has one.

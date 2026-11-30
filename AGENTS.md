@@ -183,7 +183,7 @@ The code is read far more often than it is written, by people and agents who don
 
 - **A setting is written once,** in its table, which drives everything that reads it: a form's settings in its form's file, which the panel, saves, the MCP server and the launch arguments read, and a Graphics setting in `ROWS` in [app/src/menus/graphics.rs](app/src/menus/graphics.rs). A new Graphics setting is one row, its words in `en.json`, a section of `app/help/Menus/Graphics.md`, and a test that its default is right on a card and on the software renderer.
 
-- **Each language in its own file.** Shaders are `.wgsl` files, the words the program shows are in `en.json`, the help pages are Markdown in `app/help/`, and the MCP server's schemas are JSON files. Never code of one language in a string of another; that includes SVG, scripts, CSS and SQL. JSON is built with `serde_json`, never with `format!`.
+- **Each language in its own file.** Shaders are `.wgsl` files, the words the program shows are in `en.json`, the help pages are Markdown in `app/help/`, and the MCP server's schemas are JSON files. Never code of one language in a string of another; that includes SVG, scripts, CSS and SQL. JSON is built with `serde_json`, never with `format!`. A word the user sees written straight into the code, as `ui.label("Grids")`, is out of a translation's reach, and a test fails for it (`no_word_the_user_sees_is_written_in_the_code` in [app/src/text.rs](app/src/text.rs)).
 
 ### Structure
 

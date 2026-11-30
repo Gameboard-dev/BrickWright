@@ -145,11 +145,13 @@ pub fn tool(ui: &mut egui::Ui, word: &str, on: bool) -> egui::Response {
 }
 
 /// A tool's button with a ⓘ beside it, to the help's page about the tool,
-/// `Tools/<word>`, where there is one. Returns the button's response.
-pub fn tool_noted(ui: &mut egui::Ui, word: &str, on: bool) -> egui::Response {
+/// as `Tools/Ruler`, where there is one. The page is named apart from the
+/// word on the button, which is the language's. Returns the button's
+/// response.
+pub fn tool_noted(ui: &mut egui::Ui, (word, page): (&str, &str), on: bool) -> egui::Response {
     ui.horizontal(|ui| {
         let button = tool(ui, word, on);
-        info(ui, &format!("Tools/{word}"), None);
+        info(ui, page, None);
         button
     })
     .inner
@@ -333,7 +335,7 @@ pub fn window_title(ui: &mut egui::Ui, title: &str, open: &mut bool) {
         // Room between the title and the X, however short the title.
         ui.add_space(24.0);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let close = ui.button(RichText::new("X").strong());
+            let close = ui.button(RichText::new(crate::text::panel("close_mark")).strong());
             if close.tip(crate::text::panel("close")).clicked() {
                 *open = false;
             }

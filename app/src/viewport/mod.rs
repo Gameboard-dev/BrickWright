@@ -49,7 +49,7 @@ use crate::menus::controls::{Action, Controls};
 use crate::panel::Panel;
 use crate::tools::cut::{Slicing, Step};
 use crate::viewport::fly::Fly;
-use crate::viewport::turning::{about_upright, along, face_at, standing, up_of, FACES, HOLD};
+use crate::viewport::turning::{about_upright, along, face_at, face_name, standing, up_of, HOLD};
 use crate::viewport::view::View;
 use brickwright_core::document::{kept, Document, Grid, Placed, UPRIGHT};
 use brickwright_core::form::{Form, Handle};

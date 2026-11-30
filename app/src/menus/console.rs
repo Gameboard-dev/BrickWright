@@ -390,11 +390,13 @@ const SIZE: [f32; 2] = [560.0, 170.0];
 /// Every command with what it does, a line each.
 fn help() -> String {
     let line = |(name, takes): &(&str, Takes)| {
+        // The axes and the switch are typed as they are written here; the
+        // size is any number, named in the language.
         let after = match takes {
-            Takes::Nothing => "",
-            Takes::Axis => " x|y|z",
-            Takes::Size => " [size]",
-            Takes::Switch => " [on|off]",
+            Takes::Nothing => String::new(),
+            Takes::Axis => " x|y|z".into(),
+            Takes::Size => format!(" {}", text::console("takes_size")),
+            Takes::Switch => " [on|off]".into(),
             Takes::Word(word) => return format!("/{name} {word}: {}", text::console(name)),
         };
         format!("/{name}{after}: {}", text::console(name))
