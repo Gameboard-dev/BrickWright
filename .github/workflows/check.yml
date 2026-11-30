@@ -61,6 +61,23 @@ jobs:
       - name: Rust
         run: rustup toolchain install 1.99.1 --profile minimal && rustup default 1.99.1
 
+      # Cargo's downloads and the dependencies already compiled, kept from
+      # an earlier run of this job with the same Cargo.lock and toolchain,
+      # so that only Brickwright's own crates are compiled again. A cache
+      # is saved only where there was none for its key, so it doesn't grow
+      # run by run. A pull request's cache is its own: GitHub lets no other
+      # branch read it. The release builds use none, so that each starts
+      # from nothing (release.yml).
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ runner.os }}-check-1.99.1-${{ hashFiles('Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-check-1.99.1-
+
       # Vulkan in software for the picture tests, and libdbus's files for
       # building the way to the Secret Service (app/src/mcp/secret.rs).
       - name: Vulkan in software and libdbus (Linux)
@@ -86,6 +103,20 @@ jobs:
           persist-credentials: false
       - name: Rust
         run: rustup toolchain install 1.99.1 --profile minimal --component rustfmt && rustup default 1.99.1 && rustup target add wasm32-unknown-unknown
+      # As for the other systems above, and wasm-bindgen too, which is
+      # installed by compiling it.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            ~/.cargo/bin/wasm-bindgen*
+            ~/.cargo/.crates.toml
+            ~/.cargo/.crates2.json
+            target/
+          key: web-1.99.1-${{ hashFiles('Cargo.lock') }}
+          restore-keys: web-1.99.1-
       # clang and llvm-ar, which compile the C that the page builds in, SQLite
       # and zstd, for WebAssembly (docs/building.md).
       - name: clang
