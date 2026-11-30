@@ -1253,21 +1253,22 @@ fn the_slice_tool_puts_a_plane_and_cuts_the_side_chosen() {
     assert_eq!(rig.cube().form.cuts(), 0);
 }
 
-/// Forms on one grid do not overlap. A form dragged across another is
-/// passed over it: it stays where it last was clear while the pointer
-/// is over the other, and the other stays where it is. A form resized
-/// into another pushes it clear, in the same step of undo.
+/// Forms on one grid do not overlap. A form dragged along the ground
+/// over another climbs onto it, and comes down again past it; the other
+/// stays where it is. A form resized into another pushes it clear, in
+/// the same step of undo.
 #[test]
-fn a_dragged_form_passes_over_others_and_a_grown_one_pushes_them() {
+fn a_dragged_form_climbs_over_others_and_a_grown_one_pushes_them() {
     let mut rig = Rig::new();
     let first = rig.cube().id;
     let add = Command::Add { form: "cube".into(), grid: Some(0), at: Some([20, 0, 0]) };
     let second = rig.editor.apply(add).unwrap().unwrap();
     let at = |rig: &Rig, id| rig.editor.document.get(id).unwrap().at;
     let grab = rig.top();
-    // Part way, over the second cube: the first stops short of it.
+    // Part way, over the second cube: the first is on top of it.
+    let top = rig.editor.document.get(second).unwrap().bounds().1[2];
     rig.drag(rig.at(grab), rig.at(grab + Vec3::new(16.0, 0.0, 0.0)), false);
-    assert!(at(&rig, first)[0] < 16, "not moved onto it: {:?}", at(&rig, first));
+    assert_eq!(at(&rig, first), [16, 0, top], "on top of it");
     assert_eq!(at(&rig, second), [20, 0, 0], "the other stays");
     // Past it, clear again: there.
     rig.editor.apply(Command::Move { id: first, at: [0, 0, 0] }).unwrap();

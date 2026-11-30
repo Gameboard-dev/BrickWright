@@ -1,37 +1,41 @@
 //! The rule that two forms on one grid do not overlap. Different grids may.
 //!
 //! Two forms overlap where a brick of one and a brick of the other share
-//! any space: their boxes meet with more than a face. A brick's box is
-//! taken whole, sloped or not, so what a sloped brick leaves of its box is
-//! not counted as free: the game is never given two bricks of one grid
-//! in one place. A form's parts on grids of their own take up nothing on
-//! its grid.
+//! any space, as the game judges it: more than a face, an edge or a
+//! corner. A sloped brick takes up only its solid, not its whole box
+//! ([`crate::hull`]), so a ramp turned over fits flush against another
+//! ramp, though their boxes overlap, as it can in the game. A form's
+//! parts on grids of their own take up nothing on its grid.
 //!
-//! The editor keeps the rule three ways. A form moved where it would
-//! overlap another is not moved: dragged over others, it is passed over
-//! them and the others stay where they are. A form that changes shape, or
-//! turns, pushes the forms it would overlap out of its way ([`push_away`]).
-//! A form set down where others are is raised clear of them
-//! ([`raise_clear`]).
+//! The editor keeps the rule four ways. A form dragged along the ground
+//! over others climbs onto them: it is raised by the least that clears
+//! them ([`lift`]), and comes down again past them. Moved any other way, a
+//! form that would overlap another is not moved. A form that changes
+//! shape, or turns, pushes the forms it would overlap out of its way
+//! ([`push_away`]). A form set down where others are is raised clear of
+//! them ([`raise_clear`]).
 //!
-//! Whether two forms overlap is found from the boxes of their bricks, kept
-//! for the last few forms asked about, as [`Form::bounds`] keeps their
-//! boxes: a form being dragged is asked about every frame. Only the bricks
-//! within the space the two forms' boxes share are looked at, swept along
-//! x so that each is tried only against those beside it.
-//! https://en.wikipedia.org/wiki/Sweep_and_prune
+//! The bricks of each form are kept for the last few forms asked about, as
+//! [`Form::bounds`] keeps their boxes: a form being dragged is asked about
+//! every frame. Only the bricks within the space the two forms' boxes
+//! share are looked at, swept along x so that each is tried only against
+//! those beside it.
+//! <https://en.wikipedia.org/wiki/Sweep_and_prune>
 //!
 //! [`Form::bounds`]: crate::form::Form::bounds
 
+use crate::brick::Brick;
 use crate::document::{Document, Placed};
 use crate::form::Form;
+use crate::hull;
+use crate::shape::CUBE;
 use std::cell::RefCell;
 use std::rc::Rc;
 
 /// A box of the lattice: its low corner and its high one.
 type Span = ([i32; 3], [i32; 3]);
 
-/// How many forms' brick boxes are kept.
+/// How many forms' bricks are kept.
 const KEEP: usize = 8;
 
 /// How many forms one change may push, one after another, before the rest
@@ -48,28 +52,28 @@ const WAYS: [([i32; 3], usize, bool); 5] = [
     ([0, 0, 1], 2, true),
 ];
 
-/// The boxes of a form's bricks about its own origin, as it is turned and
-/// flipped.
-fn taken(placed: &Placed) -> Rc<Vec<Span>> {
+/// A form's bricks about its own origin, as it is turned and flipped.
+fn taken(placed: &Placed) -> Rc<Vec<Brick>> {
     type Key = (Form, u8, u8);
     thread_local! {
-        static KEPT: RefCell<Vec<(Key, Rc<Vec<Span>>)>> = const { RefCell::new(Vec::new()) };
+        static KEPT: RefCell<Vec<(Key, Rc<Vec<Brick>>)>> = const { RefCell::new(Vec::new()) };
     }
     let key = (placed.form, placed.quarter, placed.flip);
-    let known = KEPT.with_borrow(|kept| kept.iter().find(|(kept, _)| *kept == key).map(|(_, spans)| spans.clone()));
+    let known = KEPT.with_borrow(|kept| kept.iter().find(|(kept, _)| *kept == key).map(|(_, bricks)| bricks.clone()));
     known.unwrap_or_else(|| {
-        let spans: Rc<Vec<Span>> = Rc::new(placed.bricks().iter().map(|brick| (brick.min, brick.max())).collect());
+        let bricks = Rc::new(placed.bricks());
         KEPT.with_borrow_mut(|kept| {
             kept.truncate(KEEP - 1);
-            kept.insert(0, (key, spans.clone()));
+            kept.insert(0, (key, bricks.clone()));
         });
-        spans
+        bricks
     })
 }
 
-/// Whether two boxes share space: they meet with more than a face.
-fn meet(a: &Span, b: &Span) -> bool {
-    (0..3).all(|k| a.0[k] < b.1[k] && b.0[k] < a.1[k])
+/// Whether two boxes share space along their first `axes` axes: they
+/// meet with more than a face.
+fn meet(a: &Span, b: &Span, axes: usize) -> bool {
+    (0..axes).all(|k| a.0[k] < b.1[k] && b.0[k] < a.1[k])
 }
 
 /// The box round a form, where it stands on its grid.
@@ -78,44 +82,142 @@ fn standing(placed: &Placed) -> Span {
     (std::array::from_fn(|k| low[k] + placed.at[k]), std::array::from_fn(|k| high[k] + placed.at[k]))
 }
 
+/// The space two boxes share along their first `axes` axes, and all of
+/// space along the rest.
+fn shared(a: &Span, b: &Span, axes: usize) -> Span {
+    let low = std::array::from_fn(|k| if k < axes { a.0[k].max(b.0[k]) } else { i32::MIN });
+    let high = std::array::from_fn(|k| if k < axes { a.1[k].min(b.1[k]) } else { i32::MAX });
+    (low, high)
+}
+
+/// A form's bricks where it stands on its grid, those whose boxes reach
+/// into `region` along its first `axes` axes, added to `into` as of
+/// `side`.
+fn near(placed: &Placed, region: &Span, axes: usize, side: bool, into: &mut Vec<(Brick, bool)>) {
+    let at = placed.at;
+    let bricks = taken(placed);
+    let standing = bricks.iter().map(|brick| Brick { min: std::array::from_fn(|k| brick.min[k] + at[k]), ..*brick });
+    into.extend(standing.filter(|brick| meet(&(brick.min, brick.max()), region, axes)).map(|brick| (brick, side)));
+}
+
+/// Each brick of the first side, `false`, with each of the second whose
+/// box it meets along the first `axes` axes, swept along x, until `each`
+/// says to stop. Returns whether it stopped.
+fn sweep(mut all: Vec<(Brick, bool)>, axes: usize, mut each: impl FnMut(&Brick, &Brick) -> bool) -> bool {
+    all.sort_unstable_by_key(|(brick, _)| brick.min[0]);
+    // The bricks of each side whose x reaches past where the next brick
+    // begins.
+    let mut active: [Vec<Brick>; 2] = Default::default();
+    for (brick, side) in all {
+        for list in &mut active {
+            list.retain(|other| other.max()[0] > brick.min[0]);
+        }
+        let span = (brick.min, brick.max());
+        for other in active[!side as usize].iter().filter(|other| meet(&(other.min, other.max()), &span, axes)) {
+            let stop = if side { each(other, &brick) } else { each(&brick, other) };
+            if stop {
+                return true;
+            }
+        }
+        active[side as usize].push(brick);
+    }
+    false
+}
+
+/// The bricks of two forms that reach into the space their boxes share
+/// along the first `axes` axes, `a`'s on the first side.
+fn facing(a: &Placed, b: &Placed, axes: usize) -> Vec<(Brick, bool)> {
+    let region = shared(&standing(a), &standing(b), axes);
+    let mut all = Vec::new();
+    near(a, &region, axes, false, &mut all);
+    near(b, &region, axes, true, &mut all);
+    all
+}
+
 /// Whether two forms take up any of the same space, as if they were on
 /// one grid.
 pub fn overlap(a: &Placed, b: &Placed) -> bool {
-    let (ends_a, ends_b) = (standing(a), standing(b));
-    if !meet(&ends_a, &ends_b) {
-        return false;
+    meet(&standing(a), &standing(b), 3) && sweep(facing(a, b, 3), 3, hull::share_space)
+}
+
+/// How far the forms `moving`, standing where they are to go, must be
+/// raised together to share no space with the other forms on their grids:
+/// the least whole microbricks, and nought where they are clear. Raised so
+/// far, they stand on what they met, its slopes included.
+///
+/// Only bricks over or under one another can meet as a form is raised:
+/// each pair whose boxes overlap seen from above. A pair's boxes meet at
+/// a range of heights, which is exactly where two whole boxes meet, and
+/// holds the heights where two bricks' solids meet when either is sloped
+/// ([`hull::heights_met`]). So the height is found from nought upwards:
+/// of the pairs whose boxes meet at it, a pair of whole boxes, or a
+/// sloped pair whose solids meet there, sends it past that pair's
+/// range, and the first height that none sends further is the answer. A
+/// drag asks this each frame, and the solids of a sloped pair are worked
+/// out only once the height has reached its boxes, which is seldom more
+/// than the pairs about where the form comes to rest.
+pub fn lift(document: &Document, moving: &[Placed]) -> i32 {
+    // Each pair's boxes' heights and its bricks. A pair whose boxes meet
+    // only below nought can't hold the forms up, and is not kept.
+    struct Pair {
+        boxes: (i64, i64),
+        bricks: (Brick, Brick),
     }
-    // The space both boxes share: only bricks reaching into it can meet.
-    let shared: Span = (
-        std::array::from_fn(|k| ends_a.0[k].max(ends_b.0[k])),
-        std::array::from_fn(|k| ends_a.1[k].min(ends_b.1[k])),
-    );
-    let within = |placed: &Placed, side: bool| {
-        let at = placed.at;
-        let moved = move |span: &Span| -> Span {
-            (std::array::from_fn(|k| span.0[k] + at[k]), std::array::from_fn(|k| span.1[k] + at[k]))
-        };
-        let spans = taken(placed);
-        let near: Vec<(Span, bool)> =
-            spans.iter().map(moved).filter(|span| meet(span, &shared)).map(|s| (s, side)).collect();
-        near
-    };
-    let mut all = within(a, false);
-    all.extend(within(b, true));
-    all.sort_unstable_by_key(|(span, _)| span.0[0]);
-    // Swept along x: the boxes of each form whose x reaches past where the
-    // next box begins.
-    let mut active: [Vec<Span>; 2] = Default::default();
-    for (span, side) in all {
-        for list in &mut active {
-            list.retain(|other| other.1[0] > span.0[0]);
+    let mut pairs: Vec<Pair> = Vec::new();
+    for placed in moving {
+        let ends = standing(placed);
+        let still = |other: &&Placed| moving.iter().all(|m| m.id != other.id) && meet(&ends, &standing(other), 2);
+        for other in document.on_grid(placed.grid).filter(still) {
+            sweep(facing(placed, other, 2), 2, |brick, other| {
+                let boxes =
+                    (other.min[2] as i64 - brick.max()[2] as i64 + 1, other.max()[2] as i64 - brick.min[2] as i64 - 1);
+                if boxes.1 >= 0 {
+                    pairs.push(Pair { boxes, bricks: (*brick, *other) });
+                }
+                false
+            });
         }
-        if active[!side as usize].iter().any(|other| meet(other, &span)) {
-            return true;
-        }
-        active[side as usize].push(span);
     }
-    false
+    pairs.sort_unstable_by_key(|pair| pair.boxes.0);
+    // The pairs whose boxes meet at the height reached, by their place in
+    // `pairs`, and the first pair not yet looked at.
+    let (mut open, mut next) = (Vec::new(), 0);
+    // The heights where a sloped pair's solids meet, by its place in
+    // `pairs`, once worked out: a few pairs, so a list.
+    let mut solids: Vec<(usize, Vec<(i64, i64)>)> = Vec::new();
+    let mut height = 0;
+    loop {
+        while next < pairs.len() && pairs[next].boxes.0 <= height {
+            open.push(next);
+            next += 1;
+        }
+        open.retain(|&n| pairs[n].boxes.1 >= height);
+        // Whole boxes first: they cost nothing to work out.
+        let whole = |pair: &Pair| pair.bricks.0.shape == CUBE && pair.bricks.1.shape == CUBE;
+        let past_whole = open.iter().filter(|&&n| whole(&pairs[n])).map(|&n| pairs[n].boxes.1 + 1).max();
+        if let Some(past) = past_whole {
+            height = past;
+            continue;
+        }
+        let mut past = None;
+        for &n in &open {
+            let known = solids.iter().position(|(m, _)| *m == n).unwrap_or_else(|| {
+                let mut met = Vec::new();
+                hull::heights_met(&pairs[n].bricks.0, &pairs[n].bricks.1, &mut met);
+                solids.push((n, met));
+                solids.len() - 1
+            });
+            if let Some(&(_, high)) = solids[known].1.iter().find(|(low, high)| *low <= height && height <= *high) {
+                past = Some(high + 1);
+                break;
+            }
+        }
+        match past {
+            Some(past) => height = past,
+            None => break,
+        }
+    }
+    i32::try_from(height).unwrap_or(i32::MAX)
 }
 
 /// The first form on the same grid as form `id`, other than those in
@@ -175,16 +277,11 @@ fn clear_of(by: &Placed, other: &Placed) -> [i32; 3] {
 }
 
 /// Form `placed` raised until it overlaps no other form on its grid in
-/// `document`: set down on top of whatever it met. It need not be in the
-/// document yet, as a form carried in from the panel is not, so that where
-/// it is shown is where it will land.
+/// `document`: set down on whatever it met ([`lift`]). It need not be in
+/// the document yet, as a form carried in from the panel is not, so that
+/// where it is shown is where it will land.
 pub fn raised(document: &Document, mut placed: Placed) -> Placed {
-    for _ in 0..MOST_PUSHED {
-        let mut others = document.on_grid(placed.grid).filter(|other| other.id != placed.id);
-        let Some(met) = others.find(|other| overlap(&placed, other)) else { break };
-        let top = standing(met).1[2];
-        placed.at[2] += (top - standing(&placed).0[2]).max(1);
-    }
+    placed.at[2] = placed.at[2].saturating_add(lift(document, &[placed]));
     placed
 }
 
@@ -271,6 +368,61 @@ mod tests {
         }
         assert!(get(b).at[0] > 12 && get(c).at[0] > 16, "along x, the shortest way");
         assert_eq!((get(b).at[2], get(c).at[2]), (0, 0), "and not down or up");
+    }
+
+    /// Whether any brick of one form and any of the other have boxes that
+    /// meet: the rule as it was before sloped bricks were judged by their
+    /// solids.
+    fn boxes_meet(a: &Placed, b: &Placed) -> bool {
+        let standing = |placed: &Placed| -> Vec<Span> {
+            let at = placed.at;
+            placed
+                .bricks()
+                .iter()
+                .map(|b| (std::array::from_fn(|k| b.min[k] + at[k]), std::array::from_fn(|k| b.max()[k] + at[k])))
+                .collect()
+        };
+        let (ours, theirs) = (standing(a), standing(b));
+        ours.iter().any(|x| theirs.iter().any(|y| meet(x, y, 3)))
+    }
+
+    /// A circle's rim has ramps where it runs aslant. Two circles slid
+    /// together along the diagonal meet ramp to ramp: the nearest they
+    /// come clear is nearer than their bricks' boxes would allow, the
+    /// ramps flush, and one microbrick nearer they overlap.
+    #[test]
+    fn ramps_fit_flush_where_their_boxes_meet() {
+        let mut document = Document::of(Form::new("circle").unwrap());
+        let a = document.forms()[0];
+        let form = a.form;
+        let b = document.add(form, 0, [100, 100, 0], crate::form::UNPAINTED).unwrap();
+        let b = *document.get(b).unwrap();
+        let at = |d: i32| Placed { at: [d, d, 0], ..b };
+        let nearest = (0..100).rev().take_while(|&d| !overlap(&a, &at(d))).last().unwrap();
+        assert!(boxes_meet(&a, &at(nearest)), "the ramps share boxes at {nearest}");
+        assert!(overlap(&a, &at(nearest - 1)));
+    }
+
+    /// A form carried over two stacked on each other is raised onto the
+    /// top one; over the ground beside them it is not raised at all.
+    #[test]
+    fn a_form_is_lifted_onto_a_stack() {
+        let mut document = Document::of(Form::new("cube").unwrap());
+        let below = document.forms()[0].id;
+        document.change(below, |placed| (0..3).for_each(|k| placed.form.set(k, 10)));
+        cube(&mut document, 6, [2, 2, 10]);
+        let carried = cube(&mut document, 4, [40, 0, 0]);
+        let mut carried = *document.get(carried).unwrap();
+        assert_eq!(lift(&document, &[carried]), 0, "clear where it is");
+        carried.at = [3, 3, 0];
+        assert_eq!(lift(&document, &[carried]), 16, "on the top one");
+        // A cube stands with its middle at its x and y: this one reaches
+        // from -6 to -2, over the lower cube (-5 to 5) and not the top one
+        // (-1 to 5).
+        carried.at = [-4, -4, 0];
+        assert_eq!(lift(&document, &[carried]), 10, "only over the lower one");
+        let lifted = Placed { at: [-4, -4, 10], ..carried };
+        assert!(document.on_grid(0).filter(|o| o.id != carried.id).all(|o| !overlap(&lifted, o)));
     }
 
     #[test]

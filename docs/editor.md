@@ -102,9 +102,13 @@ For example, put a cube and a circle on one grid. Choose Whole grids in Work on,
 
 ### Forms on one grid don't overlap
 
-The game can't have two bricks of one grid in one place, so forms on one grid don't overlap; forms on different grids may. A brick's whole box counts, so the empty corner of a sloped brick isn't free, but the opening of a ring or an arch is: a form can stand inside it. The editor keeps to this in three ways:
+The game can't have two bricks of one grid in the same space, so forms on one grid don't overlap; forms on different grids may. Only a brick's solid counts. A sloped brick leaves part of its box empty, and another sloped brick may fill it: two ramps flipped one against the other can share a box, their slopes flush, as the game allows. The opening of a ring or an arch is free too, so a form can stand inside it.
 
-- A form dragged over another passes over it: it stays where it last stood clear, and goes on once the pointer is past.
+Whether two bricks share space is found exactly ([core/src/hull.rs](../core/src/hull.rs)). Each brick is a convex solid, or two for an inner corner, with its corners on the lattice. Two convex solids share no space when a plane lies between them, and for these that plane faces along one of their faces' normals or along the cross product of an edge of each. So only those directions are tried, in whole numbers, and two faces flush on one plane touch without overlapping. Whole boxes are compared as boxes, so only sloped bricks pay for this, and only where their boxes meet. The editor keeps the rule in four ways:
+
+- A form dragged along the ground over another climbs onto it, and onto anything stacked on that. It is raised by the least whole microbricks that clears every form it would meet, so it rests on a slope where it is over one. Past them, it comes down to the height it was dragged from. The forms selected with it climb with it, all by as much.
+
+- A form moved any other way, by Shift and a drag or by an arrow, stops where it last stood clear.
 
 - A form that grows pushes the forms in its way out of it, by the shortest way. One undo takes back the change and the pushes.
 

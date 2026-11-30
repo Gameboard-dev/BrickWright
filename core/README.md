@@ -16,12 +16,13 @@ Every form takes one path to its bricks. The form describes its solid exactly; t
 | `taut.rs` | The quantiser's last step: each outline pulled taut. |
 | `numbered.rs` | Solids sloped both ways at once, built with no steps. |
 | `curve.rs` | Smooth curves through control points, for the spline, the Bézier path and the revolve. |
+| `hull.rs` | Whether two bricks' solids share space, exactly, and at what heights one raised meets the other. |
 | `merge.rs` | Joining bricks that can be one brick. |
 | `faces.rs` | Which sides of each brick can be seen. |
 | `shape.rs` | The shapes a brick can have, as corner masks. |
 | `brick.rs` | One brick on a grid, with its material and colour. |
 | `document.rs` | A document: the forms of a build and the grids they stand on. |
-| `overlap.rs` | The rule that two forms on one grid don't overlap. |
+| `overlap.rs` | The rule that two forms on one grid don't overlap, and how far a form dragged over others climbs onto them. |
 | `raw.rs` | Raw brick files: a list of bricks and nothing else ([docs/building.md](../docs/building.md#raw-brick-files)). |
 | `fill.rs` | Filling in a template's `{name}`s, which the editor's words and xtask both use. |
 

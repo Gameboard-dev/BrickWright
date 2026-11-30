@@ -40,9 +40,11 @@ Where whole grids are worked on, the panel shows the selected grid's Place and T
 
 ## Forms on one grid do not overlap
 
-The game cannot have two bricks of one grid in one place, so the editor keeps forms on one grid apart. Forms on different grids may overlap, and so may grids.
+The game cannot have two bricks of one grid in the same space, so the editor keeps forms on one grid apart. Only a brick's solid counts: two sloped bricks may share a box where their slopes meet flush, so a ramp turned over fits against another. Forms on different grids may overlap, and so may grids.
 
-- A form dragged over another is passed over it: it stays where it last stood clear, and goes on once the pointer is past.
+- A form dragged along the ground over another climbs onto it, and onto anything stacked on that, following its slopes. Past it, the form comes down to the height it was dragged from.
+
+- A form moved any other way, by Shift and a drag or by an arrow, stops where it last stood clear.
 
 - A form that grows pushes the forms it would overlap out of its way, and one undo takes back the change and the pushes.
 

@@ -39,14 +39,30 @@ impl Others {
     /// Each moved by `by` in the world from where it was: a form by whole
     /// microbricks along its grid, a grid anywhere. The forms go in one
     /// command with `main`, the form the drag has hold of, so that none is
-    /// stopped by another moving with it; where one would overlap a form
-    /// that is not moving, none of them moves.
-    pub(super) fn moved(&self, editor: &mut Editor, begun: &mut bool, by: Vec3, main: Option<(u32, [i32; 3])>) {
+    /// stopped by another moving with it. With `climb`, as along the
+    /// ground, they are raised together onto whatever they would meet
+    /// ([`brickwright_core::overlap::lift`]); otherwise, where one would
+    /// overlap a form that is not moving, none of them moves.
+    pub(super) fn moved(
+        &self,
+        editor: &mut Editor,
+        begun: &mut bool,
+        by: Vec3,
+        main: Option<(u32, [i32; 3])>,
+        climb: bool,
+    ) {
         let others = self.forms.iter().map(|(placed, back)| {
             let to = (vec3(placed.at) + *back * by).round();
             (placed.id, [0, 1, 2].map(|a| to[a] as i32))
         });
-        let moves: Vec<(u32, [i32; 3])> = main.into_iter().chain(others).collect();
+        let mut moves: Vec<(u32, [i32; 3])> = main.into_iter().chain(others).collect();
+        if climb {
+            let document = &editor.document;
+            let to: Vec<Placed> =
+                moves.iter().filter_map(|&(id, at)| Some(Placed { at, ..*document.get(id)? })).collect();
+            let up = brickwright_core::overlap::lift(document, &to);
+            moves.iter_mut().for_each(|(_, at)| at[2] = at[2].saturating_add(up));
+        }
         if !moves.is_empty() {
             change(editor, begun, Command::MoveMany(moves));
         }
@@ -298,7 +314,8 @@ impl Viewport {
                     // The pointer's move in the world, as a move on the grid.
                     None => Some((*id, whole(vec3(*was) + *back * by))),
                 };
-                others.moved(editor, begun, by, main);
+                // Along the ground, a form climbs onto what it meets.
+                others.moved(editor, begun, by, main, !*upright);
             },
             Drag::Arrow { was, form, centre, axis, along, from, begun } => {
                 let far = view.along(at, *centre, *along) - *from;
@@ -315,7 +332,7 @@ impl Viewport {
                     let to = kept(was.turn, (Vec3::from(was.at) + *along * far).to_array());
                     change(editor, begun, Command::MoveGrid { grid: was.id, at: to });
                 }
-                self.others.moved(editor, begun, *along * far, main);
+                self.others.moved(editor, begun, *along * far, main, false);
             },
             Drag::Ring { was, middle, centre, axis, from, begun } => {
                 let Some(now) = angle(view, at, *centre, *axis) else { return };

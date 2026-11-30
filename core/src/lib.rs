@@ -11,6 +11,7 @@ pub mod document;
 pub mod faces;
 pub mod fill;
 pub mod form;
+pub mod hull;
 pub mod merge;
 pub mod numbered;
 pub mod overlap;
