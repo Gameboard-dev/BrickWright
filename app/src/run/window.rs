@@ -226,7 +226,7 @@ impl Live {
         use crate::mcp::{Answer, Outcome};
         let waiting: Vec<crate::mcp::Call> = self.calls.iter().flat_map(|calls| calls.try_iter()).collect();
         for call in waiting {
-            let answer = match crate::mcp::call(&mut self.shell.editor, &call.tool, &call.arguments) {
+            let answer = match crate::mcp::tools::call(&mut self.shell.editor, &call.tool, &call.arguments) {
                 Outcome::Done(answer) => answer,
                 Outcome::Screenshot { panel } => {
                     let size = (self.card.config.width, self.card.config.height);

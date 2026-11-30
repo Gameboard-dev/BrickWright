@@ -89,7 +89,7 @@ pub fn run(options: &Options, editor: Editor) -> Result<(), String> {
         let (port, calls) = mcp::serve(options.port, options.no_secret, || ())?;
         println!("{}", text::words!("run", "mcp", port = port));
         for call in calls {
-            let answer = match mcp::call(&mut shell.editor, &call.tool, &call.arguments) {
+            let answer = match mcp::tools::call(&mut shell.editor, &call.tool, &call.arguments) {
                 Outcome::Done(answer) => answer,
                 // Nobody moves a hidden editor's camera, so each picture
                 // takes in everything there is.
