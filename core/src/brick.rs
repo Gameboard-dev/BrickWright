@@ -233,6 +233,30 @@ pub fn having(property: impl Fn(&Look) -> bool) -> u8 {
     (0..MATERIALS).filter(|&m| property(&LOOKS[m])).fold(0, |bits, m| bits | 1 << m)
 }
 
+/// What the forms' tests measure their bricks by.
+#[cfg(test)]
+pub(crate) mod measure {
+    use super::Brick;
+
+    /// The bricks' volume, in cubic microbricks, exactly.
+    pub fn volume(bricks: &[Brick]) -> f64 {
+        bricks.iter().map(Brick::volume6).sum::<i64>() as f64 / 6.0
+    }
+
+    /// Whether the bricks are their own mirror image across the middle of
+    /// their box along `axis`.
+    pub fn mirrors(bricks: &[Brick], axis: usize) -> bool {
+        let low = bricks.iter().map(|b| b.min[axis]).min().unwrap();
+        let high = bricks.iter().map(|b| b.max()[axis]).max().unwrap();
+        let key = |b: &Brick| (b.min, b.ext, b.shape);
+        let mut images: Vec<_> = bricks.iter().map(|b| key(&b.across(axis, low + high))).collect();
+        let mut own: Vec<_> = bricks.iter().map(key).collect();
+        images.sort_unstable();
+        own.sort_unstable();
+        images == own
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

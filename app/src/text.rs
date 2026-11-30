@@ -420,15 +420,11 @@ mod tests {
         }
     }
 
-    /// A value is put in as it is, even one that looks like a name, and a
-    /// missing message shows as its path.
+    /// A message missing from the words shows as its path, so that a
+    /// fault in the words is seen, not a blank. That values are put in as
+    /// they are is `brickwright_core::fill`'s test.
     #[test]
-    fn values_are_put_in_as_they_are() {
-        let values: [(&str, &dyn std::fmt::Display); 4] =
-            [("setting", &"{why}"), ("asked", &1), ("built", &2), ("why", &"held")];
-        let said = filled(&["mcp", "settled"], &values);
-        assert_eq!(said.matches("{why}").count(), 1, "{said}");
-        assert!(placeholders(&said).len() == 1 && said.ends_with("held"), "{said}");
+    fn a_missing_message_shows_as_its_path() {
         assert_eq!(filled(&["no", "such"], &[]), "no.such");
     }
 }

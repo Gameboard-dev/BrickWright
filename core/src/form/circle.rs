@@ -219,6 +219,7 @@ impl Circle {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::brick::measure::volume;
     use crate::solid::build;
     use crate::Brick;
 
@@ -240,12 +241,6 @@ mod tests {
             })
         };
         (0..4000).find(|far| held(*far)).expect("a brick on the axis")
-    }
-
-    /// The solid's volume: a ramp is half its box.
-    fn volume(bricks: &[Brick]) -> f64 {
-        let share = |b: &Brick| if b.shape == 0xff { 1.0 } else { 0.5 };
-        bricks.iter().map(|b| share(b) * b.ext.iter().map(|&e| e as f64).product::<f64>()).sum()
     }
 
     /// Rounded either way, the band's section is the oval that fits in
@@ -292,11 +287,7 @@ mod tests {
             assert_eq!(holes, (inner, inner), "{radius} {thickness}");
             let set: std::collections::HashSet<Brick> = made.iter().copied().collect();
             for brick in &made {
-                let over = Brick {
-                    min: [brick.min[0], brick.min[1], depth as i32 - brick.max()[2]],
-                    shape: moved(brick.shape, |c| c ^ 4),
-                    ..*brick
-                };
+                let over = brick.across(2, depth as i32);
                 assert!(set.contains(&over), "{radius} {thickness}: {brick:?} has no image");
             }
         }
@@ -376,16 +367,7 @@ mod tests {
             let made = bricks(Circle { radius, thickness, depth: 2, ..Circle::default() });
             let set: std::collections::HashSet<Brick> = made.iter().copied().collect();
             for brick in &made {
-                let across = Brick {
-                    min: [-brick.min[0] - brick.ext[0] as i32, brick.min[1], brick.min[2]],
-                    shape: moved(brick.shape, |c| c ^ 1),
-                    ..*brick
-                };
-                let upright = Brick {
-                    min: [brick.min[0], -brick.min[1] - brick.ext[1] as i32, brick.min[2]],
-                    shape: moved(brick.shape, |c| c ^ 2),
-                    ..*brick
-                };
+                let (across, upright) = (brick.across(0, 0), brick.across(1, 0));
                 let turned = Brick {
                     min: [brick.min[1], brick.min[0], brick.min[2]],
                     ext: [brick.ext[1], brick.ext[0], brick.ext[2]],
@@ -418,16 +400,7 @@ mod tests {
         assert!((volume(&made) / area - 1.0).abs() < 0.06, "{} against {area}", volume(&made));
         let set: std::collections::HashSet<Brick> = made.iter().copied().collect();
         for brick in &made {
-            let across = Brick {
-                min: [-brick.min[0] - brick.ext[0] as i32, brick.min[1], brick.min[2]],
-                shape: moved(brick.shape, |c| c ^ 1),
-                ..*brick
-            };
-            let upright = Brick {
-                min: [brick.min[0], -brick.min[1] - brick.ext[1] as i32, brick.min[2]],
-                shape: moved(brick.shape, |c| c ^ 2),
-                ..*brick
-            };
+            let (across, upright) = (brick.across(0, 0), brick.across(1, 0));
             assert!(set.contains(&across) && set.contains(&upright), "{brick:?} has no image");
         }
         // Made round again, it is as wide both ways as its longer side.

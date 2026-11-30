@@ -649,14 +649,7 @@ mod tests {
         // The image of a brick list in the plane across `axis` where the
         // coordinate is half of `twice`.
         let image = |bricks: Vec<Brick>, axis: usize, twice: i32| -> Vec<Brick> {
-            let across = |brick: Brick| {
-                let mut min = brick.min;
-                min[axis] = twice - brick.min[axis] - brick.ext[axis] as i32;
-                let shape =
-                    (0..8u8).filter(|c| brick.shape >> c & 1 == 1).fold(0, |mask, c| mask | 1 << (c ^ 1 << axis));
-                Brick { min, shape, ..brick }
-            };
-            bricks.into_iter().map(across).collect()
+            bricks.into_iter().map(|brick| brick.across(axis, twice)).collect()
         };
         let (low, high) = plain.bounds();
         // Flipped along z, it stands on its crown, in the same box.

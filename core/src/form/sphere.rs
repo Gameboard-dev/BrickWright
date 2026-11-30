@@ -352,14 +352,11 @@ const UNPINNED: Pins = [[0.0; 2 * super::BLOCKS]; 3];
 mod tests {
     use super::super::{Form, PARTS};
     use super::*;
+    use crate::brick::measure::volume;
     use crate::Brick;
 
     fn whole(width: i64, depth: i64, height: i64) -> Sphere {
         Sphere { width, depth, height, ..Sphere::default() }
-    }
-
-    fn volume(bricks: &[Brick]) -> f64 {
-        bricks.iter().map(Brick::volume6).sum::<i64>() as f64 / 6.0
     }
 
     /// A sphere stretched is called an ellipsoid, and made even again a

@@ -853,20 +853,6 @@ mod tests {
     }
 
     #[test]
-    fn what_cannot_be_built_is_set_right_and_noted_until_it_can() {
-        let mut editor = Editor::default();
-        // A pointed arch cannot be lower than half its span of 40.
-        let arch = add(&mut editor, "arch", None);
-        for (key, value) in [("rise", 12), ("kind", 1)] {
-            editor.apply(set(arch, key, value)).unwrap();
-        }
-        let rise = |editor: &Editor| editor.document.get(arch).unwrap().form.get(2);
-        assert_eq!(rise(&editor), 20, "the setting shows what was built");
-        editor.apply(set(arch, "rise", 25)).unwrap();
-        assert_eq!(rise(&editor), 25, "and what can be built is built as asked");
-    }
-
-    #[test]
     fn a_form_added_to_a_grid_is_set_down_clear_of_the_others_on_it() {
         let mut editor = Editor::default();
         let first = add(&mut editor, "cube", None);

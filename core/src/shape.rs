@@ -21,6 +21,7 @@
 //! by the game's 24 orientations ([`ORIENTATIONS`]). So the table that draws
 //! a shape also says how to write it to the game.
 
+use crate::{cross3, dot3, sub3};
 use std::sync::OnceLock;
 
 pub type Mask = u8;
@@ -232,7 +233,7 @@ impl Shape {
     /// https://en.wikipedia.org/wiki/Divergence_theorem
     pub fn volume6(&self) -> i32 {
         let triangles = self.faces().iter().flat_map(Face::triangles);
-        triangles.map(|[a, b, c]| dot(point(a), cross(point(b), point(c)))).sum()
+        triangles.map(|[a, b, c]| dot3(point(a), cross3(point(b), point(c)))).sum()
     }
 
     /// Whether a point of the box, each coordinate from 0 to `ext`, is in
@@ -254,10 +255,8 @@ impl Shape {
                     [c[0] as i64 * ext[0], c[1] as i64 * ext[1], c[2] as i64 * ext[2]]
                 };
                 let (a, b, c) = (at(0), at(1), at(2));
-                let (u, v) = (sub(b, a), sub(c, a));
-                let normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
-                let d = sub(p, a);
-                normal[0] * d[0] + normal[1] * d[1] + normal[2] * d[2] <= 0
+                let (u, v) = (sub3(b, a), sub3(c, a));
+                dot3(cross3(u, v), sub3(p, a)) <= 0
             })
         })
     }
@@ -316,7 +315,7 @@ fn filling(mask: Mask) -> Vec<Mask> {
 /// in one plane. Some four of them are then the corners of a solid.
 fn roomy(mask: Mask) -> bool {
     let on: Vec<[i32; 3]> = (0..8).filter(|c| mask >> c & 1 == 1).map(point).collect();
-    let from = |p: [i32; 3]| sub(p.map(i64::from), on[0].map(i64::from));
+    let from = |p: [i32; 3]| sub3(p.map(i64::from), on[0].map(i64::from));
     let pairs = (1..on.len()).flat_map(|b| (b + 1..on.len()).map(move |c| (b, c)));
     pairs.into_iter().any(|(b, c)| {
         let (u, v) = (from(on[b]), from(on[c]));
@@ -433,18 +432,6 @@ fn point(corner: u8) -> [i32; 3] {
     [0, 1, 2].map(|a| (corner >> a & 1) as i32)
 }
 
-fn sub<T: std::ops::Sub<Output = T> + Copy>(a: [T; 3], b: [T; 3]) -> [T; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn cross(a: [i32; 3], b: [i32; 3]) -> [i32; 3] {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-}
-
-fn dot(a: [i32; 3], b: [i32; 3]) -> i32 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
 fn corners(mask: Mask) -> Vec<u8> {
     (0..8).filter(|c| mask >> c & 1 == 1).collect()
 }
@@ -458,8 +445,8 @@ fn hull(mask: Mask) -> Vec<Mask> {
     for (i, &a) in held.iter().enumerate() {
         for (j, &b) in held.iter().enumerate().skip(i + 1) {
             for &c in &held[j + 1..] {
-                let normal = cross(sub(point(b), point(a)), sub(point(c), point(a)));
-                let side = |p: u8| dot(normal, sub(point(p), point(a)));
+                let normal = cross3(sub3(point(b), point(a)), sub3(point(c), point(a)));
+                let side = |p: u8| dot3(normal, sub3(point(p), point(a)));
                 let one_sided = held.iter().all(|&p| side(p) <= 0) || held.iter().all(|&p| side(p) >= 0);
                 if normal == [0; 3] || !one_sided {
                     continue;
@@ -493,14 +480,14 @@ fn ordered(face: Mask, inside: [f32; 3]) -> Face {
         for order in [[0, 1, 2, 3], [0, 1, 3, 2], [0, 2, 1, 3]] {
             let bend = |i: usize| {
                 let [a, b, d] = [0, 1, 2].map(|k| p(order[(i + k) % 4]));
-                cross(sub(b, a), sub(d, b))
+                cross3(sub3(b, a), sub3(d, b))
             };
-            if (1..4).all(|i| dot(bend(0), bend(i)) > 0) {
+            if (1..4).all(|i| dot3(bend(0), bend(i)) > 0) {
                 ring = order.to_vec();
             }
         }
     }
-    let normal = cross(sub(p(ring[1]), p(ring[0])), sub(p(ring[2]), p(ring[0])));
+    let normal = cross3(sub3(p(ring[1]), p(ring[0])), sub3(p(ring[2]), p(ring[0])));
     let out: f32 = (0..3).map(|a| normal[a] as f32 * (p(ring[0])[a] as f32 - inside[a])).sum();
     if out < 0.0 {
         ring.reverse();

@@ -513,18 +513,6 @@ mod tests {
         }
     }
 
-    #[test]
-    #[ignore = "a measurement, not a check: run with --ignored --nocapture"]
-    fn how_long_large_circles_take() {
-        for (radius, thickness) in [(1000.0, 200.0), (2000.0, 4.0), (2000.0, 400.0), (2000.0, 2000.0)] {
-            let disc = |radius: f64| Box::new(Region::Disc { centre: [0.0, 0.0], radius });
-            let region = Region::Less(disc(radius), disc(radius - thickness));
-            let begun = std::time::Instant::now();
-            let pieces = laid(&region);
-            eprintln!("radius {radius} thickness {thickness}: {} pieces in {:?}", pieces.len(), begun.elapsed());
-        }
-    }
-
     /// Whether the pieces hold the point `p`.
     fn holds(pieces: &[Piece], p: [f64; 2]) -> bool {
         pieces.iter().any(|piece| {

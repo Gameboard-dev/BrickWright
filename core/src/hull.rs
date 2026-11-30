@@ -24,6 +24,7 @@
 
 use crate::brick::Brick;
 use crate::shape::{self, Mask, CUBE};
+use crate::{cross3, dot3, sub3};
 
 type V = [i64; 3];
 
@@ -63,7 +64,7 @@ impl Hull {
         }
         for face in shape.faces() {
             let s = face.strip;
-            hull.normals[hull.face_count] = cross(sub(at(s[1]), at(s[0])), sub(at(s[2]), at(s[0])));
+            hull.normals[hull.face_count] = cross3(sub3(at(s[1]), at(s[0])), sub3(at(s[2]), at(s[0])));
             hull.face_count += 1;
             // A strip a b c d is the ring a b d c, and a triangle repeats
             // its last corner. The faces all look outward, so each edge is
@@ -74,7 +75,7 @@ impl Hull {
             for (i, &from) in ring.iter().enumerate() {
                 let to = ring[(i + 1) % ring.len()];
                 if from < to {
-                    hull.edges[hull.edge_count] = sub(at(to), at(from));
+                    hull.edges[hull.edge_count] = sub3(at(to), at(from));
                     hull.edge_count += 1;
                 }
             }
@@ -96,7 +97,7 @@ impl Hull {
 
     /// The least and greatest of its corners along `axis`.
     fn along(&self, axis: V) -> (i64, i64) {
-        let along = self.corners().iter().map(|&c| dot(c, axis));
+        let along = self.corners().iter().map(|&c| dot3(c, axis));
         along.fold((i64::MAX, i64::MIN), |(low, high), d| (low.min(d), high.max(d)))
     }
 }
@@ -123,7 +124,7 @@ fn apart(a: &Hull, b: &Hull) -> bool {
         high_a <= low_b || high_b <= low_a
     };
     a.normals().iter().chain(b.normals()).any(|&normal| between(normal))
-        || a.edges().iter().any(|&e| b.edges().iter().any(|&f| between(cross(e, f))))
+        || a.edges().iter().any(|&e| b.edges().iter().any(|&f| between(cross3(e, f))))
 }
 
 /// Whether two bricks share any space: more than a face, an edge or a
@@ -197,20 +198,8 @@ fn heights(a: &Hull, b: &Hull) -> Option<(i64, i64)> {
     };
     let normals = a.normals().iter().chain(b.normals()).all(|&normal| normal == [0; 3] || range(normal));
     let mut crossed =
-        || a.edges().iter().all(|&e| b.edges().iter().all(|&f| cross(e, f) == [0; 3] || range(cross(e, f))));
+        || a.edges().iter().all(|&e| b.edges().iter().all(|&f| cross3(e, f) == [0; 3] || range(cross3(e, f))));
     (normals && crossed()).then_some((low, high))
-}
-
-fn sub(a: V, b: V) -> V {
-    std::array::from_fn(|k| a[k] - b[k])
-}
-
-fn cross(a: V, b: V) -> V {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
-}
-
-fn dot(a: V, b: V) -> i64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 #[cfg(test)]

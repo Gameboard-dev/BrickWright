@@ -262,6 +262,7 @@ impl Pyramid {
 
 #[cfg(test)]
 mod tests {
+    use crate::brick::measure::{mirrors, volume};
     /// A pyramid on a triangle is three faces and a floor, each on its own
     /// grid, whose corners meet: every face's base corners are a
     /// neighbour's, and all three have the one apex.
@@ -345,23 +346,6 @@ mod tests {
         let mut kinds: Vec<Shape> = bricks.iter().map(|b| shape(b.shape).unwrap().kind).collect();
         kinds.sort_by_key(|kind| *kind as u8);
         kinds
-    }
-
-    fn volume(bricks: &[Brick]) -> f64 {
-        bricks.iter().map(Brick::volume6).sum::<i64>() as f64 / 6.0
-    }
-
-    /// Whether the bricks are their own mirror image across the middle of
-    /// their box along `axis`.
-    fn mirrors(bricks: &[Brick], axis: usize) -> bool {
-        let low = bricks.iter().map(|b| b.min[axis]).min().unwrap();
-        let high = bricks.iter().map(|b| b.max()[axis]).max().unwrap();
-        let key = |b: &Brick| (b.min, b.ext, b.shape);
-        let mut images: Vec<_> = bricks.iter().map(|b| key(&b.across(axis, low + high))).collect();
-        let mut own: Vec<_> = bricks.iter().map(key).collect();
-        images.sort_unstable();
-        own.sort_unstable();
-        images == own
     }
 
     #[test]

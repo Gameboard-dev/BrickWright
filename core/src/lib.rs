@@ -33,6 +33,27 @@ where
     a[0] * b[1] - a[1] * b[0]
 }
 
+/// The difference of two points in space, `a` less `b`.
+pub(crate) fn sub3<T: Copy + std::ops::Sub<Output = T>>(a: [T; 3], b: [T; 3]) -> [T; 3] {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+/// The cross product of two vectors in space.
+pub(crate) fn cross3<T>(a: [T; 3], b: [T; 3]) -> [T; 3]
+where
+    T: Copy + std::ops::Mul<Output = T> + std::ops::Sub<Output = T>,
+{
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+/// The dot product of two vectors in space.
+pub(crate) fn dot3<T>(a: [T; 3], b: [T; 3]) -> T
+where
+    T: Copy + std::ops::Mul<Output = T> + std::ops::Add<Output = T>,
+{
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
 /// The greatest whole number that divides both.
 /// https://en.wikipedia.org/wiki/Euclidean_algorithm
 pub(crate) fn gcd(a: i64, b: i64) -> i64 {

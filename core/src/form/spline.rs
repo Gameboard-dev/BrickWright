@@ -386,12 +386,9 @@ impl Spline {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::brick::measure::volume;
     use crate::solid::build;
     use crate::Brick;
-
-    fn volume(bricks: &[Brick]) -> f64 {
-        bricks.iter().map(Brick::volume6).sum::<i64>() as f64 / 6.0
-    }
 
     /// A spline drawn towards these points, each with an even pull.
     fn made(points: &[[i64; 2]]) -> Spline {

@@ -418,9 +418,7 @@ mod tests {
                 let set: std::collections::HashSet<Brick> = made.iter().copied().collect();
                 let sum = span as i32 % 2;
                 for brick in &made {
-                    let shape = (0..8u8).filter(|c| brick.shape >> c & 1 == 1).fold(0, |mask, c| mask | 1 << (c ^ 1));
-                    let min = [sum - brick.min[0] - brick.ext[0] as i32, brick.min[1], brick.min[2]];
-                    let image = Brick { min, shape, ..*brick };
+                    let image = brick.across(0, sum);
                     let name = KINDS[kind as usize];
                     assert!(set.contains(&image), "{name} span {span}: no image of {brick:?}");
                 }

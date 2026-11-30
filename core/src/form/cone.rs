@@ -128,6 +128,7 @@ impl Cone {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::brick::measure::{mirrors, volume};
     use crate::Brick;
 
     fn bricks(cone: Cone) -> Vec<Brick> {
@@ -136,23 +137,6 @@ mod tests {
 
     fn cone(width: i64, depth: i64, height: i64) -> Cone {
         Cone { width, depth, height, ..Cone::default() }
-    }
-
-    fn volume(bricks: &[Brick]) -> f64 {
-        bricks.iter().map(Brick::volume6).sum::<i64>() as f64 / 6.0
-    }
-
-    /// Whether the bricks are their own mirror image across the middle of
-    /// their box along `axis`.
-    fn mirrors(bricks: &[Brick], axis: usize) -> bool {
-        let low = bricks.iter().map(|b| b.min[axis]).min().unwrap();
-        let high = bricks.iter().map(|b| b.max()[axis]).max().unwrap();
-        let key = |b: &Brick| (b.min, b.ext, b.shape);
-        let mut images: Vec<_> = bricks.iter().map(|b| key(&b.across(axis, low + high))).collect();
-        let mut own: Vec<_> = bricks.iter().map(key).collect();
-        images.sort_unstable();
-        own.sort_unstable();
-        images == own
     }
 
     /// A cone is circles one on another: each as wide as the cone is at

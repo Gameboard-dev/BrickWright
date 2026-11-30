@@ -895,6 +895,7 @@ pub(crate) fn ringed(
 mod tests {
     use super::super::Form;
     use super::*;
+    use crate::brick::measure::volume;
     use crate::Brick;
 
     /// The control points of one of the outlines to start from.
@@ -947,10 +948,6 @@ mod tests {
                 }
             }
         }
-    }
-
-    fn volume(bricks: &[Brick]) -> f64 {
-        bricks.iter().map(Brick::volume6).sum::<i64>() as f64 / 6.0
     }
 
     /// A solid revolve with these control points: each a distance from

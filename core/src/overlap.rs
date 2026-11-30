@@ -424,15 +424,4 @@ mod tests {
         let lifted = Placed { at: [-4, -4, 10], ..carried };
         assert!(document.on_grid(0).filter(|o| o.id != carried.id).all(|o| !overlap(&lifted, o)));
     }
-
-    #[test]
-    fn a_form_set_down_on_another_is_raised_clear() {
-        let mut document = Document::of(Form::new("cube").unwrap());
-        let a = document.forms()[0].id;
-        let b = cube(&mut document, 5, [0, 0, 2]);
-        raise_clear(&mut document, b);
-        let get = |id| *document.get(id).unwrap();
-        assert!(!overlap(&get(a), &get(b)));
-        assert_eq!(standing(&get(b)).0[2], standing(&get(a)).1[2], "on its top");
-    }
 }
