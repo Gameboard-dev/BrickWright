@@ -393,7 +393,7 @@ And more scenes:
 
   - `pair`: Two blocks of Glass side by side, one red and one blue. Each keeps its side where they touch, since they are different glass.
 
-  - `layers`: A block of Hologram behind a pane of red Glass, and beside it a block of blue Glass behind a pane of Hologram, to check that bricks seen through are drawn from the farthest to the nearest.
+  - `layers`: A block of Hologram behind a pane of red Glass, and beside it a block of blue Glass behind a pane of Hologram, to check that the nearer of bricks seen through shows the more.
 
   - `materials`: A white block of each of the six materials in a row, on a floor of Metallic, behind a pane of Glass.
 

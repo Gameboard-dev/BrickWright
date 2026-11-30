@@ -20,9 +20,9 @@ A glowing brick is drawn flat and bright, as the game draws its surface. [render
 
 ## Exact see-through drawing
 
-Glass and Translucent Plastic are drawn as Unreal Engine draws see-through surfaces by default, which is also the game's default: each tile of glass is drawn in order from the farthest to the nearest. Where two panes of glass cross inside one tile, the far one can sometimes be drawn over the near one. The game shows the same small faults.
+Glass, Translucent Plastic and Hologram are drawn in any order, by weighted blended order-independent transparency: how much of what is behind them shows is exact, and where several overlap, their colours are averaged, the nearer counting more. So no face is ever drawn over a nearer one, but stacked panes of strong, different colours mix more than they would in the game.
 
-The game has an optional exact mode, "Multi Layer Alpha Blending", which its own description says "can be extremely slow", needs DirectX 12, and is unsupported on AMD cards. The editor has no such mode. Exact methods, such as drawing the scene again for each layer of glass (depth peeling) or keeping a list of every layer for each pixel, cost from one extra pass per layer to memory for every layer, and some don't work on every system. The usual drawing works the same everywhere, including drawing on the processor, and is quick. [renderer.md](renderer.md) says how it works.
+The game has an optional exact mode, "Multi Layer Alpha Blending", which its own description says "can be extremely slow", needs DirectX 12, and is unsupported on AMD cards. The editor has no such mode. Exact methods, such as drawing the scene again for each layer of glass (depth peeling) or keeping a list of every layer for each pixel, cost from one extra pass per layer to memory for every layer, and some don't work on every system. The editor's drawing works the same everywhere, including drawing on the processor, and is quick. [renderer.md](renderer.md) says how it works.
 
 ## Code signing
 

@@ -134,7 +134,7 @@ pub const GLASS_SCENES: [&str; 15] = [
 ///
 /// - `layers`: a block of Hologram at 5 behind a pane of red Glass at 5, and
 ///   beside it a block of blue Glass at 5 behind a pane of Hologram at 5, to
-///   see that both are drawn from the farthest to the nearest;
+///   see that the nearer of each shows the more;
 ///
 /// - `materials`: a white block of each of the six materials in a row, at 5,
 ///   on a floor of Metallic at 2, behind a pane of Glass at 7;

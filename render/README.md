@@ -16,6 +16,7 @@ A frame is drawn in passes: the shadow map from the sun, ambient occlusion where
 | `tiles.rs` | Bricks as the card is given them: faces, sorted into tiles and directions. |
 | `camera.rs` | The camera and the sun. |
 | `occlusion.rs`, `ssr.rs`, `post.rs` | Ambient occlusion, the reflections in metal, and copying one picture into another. |
+| `through.rs` | The faces seen through, drawn in any order into pictures of their own and laid over the rest. |
 | `offscreen.rs` | A picture drawn with no window, for screenshots, tests and measurements. |
 | `faults.rs` | What goes wrong on the card once it is open, such as the device being lost. |
 | `shaders/` | The WGSL shaders. `common.wgsl` is what the scene's shaders share, put before each; `materials.wgsl` holds each material's look. |

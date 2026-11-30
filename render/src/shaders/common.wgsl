@@ -18,6 +18,9 @@ struct Globals {
     // x: how far through the minute what moves repeats in the frame is,
     // from 0 to 1, which moves a hologram's bands (`Renderer::time`); fixed
     // in pictures drawn with no window, so that they are the same each time.
+    // y: the distance from the eye to the nearest tile seen through in view,
+    // which the weights of faces seen through are measured from (`weight` in
+    // `brick.wgsl`).
     look: vec4<f32>,
     // rgb: the sky's colour behind everything, in linear light.
     sky: vec4<f32>,

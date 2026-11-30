@@ -56,9 +56,9 @@ pub(crate) struct Pipelines {
     pub samples: u32,
     /// Draws the picture: faces lit by the sun and the sky.
     pub lit: wgpu::RenderPipeline,
-    /// Draws the faces seen through over the picture: those turned away
-    /// from the camera, then those turned towards it.
-    pub see_through: [wgpu::RenderPipeline; 2],
+    /// Draws the faces seen through, in any order, and lays them over the
+    /// picture.
+    pub through: crate::through::Through,
     /// Draws the shadow map: the same faces from the sun, depth only.
     pub shadow: wgpu::RenderPipeline,
     /// The camera's and the sun's matrices, written every frame.
@@ -144,6 +144,9 @@ pub(crate) struct Recipe<'a> {
     /// The fragment entry point and what it draws into; none for depth
     /// alone, as the shadow map is drawn.
     pub fragment: Option<(&'a str, wgpu::ColorTargetState)>,
+    /// A second picture the fragment stage draws into beside the first, as
+    /// the faces seen through draw their weights (see `through.rs`).
+    pub second_target: Option<wgpu::ColorTargetState>,
     /// The fragment stage's override constants.
     pub constants: &'a [(&'a str, f64)],
     pub depth: Option<wgpu::DepthStencilState>,
@@ -160,7 +163,8 @@ pub(crate) fn pipeline(device: &wgpu::Device, recipe: Recipe) -> wgpu::RenderPip
     let instances = [recipe.instances.clone()];
     let strip = recipe.instances.is_some();
     let buffers = if strip { &instances[..] } else { &[] };
-    let targets = recipe.fragment.as_ref().map(|(_, target)| [Some(target.clone())]);
+    let targets = recipe.fragment.as_ref().map(|(_, target)| [Some(target.clone()), recipe.second_target.clone()]);
+    let count = 1 + recipe.second_target.is_some() as usize;
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(recipe.label),
         layout: Some(&layout),
@@ -184,7 +188,7 @@ pub(crate) fn pipeline(device: &wgpu::Device, recipe: Recipe) -> wgpu::RenderPip
             module: recipe.module,
             entry_point: Some(entry),
             compilation_options: wgpu::PipelineCompilationOptions { constants: recipe.constants, ..Default::default() },
-            targets,
+            targets: &targets[..count],
         }),
         multiview_mask: None,
         cache: None,
@@ -223,7 +227,7 @@ pub(crate) fn texture_entry(
 }
 
 /// A depth test against `compare`, writing depth or not.
-fn depth(compare: wgpu::CompareFunction, writes: bool) -> wgpu::DepthStencilState {
+pub(crate) fn depth(compare: wgpu::CompareFunction, writes: bool) -> wgpu::DepthStencilState {
     wgpu::DepthStencilState {
         format: DEPTH,
         depth_write_enabled: Some(writes),
@@ -294,6 +298,7 @@ impl Pipelines {
             instances: Some(FACES),
             cull: Some(wgpu::Face::Back),
             fragment: Some(("lit_fragment", format.into())),
+            second_target: None,
             constants: &constants,
             // reversed depth: nearer is greater (see `Camera::view_proj`)
             depth: Some(depth(wgpu::CompareFunction::Greater, true)),
@@ -347,24 +352,9 @@ impl Pipelines {
             )
         });
 
-        // Faces seen through, drawn after every solid face: tested against
-        // the solid faces' depth, so what is in front hides them, and
-        // writing none, so that they hide nothing behind them. One
-        // pipeline draws the faces turned away from the camera (their
-        // fronts culled), the other those turned towards it (see
-        // `Renderer::draw_seen_through` for the order).
-        let see_through = [wgpu::Face::Front, wgpu::Face::Back].map(|culled| {
-            pipeline(
-                device,
-                Recipe {
-                    label: "see through",
-                    cull: Some(culled),
-                    fragment: Some(("see_through_fragment", blended.clone())),
-                    depth: Some(depth(wgpu::CompareFunction::Greater, false)),
-                    ..faces.clone()
-                },
-            )
-        });
+        // Faces seen through, drawn after every solid face, in any order
+        // (see `through.rs`).
+        let through = crate::through::Through::new(device, faces.clone(), format);
         // The marks: lines and dots over the scene, tested against the
         // bricks' depths and writing none of their own, so that one mark
         // never hides another.
@@ -420,7 +410,7 @@ impl Pipelines {
             format,
             samples,
             lit,
-            see_through,
+            through,
             shadow,
             ground,
             marks,

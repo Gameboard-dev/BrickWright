@@ -20,6 +20,7 @@ mod pipelines;
 mod post;
 mod renderer;
 mod ssr;
+mod through;
 pub mod tiles;
 
 pub use camera::{Camera, Sun};

@@ -11,8 +11,9 @@
 //! tile, the sides that face away. Where a metal face is in view, the
 //! picture is drawn into a texture, and its reflections are traced in it
 //! and drawn over it (see `ssr.rs`). The faces seen through (Glass,
-//! Translucent Plastic and Hologram) are drawn last, blended over the
-//! solid ones from back to front (see [`Renderer::draw_seen_through`]).
+//! Translucent Plastic and Hologram) are drawn last, in any order, into
+//! pictures of their own that are then laid over the solid ones (see
+//! `through.rs`).
 
 use crate::camera::out_of_view;
 use crate::gpu::filled;
@@ -22,7 +23,7 @@ use crate::{Allowed, Graphics};
 use crate::{Camera, Gpu, Sun};
 use brickwright_core::faces::Seen;
 use brickwright_core::{brick, Brick};
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Vec2, Vec3};
 use std::collections::BTreeMap;
 
 /// The sky, in linear light.
@@ -181,6 +182,11 @@ struct Targets {
     traced: Option<crate::ssr::Traced>,
     /// How many frames in a row have not wanted `post`.
     idle: u32,
+    /// What the faces seen through are drawn into (see `through.rs`),
+    /// made the first time one is in view.
+    layers: Option<crate::through::Layers>,
+    /// How many frames in a row have had no face seen through in view.
+    layers_idle: u32,
     /// The ambient occlusion's pictures, and what the lit faces read them
     /// through, where it is drawn (see `occlusion.rs`).
     occlusion: Option<(crate::occlusion::Maps, wgpu::BindGroup)>,
@@ -192,6 +198,27 @@ struct Targets {
 /// not make them again and again, and a scene with none of those materials
 /// left holds no memory for them for long.
 const KEEP_UNUSED: u32 = 240;
+
+/// The least distance the weights of faces seen through are measured from,
+/// in microbricks (see [`Renderer::seen_through_in_view`]). With the eye
+/// inside a tile's box, the distance to it is 0; measured from there, every
+/// face would count alike. A few microbricks keeps the faces a little way
+/// off apart, while those within a microbrick or two of the eye count alike.
+const NEAREST_THROUGH: f32 = 8.0;
+
+/// Where the faces seen through in view are (see
+/// [`Renderer::seen_through_in_view`]).
+#[derive(Clone, Copy)]
+struct SeenThrough {
+    /// The distance from the eye to the nearest of their tiles, which their
+    /// weights are measured from (see `weight` in `shaders/brick.wgsl`), at
+    /// least [`NEAREST_THROUGH`].
+    nearest: f32,
+    /// The rectangle of the scene's pixels round their tiles, as x, y,
+    /// width and height: the pass that lays them over the picture works
+    /// only there, as each pixel of it costs a software renderer time.
+    rect: [u32; 4],
+}
 
 /// A picture's size made `shrink` times smaller each way, rounded up, so
 /// that stretched back it covers the whole picture.
@@ -562,74 +589,74 @@ impl Renderer {
             .any(|(set, tile)| tile.materials & materials != 0 && self.seen_sides(set, tile, view_proj, eye) != 0)
     }
 
-    /// The tiles with faces seen through that are in view, in the order
-    /// they are drawn in (see [`Renderer::draw_seen_through`]): their slots,
-    /// their tiles and the camera in their set's frame.
-    ///
-    /// This is Unreal Engine's usual translucency, which Brickadia is made
-    /// with: each translucent object is sorted by the distance from the
-    /// camera to the middle of its bounds and blended over the picture
-    /// from back to front, with no order among its own triangles
-    /// (Translucent Sort Policy, https://dev.epicgames.com/documentation/en-us/unreal-engine/rendering-settings-in-the-unreal-engine-project-settings,
-    /// and https://dev.epicgames.com/documentation/unreal-engine/using-transparency-in-unreal-engine-materials).
-    /// Here the object is a tile: it is what the card is given faces in,
-    /// so sorting tiles costs a sort of a few numbers a frame and sends
-    /// nothing again, where sorting bricks would mean writing faces anew
-    /// at every move of the camera. A tile is also small, 64 microbricks,
-    /// so two see-through forms side by side are in order to that size.
-    fn seen_through_order(&self, camera: &Camera, view_proj: Mat4) -> Vec<(u64, &Tile, Vec3)> {
-        let mut order: Vec<(f32, u64, &Tile, Vec3)> = Vec::new();
+    /// Calls `each` with every tile that has faces seen through and is in
+    /// view, with its slot, its set and the box round those faces.
+    fn each_seen_through<'a>(&'a self, view_proj: Mat4, mut each: impl FnMut(u64, &'a Set, &'a Tile, (Vec3, Vec3))) {
         self.each_tile(|slot, set, tile| {
-            let Some((low, high)) = tile.through else { return };
-            if self.skip_unseen && out_of_view(view_proj * set.model, low, high) {
-                return;
+            if let Some((low, high)) = tile.through {
+                if !self.skip_unseen || !out_of_view(view_proj * set.model, low, high) {
+                    each(slot, set, tile, (low, high));
+                }
             }
-            let middle = set.model.transform_point3((low + high) / 2.0);
-            let eye = set.inverse.transform_point3(camera.eye);
-            order.push((middle.distance_squared(camera.eye), slot, tile, eye));
         });
-        // Farthest first; ties in a fixed order, so that a frame drawn
-        // again is the same.
-        order.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
-        order.into_iter().map(|(_, slot, tile, eye)| (slot, tile, eye)).collect()
     }
 
-    /// Draws the faces seen through into `pass`, over the solid ones, as
-    /// the game does: by ordinary blending, each tile with such faces in
-    /// turn in `order` (see [`Renderer::seen_through_order`]), and in each
-    /// tile its faces turned away from the camera before those turned
-    /// towards it. Every material seen through is drawn this one way: each
-    /// face's colour and how opaque it is come from its material's function
-    /// in `materials.wgsl`.
+    /// Where the faces seen through in view are, for a scene of `size`
+    /// pixels seen from `eye`; `None` where there are none, and the frame
+    /// draws nothing seen through.
+    fn seen_through_in_view(&self, view_proj: Mat4, eye: Vec3, size: (u32, u32)) -> Option<SeenThrough> {
+        let mut nearest: Option<f32> = None;
+        // The rectangle of the screen round their tiles' boxes, from the
+        // corners of each box on the screen, in -1 to 1 each way.
+        let (mut low, mut high) = (Vec2::splat(1.0), Vec2::splat(-1.0));
+        self.each_seen_through(view_proj, |_, set, _, (from, to)| {
+            let local = set.inverse.transform_point3(eye);
+            let distance = local.clamp(from, to).distance(local);
+            nearest = Some(nearest.map_or(distance, |n| n.min(distance)));
+            let to_clip = view_proj * set.model;
+            for c in 0..8 {
+                let pick = |a: usize| if c >> a & 1 == 1 { to[a] } else { from[a] };
+                let clip = to_clip * Vec3::new(pick(0), pick(1), pick(2)).extend(1.0);
+                // A corner behind the eye can land anywhere on the screen
+                // once its box is cut by the eye's plane: the whole screen.
+                if clip.w > 0.0 {
+                    let at = clip.truncate().truncate() / clip.w;
+                    (low, high) = (low.min(at), high.max(at));
+                } else {
+                    (low, high) = (Vec2::splat(-1.0), Vec2::ONE);
+                }
+            }
+        });
+        let nearest = nearest?.max(NEAREST_THROUGH);
+        // From -1 to 1 up, to pixels down from the top, rounded outwards.
+        let (w, h) = (size.0 as f32, size.1 as f32);
+        let (low, high) = (low.clamp(Vec2::splat(-1.0), Vec2::ONE), high.clamp(Vec2::splat(-1.0), Vec2::ONE));
+        let x = ((low.x + 1.0) / 2.0 * w).floor() as u32;
+        let y = ((1.0 - high.y) / 2.0 * h).floor() as u32;
+        let right = (((high.x + 1.0) / 2.0 * w).ceil() as u32).min(size.0);
+        let bottom = (((1.0 - low.y) / 2.0 * h).ceil() as u32).min(size.1);
+        let rect = [x, y, right.saturating_sub(x), bottom.saturating_sub(y)];
+        Some(SeenThrough { nearest, rect })
+    }
+
+    /// Draws the faces seen through into `pass`, the pass of
+    /// [`crate::through::Through::pass`]: every one in view, in any order,
+    /// both sides of each. Every material seen through is drawn this one
+    /// way: each face's colour and how opaque it is come from its
+    /// material's function in `materials.wgsl`.
     ///
-    /// Within a tile, the faces turned away go first: through one convex
-    /// brick or form the eye meets its far side behind its near side, so
-    /// that form is right from any side. Bricks within one tile that are
-    /// in front of one another, or a form that is hollow towards the eye,
-    /// can be wrong where their faces overlap, which the game can show too.
-    /// Without the two draws, a see-through box would show its far wall in
-    /// front of its near one from half the ways it is seen.
-    fn draw_seen_through(&self, pass: &mut wgpu::RenderPass, order: &[(u64, &Tile, Vec3)]) -> Drawn {
-        let mut drawn = Drawn { tiles: order.len() as u32, ..Drawn::default() };
+    /// The order of the faces in a tile's buffer, and of the tiles, changes
+    /// nothing (see `through.rs`), so nothing is sorted. The sides turned
+    /// away from the eye are drawn too: through a form the eye meets its
+    /// far side behind its near side.
+    fn draw_seen_through(&self, pass: &mut wgpu::RenderPass, view_proj: Mat4) -> Drawn {
+        let mut drawn = Drawn::default();
         pass.set_bind_group(0, &self.fixed.globals_group, &[]);
         pass.set_bind_group(2, &self.fixed.shadow_group, &[]);
-        for &(slot, tile, eye) in order {
-            let (low, high) = tile.through.expect("kept in the order");
-            for (pipeline, away) in self.fixed.see_through.iter().zip([true, false]) {
-                // A side looking down an axis is turned away from an eye
-                // beyond it: the low sides from above their own planes,
-                // the high sides from below theirs. It is turned towards
-                // the eye as the solid faces' sides are (see `seen_sides`).
-                let sides = match (self.skip_unseen, away) {
-                    (false, _) => u8::MAX,
-                    (true, true) => facing([0, 1, 2].map(|a| (eye[a] > low[a], eye[a] < high[a]))),
-                    (true, false) => facing([0, 1, 2].map(|a| (eye[a] < high[a], eye[a] > low[a]))),
-                };
-                pass.set_pipeline(pipeline);
-                let groups = (sides as u16 & SOLID) << GROUPS;
-                self.draw_groups(pass, slot, tile, groups, &mut drawn);
-            }
-        }
+        self.each_seen_through(view_proj, |slot, _, tile, _| {
+            drawn.tiles += 1;
+            self.draw_groups(pass, slot, tile, SOLID << GROUPS, &mut drawn);
+        });
         drawn
     }
 
@@ -687,6 +714,8 @@ impl Renderer {
         let eye = camera.eye;
         let reflecting = brick::having(|look| look.reflects);
         let reflect = self.in_view(reflecting, view_proj, eye);
+        let seen_through = self.seen_through_in_view(view_proj, eye, inner);
+        globals[at::globals::LOOK + 1] = seen_through.map_or(0.0, |s| s.nearest);
         // A mark's width is in pixels of the scene, which a smaller scene
         // stretches: it is drawn as many fewer, to be as wide as asked.
         let mut marks = std::mem::take(&mut self.marks);
@@ -752,6 +781,8 @@ impl Renderer {
                 post: None,
                 traced: None,
                 idle: 0,
+                layers: None,
+                layers_idle: 0,
                 occlusion: None,
             });
         }
@@ -764,6 +795,14 @@ impl Renderer {
         }
         if reflect && targets.post.is_none() {
             targets.post = Some(self.fixed.post.picture(&gpu.device, self.fixed.format, inner));
+        }
+        let through = seen_through.is_some();
+        targets.layers_idle = if through { 0 } else { targets.layers_idle.saturating_add(1) };
+        if targets.layers_idle > KEEP_UNUSED {
+            targets.layers = None;
+        }
+        if through && targets.layers.is_none() {
+            targets.layers = Some(self.fixed.through.layers(&gpu.device, inner));
         }
         if reflect && targets.traced.is_none() {
             let picture = &targets.post.as_ref().expect("made above").view;
@@ -813,12 +852,17 @@ impl Renderer {
                 },
             },
         };
+        // What goes over everything solid is drawn in a pass of its own
+        // where another pass comes between: the reflections, or the faces
+        // seen through, drawn into pictures of their own.
+        let layers = targets.layers.as_ref().zip(seen_through);
+        let apart = picture.is_some() || layers.is_some();
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("lit"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: targets.colour.as_ref().unwrap_or(solid_into),
                 resolve_target: targets.colour.as_ref().map(|_| solid_into),
-                ..into_scene(wgpu::LoadOp::Clear(self.sky), false)
+                ..into_scene(wgpu::LoadOp::Clear(self.sky), picture.is_none() && layers.is_some())
             })],
             depth_stencil_attachment: Some(depth_pass(&targets.depth, 0.0)),
             ..Default::default()
@@ -846,10 +890,11 @@ impl Renderer {
         }
         // What goes over everything solid: the faces seen through, the
         // ground seen from beneath, and the marks.
-        let order = self.seen_through_order(camera, view_proj);
-        let over = !order.is_empty() || beneath && self.ground || !marks.is_empty();
+        let over = layers.is_some() || beneath && self.ground || !marks.is_empty();
         let draw_over = |pass: &mut wgpu::RenderPass| {
-            let through = self.draw_seen_through(pass, &order);
+            if let Some((layers, seen)) = layers {
+                self.fixed.through.over(pass, layers, seen.rect, inner);
+            }
             if beneath {
                 ground(pass);
             }
@@ -862,11 +907,9 @@ impl Renderer {
                 pass.set_pipeline(&self.fixed.marks);
                 pass.draw(0..4, 0..marks.len() as u32);
             }
-            through
         };
-        let mut through = Drawn::default();
-        if picture.is_none() {
-            through = draw_over(&mut pass);
+        if !apart {
+            draw_over(&mut pass);
         }
         drop(pass);
         if let Some(picture) = picture {
@@ -891,19 +934,27 @@ impl Renderer {
             pass.set_bind_group(3, &traced.shade_group, &[]);
             self.draw_tiles(&mut pass, sides);
             drop(pass);
-            if over {
-                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("over"),
-                    color_attachments: &[Some(into_scene(wgpu::LoadOp::Load, false))],
-                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                        view: &targets.depth,
-                        depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Discard }),
-                        stencil_ops: None,
-                    }),
-                    ..Default::default()
-                });
-                through = draw_over(&mut pass);
-            }
+        }
+        // The faces seen through, after the reflections, so that a metal
+        // face behind one is drawn under it and never covers it; and as they
+        // write no depth, metal does not mirror them either.
+        let mut through = Drawn::default();
+        if let Some((layers, _)) = layers {
+            let mut pass = self.fixed.through.pass(encoder, layers, &targets.depth);
+            through = self.draw_seen_through(&mut pass, view_proj);
+        }
+        if apart && over {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("over"),
+                color_attachments: &[Some(into_scene(wgpu::LoadOp::Load, false))],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &targets.depth,
+                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Discard }),
+                    stencil_ops: None,
+                }),
+                ..Default::default()
+            });
+            draw_over(&mut pass);
         }
         // A smaller scene is stretched over the picture.
         if let Some((_, group)) = &targets.smaller {

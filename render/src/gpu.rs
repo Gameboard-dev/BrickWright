@@ -259,7 +259,8 @@ impl Gpu {
     }
 
     /// Whether the card can smooth edges by drawing `samples` samples a
-    /// pixel into pictures of `format`, with depth in `depth`.
+    /// pixel into pictures of `format`, with depth in `depth`, and the
+    /// faces seen through into theirs (see `through.rs`).
     pub fn samples(&self, samples: u32, format: wgpu::TextureFormat, depth: wgpu::TextureFormat) -> bool {
         // What the device was opened with decides, not what the card could
         // do: a device opened without the card's own format features
@@ -269,8 +270,10 @@ impl Gpu {
             true => self.adapter.get_texture_format_features(format),
             false => format.guaranteed_format_features(features),
         };
-        let resolves = samples == 1 || can(format).flags.contains(wgpu::TextureFormatFeatureFlags::MULTISAMPLE_RESOLVE);
-        resolves && [format, depth].into_iter().all(|f| can(f).flags.sample_count_supported(samples))
+        let colours = [format, crate::through::SUM, crate::through::WEIGHTS];
+        let resolve = wgpu::TextureFormatFeatureFlags::MULTISAMPLE_RESOLVE;
+        let resolves = samples == 1 || colours.into_iter().all(|f| can(f).flags.contains(resolve));
+        resolves && colours.into_iter().chain([depth]).all(|f| can(f).flags.sample_count_supported(samples))
     }
 }
 

@@ -281,12 +281,43 @@ fn lit_fragment(in: Lit) -> @location(0) vec4<f32> {
     return vec4<f32>(sliced(shown.colour, in.local), 1.0);
 }
 
-// A face seen through, drawn after everything solid and blended over it by
-// how opaque it is: the one way into the picture for every material seen
-// through (see `Renderer::draw_seen_through`). Each material's function
-// gives its colour and how opaque it is (see `materials.wgsl`).
+// What a face seen through adds to the two pictures of `through.rs`: its
+// colour times its opacity and its weight, with its opacity as the alpha that
+// the sum multiplies what shows behind by; and its opacity times its weight.
+struct Layer {
+    @location(0) sum: vec4<f32>,
+    @location(1) weight: f32,
+}
+
+// How strongly a face seen through, `distance` from the eye, counts where
+// several cover one pixel: the nearer, the more. It cancels where one face
+// covers a pixel. Over several, the right weight of each face would be one
+// over how much of it the faces in front let through, which only their order
+// could tell; the nearer a face, the fewer are in front of it.
+//
+// The weight falls as the cube of the distance over the distance to the
+// nearest tile seen through in view (`globals.look.y`): a face twice as far
+// counts an eighth as much. Measured from that tile, the weight is the same
+// whatever the size of the scene: only the ratio of distances counts, as the
+// paper's weights do only within the range they were made for. It is held
+// between 1 and 1000, so that the sum stays within what a half float holds
+// with its full precision: faces beyond about eight times that distance count
+// alike. The cube was measured against drawing from the back forwards where
+// that is exact (a glass sphere, four panes in tiles of their own): the
+// square and the eighth power both differed from it more on the sphere, and
+// the eighth power less on the panes.
+// https://jcgt.org/published/0002/02/09/ (equations 6 to 10)
+fn weight(opaque: f32, distance: f32) -> f32 {
+    let nearer = globals.look.y / max(distance, 1.0e-3);
+    return opaque * clamp(500.0 * nearer * nearer * nearer, 1.0, 1000.0);
+}
+
+// A face seen through, drawn after everything solid into the sum and the
+// weights, in any order: the one way into the picture for every material
+// seen through (see `through.rs`). Each material's function gives its colour
+// and how opaque it is (see `materials.wgsl`).
 @fragment
-fn see_through_fragment(in: Lit) -> @location(0) vec4<f32> {
+fn see_through_fragment(in: Lit) -> Layer {
     // Seen from inside its brick, the face is lit as the side turned to the
     // eye: the inside of the far wall of a glass box.
     var face = in;
@@ -305,7 +336,8 @@ fn see_through_fragment(in: Lit) -> @location(0) vec4<f32> {
             shown = translucent_plastic(face, given);
         }
     }
-    return vec4<f32>(sliced(shown.colour, in.local), shown.opaque);
+    let w = weight(shown.opaque, distance(in.world, globals.eye.xyz));
+    return Layer(vec4<f32>(sliced(shown.colour, in.local) * shown.opaque * w, shown.opaque), shown.opaque * w);
 }
 // The faces' normals, for the ambient occlusion worked out before the
 // picture (see `occlusion.wgsl`).
