@@ -56,13 +56,15 @@ To run Brickwright, Linux also needs a Vulkan driver, which most desktops have. 
 
 ## Build and run
 
-In the source folder:
+Get the source with git, which makes a folder named `BrickWright` in the folder the terminal is in, and build it there:
 
 ```sh
+git clone https://github.com/Gameboard-dev/BrickWright.git
+cd BrickWright
 cargo build --release
 ```
 
-That builds the program as `target/release/brickwright`, or `target\release\brickwright.exe` on Windows. `cargo run --release` builds it and starts it. Started with no arguments, it opens the editor on one cube. `brickwright --help` prints every launch argument and environment variable; the same text is [usage.md](usage.md).
+That `BrickWright` folder is the source folder, where every other command in the docs is typed. The last line builds the program as `target/release/brickwright`, or `target\release\brickwright.exe` on Windows. `cargo run --release` builds it and starts it. Started with no arguments, it opens the editor on one cube. `brickwright --help` prints every launch argument and environment variable; the same text is [usage.md](usage.md).
 
 Brickwright draws with Vulkan on Windows and Linux, and with Metal on macOS. A Windows computer without Vulkan draws with DirectX 12 instead, a Linux computer whose card has no Vulkan driver draws with OpenGL, and a computer with no graphics card draws on the processor. In each case the editor says so in a notice (see [renderer.md](renderer.md)).
 

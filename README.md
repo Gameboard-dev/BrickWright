@@ -37,14 +37,16 @@ Download `Brickwright-<version>-macos-universal.dmg`, for macOS 11 and later on 
 On Debian, Ubuntu and Mint, download `brickwright_<version>_amd64.deb` and install it, which also adds Brickwright to the applications menu:
 
 ```sh
-sudo apt install ./brickwright_<version>_amd64.deb
+cd ~/Downloads
+sudo apt install ./brickwright_*_amd64.deb
 ```
 
 On other distributions, download `Brickwright-<version>-linux-x86_64.tar.gz`, unpack it, and run `brickwright` in the folder it makes:
 
 ```sh
-tar -xzf Brickwright-<version>-linux-x86_64.tar.gz
-cd Brickwright-<version>-linux-x86_64
+cd ~/Downloads
+tar -xzf Brickwright-*-linux-x86_64.tar.gz
+cd Brickwright-*-linux-x86_64
 ./brickwright
 ```
 

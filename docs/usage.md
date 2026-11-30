@@ -8,10 +8,16 @@ Run with nothing after its name, Brickwright opens its window on one cube. Words
 
 The examples on this page start with `brickwright`. Type the program's full path in its place unless the system finds it by that name.
 
-On Windows, in PowerShell, put `&` and the quoted path first. Add `| Out-String` to see what it prints: Brickwright is a windowed program, and PowerShell doesn't wait for one otherwise.
+On Windows, the commands name the program by a PowerShell variable, `$brickwright`, set once to wherever you unzipped Brickwright. Right-click `brickwright.exe` in File Explorer, choose **Copy as path**, and paste it over `"<the path you copied>"`, quotes and all:
 
 ```powershell
-& "C:\Users\you\Apps\Brickwright\brickwright.exe" --help | Out-String
+$brickwright = "<the path you copied>"
+```
+
+The variable lasts until that PowerShell window is closed. Each command puts `&` and the variable first, which runs the program it names. Add `| Out-String` to see what it prints: Brickwright is a windowed program, and PowerShell doesn't wait for one otherwise.
+
+```powershell
+& $brickwright --help | Out-String
 ```
 
 On macOS, the program is inside the app:
@@ -217,8 +223,8 @@ Brickwright's own folder holds the files it keeps for itself: changed keys (`con
 To set a variable for one run, on Windows in PowerShell:
 
 ```powershell
-$env:BRICKWRIGHT_WORLDS = "D:\Brickadia worlds"
-& "C:\Users\you\Apps\Brickwright\brickwright.exe"
+$env:BRICKWRIGHT_WORLDS = "$HOME\Brickadia worlds"
+& $brickwright
 ```
 
 On macOS and Linux:
@@ -230,7 +236,7 @@ BRICKWRIGHT_WORLDS="$HOME/Brickadia worlds" brickwright
 To keep it set on Windows, for every program started from then on ([Microsoft's page on environment variables](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_environment_variables)):
 
 ```powershell
-[Environment]::SetEnvironmentVariable("BRICKWRIGHT_WORLDS", "D:\Brickadia worlds", "User")
+[Environment]::SetEnvironmentVariable("BRICKWRIGHT_WORLDS", "$HOME\Brickadia worlds", "User")
 ```
 
 On macOS and Linux, add an `export` line to the file your shell reads when it starts, `~/.zshrc` for zsh (macOS's usual shell) or `~/.bashrc` for bash, and start Brickwright from a terminal:

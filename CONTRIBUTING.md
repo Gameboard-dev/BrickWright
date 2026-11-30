@@ -57,7 +57,7 @@ The docs in [docs/](docs/), the README and this page are for people building and
 
 You build Brickwright on your own computer to try your change and run the tests before you send it. That build is yours alone: releases are never built on anyone's computer (see [How a change reaches a release](#how-a-change-reaches-a-release)).
 
-Building needs Rust and a C compiler. [docs/building.md](docs/building.md) says how to install both on Windows, macOS and Linux. Then, in the source folder:
+Building needs Rust and a C compiler. [docs/building.md](docs/building.md) says how to install both on Windows, macOS and Linux, and how to get the source. Then, in the source folder, the `BrickWright` folder that `git clone` makes:
 
 ```sh
 cargo build --release
@@ -105,7 +105,7 @@ A change comes with tests. A test that checks a property, such as "every copy is
 
 ### Docs
 
-A change updates the docs it touches, in [docs/](docs/), and the help pages in [app/help/](app/help/) if it changes what a player sees. The docs are written for readers who don't know the code. Introduce each idea in plain words before using it, give a small example, and link the real files. Instructions that differ between systems get a part for each of Windows, macOS and Linux, with commands that can be pasted as they stand. Every list has an empty line between its items, nested items too, so that all lists are spaced alike on GitHub and in the help window. The same goes for lists in the code's doc comments (`///` and `//!`), which are Markdown too; a test checks every one. Maths is written inline as ``$`x`$`` and displayed in a fenced `math` block, which is how GitHub shows it.
+A change updates the docs it touches, in [docs/](docs/), and the help pages in [app/help/](app/help/) if it changes what a player sees. The docs are written for readers who don't know the code. Introduce each idea in plain words before using it, give a small example, and link the real files. Instructions that differ between systems get a part for each of Windows, macOS and Linux, with commands that can be pasted as they stand: a path in the reader's own folders is written with the system's variable for it, such as `$HOME`, and a path that depends on where the reader put something, such as where Brickwright was unzipped, is a named variable set once from a placeholder, which later commands use. Every list has an empty line between its items, nested items too, so that all lists are spaced alike on GitHub and in the help window. The same goes for lists in the code's doc comments (`///` and `//!`), which are Markdown too; a test checks every one. Maths is written inline as ``$`x`$`` and displayed in a fenced `math` block, which is how GitHub shows it.
 
 ### Pictures in the docs and the help
 

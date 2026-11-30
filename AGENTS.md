@@ -357,6 +357,8 @@ A security problem found in the code is reported privately, as [SECURITY.md](SEC
 
 - **Instructions that differ between systems** get a part for each of Windows, macOS and Linux, with commands that can be pasted as they stand, or links to the official pages.
 
+- **Paths in commands work for every reader.** A path in the reader's own folders is written with the system's variable for it: `$HOME` or `~` in a shell, `$HOME` or `$env:LOCALAPPDATA` in PowerShell, `%LOCALAPPDATA%` in prose. Never write one person's path, such as `C:\Users\you\...`. A path that depends on where the reader put something, such as where Brickwright was unzipped or cloned, is a variable with a plain name, set once in its own code block from a placeholder in angle brackets, beside the step that gives its value; every later command uses the variable. [docs/mcp.md](docs/mcp.md) sets `$brickwright` this way.
+
 - **Code in the docs:** link the real files, and include only short real snippets: never invented code, and never links to line numbers.
 
 - **Structure:** a short README, and `docs/` by topic.

@@ -42,15 +42,19 @@ Don't share that line: anyone who has it can drive the editor while it runs.
 
 The Windows release is a `.zip` file. The program is `brickwright.exe`, in the folder you unzipped it to. To copy its full path, right-click `brickwright.exe` in File Explorer and choose **Copy as path**. If you built Brickwright yourself, the program is `target\release\brickwright.exe` in the source folder.
 
-The examples on this page use `C:\Users\you\Apps\Brickwright\brickwright.exe`. Put your own path in its place. In the settings file of step 2 the path is written with forward slashes, `C:/Users/you/Apps/Brickwright/brickwright.exe`, because in that file a backslash starts a special character. Windows reads forward slashes in a path the same as backslashes.
-
-In PowerShell:
+The commands on this page name the program by a PowerShell variable, `$brickwright`. In PowerShell, set it by pasting the path you copied over `"<the path you copied>"`, quotes and all:
 
 ```powershell
-& "C:\Users\you\Apps\Brickwright\brickwright.exe" --mcp-headers | Out-String
+$brickwright = "<the path you copied>"
 ```
 
-The `&` runs the program named by the quoted path. The `| Out-String` makes PowerShell wait for the program and show what it printed. Brickwright is a windowed program, and PowerShell doesn't wait for one unless its output is used.
+The variable lasts until that PowerShell window is closed, so do steps 1 to 3 in one window, or set it again in a new one. Then:
+
+```powershell
+& $brickwright --mcp-headers | Out-String
+```
+
+The `&` runs the program the variable names. The `| Out-String` makes PowerShell wait for the program and show what it printed. Brickwright is a windowed program, and PowerShell doesn't wait for one unless its output is used.
 
 #### macOS
 
@@ -88,25 +92,20 @@ The file holds no secret, only the command that fetches it, so it is safe to sha
 
 #### Windows
 
-In PowerShell, with your own path on the `headersHelper` line:
+In PowerShell, with `$brickwright` set as in step 1:
 
 ```powershell
 New-Item -ItemType Directory -Force "$HOME\Brickwright-Claude" | Out-Null
-$settings = @'
-{
-  "mcpServers": {
-    "brickwright": {
-      "type": "http",
-      "url": "http://127.0.0.1:7878/mcp",
-      "headersHelper": "\"C:/Users/you/Apps/Brickwright/brickwright.exe\" --mcp-headers"
-    }
-  }
+$server = [ordered]@{
+  type = "http"
+  url = "http://127.0.0.1:7878/mcp"
+  headersHelper = '"' + ($brickwright -replace '\\', '/') + '" --mcp-headers'
 }
-'@
+$settings = @{ mcpServers = @{ brickwright = $server } } | ConvertTo-Json -Depth 3
 [System.IO.File]::WriteAllText("$HOME\Brickwright-Claude\.mcp.json", $settings)
 ```
 
-The lines between `@'` and `'@` are taken exactly as written, and the closing `'@` must be at the start of its line. `WriteAllText` writes the file as plain UTF-8, which Claude Code reads.
+The `headersHelper` line puts the program's path in quotes, for a path with spaces, and writes it with forward slashes, which Windows reads the same as backslashes and which no shell takes as a special character. `ConvertTo-Json` writes the file's JSON, quotes and all, and `WriteAllText` writes it as plain UTF-8, which Claude Code reads.
 
 #### macOS
 
@@ -156,13 +155,10 @@ The file above works in its own folder only. To have Claude Code connect to Bric
 claude mcp add-json --scope user brickwright '{"type":"http","url":"http://127.0.0.1:7878/mcp","headersHelper":"/usr/bin/brickwright --mcp-headers"}'
 ```
 
-On Windows, the quotes inside the path are hard to pass through PowerShell, so write the entry to a file and hand the file to Claude Code. This needs Claude Code 2.1.327 or later (`claude --version` says which you have):
+On Windows, the quotes inside the path are hard to pass through PowerShell, so write the entry to a file and hand the file to Claude Code. This needs Claude Code 2.1.327 or later (`claude --version` says which you have). In the PowerShell window of step 2, where `$server` is set:
 
 ```powershell
-$server = @'
-{"type":"http","url":"http://127.0.0.1:7878/mcp","headersHelper":"\"C:/Users/you/Apps/Brickwright/brickwright.exe\" --mcp-headers"}
-'@
-[System.IO.File]::WriteAllText("$HOME\brickwright-server.json", $server)
+[System.IO.File]::WriteAllText("$HOME\brickwright-server.json", ($server | ConvertTo-Json))
 Get-Content -Raw "$HOME\brickwright-server.json" | claude mcp add-json --scope user brickwright -
 ```
 
@@ -177,7 +173,7 @@ The server runs only while Brickwright runs, and only when it was started with `
 In PowerShell:
 
 ```powershell
-& "C:\Users\you\Apps\Brickwright\brickwright.exe" --claude
+& $brickwright --claude
 ```
 
 To start it this way with a double-click, make a shortcut: right-click `brickwright.exe`, choose **Show more options**, then **Create shortcut**. Right-click the new shortcut, choose **Properties**, and add ` --claude` to the end of **Target**, after the closing quote if there is one.
@@ -387,10 +383,10 @@ Give that address to the client in place of the one in `.mcp.json`. A hidden edi
 
 Any program that sends the MCP's JSON-RPC requests over HTTP can drive the editor ([the MCP's transport](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports)). Each request is a `POST` to `/mcp` with the header `Content-Type: application/json`, the header that `--mcp-headers` prints, and a body of at most 1 MiB whose length a `Content-Length` header gives. A body sent in chunks, with no length, is refused. The server answers `initialize`, `ping`, `tools/list` and `tools/call`, one request on each connection, which it closes after the answer.
 
-For example, this asks a running editor for its forms. In PowerShell on Windows:
+For example, this asks a running editor for its forms. In PowerShell on Windows, with `$brickwright` set as in [step 1](#windows):
 
 ```powershell
-$headers = & "C:\Users\you\Apps\Brickwright\brickwright.exe" --mcp-headers | Out-String | ConvertFrom-Json
+$headers = & $brickwright --mcp-headers | Out-String | ConvertFrom-Json
 $body = '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_workspace","arguments":{}}}'
 Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:7878/mcp" -ContentType "application/json" -Headers @{ Authorization = $headers.Authorization } -Body $body
 ```
