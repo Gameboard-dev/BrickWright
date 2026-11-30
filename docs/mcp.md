@@ -270,11 +270,11 @@ The reason for each such setting is written once, as its `limit`, beside its lab
 
 The server can be reached only from this computer. But every program on this computer can reach it, not only Claude Code. That includes:
 
-- programs of other people signed in to the same computer, such as on a shared family PC;
+- Programs of other people signed in to the same computer, such as on a shared family PC;
 
-- programs in WSL, containers and virtual machines, which can often reach the computer's own 127.0.0.1;
+- Programs in WSL, containers and virtual machines, which can often reach the computer's own 127.0.0.1;
 
-- other programs and browser add-ons you run, such as another app's local server.
+- Other programs and browser add-ons you run, such as another app's local server.
 
 Without the secret, any of them could drive the editor while it runs: change and remove your forms, take pictures of your build, and close the editor. With it, none of them can, because none of them can read your password store.
 

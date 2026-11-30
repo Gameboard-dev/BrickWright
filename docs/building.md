@@ -198,9 +198,9 @@ xtask starts other programs only with their arguments as a list, never through a
 
 - `wasm-bindgen` and cargo-about, in cargo's own `bin` folder;
 
-- on Windows, Windows' own `tar.exe` in System32, which writes the `.zip`;
+- On Windows, Windows' own `tar.exe` in System32, which writes the `.zip`;
 
-- on Linux and macOS, the system's tools in `/usr/bin`: `tar`, `du` and `dpkg-deb` on Linux, and `lipo`, `sips`, `iconutil`, `codesign` and `hdiutil` on macOS.
+- On Linux and macOS, the system's tools in `/usr/bin`: `tar`, `du` and `dpkg-deb` on Linux, and `lipo`, `sips`, `iconutil`, `codesign` and `hdiutil` on macOS.
 
 It learns cargo's target folder, the version and the pinned version of `wasm-bindgen` from `cargo metadata`.
 
@@ -251,13 +251,13 @@ On Windows the program file carries its own icon, which File Explorer and a pinn
 
 [.github/workflows/release.yml](../.github/workflows/release.yml) builds the packages when a version tag such as `v0.4.0` is pushed. The tag must be the version in `Cargo.toml`. It makes a draft release, to be looked over and published by hand, with:
 
-* a `.zip` for Windows;
+* A `.zip` for Windows;
 
-* a `.dmg` holding `Brickwright.app`, for both kinds of Mac, with an ad-hoc signature: one that names no developer and costs nothing, which Apple silicon Macs need to run it at all, though macOS still asks the user to allow it once;
+* A `.dmg` holding `Brickwright.app`, for both kinds of Mac, with an ad-hoc signature: one that names no developer and costs nothing, which Apple silicon Macs need to run it at all, though macOS still asks the user to allow it once;
 
-* a `.deb` for Debian, Ubuntu and Mint, and a `.tar.gz` for other Linux distributions;
+* A `.deb` for Debian, Ubuntu and Mint, and a `.tar.gz` for other Linux distributions;
 
-* the web page as one file, `Brickwright-<version>-web.html`;
+* The web page as one file, `Brickwright-<version>-web.html`;
 
 * `THIRD-PARTY-NOTICES.txt`, the notices described below;
 
