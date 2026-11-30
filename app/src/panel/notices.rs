@@ -119,7 +119,7 @@ impl Notices {
                         // Words that cannot be selected, so that a click is the
                         // notice's own and puts it away.
                         ui.add(egui::Label::new(RichText::new(&notice.words)).wrap().selectable(false));
-                        if notice.kind == Kind::Warning && ui.small_button("X").clicked() {
+                        if notice.kind == Kind::Warning && ui.small_button(crate::text::panel("close_mark")).clicked() {
                             closed = Some(at);
                         }
                     });

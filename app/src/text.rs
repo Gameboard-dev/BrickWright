@@ -113,6 +113,12 @@ pub fn material(key: &str, what: &str) -> String {
     at(&["materials", key, what])
 }
 
+/// A material's name as the panel shows it, by the game's own name for
+/// it: `BMC_TranslucentPlastic` is "Translucent Plastic".
+pub fn material_name(game: &str) -> String {
+    at(&["material_names", game])
+}
+
 /// What the MCP tools answer with, by key.
 pub fn mcp(key: &str) -> String {
     at(&["mcp", key])
@@ -267,6 +273,151 @@ mod tests {
             }
         }
         assert!(checked > 100, "only {checked} messages were found: is the search right?");
+    }
+
+    /// The calls that put words on the screen: egui's, and the editor's own
+    /// in [`crate::ui`]. A word written straight into one of these, as
+    /// `ui.label("Grids")`, is out of a translation's reach.
+    const SHOWN: &[&str] = &[
+        "label(",
+        "selectable_label(",
+        "button(",
+        "small_button(",
+        "Checkbox::new(",
+        "strong(",
+        "small(",
+        "heading(",
+        "monospace(",
+        "hint_text(",
+        "checkbox(",
+        "toggle_value(",
+        "selectable_value(",
+        "selected_text(",
+        "on_hover_text(",
+        "tip(",
+        "RichText::new(",
+        "Label::new(",
+        "Button::new(",
+        "Button::selectable(",
+        "CollapsingHeader::new(",
+        "Window::new(",
+        "with_title(",
+        "painter.text(",
+        "painter().text(",
+        "ui::bold_button(",
+        "ui::tool(",
+        "ui::tool_noted(",
+        "ui::choice(",
+        "ui::window(",
+        "ui::window_title(",
+        "ui::axes(",
+        "ui::thumb(",
+        "ui::hint(",
+        "ui::note(",
+    ];
+
+    /// The words written straight into a call of [`SHOWN`] that are not
+    /// words of any language, by the file and the words. Each says why.
+    const NOT_WORDS: &[(&str, &str)] = &[
+        // The program's name, a proper name, the same in every language:
+        // the panel's heading and the window's title.
+        ("panel/mod.rs", "Brickwright"),
+        ("run/window.rs", "Brickwright"),
+        // The help window's id: it has no title bar, and its title is
+        // drawn from `panel.help_title`.
+        ("menus/help.rs", "help"),
+        // The letter in the circle of a ⓘ, drawn as a sign: fonts differ
+        // in whether they have ⓘ itself.
+        ("ui/mod.rs", "i"),
+    ];
+
+    /// Whether a piece of code is a string literal, or a `format!` whose
+    /// pattern is one, with a letter in it outside its `{names}` and its
+    /// escapes, as `\n`; or a choice between such literals. Returns the
+    /// words.
+    fn written_words(code: &str) -> Option<String> {
+        let code = code.trim().trim_start_matches('&');
+        let literal = if let Some(rest) = code.strip_prefix("format!(") {
+            arguments(rest).into_iter().next()?
+        } else if code.starts_with("if ") || code.starts_with("match ") {
+            // Each literal of the choice, as `if level { "level" } else { .. }`.
+            return code.split('"').skip(1).step_by(2).find(|words| has_letter(words)).map(String::from);
+        } else {
+            code.to_string()
+        };
+        let words = literal.strip_prefix('"')?.strip_suffix('"')?;
+        has_letter(words).then(|| words.to_string())
+    }
+
+    /// Whether words have a letter outside their `{names}` and escapes.
+    fn has_letter(words: &str) -> bool {
+        let (mut braced, mut escaped) = (false, false);
+        words.chars().any(|c| {
+            let letter = !braced && !escaped && c.is_alphabetic();
+            match c {
+                '{' => braced = true,
+                '}' => braced = false,
+                '\\' if !escaped => {
+                    escaped = true;
+                    return false;
+                },
+                _ => {},
+            }
+            escaped = false;
+            letter
+        })
+    }
+
+    /// No word the user sees is written in the code, where a translation
+    /// can't reach it: every one comes from the language file. Tests are
+    /// left out, as is anything in [`NOT_WORDS`].
+    #[test]
+    fn no_word_the_user_sees_is_written_in_the_code() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut found = Vec::new();
+        let mut calls = 0;
+        for (file, code) in sources(&src) {
+            let name = file.replace('\\', "/");
+            let name = name.rsplit_once("/src/").map_or(name.as_str(), |(_, name)| name).to_string();
+            if name.ends_with("tests.rs") {
+                continue;
+            }
+            let code = code.split("#[cfg(test)]\nmod tests").next().unwrap_or_default();
+            for call in SHOWN {
+                for (at, _) in code.match_indices(call) {
+                    // A call's name, not the end of a longer one's, as
+                    // `fn small(` or `written_small(` are not.
+                    let before = code[..at].chars().next_back().unwrap_or(' ');
+                    if call.chars().next().is_some_and(char::is_alphabetic)
+                        && (before.is_alphanumeric() || before == '_' || code[..at].ends_with("fn "))
+                    {
+                        continue;
+                    }
+                    calls += 1;
+                    for argument in arguments(&code[at + call.len()..]) {
+                        let Some(words) = written_words(&argument) else { continue };
+                        if !NOT_WORDS.contains(&(name.as_str(), words.as_str())) {
+                            found.push(format!("{name}: {call}{argument}"));
+                        }
+                    }
+                }
+            }
+        }
+        assert!(calls > 100, "only {calls} calls were found: is the search right?");
+        assert!(found.is_empty(), "words written in the code, not in languages/en.json:\n{}", found.join("\n"));
+    }
+
+    /// The search finds words however they are written into a call, and
+    /// passes over what has no letter.
+    #[test]
+    fn words_are_found_however_they_are_written() {
+        for code in [r#""Grids""#, r#"&"Add""#, r#"format!("Grid {}", id)"#, r#"if on { "level" } else { "turned" }"#] {
+            assert!(written_words(code).is_some(), "{code}");
+        }
+        for code in [r#""""#, r#""×""#, r#"format!("{name} {id}")"#, r#"format!("{a}\n\n{b}")"#, "text::panel(\"add\")"]
+        {
+            assert_eq!(written_words(code), None, "{code}");
+        }
     }
 
     /// A value is put in as it is, even one that looks like a name, and a

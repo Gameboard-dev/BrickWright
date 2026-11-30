@@ -2378,7 +2378,42 @@
     "graphics_best_help": "Sets each setting to what suits this computer: up to 8 samples on a graphics card of its own, up to 4 on graphics built into the processor, and none when drawing on the processor. The view is full size and frames wait for the screen. Shadows are on, except with Windows' software renderer, where they are slow. Soft shadows, ambient occlusion and plastic sheen are on with a graphics card.",
     "flip_title": "FLIP",
     "help_title": "Help",
-    "help_open": "Opens the help at this."
+    "help_open": "Opens the help at this.",
+    "close_mark": "X",
+    "add_name": "Add",
+    "search_hint": "Search",
+    "add_where_name": "New forms go on",
+    "this_grid_name": "The same grid",
+    "new_grid_name": "A new grid",
+    "work_on_name": "Work on",
+    "work_within_name": "Within a grid",
+    "work_whole_name": "Whole grids",
+    "grids_name": "Grids",
+    "grid_level_heading": "Grid {grid}, level",
+    "grid_turned_heading": "Grid {grid}, turned",
+    "grid_title": "Grid {grid}",
+    "place_name": "Place",
+    "grid_turn_name": "Turn",
+    "unstretch_name": "Make round",
+    "remove_name": "Remove",
+    "own_grid_name": "Own grid",
+    "level_name": "Level the grid",
+    "preset_name": "Preset",
+    "preset_choose": "Choose",
+    "cuts_name": "Cuts",
+    "colour_name": "Colour",
+    "pick_name": "Pick",
+    "material_name": "Material",
+    "to_brickadia_name": "To Brickadia",
+    "world_name_hint": "world name",
+    "replace_name": "Replace",
+    "save_world_name": "Save as World",
+    "save_prefab_name": "Save Prefab",
+    "rulers_name": "Ruler",
+    "fit_name": "Reset Camera",
+    "multi_select_name": "Multi-select",
+    "slice_name": "Box Cut",
+    "left_out_title": "Bricks left out"
   },
   "controls": {
     "forward": {
@@ -2523,11 +2558,18 @@
     "view_corner": "the corner",
     "view_at": "{place} at {sides}",
     "word": "/{word} needs one word after it. Type /help to see which.",
-    "flip": "Flips the selected form along that axis of its grid: it becomes its mirror image about the middle of its box, so an arch flipped along z stands on its crown. Typed again, it flips back."
+    "flip": "Flips the selected form along that axis of its grid: it becomes its mirror image about the middle of its box, so an arch flipped along z stands on its crown. Typed again, it flips back.",
+    "takes_size": "[size]"
   },
   "turning": {
     "already": "Top faces {face} already",
-    "let_go": "Top to {face}: let go to turn"
+    "let_go": "Top to {face}: let go to turn",
+    "face_0": "+x",
+    "face_1": "-x",
+    "face_2": "+y",
+    "face_3": "-y",
+    "face_4": "up",
+    "face_5": "down"
   },
   "materials": {
     "transparency": {
@@ -2546,6 +2588,14 @@
       "label": "Opaqueness",
       "help": "How opaque the hologram effect is in the game: 0 is the faintest and 10 the most opaque."
     }
+  },
+  "material_names": {
+    "BMC_Plastic": "Plastic",
+    "BMC_Glass": "Glass",
+    "BMC_TranslucentPlastic": "Translucent Plastic",
+    "BMC_Glow": "Glow",
+    "BMC_Metallic": "Metallic",
+    "BMC_Hologram": "Hologram"
   },
   "mcp": {
     "settled": "The setting {setting} was asked or left as {asked} and was built as {built}, and now says {built}. {why}",

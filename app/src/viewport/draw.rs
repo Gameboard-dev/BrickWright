@@ -282,7 +282,7 @@ pub(super) fn faces_of(painter: &egui::Painter, view: &View, placed: &Placed, st
         painter.add(egui::Shape::convex_polygon(corners, fill, stroke));
     }
     if let Some(at) = point(face(chosen).0) {
-        let face = FACES[chosen];
+        let face = face_name(chosen);
         let said = match chosen == now {
             true => crate::text::words!("turning", "already", face = face),
             false => crate::text::words!("turning", "let_go", face = face),

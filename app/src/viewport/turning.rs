@@ -17,8 +17,11 @@ use brickwright_render::glam::Vec3;
 /// them apart without the cube waiting to be shown.
 pub const HOLD: f64 = 0.25;
 
-/// What each direction is called, by its number.
-pub const FACES: [&str; 6] = ["+x", "-x", "+y", "-y", "up", "down"];
+/// What direction `face` is called, as the cube of faces names it: +x, -x,
+/// +y, -y, up and down, from the language file.
+pub fn face_name(face: usize) -> String {
+    crate::text::turning(&format!("face_{face}"))
+}
 
 /// `times` quarter turns about `axis`, each the one that takes y towards
 /// z, z towards x, or x towards y: about z, that is anticlockwise seen
@@ -110,7 +113,7 @@ mod tests {
     fn a_form_is_stood_to_face_each_way_by_the_least_turn() {
         assert_eq!(up_of(UPRIGHT), 4, "untouched, its top is up");
         for start in 0..24u8 {
-            for (face, name) in FACES.iter().enumerate() {
+            for (face, name) in (0..6).map(|face| (face, face_name(face))) {
                 let turn = standing(up_of(start), face);
                 assert_eq!(up_of(compose(start, turn)), face, "from {start} to {name}");
             }
