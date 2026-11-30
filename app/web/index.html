@@ -13,6 +13,16 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- Shown while the browser unpacks and compiles the editor, and gone
+       once the editor's canvas is in the page (style.css). The bar is the
+       editor's own task bar, as egui draws it. -->
+  <div id="loading">
+    <img id="logo" src="icon.svg" alt="" width="96" height="96">
+    <div class="task">
+      <p id="loading-words" data-starting="Starting the editor">Loading Brickwright</p>
+      <div class="bar"><div id="loaded"></div></div>
+    </div>
+  </div>
   <p id="unsupported" hidden>
     This page needs WebGPU, which this browser does not offer. Use a current
     version of Chrome or Edge, or the desktop program.

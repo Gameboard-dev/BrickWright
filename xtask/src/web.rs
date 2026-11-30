@@ -91,29 +91,39 @@ pub fn build() -> Result<PathBuf, String> {
     // What goes inside each inline script and the style, as the page holds
     // it: the page's policy names each by its hash.
     let style = format!("\n{}", text(web.join("style.css"))?);
-    let program = format!("\n{}", script(text(bound.join("brickwright_app.js"))?));
+    let program_js = format!("\n{}", script(text(bound.join("brickwright_app.js"))?));
     let loader = format!("\n{}", script(text(web.join("loader.js"))?));
+    // The compiled program, whose size the loading screen's bar counts up
+    // to, and the icon, which the page shows twice: as its tab's icon and
+    // on the loading screen.
+    let program = read(bound.join("brickwright_app_bg.wasm"))?;
+    let icon = base64(read(web.join("icon.svg"))?);
     let mut page = text(web.join("index.html"))?;
     let inlined = [
-        (SCRIPTS.to_string(), [&program, &loader].map(|script| hash(script)).join(" ")),
+        (SCRIPTS.to_string(), [&program_js, &loader].map(|script| hash(script)).join(" ")),
         (STYLE.to_string(), hash(&style)),
         (
             r#"<link rel="icon" href="icon.svg">"#.to_string(),
-            format!(r#"<link rel="icon" href="data:image/svg+xml;base64,{}">"#, base64(read(web.join("icon.svg"))?)),
+            format!(r#"<link rel="icon" href="data:image/svg+xml;base64,{icon}">"#),
+        ),
+        (
+            r#"<img id="logo" src="icon.svg""#.to_string(),
+            format!(r#"<img id="logo" src="data:image/svg+xml;base64,{icon}""#),
         ),
         (r#"<link rel="stylesheet" href="style.css">"#.to_string(), format!("<style>{style}</style>")),
         (
             r#"<script id="wasm" type="application/wasm-zlib-base64" src="brickwright_app_bg.wasm"></script>"#
                 .to_string(),
             format!(
-                r#"<script id="wasm" type="application/wasm-zlib-base64">{}</script>"#,
-                base64(miniz_oxide::deflate::compress_to_vec_zlib(
-                    &read(bound.join("brickwright_app_bg.wasm"))?,
-                    PACKING
-                ))
+                r#"<script id="wasm" type="application/wasm-zlib-base64" data-bytes="{}">{}</script>"#,
+                program.len(),
+                base64(miniz_oxide::deflate::compress_to_vec_zlib(&program, PACKING))
             ),
         ),
-        (r#"<script src="brickwright_app.js"></script>"#.to_string(), format!("<script>{program}</script>")),
+        (
+            r#"<script src="brickwright_app.js"></script>"#.to_string(),
+            format!("<script>{program_js}</script>"),
+        ),
         (r#"<script src="loader.js"></script>"#.to_string(), format!("<script>{loader}</script>")),
     ];
     for (tag, with) in inlined {

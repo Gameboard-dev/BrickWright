@@ -34,7 +34,7 @@ Beside `src/`:
 | `help/` | The help window's pages, in Markdown, each listed in `menus/help.rs`. |
 | `assets/` | The program's icon, and where each form's picture in the panel is taken from (`previews.json`). |
 | `mcp/tools.json` | The MCP server's tools, as JSON schemas. |
-| `web/` | The web page's small shell: its HTML, style, icon and the script that starts it ([docs/building.md](../docs/building.md#the-web-page)). |
+| `web/` | The web page's small shell: its HTML, style, icon, its loading screen, and the script that starts it ([docs/building.md](../docs/building.md#the-web-page)). |
 | `build.rs` | Puts the program's icon inside the Windows program file ([docs/building.md](../docs/building.md#releases)). |
 
 ## Building and testing

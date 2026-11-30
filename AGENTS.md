@@ -159,7 +159,7 @@ The code is read far more often than it is written, by people and agents who don
 
   - **WGSL** for the shaders (`render/src/shaders/`), the language WebGPU runs on the graphics card.
 
-  - **HTML, CSS and JavaScript** for the web page's shell (`app/web/`). A browser starts WebAssembly only from JavaScript, so `loader.js` does that and shows a message where WebGPU is missing, and nothing more.
+  - **HTML, CSS and JavaScript** for the web page's shell (`app/web/`). A browser starts WebAssembly only from JavaScript, so `loader.js` does that: it unpacks the program, moves the loading screen's bar as it does, and shows a message where WebGPU is missing, and nothing more. The editor's own code can't run until it has started, so nothing of this can be Rust.
 
   - **YAML** for GitHub's workflows, and the formats that packaging asks for (`packaging/`). A workflow's step is one line: it installs a toolchain or a system package, or runs a job of xtask (`cargo xtask <job>`). Anything longer is a job in `xtask/`, in Rust, never a script in the YAML.
 
