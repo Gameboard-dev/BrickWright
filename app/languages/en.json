@@ -2413,6 +2413,10 @@
       "name": "Turn",
       "help": "Within a grid, turns the selected form a quarter turn. For Whole Grids, displays a gyroscope for precise rotation on three axes."
     },
+    "select_all": {
+      "name": "Select all",
+      "help": "Selects every form, on every grid."
+    },
     "undo": {
       "name": "Undo",
       "help": "Takes back the last change to the forms and grids."

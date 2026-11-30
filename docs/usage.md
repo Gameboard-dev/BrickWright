@@ -291,6 +291,8 @@ The camera:
 
 Editing:
 
+- Ctrl+A: Selects every form.
+
 - Ctrl+Z, Ctrl+Y: Undo and redo.
 
 - Ctrl+C: Copies the selected forms, to paste in the editor, and puts them on the clipboard as a prefab to paste in Brickadia. The clipboard is reached on Windows only; elsewhere the prefab file is written, and a notice says where.

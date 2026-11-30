@@ -1022,6 +1022,25 @@ fn ctrl_z_undoes_and_does_not_turn_the_form() {
     assert!(rig.editor.can_redo());
 }
 
+/// Ctrl+A selects every form, and A alone with Ctrl held flies nowhere.
+#[test]
+fn ctrl_a_selects_every_form() {
+    let mut rig = Rig::new();
+    let first = rig.cube().id;
+    let second = rig
+        .editor
+        .apply(Command::Add { form: "cube".into(), grid: Some(0), at: Some([20, 0, 0]) })
+        .unwrap()
+        .unwrap();
+    rig.editor.apply(Command::Select(None)).unwrap();
+    let eye = rig.fly.eye;
+    let ctrl = egui::Modifiers { ctrl: true, command: true, ..Default::default() };
+    let a = egui::Event::Key { key: egui::Key::A, physical_key: None, pressed: true, repeat: false, modifiers: ctrl };
+    rig.frame_with(vec![a], ctrl);
+    assert_eq!(rig.editor.chosen(), [first, second].into_iter().collect());
+    assert_eq!(rig.fly.eye, eye, "Ctrl+A is not a fly key");
+}
+
 /// Shift and a click on a second form selects it with the first, and
 /// shows its settings; the dots of both are there to take hold of,
 /// and a tap of the turning key turns both. A click without Shift

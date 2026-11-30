@@ -28,6 +28,7 @@ pub enum Action {
     Down,
     Arrows,
     Rings,
+    SelectAll,
     Undo,
     Redo,
     Remove,
@@ -68,7 +69,7 @@ const fn row(action: Action, key: &'static str, held: bool, usual: Bind) -> Row 
 }
 
 /// The rows, in the order of the menu.
-const ROWS: [Row; 15] = [
+const ROWS: [Row; 16] = [
     row(Action::Forward, "forward", true, plain(Key::W)),
     row(Action::Back, "back", true, plain(Key::S)),
     row(Action::Left, "left", true, plain(Key::A)),
@@ -77,6 +78,7 @@ const ROWS: [Row; 15] = [
     row(Action::Down, "down", true, plain(Key::Q)),
     row(Action::Arrows, "arrows", true, plain(Key::M)),
     row(Action::Rings, "rings", true, plain(Key::R)),
+    row(Action::SelectAll, "select_all", false, ctrl(Key::A)),
     row(Action::Undo, "undo", false, ctrl(Key::Z)),
     row(Action::Redo, "redo", false, ctrl(Key::Y)),
     row(Action::Remove, "remove", false, plain(Key::Delete)),

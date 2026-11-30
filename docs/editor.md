@@ -146,7 +146,7 @@ The arrows, the box of faces and the rings show only while their key is held, so
 
 **Resizing several forms.** While several forms are selected, a drag of one form's dot resizes every selected form on that same side. Each form takes the change through its own dot, as if that dot were dragged: the same number of microbricks is added to its size, and with Shift it grows in the same proportion. For example, two cubes 17 and 10 microbricks wide, with the first one's right-hand dot dragged 5 microbricks out, become 22 and 15 wide, and each keeps its left side where it was. A form takes the change only if it has a dot on that side for a setting of the same name: a sphere has a width, as a cube has, so it grows with the cube, while a circle has none and stays as it is. Each form's new size is held to its own limits, and a size it can't build is passed over, as when its own dot is dragged. Where whole grids are worked on there are no dots, so nothing is resized this way.
 
-A whole drag is one step of undo. Ctrl+Z undoes and Ctrl+Y redoes. Delete removes every selected form.
+A whole drag is one step of undo. Ctrl+Z undoes and Ctrl+Y redoes. Ctrl+A selects every form, and Delete removes every selected form.
 
 **Copying.** Ctrl+C copies the selected forms, and Ctrl+V adds the copies beside where they were and selects them. Ctrl+C also puts them on the clipboard as a prefab for Brickadia (see [export.md](export.md)). While you type in a box of the panel or the console, Ctrl+C and Ctrl+V copy and paste its text instead.
 

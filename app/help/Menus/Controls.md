@@ -68,6 +68,10 @@ The wheel moves the camera nearer to what the pointer is on, or farther from it.
 
 A click on a form selects it, and a click on nothing selects nothing. Shift and a click adds a form to the selection, or lets a selected one go. For whole grids, a click selects the form's whole grid. A row of the Grids list in the panel selects the same way, and a click without Shift there also moves the camera to that form.
 
+### Select all
+
+Selects every form, on every grid ({key:select_all}). Copy then takes them all, or every grid whole where whole grids are worked on. While a box of the panel or the console is being typed in, Ctrl+A is that box's, for its words.
+
 ### Move a form
 
 Drag a form by its bricks to slide it on its grid, along the ground, by whole microbricks. Dragging a form also selects it.

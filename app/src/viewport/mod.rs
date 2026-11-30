@@ -616,12 +616,26 @@ impl Viewport {
             let wish = held.fold([0.0; 3], |sum, (_, way)| [0, 1, 2].map(|a| sum[a] + way[a]));
             // Shift is the faster of its two speeds, as in the game.
             flying = fly.fly(wish, input.modifiers.shift, seconds);
-            let once = [Action::Undo, Action::Redo, Action::Remove, Action::Copy, Action::Paste, Action::Console];
+            let once = [
+                Action::SelectAll,
+                Action::Undo,
+                Action::Redo,
+                Action::Remove,
+                Action::Copy,
+                Action::Paste,
+                Action::Console,
+            ];
             once.into_iter().filter(|action| controls.pressed(input, *action)).collect()
         });
         for action in pressed {
             let id = editor.selected;
             let command = match (action, id) {
+                // Every form, on every grid. Copy then takes whole grids
+                // or the forms alone as the panel says.
+                (Action::SelectAll, _) => {
+                    let ids = editor.document.forms().iter().map(|placed| placed.id).collect();
+                    Command::Choose { ids, toggle: false }
+                },
                 (Action::Undo, _) => Command::Undo,
                 (Action::Redo, _) => Command::Redo,
                 // Every selected form, as one step.
