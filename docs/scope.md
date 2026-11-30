@@ -6,7 +6,7 @@ Brickwright is an editor for making builds that are then used in Brickadia. Some
 
 The editor's view shows each material well enough to see what a build will look like, and no more. The game is made with Unreal Engine 5, whose lighting can go much further, at a cost on every frame that only a game needs to pay. These of its lighting features are left out:
 
-- **Proto Lumen,** the game's global lighting: light that bounces from one surface onto another, such as sunlight off the ground onto a wall, and light cast by glowing bricks onto the bricks around them. Working out bounced light costs a great deal on every frame, and the game already does it properly.
+- **Bounced light,** from the game's global lighting, Proto Lumen: light that bounces from one surface onto another, such as sunlight off the ground onto a wall. Working out bounced light costs a great deal on every frame, and the game already does it properly. The light that glowing bricks cast on the bricks round them is the exception, planned with a cheaper method that works it out only when bricks change ([PLANNED.md](../PLANNED.md#light-from-glowing-bricks)).
 
 - **Hardware ray tracing,** which some graphics cards offer to trace shadows, reflections and lighting exactly, is planned for after 1.0.0, as settings offered only where the card has it ([PLANNED.md](../PLANNED.md#ray-tracing)). Until then, and on every card without it, the editor's shadows come from one shadow map of the sun, which works on every card and on the processor.
 

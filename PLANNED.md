@@ -28,9 +28,27 @@ The steps are in the order they would be built, the first giving the most for th
 
 The order-independent blending of today stays underneath all of these, so no face of glass is ever drawn over a nearer one. Its known limit, that stacked panes of strong, different colours mix more than they would in the game, is unchanged by steps 1 to 4.
 
+## Light from glowing bricks
+
+In the game, a glowing brick lights the bricks round it in its own colour: a red lamp turns the wall beside it red, and the light fades with distance and stops at whatever stands in its way. The game does this with Unreal Engine's global lighting, Lumen. In the editor today a glowing brick is drawn bright, but lights nothing else ([docs/renderer.md](docs/renderer.md#glow)).
+
+The plan is light that is worked out when bricks change, never on every frame, and read in a frame at the cost of one texture read for each pixel, so that it runs on the software renderers too:
+
+1. **A grid of light over the build.** The space round the bricks is divided into cells several microbricks wide, each holding a colour of light. A cell full of solid bricks is marked as one light can't pass.
+
+2. **The light spread when bricks change.** Each glowing brick puts its colour, by its glow slider, into the cells it stands in, and the light is spread from cell to cell, a step at a time, losing some at each step and stopped at cells that block it. Light spread this way goes round a corner, as light does, and not through a wall. This is done on the processor, on the thread that builds bricks, only when a glowing brick or something in its light is added, moved, changed or removed, as the bricks are built only then ([AGENTS.md](AGENTS.md#code-that-runs-every-frame)). The renderer draws with no compute passes, so that every card and browser can run it, and this needs none.
+
+3. **The grid given to the card as a 3D texture.** Each pixel of a brick reads the grid where it stands, blended between the nearest cells, and adds that light to what it takes from the sky. One texture read for each pixel costs a software renderer about what a material's look already does.
+
+How fine the cells are trades sharpness against memory and the time to spread the light: cells 4 microbricks wide over a space 1,000 microbricks wide on each side are 15 million cells, about 60 MB at four bytes each, so the grid would cover only the space near glowing bricks, or be coarser further from them. That, and the cost of spreading light through the generated landscape, would be measured before a size is chosen.
+
+The limits: light is as sharp as the cells, so it bleeds a little round corners finer than a cell; and it goes one way, from glowing bricks to what is round them, so a lit wall doesn't light the floor in turn. Two other ways were weighed and turned down. Treating each glowing brick as a light that every pixel adds up gives sharp light, but costs more for each glowing brick near a pixel, and blocking it needs a shadow map for each. Spreading the glow across the picture already drawn, as the reflections in metal are found, costs every frame, and the light would change as the camera turns, since what is off the screen would light nothing.
+
+Light bounced from one surface to another, such as sunlight off the ground onto a wall, stays out, as [docs/scope.md](docs/scope.md#advanced-lighting-in-the-view) says.
+
 ## Ray tracing
 
-Graphics cards with ray tracing can trace shadows, reflections and lighting exactly, where the editor now uses one shadow map of the sun and reflections of what is on the screen. wgpu, which the editor draws with, offers ray tracing only as an experimental feature on some systems, so this waits on wgpu: it would come as Graphics settings offered only where the card has it, with the present drawing kept for every other card, the web page and the software renderers. Glass (step 5 above), mirrors that show what is off the screen, and shadows with exact soft edges would follow from it. [docs/scope.md](docs/scope.md#advanced-lighting-in-the-view) says why the game's global lighting, Proto Lumen, stays out even then.
+Graphics cards with ray tracing can trace shadows, reflections and lighting exactly, where the editor now uses one shadow map of the sun and reflections of what is on the screen. wgpu, which the editor draws with, offers ray tracing only as an experimental feature on some systems, so this waits on wgpu: it would come as Graphics settings offered only where the card has it, with the present drawing kept for every other card, the web page and the software renderers. Glass (step 5 above), mirrors that show what is off the screen, and shadows with exact soft edges would follow from it. [docs/scope.md](docs/scope.md#advanced-lighting-in-the-view) says why the game's bounced light stays out even then.
 
 ## New forms and builds
 
