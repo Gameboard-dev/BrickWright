@@ -45,7 +45,7 @@ The records are grouped twice, and each grouping lets a frame skip work:
 
 - **By direction within a tile.** The faces that look towards low x are stored together, then those towards high x, and so on, with the sloped faces last. A camera above a landscape can see no undersides, so those groups are skipped whole.
 
-A tile's faces seen through, of Glass, Translucent Plastic and Hologram, come after its solid ones, in groups of their own by the same directions, because they are drawn after every solid face (see [Seen through](#seen-through-glass-translucent-plastic-and-hologram)).
+A tile's faces seen through, of Glass, Translucent Plastic and Hologram, come after its solid ones, in groups of their own by the same directions, because they are drawn after every solid face, in a pass of their own (see [Seen through](#seen-through-glass-translucent-plastic-and-hologram)).
 
 Tiles stay on the card until their bricks change, so a frame of a still scene sends nothing.
 
@@ -57,7 +57,7 @@ A frame is up to four steps, all in [render/src/renderer.rs](../render/src/rende
 
 2. **The ambient occlusion**, when it is on in the Graphics menu: how much of the sky each point sees, worked out at half size in three passes (see [Ambient occlusion](#ambient-occlusion)).
 
-3. **The picture**: Each face lit by a warm sun and by the sky and the ground round the build (see [Light from round the build](#light-from-round-the-build)), and darkened where the shadow map says something stands between it and the sun. A dark line round every face shows where one brick ends and the next begins. The line fades out on faces too small to hold it, so that a distant lawn doesn't turn dark. The solid faces are drawn first, then the ground, then the faces of glass and translucent plastic over them.
+3. **The picture**: Each face lit by a warm sun and by the sky and the ground round the build (see [Light from round the build](#light-from-round-the-build)), and darkened where the shadow map says something stands between it and the sun. A dark line round every face shows where one brick ends and the next begins. The line fades out on faces too small to hold it, so that a distant lawn doesn't turn dark. The solid faces are drawn first, then the ground, then the faces seen through, into pictures of their own that are laid over the rest.
 
 4. **The stretch**, only when the Graphics menu's View size is smaller than Full: the smaller picture is stretched over the view ([render/src/shaders/copy.wgsl](../render/src/shaders/copy.wgsl), which also copies the picture back after the reflections). The picture is a whole number of times smaller each way, so each pixel of it fills an equal square of the view, with no blur.
 
@@ -158,19 +158,35 @@ The colour keeps only the light that the surface did not reflect, so a face's sh
 On a graphics card the sheen cost nothing that could be measured: the generated landscape took 2.0 ms a frame before and after. On Windows' software renderer it made a cube filling the view take 17 ms a frame where it took 11, and the 200,000 brick landscape 62 ms where it took 55. So the sheen is a setting in the Graphics menu, Plastic sheen, on by default on a graphics card and off on the software renderers, where plastic is then drawn matt, as before. Off, the sheen is left out of the compiled shader by an override, `sheen` in [common.wgsl](../render/src/shaders/common.wgsl).
 ### Seen through: Glass, Translucent Plastic and Hologram
 
-A brick of Glass or Translucent Plastic is seen through by its Transparency, the 0 to 10 of its slider; at 0 it is a solid brick. A hologram is always seen through, and its slider says how opaque it is. All three are drawn one way, the way Brickadia draws them, since the game is made with Unreal Engine and uses its usual translucency. Unreal's project setting Translucent Sort Policy is by default the distance from the camera to the middle of each object's bounds ([Rendering Settings](https://dev.epicgames.com/documentation/en-us/unreal-engine/rendering-settings-in-the-unreal-engine-project-settings)), and objects of equal priority are drawn from back to front by it ([Using Transparency](https://dev.epicgames.com/documentation/unreal-engine/using-transparency-in-unreal-engine-materials)). Every solid face is drawn first, and writes its depth. The faces seen through are drawn after them, each laid over what is already in the picture by its opacity:
+A brick of Glass or Translucent Plastic is seen through by its Transparency, the 0 to 10 of its slider; at 0 it is a solid brick. A hologram is always seen through, and its slider says how opaque it is. All three are drawn one way. Every solid face is drawn first, and writes its depth. One face seen through, laid over what is behind it, gives
 
 ```math
 \mathrm{picture} = \mathrm{opacity} \times \mathrm{face} + (1 - \mathrm{opacity}) \times \mathrm{picture}
 ```
 
-In words: a face half opaque leaves half of what was behind it. Those faces are tested against the solid faces' depth, so a wall in front of a pane hides it, but they write no depth of their own, so a pane hides nothing behind it.
+In words: a face half opaque leaves half of what was behind it. The faces seen through are tested against the solid faces' depth, so a wall in front of a pane hides it, but they write no depth of their own, so a pane hides nothing behind it.
 
-Laying one face over another gives the right picture only from the back forwards. Unreal sorts whole objects by the distance from the camera to the middle of each, and does not sort the triangles within one. Here the object is a tile, the 64 microbrick cube the faces are grouped by. A tile keeps its faces seen through after its solid ones, in the same buffer ([render/src/tiles.rs](../render/src/tiles.rs)). Sorting the few tiles that hold such faces is a sort of a few numbers each frame, and sends the card nothing new; sorting bricks would mean sending faces again at every move of the camera. For example, of two panes 100 microbricks apart, the nearer one's tint is the stronger, from whichever side they are seen, and a hologram behind a pane of glass is tinted by the glass, while glass behind a hologram shows through its light.
+Laying faces over one another this way gives the right picture only from the back forwards, and the card draws a tile's faces in the order of its buffer. The editor once sorted the tiles from the farthest to the nearest, as Unreal Engine, which the game is made with, sorts whole objects ([Using Transparency](https://dev.epicgames.com/documentation/unreal-engine/using-transparency-in-unreal-engine-materials)), and drew the faces turned away from the eye before those turned towards it. That was exact for a convex form, and wrong wherever two faces of one tile that face the eye overlap: a glass cube with a quarter cut away showed the far side of its notch over the near one, from some ways.
 
-Within a tile, the faces turned away from the camera are drawn before the faces turned towards it, by two pipelines that differ only in which side of a face they cull. The eye looking through one glass box meets its far wall behind its near wall, so a box, a sphere or any other convex form comes out right from every side. Without this, a glass box would show its far wall in front of its near one from half the ways it is seen. Bricks in one tile that stand in front of one another, and a form hollow towards the eye, can come out wrong where their faces overlap, as two panes crossing do. The game can show such faults too. The code is `Renderer::seen_through_order` and `Renderer::draw_seen_through` in [render/src/renderer.rs](../render/src/renderer.rs), and the shader's `see_through_fragment`, which lights a face seen from inside its brick as the side turned to the eye and asks its material for its colour and opacity.
+So the faces seen through are now drawn in any order, by weighted blended order-independent transparency, the method of Morgan McGuire and Louis Bavoil ([Weighted Blended Order-Independent Transparency](https://jcgt.org/published/0002/02/09/), 2013), in [render/src/through.rs](../render/src/through.rs). Each face is drawn into two pictures of its own, with sums and products that come out the same in any order:
 
-The faces seen through are drawn after the reflections of metal (see [Metallic](#metallic)), in the pass that draws the marks. So a metal face never covers glass in front of it, and as they write no depth, metal does not mirror them.
+- The sum: its colour adds each face's colour times its opacity times a weight $`w`$, and its alpha multiplies one less each face's opacity, so it ends as the share of what is behind that still shows, $`T = \prod_i (1 - a_i)`$.
+
+- The weights: each face's opacity times its weight, added.
+
+One pass over the screen then lays the faces' average colour over the picture, as opaque as all of them together:
+
+```math
+\mathrm{picture} = \frac{\sum_i w_i a_i c_i}{\sum_i w_i a_i} (1 - T) + T \times \mathrm{picture}
+```
+
+In words: what is behind shows through by exactly the share every face lets through, and the colour laid over it is the faces' colours averaged, each counted by its opacity and its weight. Where one face covers a pixel, its weight cancels and this is the face laid over the picture as before. Where several do, the order is lost, and the weight stands in for it: a nearer face counts more. The right weight of a face would be one over how much the faces in front of it let through, which only their order could tell. The weight is the cube of the distance to the nearest tile seen through in view over the face's own distance (`weight` in [render/src/shaders/brick.wgsl](../render/src/shaders/brick.wgsl)), so only the ratio of distances counts, whatever the size of the scene: a face twice as far counts an eighth as much. It is held between 1 and 1000 times its opacity, so that the sums stay where a half float is precise, and faces more than about eight times as far as the nearest count alike. The cube was chosen by measuring the pictures against drawing from the back forwards where that was exact, on a glass sphere and on four panes of Translucent Plastic in tiles of their own: the square and the eighth power both differed from it more on the sphere, and the eighth power less on the panes.
+
+Both pictures are blended with one blend state, the colour added and the alpha multiplied, so no card needs to blend two pictures differently in one pass. The sum is RGBA in half floats and the weights one half float, formats WebGPU promises every card can draw into, blend and average with 4 samples a pixel; Smoothing offers more samples only where the card can draw both pictures with them (`Gpu::samples`). Where the picture has several samples a pixel, the two pictures have as many, and are averaged before the pass over the screen reads them. At the edge of a face that covers half a pixel, the averages give it half its opacity, as laying it over each sample did. The two pictures are made the first time a face seen through is in view, and let go once none has been for a few seconds or the window rests: at 1600 by 900 with 8 samples a pixel they take about 130 MB. The pass over the screen works only within the rectangle round the tiles seen through, since each pixel costs a software renderer time.
+
+The method has known limits. Where several faces of different colours overlap, the colour is an average, not the exact layering: four strongly opaque panes in a row show more of the far panes' colours than drawing from the back forwards did. And a face's highlight, brighter than the faces behind it, is averaged with them, so the glints on glass over glass are dimmer. A convex form of one colour, such as a glass sphere, keeps its colour and its opacity exactly; only the light on its near and far sides, which differs, is mixed.
+
+The faces seen through are drawn after the reflections of metal (see [Metallic](#metallic)), and laid over the picture in the pass that draws the marks, before them. So a metal face never covers glass in front of it, as they write no depth metal does not mirror them, and marks are drawn over glass. The code is `Renderer::draw_seen_through` in [render/src/renderer.rs](../render/src/renderer.rs), and the shader's `see_through_fragment`, which lights a face seen from inside its brick as the side turned to the eye and asks its material for its colour and opacity.
 
 How opaque a face of Glass or Translucent Plastic is follows from its Transparency. Translucent Plastic at 10, its clearest, is still 0.12 opaque, so that a clear pane can be seen. Glass lets through 1.1 times the light Translucent Plastic does at the same Transparency, because the game's Glass is a little clearer, so Glass at 10 is 0.03 opaque. At 0 both let nothing through, and a brick of either at 0 is drawn as a solid brick: it looks as plastic does, hides its neighbours' sides and casts a shadow. The line round each face of glass is drawn more opaque than the rest of the face, so that the panes of a clear form can be told apart.
 
@@ -194,9 +210,19 @@ Two kinds that touch both keep their sides, so a red pane against a blue one sho
 
 The remainder of a side is drawn exactly where it is made of rectangles and of halves of rectangles on the lattice of microbricks. Where two triangles of different sizes or slopes overlap, what is left can have corners between the lattice's points, and there that piece of the side is drawn as it is: a small pane inside the form. Of the forms tried, the sphere, an ellipsoid, the round tube arch and the torus have none; a cone 40 across has 84 such sides, and the panes left inside it are 0.6% of the area of its sides.
 
-Every card can blend this way, so there is nothing to fall back to: Vulkan, DirectX 12, Metal, OpenGL, WebGPU and the software renderers draw glass alike.
+WebGPU promises every card what the two pictures need, and wgpu's other backends (Vulkan, DirectX 12, Metal, OpenGL) give it too, so there is nothing to fall back to. Vulkan on a graphics card and WARP were tried.
 
-A scene with nothing seen through costs what it did. Glass costs for every pixel it covers, once for each face of glass in front of that pixel, since none hides another. That matters most on the processor. Median frames at 1600 by 900, on an RTX 4060 Ti and on WARP, in hidden mode:
+A scene with nothing seen through costs what it did, and its pictures are the same to the byte. Glass costs for every pixel it covers, once for each face of glass in front of that pixel, since none hides another, and the two pictures and the pass over the screen cost a little more. Median frames at 1600 by 900 with the usual Graphics settings, in hidden mode, before and after the faces were drawn in any order (two runs each):
+
+| Scene | RTX 4060 Ti, before | after | WARP, before | after |
+|---|---|---|---|---|
+| Sphere 40 across, plastic | 1.08 to 1.10 ms | 1.06 to 1.09 ms | 7 to 10 ms | 9 to 10 ms |
+| The same, Glass (`--scene glass:sphere`) | 0.90 ms | 1.09 to 1.11 ms | 10 to 13 ms | 14 to 16 ms |
+| Three panes before three cubes (`--scene glass:panes`) | 0.93 ms | 1.12 to 1.13 ms | 12 to 13 ms | 11 ms |
+| A glass cube with a notch (`--scene glass:notch`) | 0.92 to 0.96 ms | 1.14 to 1.18 ms | 15 to 16 ms | 18 ms |
+| Generated landscape, its top layer Glass, 1,600,000 bricks (200,000 on WARP) | 11 to 12 ms | 11 to 13.5 ms | 184 to 192 ms | 159 to 172 ms |
+
+On the card the two pictures cost about 0.2 ms a frame, most of it clearing and averaging 8 samples a pixel of them. On WARP a small form of glass costs 2 to 5 ms more, and the landscape about a tenth less, as its faces are drawn in one draw a tile, unsorted. Earlier measurements, with other Graphics settings:
 
 | Scene | Card | WARP |
 |---|---|---|
@@ -250,7 +276,7 @@ A hologram in the game is light in the shape of the form, seen through: whitish,
 
 The bands are worked out in the shader from the height of each point in the world and the time, with no texture (`bands` in [materials.wgsl](../render/src/shaders/materials.wgsl)). Three sets of stripes, of different spacing and speed, some moving up and one down, cross into bands of every width. The bands are level in the world, so they run unbroken round the form from face to face and brick to brick, as rings round a sphere, however the form is turned. That is the plain reading of "waves going up and down the brick". A band's edge is smoothed over the height one pixel spans there.
 
-A hologram is drawn as glass is (see [Seen through](#seen-through-glass-translucent-plastic-and-hologram)): after everything solid, sorted from far to near with the glass, as one shell, writing no depth and casting no shadow. Only its colour and opacity are its own, from `hologram` in materials.wgsl.
+A hologram is drawn as glass is (see [Seen through](#seen-through-glass-translucent-plastic-and-hologram)): after everything solid, in any order with the glass, as one shell, writing no depth and casting no shadow. Only its colour and opacity are its own, from `hologram` in materials.wgsl.
 
 The bands move, so frames are drawn while a hologram is in view. With no hologram in view the editor draws a frame only when something changes, as before. [app/src/run/pace.rs](../app/src/run/pace.rs) sets the pace of those frames and the time each one shows.
 

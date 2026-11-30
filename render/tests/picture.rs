@@ -289,8 +289,8 @@ fn glass_lets_more_through_than_translucent_plastic() {
 }
 
 /// Of two panes in a line, the nearer one's tint is the stronger, from
-/// either side: they are drawn from the farthest to the nearest as the
-/// camera stands. The panes are far apart, in tiles of their own.
+/// either side: the nearer counts the more as the camera stands. The
+/// panes are far apart, in tiles of their own.
 #[test]
 fn the_nearer_pane_tints_the_more_from_either_side() {
     let gpu = gpu();
@@ -300,6 +300,37 @@ fn the_nearer_pane_tints_the_more_from_either_side() {
     assert!(r > b + 40, "the red pane is nearer: {:?}", [r, b]);
     let [r, _, b] = seen_along_y(&gpu, &panes, 200.0);
     assert!(b > r + 40, "the blue pane is nearer: {:?}", [r, b]);
+}
+
+/// Faces seen through come out the same whatever their order in a tile's
+/// buffer: two panes of Translucent Plastic, a strong red before a strong
+/// blue, in one tile, give the same picture with their bricks given either
+/// way round, from in front and from behind, to a level of 255. Laid over the picture in the
+/// buffer's order, as they once were, a far face drawn after a near one
+/// covered it, and the two pictures differed by 106 levels of 255.
+#[test]
+fn the_order_of_faces_seen_through_changes_no_pixel() {
+    let gpu = gpu();
+    let pane = |y, colour| made_of(cube([4, y, 0], [30, 2, 24], colour), TRANSLUCENT_PLASTIC, 2);
+    let (red, blue) = (pane(2, [230, 30, 30]), pane(10, [30, 30, 230]));
+    for from in [-60.0, 80.0] {
+        let camera = Camera {
+            eye: Vec3::new(19.0, from, 12.0),
+            target: Vec3::new(19.0, 6.0, 12.0),
+            up: Vec3::Z,
+            fov: Camera::FOV,
+        };
+        let one = picture(&gpu, &[red, blue], &seen(&[red, blue]), &camera, true);
+        let other = picture(&gpu, &[blue, red], &seen(&[blue, red]), &camera, true);
+        let most = one.iter().zip(&other).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
+        // Sums of half floats round a little differently in another order:
+        // the four faces over a pixel can come out a level of 255 apart.
+        assert!(most <= 1, "seen from y = {from}, the pictures differ by up to {most}");
+        // Both panes are drawn, the nearer the stronger.
+        let [r, _, b] = pixel(&one, SIZE.0 / 2, SIZE.1 / 2);
+        let nearer_red = from < 0.0;
+        assert!(if nearer_red { r > b } else { b > r }, "seen from y = {from}: {:?}", [r, b]);
+    }
 }
 
 /// A solid face behind glass is drawn: a pane lying on a red floor, and

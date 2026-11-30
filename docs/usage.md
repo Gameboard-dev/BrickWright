@@ -393,6 +393,12 @@ And more scenes:
 
   - `pair`: Two blocks of Glass side by side, one red and one blue. Each keeps its side where they touch, since they are different glass.
 
-  - `layers`: A block of Hologram behind a pane of red Glass, and beside it a block of blue Glass behind a pane of Hologram, to check that bricks seen through are drawn from the farthest to the nearest.
+  - `layers`: A block of Hologram behind a pane of red Glass, and beside it a block of blue Glass behind a pane of Hologram, to check that the nearer of bricks seen through shows the more.
 
   - `materials`: A white block of each of the six materials in a row, on a floor of Metallic, behind a pane of Glass.
+
+  - `notch`: A cube of pale blue Glass 48 across with a quarter of it cut away from top to bottom, as Box Cut leaves it. Its faces that look towards the eye overlap one another.
+
+  - `stack`: Four panes of Translucent Plastic at Transparency 3, red, green, blue and yellow, one behind another and each a little aside, 64 microbricks apart.
+
+  - `stack-tight`: The same four panes 6 microbricks apart.

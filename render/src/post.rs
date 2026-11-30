@@ -50,6 +50,7 @@ impl Post {
             instances: None,
             cull: None,
             fragment: Some(("copy_fragment", format.into())),
+            second_target: None,
             constants: &[("shrink", 1.0)],
             depth: None,
             samples,

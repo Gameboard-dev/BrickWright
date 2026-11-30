@@ -126,6 +126,7 @@ impl Occlusion {
                     instances: None,
                     cull: None,
                     fragment: Some((entry, OCCLUSION.into())),
+                    second_target: None,
                     constants: &[],
                     depth: None,
                     samples: 1,

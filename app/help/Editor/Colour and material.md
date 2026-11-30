@@ -30,7 +30,7 @@ The editor's view shows Glass and Translucent Plastic seen through by their Tran
 
 The view draws Hologram as the game does: a hologram form is always seen through, its far side showing through its near side, with level bands of light of different widths moving up and down it. The higher the slider, the more opaque it is. It casts no shadow.
 
-A form of Glass, Translucent Plastic or Hologram is drawn as one shell, with no panes between its bricks of one colour and slider. Panes are drawn from the farthest to the nearest, as the game draws them. Two panes that cross, or bricks seen through close together, can sometimes be drawn in the wrong order where they overlap, which the game can show too.
+A form of Glass, Translucent Plastic or Hologram is drawn as one shell, with no panes between its bricks of one colour and slider. Where panes overlap, the nearer shows the more, whatever their order. Several strongly coloured panes behind one another mix their colours a little more than the game shows them.
 
 The view draws a glowing form's faces as the game does: its own colour, unlit and with no lines between its bricks, brighter the higher the slider. At 0 it is still unlit, a little dimmer than its colour. The game's soft halo round a glowing form, and the light it casts on bricks near it, show only in the game.
 
