@@ -4,17 +4,19 @@ What is planned for Brickwright after 1.0.0, with enough detail that the work ca
 
 Each change here keeps the rules every change keeps ([AGENTS.md](AGENTS.md), [CONTRIBUTING.md](CONTRIBUTING.md)). In particular, a new effect in the view is a Graphics setting compiled out of the shaders when it is off, so that off costs nothing ([AGENTS.md](AGENTS.md#code-that-runs-for-every-pixel)), and its cost is measured on a graphics card and on the software renderers before its default is chosen.
 
-## A simple view and a full one
+## Simple view and Render view
 
-The Graphics menu of 1.0.0 stays as it is: its settings, Shadows, Soft shadows, Ambient occlusion and Plastic sheen among them, cost little enough to model with in real time. The features below cost more, and modelling should never wait on them, so each comes with two ways to turn it off.
+The Graphics menu of 1.0.0 stays as it is: its settings, Shadows, Soft shadows, Ambient occlusion and Plastic sheen among them, cost little enough to model with in real time. The features below cost more, and modelling should never wait on them, so the view will have two kinds, switched between with one key, as other modelling programs have:
 
-- **Each feature is a setting of its own** in the Graphics menu: each step of the glass below, the light from glowing bricks, and each use of ray tracing. One can be kept and another turned off, and each is compiled out of the shaders when it is off, as the settings of today are.
+- **Simple view,** for modelling: quick and plain, with every feature below off, and the settings of today as the Graphics menu has them.
 
-- **A Simple mode turns them all off at once,** with one setting and a key, and turning it off again brings back each setting as it was. In Simple mode the view is quick and plain for modelling; out of it, the view shows the build as the game will.
+- **Render view,** to see the build as the game will show it: with each feature below that is turned on.
 
-Other modelling programs work the same way. Blender's view, for example, is Solid while a model is made, and Material Preview or Rendered to see how it will look, one key apart ([Blender's manual](https://docs.blender.org/manual/en/latest/editors/3dview/display/shading.html)). Brickwright's full view is the game's own look, which is worth seeing while building, since that is what the build is for; Simple mode keeps modelling quick wherever the full view would slow it.
+Each feature is also a setting of its own in the Graphics menu, which says whether Render view uses it: each step of the glass, the light from glowing bricks, and each use of ray tracing. One can be kept and another turned off, and each is compiled out of the shaders while it is off, as the settings of today are, so Simple view costs nothing for the features it leaves out. Switching to Simple view and back keeps each setting as it was.
 
-How the game lights a build, which the full view follows, is described in Unreal Engine's documentation of [Lumen](https://dev.epicgames.com/documentation/unreal-engine/lumen-global-illumination-and-reflections-in-unreal-engine).
+Blender works the same way: its view is Solid while a model is made, and Material Preview or Rendered to see how it will look, one key apart ([Blender's manual](https://docs.blender.org/manual/en/latest/editors/3dview/display/shading.html)). Brickwright's Render view is the game's own look, which is worth seeing while building, since that is what the build is for; Simple view keeps modelling quick wherever Render view would slow it.
+
+How the game lights a build, which Render view follows, is described in Unreal Engine's documentation of [Lumen](https://dev.epicgames.com/documentation/unreal-engine/lumen-global-illumination-and-reflections-in-unreal-engine).
 
 ## Glass that looks like glass
 
