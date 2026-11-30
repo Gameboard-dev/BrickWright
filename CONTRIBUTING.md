@@ -24,12 +24,12 @@ Don't open a public issue for a security problem, such as a file that makes Bric
 
 The words are as much a part of Brickwright as the code, and a fix to them is as welcome as a fix to a bug. They live in four places:
 
-| What | Where |
-|---|---|
-| Every word the program shows: labels, tooltips, notices and messages | [app/languages/en.json](app/languages/en.json) |
-| The help window's pages, which the ⓘ buttons open | [app/help/](app/help/), one Markdown file a page |
-| How the program works and is used, for readers new to it | [README.md](README.md) and [docs/](docs/) |
-| How the code is made, for contributors and agents | this page, [AGENTS.md](AGENTS.md), and each folder's README |
+| What                                                                 | Where                                                       |
+| -------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Every word the program shows: labels, tooltips, notices and messages | [app/languages/en.json](app/languages/en.json)              |
+| The help window's pages, which the ⓘ buttons open                    | [app/help/](app/help/), one Markdown file a page            |
+| How the program works and is used, for readers new to it             | [README.md](README.md) and [docs/](docs/)                   |
+| How the code is made, for contributors and agents                    | this page, [AGENTS.md](AGENTS.md), and each folder's README |
 
 **A discrepancy, an inconsistency or an oversight** is worth reporting even if you don't fix it. That covers a page that says the program does something it doesn't, or no longer does; two pages, or a page and a tooltip, that disagree; one thing called by two names; a step left out of a procedure; a figure that is out of date; and a setting, launch argument or message that no page explains. Open an issue saying which page, what it says, and what the program does, or fix it in a pull request. Where the program and its words disagree and you can't tell which is wrong, say so in the issue: either may need the change.
 
@@ -53,13 +53,13 @@ The editor draws its words with egui's own fonts, which have the Latin, Greek an
 
 Some English stays out of a translation on purpose: text that only people building or changing Brickwright read, or that is typed as it is written. Most projects keep such text in English, Rust's own tools among them. It is:
 
-- what the build and release jobs print ([xtask/words.json](xtask/words.json)), read only by someone building Brickwright from its source;
+* What the build and release jobs print ([xtask/words.json](xtask/words.json)), read only by someone building Brickwright from its source;
 
-- the docs in [docs/](docs/), the READMEs and this page, written for people building and changing the program;
+* The docs in [docs/](docs/), the READMEs and this page, written for people building and changing the program;
 
-- the launch arguments and what `--help` prints ([docs/usage.md](docs/usage.md)), and the console's commands, which are typed as they are written;
+* The launch arguments and what `--help` prints ([docs/usage.md](docs/usage.md)), and the console's commands, which are typed as they are written;
 
-- the MCP server's tools ([app/mcp/tools.json](app/mcp/tools.json)), which an AI model reads, not a person.
+* The MCP server's tools ([app/mcp/tools.json](app/mcp/tools.json)), which an AI model reads, not a person.
 
 ## Building and testing
 
