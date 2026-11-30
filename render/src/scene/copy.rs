@@ -1,9 +1,9 @@
 //! One picture copied whole into another, pixel for pixel (see
-//! `shaders/copy.wgsl`). Two passes do this:
+//! `shaders/scene/copy.wgsl`). Two passes do this:
 //!
 //! - The picture of the bricks, drawn into a texture of its own for the
 //!   passes that are drawn from it afterwards (the reflections, see
-//!   `ssr.rs`), is copied into the target. A frame with nothing of the kind
+//!   `reflection.rs`), is copied into the target. A frame with nothing of the kind
 //!   in view draws its picture straight into the target and pays for none
 //!   of this.
 //!
@@ -15,10 +15,10 @@ use crate::scene::pipelines::{layout, module, pipeline, texture_entry, Recipe};
 /// The copy and the stretch as one shader: each needs one triangle over the
 /// picture, and they differ only in how many of the picture's pixels one of
 /// what they read covers.
-const COPY: &str = concat!(include_str!("../shaders/screen.wgsl"), "\n", include_str!("../shaders/copy.wgsl"));
+const COPY: &str = concat!(include_str!("../shaders/screen.wgsl"), "\n", include_str!("../shaders/scene/copy.wgsl"));
 
 /// What is made once: the two pipelines and the layout of what they read.
-pub(crate) struct Post {
+pub(crate) struct Copying {
     copy: wgpu::RenderPipeline,
     upscale: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
@@ -32,13 +32,13 @@ pub(crate) struct Picture {
     group: wgpu::BindGroup,
 }
 
-impl Post {
+impl Copying {
     /// The pipelines, for pictures of `format` with `samples` samples a
     /// pixel, of a scene drawn `shrink` times smaller each way where it is.
     /// The copy is drawn with the samples, so that what is drawn over it in
     /// the same pass is smoothed; the stretch, into the picture itself,
     /// with one.
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, samples: u32, shrink: u32) -> Post {
+    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, samples: u32, shrink: u32) -> Copying {
         let shader = module(device, "copy", COPY);
         let unfiltered = wgpu::TextureSampleType::Float { filterable: false };
         let layout = layout(device, "copy", &[texture_entry(0, unfiltered, false)]);
@@ -57,7 +57,7 @@ impl Post {
         };
         let stretch = [("shrink", shrink as f64)];
         let upscale = Recipe { label: "upscale", constants: &stretch, samples: 1, ..copy.clone() };
-        Post { copy: pipeline(device, copy), upscale: pipeline(device, upscale), layout }
+        Copying { copy: pipeline(device, copy), upscale: pipeline(device, upscale), layout }
     }
 
     /// What a copy reads `view` through.

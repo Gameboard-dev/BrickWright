@@ -1,6 +1,6 @@
 //! Ambient occlusion: the light from round the build darkened where
 //! surfaces meet, in corners and under overhangs (see
-//! `shaders/occlusion.wgsl`, which says how and where the method is from).
+//! `shaders/effects/occlusion.wgsl`, which says how and where the method is from).
 //!
 //! It is worked out before the picture, so the picture's pass can darken
 //! the light from round the build alone, and leave the sun's light and a
@@ -40,7 +40,7 @@ const SHADER: &str = concat!(
     "\n",
     include_str!("../shaders/screen.wgsl"),
     "\n",
-    include_str!("../shaders/occlusion.wgsl")
+    include_str!("../shaders/effects/occlusion.wgsl")
 );
 
 /// What is made once: the four pipelines and what two of them read.

@@ -37,7 +37,7 @@ pub struct Graphics {
     /// meet, in corners and under overhangs (see `occlusion.rs`).
     pub occlusion: bool,
     /// Whether plastic reflects a little light, as real plastic does (see
-    /// `plastic` in `shaders/materials.wgsl`); without it, it is lit matt.
+    /// `plastic` in `shaders/scene/materials.wgsl`); without it, it is lit matt.
     pub sheen: bool,
 }
 

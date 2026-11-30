@@ -1,7 +1,7 @@
-// The picture's depth for `ssr.wgsl`, where it is drawn with one sample a
-// pixel. `depth_samples.wgsl` is the same for several: WGSL names the two
+// The picture's depth for `reflection.wgsl`, where it is drawn with one sample a
+// pixel. `reflection_depth_samples.wgsl` is the same for several: WGSL names the two
 // kinds of texture apart, and the picture has one kind or the other for
-// as long as its pipelines last (see `ssr.rs`).
+// as long as its pipelines last (see `reflection.rs`).
 
 @group(3) @binding(1) var depth: texture_depth_2d;
 

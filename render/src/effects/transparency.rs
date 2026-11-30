@@ -20,7 +20,7 @@
 //! sum's alpha. Where one face covers a pixel, that is the face laid over
 //! the picture as before, whatever its weight. Where several do, the
 //! weights say which of them shows the most (see `weight` in
-//! `shaders/brick.wgsl`).
+//! `shaders/scene/brick.wgsl`).
 //!
 //! Both pictures are blended with one blend state, the colour added and the
 //! alpha multiplied, so no card needs to blend two pictures differently in
@@ -38,7 +38,8 @@ pub(crate) const WEIGHTS: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
 
 /// One shader for the pass over the screen; the faces are drawn by the
 /// bricks' shader.
-const SHADER: &str = concat!(include_str!("../shaders/screen.wgsl"), "\n", include_str!("../shaders/through.wgsl"));
+const SHADER: &str =
+    concat!(include_str!("../shaders/screen.wgsl"), "\n", include_str!("../shaders/effects/transparency.wgsl"));
 
 /// The colour added and the alpha multiplied, for both pictures: the
 /// weights have no alpha, so they are only added.
@@ -57,7 +58,7 @@ const ADD_AND_MULTIPLY: wgpu::BlendState = wgpu::BlendState {
 
 /// What is made once: the pipelines and the layout of what the pass over
 /// the screen reads.
-pub(crate) struct Through {
+pub(crate) struct Transparency {
     /// Draws the faces seen through into the sum and the weights.
     pub faces: wgpu::RenderPipeline,
     /// Lays the sum and the weights over the picture.
@@ -80,10 +81,10 @@ pub(crate) struct Layers {
     group: wgpu::BindGroup,
 }
 
-impl Through {
+impl Transparency {
     /// The pipelines, for faces drawn as `faces` draws solid ones, and the
     /// pass over a picture of `format`, both with `faces`' samples.
-    pub fn new(device: &wgpu::Device, faces: Recipe, format: wgpu::TextureFormat) -> Through {
+    pub fn new(device: &wgpu::Device, faces: Recipe, format: wgpu::TextureFormat) -> Transparency {
         let target = |format| wgpu::ColorTargetState {
             format,
             blend: Some(ADD_AND_MULTIPLY),
@@ -135,7 +136,7 @@ impl Through {
                 samples,
             },
         );
-        Through { faces, over, layout, samples }
+        Transparency { faces, over, layout, samples }
     }
 
     /// The sum and the weights for a picture of `size` pixels.

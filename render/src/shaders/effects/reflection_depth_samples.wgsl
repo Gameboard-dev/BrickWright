@@ -1,5 +1,5 @@
-// The picture's depth for `ssr.wgsl`, where it is drawn with several
-// samples a pixel (see `depth_one.wgsl`).
+// The picture's depth for `reflection.wgsl`, where it is drawn with several
+// samples a pixel (see `reflection_depth_one.wgsl`).
 
 @group(3) @binding(1) var depth: texture_depth_multisampled_2d;
 

@@ -32,7 +32,7 @@ pub(crate) mod at {
         pub const ALL: usize = 68;
     }
 
-    /// One tile's: `Tile` in `shaders/brick.wgsl`.
+    /// One tile's: `Tile` in `shaders/scene/brick.wgsl`.
     pub mod tile {
         pub const MODEL: usize = 0;
         pub const GLOW: usize = 16;
@@ -58,7 +58,7 @@ pub(crate) struct Pipelines {
     pub lit: wgpu::RenderPipeline,
     /// Draws the faces seen through, in any order, and lays them over the
     /// picture.
-    pub through: crate::effects::through::Through,
+    pub transparency: crate::effects::transparency::Transparency,
     /// Draws the shadow map: the same faces from the sun, depth only.
     pub shadow: wgpu::RenderPipeline,
     /// The camera's and the sun's matrices, written every frame.
@@ -85,13 +85,13 @@ pub(crate) struct Pipelines {
     /// seen through and writes no depth.
     pub ground: [wgpu::RenderPipeline; 2],
     /// Draws the marks: lines and dots over the scene (see
-    /// `shaders/marks.wgsl`).
+    /// `shaders/scene/marks.wgsl`).
     pub marks: wgpu::RenderPipeline,
     /// Copies one picture into another: the picture back after the passes
     /// that read it, and a smaller scene stretched over the picture.
-    pub post: crate::effects::post::Post,
+    pub copying: crate::scene::copy::Copying,
     /// What metal faces mirror of the picture.
-    pub ssr: crate::effects::ssr::Ssr,
+    pub reflection: crate::effects::reflection::Reflection,
 }
 
 /// The bytes of the frame's globals (see [`at::globals`]).
@@ -107,18 +107,26 @@ macro_rules! joined {
 }
 
 /// The bricks' shader: each material's look, and the faces that use them.
-pub(crate) const BRICK: &str = joined!("../shaders/materials.wgsl", "../shaders/brick.wgsl");
-/// The same with the screen-space reflections (see `ssr.rs`), reading the
+pub(crate) const BRICK: &str = joined!("../shaders/scene/materials.wgsl", "../shaders/scene/brick.wgsl");
+/// The same with the screen-space reflections (see `reflection.rs`), reading the
 /// picture's depth drawn with one sample a pixel, or with several.
-const REFLECTIONS_ONE: &str =
-    joined!("../shaders/materials.wgsl", "../shaders/brick.wgsl", "../shaders/depth_one.wgsl", "../shaders/ssr.wgsl");
-const REFLECTIONS_SAMPLES: &str =
-    joined!("../shaders/materials.wgsl", "../shaders/brick.wgsl", "../shaders/depth_samples.wgsl", "../shaders/ssr.wgsl");
-const GROUND: &str = joined!("../shaders/screen.wgsl", "../shaders/ground.wgsl");
-const MARKS: &str = joined!("../shaders/marks.wgsl");
+const REFLECTION_ONE: &str = joined!(
+    "../shaders/scene/materials.wgsl",
+    "../shaders/scene/brick.wgsl",
+    "../shaders/effects/reflection_depth_one.wgsl",
+    "../shaders/effects/reflection.wgsl"
+);
+const REFLECTION_SAMPLES: &str = joined!(
+    "../shaders/scene/materials.wgsl",
+    "../shaders/scene/brick.wgsl",
+    "../shaders/effects/reflection_depth_samples.wgsl",
+    "../shaders/effects/reflection.wgsl"
+);
+const GROUND: &str = joined!("../shaders/screen.wgsl", "../shaders/scene/ground.wgsl");
+const MARKS: &str = joined!("../shaders/scene/marks.wgsl");
 
 /// What the faces' pipelines are given: one instance a face, four u32
-/// that `shaders/brick.wgsl` reads its corners from (see `tiles.rs`).
+/// that `shaders/scene/brick.wgsl` reads its corners from (see `tiles.rs`).
 pub(crate) const FACES: wgpu::VertexBufferLayout<'static> = wgpu::VertexBufferLayout {
     array_stride: 16,
     step_mode: wgpu::VertexStepMode::Instance,
@@ -145,7 +153,7 @@ pub(crate) struct Recipe<'a> {
     /// alone, as the shadow map is drawn.
     pub fragment: Option<(&'a str, wgpu::ColorTargetState)>,
     /// A second picture the fragment stage draws into beside the first, as
-    /// the faces seen through draw their weights (see `through.rs`).
+    /// the faces seen through draw their weights (see `transparency.rs`).
     pub second_target: Option<wgpu::ColorTargetState>,
     /// The fragment stage's override constants.
     pub constants: &'a [(&'a str, f64)],
@@ -353,8 +361,8 @@ impl Pipelines {
         });
 
         // Faces seen through, drawn after every solid face, in any order
-        // (see `through.rs`).
-        let through = crate::effects::through::Through::new(device, faces.clone(), format);
+        // (see `transparency.rs`).
+        let transparency = crate::effects::transparency::Transparency::new(device, faces.clone(), format);
         // The marks: lines and dots over the scene, tested against the
         // bricks' depths and writing none of their own, so that one mark
         // never hides another.
@@ -407,17 +415,17 @@ impl Pipelines {
                 &tile_layout,
             )
         });
-        let reflections = if samples > 1 { REFLECTIONS_SAMPLES } else { REFLECTIONS_ONE };
-        let ssr = crate::effects::ssr::Ssr::new(
+        let reflection = if samples > 1 { REFLECTION_SAMPLES } else { REFLECTION_ONE };
+        let reflection = crate::effects::reflection::Reflection::new(
             device,
-            Recipe { module: &module(device, "reflections", reflections), ..faces },
+            Recipe { module: &module(device, "reflection", reflection), ..faces },
             gpu.software(),
         );
         Pipelines {
             format,
             samples,
             lit,
-            through,
+            transparency,
             shadow,
             ground,
             marks,
@@ -430,8 +438,8 @@ impl Pipelines {
             shadow_made: side,
             no_occlusion,
             occlusion,
-            post: crate::effects::post::Post::new(device, format, samples, graphics.shrink),
-            ssr,
+            copying: crate::scene::copy::Copying::new(device, format, samples, graphics.shrink),
+            reflection,
         }
     }
 
@@ -560,7 +568,7 @@ mod tests {
             ])
         );
         assert_eq!(
-            fields(include_str!("../shaders/brick.wgsl"), "Tile"),
+            fields(include_str!("../shaders/scene/brick.wgsl"), "Tile"),
             named(&[
                 ("MODEL", tile::MODEL),
                 ("GLOW", tile::GLOW),
@@ -580,6 +588,6 @@ mod tests {
     fn the_shader_reflects_the_materials_core_says_reflect() {
         let reflecting = brickwright_core::brick::having(|look| look.reflects);
         let line = format!("const REFLECTING = {reflecting}u;");
-        assert!(include_str!("../shaders/ssr.wgsl").contains(&line), "ssr.wgsl lacks `{line}`");
+        assert!(include_str!("../shaders/effects/reflection.wgsl").contains(&line), "reflection.wgsl lacks `{line}`");
     }
 }

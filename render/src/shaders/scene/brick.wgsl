@@ -24,13 +24,13 @@ struct Tile {
     glow: vec4<f32>,
     // xyz: the tile's low corner in its set's frame, the frame a slice is in
     origin: vec4<f32>,
-    // The slice the set is shown with (see `renderer.rs`'s `Slice`): xyz,
+    // The slice the set is shown with (see `scene/mod.rs`'s `Slice`): xyz,
     // where a plane across x, y and z stands, far off where there is none;
     // and the box it darkens, whose high corner's w is 1 where there is one.
     planes: vec4<f32>,
     shade_low: vec4<f32>,
     shade_high: vec4<f32>,
-    // Every place a plane could be put (see `renderer.rs`'s `Rows`): x the
+    // Every place a plane could be put (see `scene/mod.rs`'s `Rows`): x the
     // axis, or -1 for none; y the side's low end, z its size, w its parts.
     rows: vec4<f32>,
 }
@@ -49,7 +49,7 @@ const MATERIAL_HOLOGRAM = 5u;
 
 // Whether `material` is one of `materials`, given one bit each by number,
 // as `brickwright_core::brick::having` gives them: for a pass that draws
-// the faces of some materials of a tile only (see `ssr.wgsl`).
+// the faces of some materials of a tile only (see `reflection.wgsl`).
 fn one_of(material: u32, materials: u32) -> bool {
     return material < 32u && ((materials >> material) & 1u) == 1u;
 }
@@ -196,7 +196,7 @@ fn from_rows(along: f32, pixel: f32) -> f32 {
 // faces across it show where it is.
 fn sliced(lit: vec3<f32>, local: vec3<f32>) -> vec3<f32> {
     // A tile not being cut, as nearly every tile is, has no box, no rows
-    // and its planes far off (`NO_PLANE` in `renderer.rs`), which change
+    // and its planes far off (`NO_PLANE` in `scene/mod.rs`), which change
     // no pixel: it leaves at once. The test is on the tile's uniform, the
     // same for every pixel of a draw, so the measures across pixels below
     // are still taken together. It made a frame of a landscape of 200,000
@@ -265,7 +265,7 @@ fn lit_fragment(in: Lit) -> @location(0) vec4<f32> {
             shown = glow(in, given);
         }
         // Metal is drawn as plastic here, and over every pixel of it by the
-        // reflections' pass after this one (see `ssr.wgsl`). The bricks'
+        // reflections' pass after this one (see `reflection.wgsl`). The bricks'
         // pass would draw it only for a reflection of it in other metal to
         // show; and a case for it here, though no pixel of a frame without
         // metal took it, made every frame of Windows' software renderer a
@@ -281,7 +281,7 @@ fn lit_fragment(in: Lit) -> @location(0) vec4<f32> {
     return vec4<f32>(sliced(shown.colour, in.local), 1.0);
 }
 
-// What a face seen through adds to the two pictures of `through.rs`: its
+// What a face seen through adds to the two pictures of `transparency.rs`: its
 // colour times its opacity and its weight, with its opacity as the alpha that
 // the sum multiplies what shows behind by; and its opacity times its weight.
 struct Layer {
@@ -314,7 +314,7 @@ fn weight(opaque: f32, distance: f32) -> f32 {
 
 // A face seen through, drawn after everything solid into the sum and the
 // weights, in any order: the one way into the picture for every material
-// seen through (see `through.rs`). Each material's function gives its colour
+// seen through (see `transparency.rs`). Each material's function gives its colour
 // and how opaque it is (see `materials.wgsl`).
 @fragment
 fn see_through_fragment(in: Lit) -> Layer {

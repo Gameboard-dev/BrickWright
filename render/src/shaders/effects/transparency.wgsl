@@ -1,4 +1,4 @@
-// The faces seen through laid over the picture (see `through.rs`): each
+// The faces seen through laid over the picture (see `transparency.rs`): each
 // pixel reads the sum and the weights the faces were drawn into, and gives
 // their average colour, as opaque as all of them together. The pass blends
 // it over the picture by that opacity.

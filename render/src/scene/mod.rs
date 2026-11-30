@@ -10,10 +10,10 @@
 //! from the camera. Each pass skips the tiles outside its view and, in every
 //! tile, the sides that face away. Where a metal face is in view, the
 //! picture is drawn into a texture, and its reflections are traced in it
-//! and drawn over it (see `ssr.rs`). The faces seen through (Glass,
+//! and drawn over it (see `reflection.rs`). The faces seen through (Glass,
 //! Translucent Plastic and Hologram) are drawn last, in any order, into
 //! pictures of their own that are then laid over the solid ones (see
-//! `through.rs`).
+//! `transparency.rs`).
 
 use crate::card::filled;
 use crate::scene::camera::out_of_view;
@@ -27,6 +27,7 @@ use glam::{Mat4, Vec2, Vec3};
 use std::collections::BTreeMap;
 
 pub mod camera;
+pub(crate) mod copy;
 pub(crate) mod pipelines;
 pub mod tiles;
 
@@ -35,13 +36,13 @@ const SKY: wgpu::Color = wgpu::Color { r: 0.42, g: 0.60, b: 0.85, a: 1.0 };
 
 /// A line or a dot drawn over the scene, a number of pixels wide whatever
 /// its distance: a ruler's line, a dot to drag. What of it is behind a
-/// brick is not drawn, which the card finds (see `shaders/marks.wgsl`). The numbers are the
+/// brick is not drawn, which the card finds (see `shaders/scene/marks.wgsl`). The numbers are the
 /// shader's `Mark`, in its order.
 pub type Mark = [f32; 12];
 
 /// A line from `from` to `to` in the world, `width` pixels wide, of a
 /// colour as a screen shows it. The shader takes the colour into linear
-/// light as it takes a brick's (see `shaders/marks.wgsl`).
+/// light as it takes a brick's (see `shaders/scene/marks.wgsl`).
 pub fn line(from: Vec3, to: Vec3, width: f32, colour: [u8; 3]) -> Mark {
     let [r, g, b] = colour.map(|c| c as f32 / 255.0);
     [from.x, from.y, from.z, width / 2.0, to.x, to.y, to.z, 0.0, r, g, b, 1.0]
@@ -92,7 +93,7 @@ impl Drawn {
 
 /// How many seconds what moves takes to come back to where it was: a
 /// hologram's bands each move a whole number of times in it (see
-/// `shaders/materials.wgsl`), so time can start again from 0 there with
+/// `shaders/scene/materials.wgsl`), so time can start again from 0 there with
 /// no jump, and stays small enough for a float to hold it to a hair.
 pub const MOVES_EVERY: f32 = 60.0;
 
@@ -177,18 +178,18 @@ struct Targets {
     smaller: Option<(wgpu::TextureView, wgpu::BindGroup)>,
     depth: wgpu::TextureView,
     /// What the passes drawn from the finished picture draw into and read,
-    /// made the first time one is drawn (see `post.rs`).
-    post: Option<crate::effects::post::Picture>,
+    /// made the first time one is drawn (see `copy.rs`).
+    copied: Option<crate::scene::copy::Picture>,
     /// Whether `depth` can be read as a texture, as reflections read it.
     readable: bool,
-    /// What reflections are traced into (see `ssr.rs`), made the first
+    /// What reflections are traced into (see `reflection.rs`), made the first
     /// time a reflecting face is in view.
-    traced: Option<crate::effects::ssr::Traced>,
+    traced: Option<crate::effects::reflection::Traced>,
     /// How many frames in a row have not wanted `post`.
     idle: u32,
-    /// What the faces seen through are drawn into (see `through.rs`),
+    /// What the faces seen through are drawn into (see `transparency.rs`),
     /// made the first time one is in view.
-    layers: Option<crate::effects::through::Layers>,
+    layers: Option<crate::effects::transparency::Layers>,
     /// How many frames in a row have had no face seen through in view.
     layers_idle: u32,
     /// The ambient occlusion's pictures, and what the lit faces read them
@@ -215,7 +216,7 @@ const NEAREST_THROUGH: f32 = 8.0;
 #[derive(Clone, Copy)]
 struct SeenThrough {
     /// The distance from the eye to the nearest of their tiles, which their
-    /// weights are measured from (see `weight` in `shaders/brick.wgsl`), at
+    /// weights are measured from (see `weight` in `shaders/scene/brick.wgsl`), at
     /// least [`NEAREST_THROUGH`].
     nearest: f32,
     /// The rectangle of the scene's pixels round their tiles, as x, y,
@@ -644,13 +645,13 @@ impl Renderer {
     }
 
     /// Draws the faces seen through into `pass`, the pass of
-    /// [`crate::effects::through::Through::pass`]: every one in view, in any order,
+    /// [`crate::effects::transparency::Transparency::pass`]: every one in view, in any order,
     /// both sides of each. Every material seen through is drawn this one
     /// way: each face's colour and how opaque it is come from its
     /// material's function in `materials.wgsl`.
     ///
     /// The order of the faces in a tile's buffer, and of the tiles, changes
-    /// nothing (see `through.rs`), so nothing is sorted. The sides turned
+    /// nothing (see `transparency.rs`), so nothing is sorted. The sides turned
     /// away from the eye are drawn too: through a form the eye meets its
     /// far side behind its near side.
     fn draw_seen_through(&self, pass: &mut wgpu::RenderPass, view_proj: Mat4) -> Drawn {
@@ -770,7 +771,7 @@ impl Renderer {
             let smaller = (inner != size).then(|| {
                 let usage = drawn | wgpu::TextureUsages::TEXTURE_BINDING;
                 let scene = view("smaller scene", self.fixed.format, 1, usage);
-                let group = self.fixed.post.source(&gpu.device, &scene);
+                let group = self.fixed.copying.source(&gpu.device, &scene);
                 (scene, group)
             });
             let readable = reflect;
@@ -782,7 +783,7 @@ impl Renderer {
                 smaller,
                 depth,
                 readable,
-                post: None,
+                copied: None,
                 traced: None,
                 idle: 0,
                 layers: None,
@@ -795,10 +796,10 @@ impl Renderer {
         // they are wanted, and let go once they have not been for a while.
         targets.idle = if reflect { 0 } else { targets.idle.saturating_add(1) };
         if targets.idle > KEEP_UNUSED {
-            (targets.post, targets.traced) = (None, None);
+            (targets.copied, targets.traced) = (None, None);
         }
-        if reflect && targets.post.is_none() {
-            targets.post = Some(self.fixed.post.picture(&gpu.device, self.fixed.format, inner));
+        if reflect && targets.copied.is_none() {
+            targets.copied = Some(self.fixed.copying.picture(&gpu.device, self.fixed.format, inner));
         }
         let through = seen_through.is_some();
         targets.layers_idle = if through { 0 } else { targets.layers_idle.saturating_add(1) };
@@ -806,11 +807,11 @@ impl Renderer {
             targets.layers = None;
         }
         if through && targets.layers.is_none() {
-            targets.layers = Some(self.fixed.through.layers(&gpu.device, inner));
+            targets.layers = Some(self.fixed.transparency.layers(&gpu.device, inner));
         }
         if reflect && targets.traced.is_none() {
-            let picture = &targets.post.as_ref().expect("made above").view;
-            let traced = self.fixed.ssr.traced(&gpu.device, picture, &targets.depth, inner);
+            let picture = &targets.copied.as_ref().expect("made above").view;
+            let traced = self.fixed.reflection.traced(&gpu.device, picture, &targets.depth, inner);
             targets.traced = Some(traced);
         }
         if let (Some(occlusion), None) = (&self.fixed.occlusion, &targets.occlusion) {
@@ -839,7 +840,7 @@ impl Renderer {
         let scene = targets.smaller.as_ref().map_or(target, |(scene, _)| scene);
         // Where the solid faces are drawn: there, or first into a picture
         // that the reflections are drawn from.
-        let picture = targets.post.as_ref().filter(|_| reflect);
+        let picture = targets.copied.as_ref().filter(|_| reflect);
         let solid_into = picture.map_or(scene, |picture| &picture.view);
         // A pass into the scene, through the samples where there are some.
         // Only the averaged picture is kept unless `keep` says the samples
@@ -897,7 +898,7 @@ impl Renderer {
         let over = layers.is_some() || beneath && self.ground || !marks.is_empty();
         let draw_over = |pass: &mut wgpu::RenderPass| {
             if let Some((layers, seen)) = layers {
-                self.fixed.through.over(pass, layers, seen.rect, inner);
+                self.fixed.transparency.over(pass, layers, seen.rect, inner);
             }
             if beneath {
                 ground(pass);
@@ -923,17 +924,17 @@ impl Renderer {
                 _ => self.seen_sides(set, tile, view_proj, eye),
             };
             let traced = targets.traced.as_ref().expect("made with the pictures");
-            let ssr = &self.fixed.ssr;
-            let mut pass = ssr.trace_pass(encoder, traced, lighting);
+            let reflection = &self.fixed.reflection;
+            let mut pass = reflection.trace_pass(encoder, traced, lighting);
             self.draw_tiles(&mut pass, sides);
             drop(pass);
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("reflections"),
+                label: Some("reflection"),
                 color_attachments: &[Some(into_scene(wgpu::LoadOp::Clear(self.sky), over))],
                 ..Default::default()
             });
-            self.fixed.post.copy(&mut pass, picture);
-            pass.set_pipeline(&ssr.shade);
+            self.fixed.copying.copy(&mut pass, picture);
+            pass.set_pipeline(&reflection.shade);
             pass.set_bind_group(2, lighting, &[]);
             pass.set_bind_group(3, &traced.shade_group, &[]);
             self.draw_tiles(&mut pass, sides);
@@ -944,7 +945,7 @@ impl Renderer {
         // write no depth, metal does not mirror them either.
         let mut through = Drawn::default();
         if let Some((layers, _)) = layers {
-            let mut pass = self.fixed.through.pass(encoder, layers, &targets.depth);
+            let mut pass = self.fixed.transparency.pass(encoder, layers, &targets.depth);
             through = self.draw_seen_through(&mut pass, view_proj);
         }
         if apart && over {
@@ -972,7 +973,7 @@ impl Renderer {
                 })],
                 ..Default::default()
             });
-            self.fixed.post.upscale(&mut pass, group);
+            self.fixed.copying.upscale(&mut pass, group);
         }
         solid + through
     }

@@ -28,7 +28,7 @@ use std::collections::HashMap;
 /// tiles cull more closely but cost more draw calls.
 pub const TILE: i32 = 64;
 
-/// One face for the card. The layout is described in `shaders/brick.wgsl`.
+/// One face for the card. The layout is described in `shaders/scene/brick.wgsl`.
 pub type Face = [u32; 4];
 
 /// The six sides of a box and the slopes: the groups a tile's faces are in.

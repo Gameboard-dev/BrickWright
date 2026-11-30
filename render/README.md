@@ -6,20 +6,16 @@ A frame is drawn in passes: the shadow map from the sun, ambient occlusion where
 
 ## The code
 
-| File or folder | What it holds |
+Each folder is one part of drawing a frame:
+
+| Folder or file | What it holds |
 |---|---|
-| `lib.rs` | What the crate offers the editor. |
-| `gpu.rs` | The graphics card, as wgpu gives it, and which card is chosen. |
+| `card/` | The graphics card, as wgpu gives it, and which card is chosen (`mod.rs`); what goes wrong on the card once it is open, such as the device being lost (`faults.rs`); and a picture drawn with no window, for screenshots, tests and measurements (`offscreen.rs`). |
+| `scene/` | The renderer: brick sets kept on the card, and the frame drawn from them (`mod.rs`); bricks as the card is given them, faces sorted into tiles and directions (`tiles.rs`); what is made once and kept, the pipelines, layouts and the shadow map (`pipelines.rs`); the camera and the sun (`camera.rs`); and one picture copied into another, as the reflections read the picture and a smaller scene is stretched to the window (`copy.rs`). |
+| `effects/` | Passes over the drawn picture: ambient occlusion (`occlusion.rs`), the reflections in metal (`reflection.rs`), and the faces seen through, drawn in any order into pictures of their own and laid over the rest (`transparency.rs`). |
 | `graphics.rs` | The Graphics settings, what a card allows, and what is best for it. |
-| `renderer.rs` | The renderer: brick sets kept on the card, and the frame drawn from them. |
-| `pipelines.rs` | What is made once and kept: pipelines, layouts and the shadow map. |
-| `tiles.rs` | Bricks as the card is given them: faces, sorted into tiles and directions. |
-| `camera.rs` | The camera and the sun. |
-| `occlusion.rs`, `ssr.rs`, `post.rs` | Ambient occlusion, the reflections in metal, and copying one picture into another. |
-| `through.rs` | The faces seen through, drawn in any order into pictures of their own and laid over the rest. |
-| `offscreen.rs` | A picture drawn with no window, for screenshots, tests and measurements. |
-| `faults.rs` | What goes wrong on the card once it is open, such as the device being lost. |
-| `shaders/` | The WGSL shaders. `common.wgsl` is what the scene's shaders share, put before each; `materials.wgsl` holds each material's look. |
+| `lib.rs` | What the crate offers the editor. |
+| `shaders/` | The WGSL shaders, in `scene/` and `effects/` as the code that uses them is. `common.wgsl` is what the scene's shaders share, put before each, and `screen.wgsl` the one triangle over the screen that every full-screen pass draws; `scene/materials.wgsl` holds each material's look. |
 
 ## Testing
 

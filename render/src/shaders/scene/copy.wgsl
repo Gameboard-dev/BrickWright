@@ -1,4 +1,4 @@
-// One picture copied into another, pixel for pixel (see `post.rs`): the
+// One picture copied into another, pixel for pixel (see `copy.rs`): the
 // picture of the bricks back into the target after the passes that read
 // it, and a scene drawn smaller than the picture stretched over it. Only a
 // renderer that draws on the processor draws a smaller scene: each pixel

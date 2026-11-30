@@ -66,7 +66,7 @@ fn world_at(pixel: vec2<f32>, depth: f32) -> vec3<f32> {
 
 // A number from 0 to 1 that changes from pixel to pixel with no pattern
 // the eye picks out: Jorge Jimenez's interleaved gradient noise, as the
-// reflections use it (see `ssr.wgsl`).
+// reflections use it (see `reflection.wgsl`).
 fn noise(pixel: vec2<f32>) -> f32 {
     return fract(52.9829189 * fract(dot(pixel, vec2<f32>(0.06711056, 0.00583715))));
 }

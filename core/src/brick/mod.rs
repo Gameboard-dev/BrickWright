@@ -151,7 +151,7 @@ pub const MATERIALS: usize = 6;
 
 /// Each material by its place in that list (`app/src/export/mod.rs`,
 /// `MATERIALS`, whose test checks they agree). The renderer's shader has
-/// the same numbers (`render/src/shaders/brick.wgsl`, checked by a test
+/// the same numbers (`render/src/shaders/scene/brick.wgsl`, checked by a test
 /// in `render/src/scene/pipelines.rs`).
 pub const PLASTIC: u8 = 0;
 pub const GLASS: u8 = 1;
@@ -163,7 +163,7 @@ pub const HOLOGRAM: u8 = 5;
 /// What a material does, wherever that matters: one row of [`LOOKS`]. Code
 /// that depends on what a material does asks this, and never names
 /// materials, so each property is decided here once. Each material's own
-/// colours are its shader's (`render/src/shaders/materials.wgsl`); this
+/// colours are its shader's (`render/src/shaders/scene/materials.wgsl`); this
 /// says which bricks are seen through and what passes and frames a
 /// material needs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -217,7 +217,7 @@ pub const MOST_INTENSE: u8 = 10;
 /// glass not seen through at all, and 0 is [`MOST_INTENSE`]. So the
 /// intensity is the alpha's distance from 255 in tenths, rounded. The
 /// renderer's shader reads it the same way (`intensity_of` in
-/// `render/src/shaders/brick.wgsl`).
+/// `render/src/shaders/scene/brick.wgsl`).
 pub fn intensity(alpha: u8) -> u8 {
     (((255 - alpha as u32) * MOST_INTENSE as u32 + 127) / 255) as u8
 }

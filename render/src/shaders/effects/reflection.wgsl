@@ -1,5 +1,5 @@
 // What a metal face reflects of the picture: screen-space reflections
-// (see `ssr.rs`).
+// (see `reflection.rs`).
 //
 // A metal face mirrors what is round it, and most of what it could mirror
 // is already in the picture of everything else, with its depth. So each
@@ -31,7 +31,7 @@
 // texture (`shown_here`).
 //
 // `common.wgsl`, `materials.wgsl`, `brick.wgsl` and one of
-// `depth_one.wgsl` and `depth_samples.wgsl`, which say how the picture's
+// `reflection_depth_one.wgsl` and `reflection_depth_samples.wgsl`, which say how the picture's
 // depth is read (`scene_depth`), are put before this file.
 
 // The most steps a ray takes across the picture, set when the pipeline is

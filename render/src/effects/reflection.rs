@@ -1,10 +1,10 @@
 //! What metal faces mirror of the picture: screen-space reflections (see
-//! `shaders/ssr.wgsl`, which says how and where the method is from).
+//! `shaders/effects/reflection.wgsl`, which says how and where the method is from).
 //!
 //! Only a frame with a face of a reflecting material in view draws this
 //! (see `brickwright_core::brick::Look::reflects`), and only those faces:
 //! every other face is dropped at its corners. Such a frame draws its
-//! picture into a texture of its own first (see `post.rs`), with its depth
+//! picture into a texture of its own first (see `copy.rs`), with its depth
 //! kept as a texture too, so nothing is drawn twice to find what a ray
 //! meets. Then:
 //!
@@ -35,7 +35,7 @@ const STEPS: f64 = 48.0;
 const SOFTWARE_STEPS: f64 = 16.0;
 
 /// What is made once: the two pipelines and what they read.
-pub(crate) struct Ssr {
+pub(crate) struct Reflection {
     trace: wgpu::RenderPipeline,
     pub shade: wgpu::RenderPipeline,
     trace_layout: wgpu::BindGroupLayout,
@@ -49,16 +49,16 @@ pub(crate) struct Traced {
     pub shade_group: wgpu::BindGroup,
 }
 
-impl Ssr {
+impl Reflection {
     /// The pipelines, made as `faces` makes the bricks' lit faces, from
-    /// its shader, which must be the bricks' shader with `ssr.wgsl` and the
+    /// its shader, which must be the bricks' shader with `reflection.wgsl` and the
     /// depth file for its sample count; and from its target, its samples
     /// and the layouts of what it reads, which these read too.
-    pub fn new(device: &wgpu::Device, faces: Recipe, software: bool) -> Ssr {
+    pub fn new(device: &wgpu::Device, faces: Recipe, software: bool) -> Reflection {
         let unfiltered = wgpu::TextureSampleType::Float { filterable: false };
         let depth = texture_entry(1, wgpu::TextureSampleType::Depth, faces.samples > 1);
-        let trace_layout = layout(device, "reflections trace", &[texture_entry(0, unfiltered, false), depth]);
-        let shade_layout = layout(device, "reflections shade", &[depth, texture_entry(2, unfiltered, false)]);
+        let trace_layout = layout(device, "reflection trace", &[texture_entry(0, unfiltered, false), depth]);
+        let shade_layout = layout(device, "reflection shade", &[depth, texture_entry(2, unfiltered, false)]);
         // The faces' own constants (whether shadows are read), and the
         // steps a ray takes.
         let steps = if software { SOFTWARE_STEPS } else { STEPS };
@@ -72,7 +72,7 @@ impl Ssr {
         let trace = pipeline(
             device,
             Recipe {
-                label: "reflections trace",
+                label: "reflection trace",
                 groups: &trace_groups,
                 fragment: Some(("trace_fragment", TRACED_FORMAT.into())),
                 samples: 1,
@@ -82,13 +82,13 @@ impl Ssr {
         let shade = pipeline(
             device,
             Recipe {
-                label: "reflections shade",
+                label: "reflection shade",
                 groups: &shade_groups,
                 fragment: Some(("metal_fragment", target)),
                 ..reflecting
             },
         );
-        Ssr { trace, shade, trace_layout, shade_layout }
+        Reflection { trace, shade, trace_layout, shade_layout }
     }
 
     /// What reflections are traced into, for a picture of `size` pixels in
@@ -102,19 +102,19 @@ impl Ssr {
     ) -> Traced {
         let half = (size.0.div_ceil(2), size.1.div_ceil(2));
         let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
-        let view = crate::card::picture(device, "reflections", half, TRACED_FORMAT, 1, usage, &[]);
+        let view = crate::card::picture(device, "reflection", half, TRACED_FORMAT, 1, usage, &[]);
         let bind = |binding, resource| wgpu::BindGroupEntry { binding, resource };
         let group = |label, layout, entries: &[wgpu::BindGroupEntry]| {
             device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some(label), layout, entries })
         };
         let depth = || bind(1, wgpu::BindingResource::TextureView(depth));
         let trace_group = group(
-            "reflections trace",
+            "reflection trace",
             &self.trace_layout,
             &[bind(0, wgpu::BindingResource::TextureView(picture)), depth()],
         );
         let shade_group = group(
-            "reflections shade",
+            "reflection shade",
             &self.shade_layout,
             &[depth(), bind(2, wgpu::BindingResource::TextureView(&view))],
         );
@@ -130,7 +130,7 @@ impl Ssr {
         shadow: &'a wgpu::BindGroup,
     ) -> wgpu::RenderPass<'a> {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("reflections trace"),
+            label: Some("reflection trace"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: &traced.view,
                 depth_slice: None,

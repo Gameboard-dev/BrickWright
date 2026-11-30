@@ -1,7 +1,7 @@
 // Each material's look: one function a material, and what they share.
 // `brick.wgsl` dispatches to them by the brick's material: `lit_fragment`
 // for solid faces, `see_through_fragment` for faces seen through, and
-// `ssr.wgsl`'s `metal_fragment` for metal. Which bricks are seen
+// `reflection.wgsl`'s `metal_fragment` for metal. Which bricks are seen
 // through, and what passes and frames a material needs, is decided by its
 // row in `brickwright_core::brick::LOOKS`, not here. This file is joined
 // between `common.wgsl` and `brick.wgsl` when the shader is built (see
@@ -262,7 +262,7 @@ fn translucent_plastic(in: Lit, given: Lighting) -> Shown {
 // https://dev.epicgames.com/documentation/en-us/unreal-engine/physically-based-materials-in-unreal-engine).
 // So a metal face is what it mirrors, tinted by its colour, and the sun's
 // highlight on it. The game adds screen-space reflections, as the editor
-// does (see `ssr.wgsl`): `mirrored_light` is the light the face mirrors,
+// does (see `reflection.wgsl`): `mirrored_light` is the light the face mirrors,
 // from that pass, or in the bricks' own pass the `environment`.
 //
 // The slider is Reflectivity, and the game's runs the other way from its
