@@ -84,7 +84,7 @@ pub fn shapes() -> Vec<Brick> {
 /// The scenes of bricks seen through, by the word after `glass:`, for
 /// pictures and timings of glass (see docs/usage.md).
 #[cfg(feature = "dev")]
-pub const GLASS_SCENES: [&str; 12] = [
+pub const GLASS_SCENES: [&str; 15] = [
     "panes",
     "cross",
     "sphere",
@@ -97,6 +97,9 @@ pub const GLASS_SCENES: [&str; 12] = [
     "pair",
     "layers",
     "materials",
+    "notch",
+    "stack",
+    "stack-tight",
 ];
 
 /// A scene of bricks seen through (see [`GLASS_SCENES`]):
@@ -134,7 +137,17 @@ pub const GLASS_SCENES: [&str; 12] = [
 ///   see that both are drawn from the farthest to the nearest;
 ///
 /// - `materials`: a white block of each of the six materials in a row, at 5,
-///   on a floor of Metallic at 2, behind a pane of Glass at 7.
+///   on a floor of Metallic at 2, behind a pane of Glass at 7;
+///
+/// - `notch`: a cube of pale blue Glass at 5, 48 on a side, with a quarter
+///   of it cut away from top to bottom, as Box Cut leaves it, all in one
+///   tile, so that its faces facing the eye overlap one another;
+///
+/// - `stack`: four panes of Translucent Plastic at 3, red, green, blue and
+///   yellow, one behind another and each a little aside, each in a tile of
+///   its own, where drawing tiles from the farthest is exact;
+///
+/// - `stack-tight`: the same four panes 6 apart, all in one tile.
 #[cfg(feature = "dev")]
 pub fn glass(subject: &str, bricks: usize) -> Vec<Brick> {
     use brickwright_core::brick::{alpha, GLASS, HOLOGRAM, MATERIALS, METALLIC, PLASTIC, TRANSLUCENT_PLASTIC};
@@ -232,6 +245,19 @@ pub fn glass(subject: &str, bricks: usize) -> Vec<Brick> {
             }
             out.push(block([-10, -14, 2], [20, 2, 16], pale, GLASS, 7));
             out
+        },
+        "notch" => {
+            let ice = [170, 210, 240];
+            vec![block([4, 4, 0], [24, 48, 48], ice, GLASS, 5), block([28, 4, 0], [24, 24, 48], ice, GLASS, 5)]
+        },
+        "stack" | "stack-tight" => {
+            let apart = if subject == "stack" { 64 } else { 6 };
+            let colours = [[220, 50, 50], [50, 190, 70], [50, 80, 220], [235, 200, 40]];
+            let pane = |(i, colour): (usize, [u8; 3])| {
+                let i = i as i32;
+                block([2 + 6 * i, apart * i, 0], [30, 2, 30], colour, TRANSLUCENT_PLASTIC, 3)
+            };
+            colours.into_iter().enumerate().map(pane).collect()
         },
         "landscape" => {
             let mut out = synthetic(bricks);
