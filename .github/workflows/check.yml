@@ -1,15 +1,15 @@
 # Builds Brickwright and runs every test on Windows, Linux and macOS, on
 # GitHub's own machines: the one way to run it on macOS, with Metal, without
 # a Mac. It also builds the web page, and on a push to master publishes it
-# on GitHub Pages. It runs on every pull request and every push to master,
-# and can be started by hand (Actions, then Check, then Run workflow). A new
-# push to the same pull request or branch stops the run before it, whose
-# result would no longer count.
+# on GitHub Pages. It runs on every pull request, on every push to master
+# that changes what is built, and can be started by hand (Actions, then
+# Check, then Run workflow). A new push to the same pull request or branch
+# stops the run before it, whose result would no longer count.
 #
 # GitHub's machines have no graphics card, so the picture tests draw in
 # software or on virtual graphics:
 #   Windows   on WARP, Windows' own software renderer, through DirectX 12
-#             (there is no Vulkan; see render/src/gpu.rs)
+#             (there is no Vulkan; see render/src/card/mod.rs)
 #   Linux     on lavapipe, Mesa's Vulkan in software
 #   macOS     on Metal, on the virtual machine's graphics
 # Drawing on a real graphics card is tested only where the tests are run on
@@ -17,9 +17,24 @@
 name: Check
 
 on:
+  # Every pull request, whatever it changes: master's ruleset requires these
+  # checks to pass, and GitHub leaves a check that never ran pending, which
+  # would hold up a pull request of words alone.
   pull_request:
+  # A push to master only when it changes what is built or tested. Words for
+  # people alone, the Markdown and the issue forms, change nothing built,
+  # apart from the help pages and docs/usage.md, which the program carries
+  # and so are taken back in. A later pattern overrides an earlier one.
+  # https://docs.github.com/en/actions/writing-workflows/workflow-syntax-for-github-actions#onpushpull_requestpull_request_targetpathspaths-ignore
   push:
     branches: [master]
+    paths:
+      - "**"
+      - "!**.md"
+      - "!docs/**"
+      - "!.github/ISSUE_TEMPLATE/**"
+      - "app/help/**"
+      - "docs/usage.md"
   workflow_dispatch:
 
 permissions:
