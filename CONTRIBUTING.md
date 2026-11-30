@@ -51,7 +51,15 @@ Then run the tests ([Building and testing](#building-and-testing)). They hold th
 
 The editor draws its words with egui's own fonts, which have the Latin, Greek and Cyrillic alphabets. A language written in another script, such as Chinese, Japanese, Arabic or Hindi, needs a font of its own built in, which adds to the program's size, and egui doesn't yet lay out text written right to left. Open an issue before translating into such a language, so that the font can be chosen first. A translation is reviewed by someone who reads the language where one can be found.
 
-The docs in [docs/](docs/), the README and this page are for people building and changing the program, and stay in English.
+Some English stays out of a translation on purpose: text that only people building or changing Brickwright read, or that is typed as it is written. Most projects keep such text in English, Rust's own tools among them. It is:
+
+- what the build and release jobs print ([xtask/words.json](xtask/words.json)), read only by someone building Brickwright from its source;
+
+- the docs in [docs/](docs/), the READMEs and this page, written for people building and changing the program;
+
+- the launch arguments and what `--help` prints ([docs/usage.md](docs/usage.md)), and the console's commands, which are typed as they are written;
+
+- the MCP server's tools ([app/mcp/tools.json](app/mcp/tools.json)), which an AI model reads, not a person.
 
 ## Building and testing
 

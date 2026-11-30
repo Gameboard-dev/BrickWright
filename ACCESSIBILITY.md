@@ -14,7 +14,7 @@ These are the outcomes Brickwright works toward, most important first:
 
 3. **It runs on the computer you have.** Brickwright draws on the processor where there is no graphics card that can draw, on Windows and on Linux, and the web page runs in a browser with no installation.
 
-4. **Words are plain, and nothing is shown by colour alone.** The words the program shows are kept in one file, so that they can be checked, corrected and one day translated.
+4. **Words are plain, and nothing is shown by colour alone.** The words the program shows are kept in one file for each language, so that they can be checked, corrected and translated; the list at the foot of the panel chooses the language.
 
 Brickwright makes no claim of conformance with the Web Content Accessibility Guidelines (WCAG) or any other standard; it has not been evaluated against one. Where the guidelines apply to a desktop editor, such as keyboard access, contrast and text size, they are the goal.
 
@@ -111,7 +111,7 @@ Drawing on the processor is slower, and edges are jagged to keep it quick, but e
 
 - **Some things in the view may be told apart by colour.** This has not been checked yet for the handles that move and turn forms.
 
-- **English only.** Every word is in one file, ready for translation, but no other language exists yet.
+- **English only, so far.** The editor can show any language it has, and every word it shows can be translated ([CONTRIBUTING.md](CONTRIBUTING.md#translations)), but no translation exists yet. What the build jobs print, the docs, the launch arguments and the console's commands stay in English, as CONTRIBUTING.md says.
 
 - **A hologram's moving bands may not be safe for people with photosensitive epilepsy.** A form made of the Hologram material shows light and dark bands that move along it continuously while it is in view. They have not been checked against the guidance on flashing and patterns that can cause seizures, so they may be a risk. There is no setting yet to pause them. Until there is, the bands stand still while you use another window, and the risk can be avoided by not choosing Hologram, or by changing a hologram form to another material while you work on it. A setting to pause all motion, following the system's own preference to reduce motion where there is one, is planned.
 
