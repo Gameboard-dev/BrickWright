@@ -7,7 +7,6 @@ use super::{Answer, Outcome};
 use crate::editor::saves;
 use crate::editor::{Command, Editor};
 use crate::text;
-use brickwright_core::document::{cells, microbricks, REACH};
 use brickwright_core::form::{Form, Setting};
 use serde_json::{json, Value};
 
@@ -81,16 +80,10 @@ fn id(arguments: &Value) -> Result<u32, String> {
         .ok_or_else(|| text::words!("mcp", "id"))
 }
 
-/// The workspace as JSON: the document as a save holds it, and what a save
-/// does not hold. Each form's place is in microbricks, as the tools take
-/// it, where a save has it in cells.
+/// The workspace as JSON: the document as a save holds it, places in
+/// cells, and what a save does not hold.
 fn workspace(editor: &Editor) -> Value {
     let mut workspace = saves::to_json(&editor.document);
-    for form in workspace["forms"].as_array_mut().into_iter().flatten() {
-        if let Some(at) = saves::place(&form["at"]) {
-            form["at"] = json!(at.map(|v| saves::short(microbricks(v))));
-        }
-    }
     workspace["selected"] = json!(editor.selected);
     workspace["bricks"] = json!(editor.build().len() - editor.backdrop.len());
     workspace
@@ -101,7 +94,7 @@ fn add(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
     let form = arguments["form"].as_str().ok_or_else(|| text::words!("mcp", "form"))?;
     let at = match arguments.get("at") {
         None => None,
-        Some(at) => Some(place(at).ok_or_else(|| text::words!("mcp", "at"))?),
+        Some(at) => Some(saves::place(at).ok_or_else(|| text::words!("mcp", "at"))?),
     };
     let grid = match arguments.get("grid") {
         None => None,
@@ -126,7 +119,7 @@ fn update(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
     let mut commands = changes(editor, id, arguments)?;
     let before = editor.document.get(id).expect("found by changes").form;
     if let Some(at) = arguments.get("at") {
-        let at = place(at).ok_or_else(|| text::words!("mcp", "at"))?;
+        let at = saves::place(at).ok_or_else(|| text::words!("mcp", "at"))?;
         commands.push(Command::Move { id, at });
     }
     match arguments.get("own_grid").map(Value::as_bool) {
@@ -136,19 +129,6 @@ fn update(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
     }
     one_step(editor, commands)?;
     Ok(text::words!("mcp", "changed", id = id) + &settled(editor, id, before, arguments))
-}
-
-/// A form's place given in microbricks, as the panel takes it: in cells.
-/// Each number must be a whole or half microbrick within reach; any other
-/// refuses the call, so that nothing is moved somewhere it did not say.
-fn place(value: &Value) -> Option<[i32; 3]> {
-    let list = value.as_array().filter(|list| list.len() == 3)?;
-    let at = |i: usize| {
-        let given = list[i].as_f64()?;
-        let at = cells(given);
-        (at.abs() <= REACH && f64::from(microbricks(at)) == given).then_some(at)
-    };
-    Some([at(0)?, at(1)?, at(2)?])
 }
 
 fn update_grid(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
@@ -293,25 +273,22 @@ mod tests {
         // With no grid named, the form has a level grid of its own at `at`.
         assert_eq!(
             (&form["form"], &form["at"], &form["colour"]),
-            (&json!("circle"), &json!([0.0, 0.0, 0.0]), &json!("#ff0000ff"))
+            (&json!("circle"), &json!([0, 0, 0]), &json!("#ff0000ff"))
         );
-        assert_eq!(workspace["grids"][0]["at"], json!([5.0, 0.0, 0.0]));
+        // In positional units, two to a microbrick, as whole numbers.
+        assert_eq!(workspace["grids"][0]["at"], json!([5, 0, 0]));
+        assert_eq!(editor.document.grid(0).unwrap().at, [2.5, 0.0, 0.0]);
         assert_eq!((&form["settings"]["radius"], &form["settings"]["depth"]), (&json!(40), &json!(4)));
         assert!(workspace["bricks"].as_u64().unwrap() > 50);
 
         tool(&mut editor, "update_form", json!({"id": 0, "settings": {"depth": 9}, "at": [0, 0, 3]})).unwrap();
         let placed = editor.document.get(0).unwrap();
-        assert_eq!((placed.at, placed.form.get(2)), ([0, 0, 6], 9), "3 microbricks are 6 cells");
-        // Half a microbrick is a cell, and the workspace says it as it
-        // was given.
-        tool(&mut editor, "update_form", json!({"id": 0, "at": [-0.5, 1, 3.5]})).unwrap();
+        assert_eq!((placed.at, placed.form.get(2)), ([0, 0, 3], 9));
+        // An odd place is half a microbrick over, and the workspace says it
+        // as it was given.
+        tool(&mut editor, "update_form", json!({"id": 0, "at": [-1, 2, 7]})).unwrap();
         assert_eq!(editor.document.get(0).unwrap().at, [-1, 2, 7]);
-        assert_eq!(workspace_of(&mut editor)["forms"][0]["at"], json!([-0.5, 1.0, 3.5]));
-        for bad in [json!([1.25, 0, 0]), json!(["0.5", 0, 0]), json!([0, 1e300, 0]), json!([0, 0, 8388608.5])] {
-            let refused = tool(&mut editor, "update_form", json!({"id": 0, "at": bad}));
-            assert_eq!(refused, Err(text::words!("mcp", "at")), "{bad}");
-        }
-        assert_eq!(editor.document.get(0).unwrap().at, [-1, 2, 7], "and is not moved");
+        assert_eq!(workspace_of(&mut editor)["forms"][0]["at"], json!([-1, 2, 7]));
         tool(&mut editor, "undo", json!({})).unwrap();
         // One call is one step of undo, and adding with settings is too.
         tool(&mut editor, "undo", json!({})).unwrap();
@@ -324,6 +301,29 @@ mod tests {
         tool(&mut editor, "redo", json!({})).unwrap();
         let removed = text::words!("mcp", "removed", id = 0);
         assert_eq!(tool(&mut editor, "remove_form", json!({"id": 0})).unwrap(), removed);
+    }
+
+    /// A form's place within its grid is a whole number of positional
+    /// units: a decimal, even one with nothing after the point, is
+    /// refused, so that an agent never has a place rounded for it.
+    #[test]
+    fn a_decimal_position_is_refused() {
+        let mut editor = Editor::default();
+        tool(&mut editor, "add_form", json!({"form": "cube", "at": [4, 0, 0]})).unwrap();
+        let before = editor.document.clone();
+        for bad in [
+            json!([1.5, 0, 0]),
+            json!([0, 3.0, 0]),
+            json!([0, 0, -0.5]),
+            json!(["1", 0, 0]),
+            json!([0, 1e300, 0]),
+        ] {
+            let moved = tool(&mut editor, "update_form", json!({"id": 0, "at": bad}));
+            assert_eq!(moved, Err(text::words!("mcp", "at")), "{bad}");
+            let added = tool(&mut editor, "add_form", json!({"form": "cube", "grid": 0, "at": bad}));
+            assert_eq!(added, Err(text::words!("mcp", "at")), "{bad}");
+            assert_eq!(editor.document, before, "{bad} changed something");
+        }
     }
 
     #[test]
@@ -339,16 +339,17 @@ mod tests {
         assert_eq!(circle.flip, 0b100);
         assert!(circle.at[0] + circle.bounds().0[0] > cube.bounds().1[0], "set down clear of the cube");
 
-        // A grid takes any turn and any place, and both in one step of undo.
-        tool(&mut editor, "update_grid", json!({"grid": 0, "turn": [0, 0, 0.3, 0.9539], "at": [1.5, 2.25, 10]}))
-            .unwrap();
+        // A grid takes any turn and any place, in positional units, and
+        // both in one step of undo.
+        tool(&mut editor, "update_grid", json!({"grid": 0, "turn": [0, 0, 0.3, 0.9539], "at": [3, 4.5, 20]})).unwrap();
         let grid = *editor.document.grid(0).unwrap();
         assert!(!grid.is_level() && grid.at == [1.5, 2.25, 10.0], "{grid:?}");
+        assert_eq!(workspace_of(&mut editor)["grids"][0]["at"], json!([3, 4.5, 20]));
         assert!(workspace_of(&mut editor)["bricks"].as_u64().unwrap() > 50, "turned grids count");
         tool(&mut editor, "undo", json!({})).unwrap();
         assert!(editor.document.grid(0).unwrap().is_level());
-        // Any place at all; off whole microbricks, a grid is its own.
-        tool(&mut editor, "update_grid", json!({"grid": 0, "at": [1.4, 2.6, 10]})).unwrap();
+        // Any place at all; off whole positional units, a grid is its own.
+        tool(&mut editor, "update_grid", json!({"grid": 0, "at": [2.8, 5.2, 20]})).unwrap();
         let grid = *editor.document.grid(0).unwrap();
         assert!(grid.at == [1.4, 2.6, 10.0] && !grid.is_level(), "{grid:?}");
 

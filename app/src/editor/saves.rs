@@ -5,8 +5,7 @@
 //! kept inside the game's files that the editor writes, a prefab or a
 //! world, as an entry the game passes by (see `crate::export::RECORD`). It is JSON, written and read through
 //! the settings tables, so a new form or setting is saved with no code here.
-//! The same text is what the MCP tools give for the workspace, with each
-//! form's place in microbricks, as the tools take it.
+//! The same text is what the MCP tools give for the workspace.
 //!
 //! ```json
 //! {"brickwright": 2,
@@ -18,9 +17,12 @@
 //!    "settings": {"width": 17, "depth": 17, "height": 17}}]}
 //! ```
 //!
-//! A grid's `at` is where it stands in the world, in microbricks, and its
-//! `turn` is a quaternion x, y, z, w. A form's `at` is its place on its
-//! grid, in cells: half microbricks, the game's unit. Its
+//! Places are in cells, the game's unit of place, two to a microbrick;
+//! sizes, in a form's settings, are in microbricks. A grid's `at` is where
+//! its origin stands in the world, any number of cells; a grid that is not
+//! turned is level while it stands on whole cells. Its `turn` is a
+//! quaternion x, y, z, w. A form's `at` is its place relative to its
+//! grid's origin, in whole cells. Its
 //! `quarter` is one of the game's 24 orientations (16 is not turned). Its
 //! `flip` says, for its own x, y and z, whether it is flipped along that
 //! axis: made its mirror image about the middle of its box. Its `material`
@@ -32,7 +34,7 @@
 //! and the file's size and the number of forms are bounded.
 
 use crate::text;
-use brickwright_core::document::{Document, Turn};
+use brickwright_core::document::{Document, Turn, CELLS};
 use brickwright_core::form::{Form, Kind};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
@@ -93,11 +95,18 @@ pub fn colour_in(text: &str) -> Option<[u8; 4]> {
     Some([byte(0)?, byte(1)?, byte(2)?, if hex.len() == 8 { byte(3)? } else { 255 }])
 }
 
-/// A grid's number as JSON writes it: the shortest decimal that reads back
-/// as the same number, so that 0.4 is written as 0.4 and not as the sixteen
-/// digits of the nearest double.
-pub(crate) fn short(value: f32) -> f64 {
-    value.to_string().parse().expect("a number's own text is a number")
+/// A grid's number as JSON writes it: a whole number as an integer, and
+/// any other as the shortest decimal that reads back as the same number,
+/// so that 0.4 is written as 0.4 and not as the sixteen digits of the
+/// nearest double. A level grid's place is then whole numbers, as a form's
+/// is.
+fn short(value: f32) -> Value {
+    // Below 2^24 every whole f32 is exact, and a grid's place and turn are
+    // held far inside it (`REACH`).
+    match value.fract() == 0.0 && value.abs() < (1 << 24) as f32 {
+        true => json!(value as i32),
+        false => json!(value.to_string().parse::<f64>().expect("a number's own text is a number")),
+    }
 }
 
 /// The document as JSON.
@@ -129,7 +138,7 @@ pub fn to_json(document: &Document) -> Value {
     let grids: Vec<Value> = document
         .grids()
         .iter()
-        .map(|grid| json!({ "id": grid.id, "at": grid.at.map(short), "turn": grid.turn.map(short) }))
+        .map(|grid| json!({ "id": grid.id, "at": grid.at.map(|v| short(v * CELLS as f32)), "turn": grid.turn.map(short) }))
         .collect();
     json!({ "brickwright": FORMAT, "grids": grids, "forms": forms })
 }
@@ -261,10 +270,11 @@ pub fn quarter(value: &Value) -> Option<u8> {
     value.as_u64().filter(|quarter| *quarter < 24).map(|quarter| quarter as u8)
 }
 
-/// A grid's place: three numbers.
+/// A grid's place: three numbers, in cells, given back in microbricks,
+/// the unit a grid stands in (see `brickwright_core::document::Grid`).
 pub fn grid_place(value: &Value) -> Option<[f32; 3]> {
     let list = value.as_array().filter(|list| list.len() == 3)?;
-    let at = |i: usize| list[i].as_f64().map(|v| v as f32).filter(|v| v.is_finite());
+    let at = |i: usize| list[i].as_f64().map(|v| (v / f64::from(CELLS)) as f32).filter(|v| v.is_finite());
     Some([at(0)?, at(1)?, at(2)?])
 }
 
@@ -321,7 +331,10 @@ mod tests {
         let text = to_json(&sample()).to_string();
         assert_eq!(from_text(&text), Ok(sample()));
         assert!(text.contains("\"kind\":\"pointed\""), "a choice is saved as its word: {text}");
-        assert!(text.contains("[0.5,-7.25,90.0]") && text.contains("[0.0,0.6,0.0,0.8]"), "{text}");
+        // A grid's place in cells, whole numbers as integers, and each
+        // number the shortest that reads back as itself.
+        assert!(text.contains("[6,8,10]") && text.contains("[1,-14.5,180]"), "{text}");
+        assert!(text.contains("[0,0.6,0,0.8]"), "{text}");
         assert_eq!(from_text(&to_json(&Document::default()).to_string()), Ok(Document::default()));
     }
 
