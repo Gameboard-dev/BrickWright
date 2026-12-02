@@ -1,6 +1,6 @@
 # Controls
 
-The Controls menu lists every key and mouse control of the view, with what each does. Open it with the Controls button at the top of the panel. The keys named here are the ones set now.
+The Controls menu lists every key and mouse control of the view by name, with its key, and this page says what each does. Open it with the Controls button at the top of the panel. The keys named here are the ones set now.
 
 ## Changing a key
 

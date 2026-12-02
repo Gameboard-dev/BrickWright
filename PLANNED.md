@@ -6,7 +6,7 @@ Each change here keeps the rules every change keeps ([AGENTS.md](AGENTS.md), [CO
 
 ## Simple view and Render view
 
-The Graphics menu of 1.0.0 stays as it is: its settings, Shadows, Soft shadows, Ambient occlusion and Plastic sheen among them, cost little enough to model with in real time. The features below cost more, and modelling should never wait on them, so the view will have two kinds, switched between with one key, as other modelling programs have:
+The Graphics menu keeps its settings: Shadows, Ambient Occlusion and Shiny Plastic among them cost little enough to model with in real time. The features below cost more, and modelling should never wait on them, so the view will have two kinds, switched between with one key, as other modelling programs have:
 
 - **Simple view,** for modelling: quick and plain, with every feature below off, and the settings of today as the Graphics menu has them.
 
