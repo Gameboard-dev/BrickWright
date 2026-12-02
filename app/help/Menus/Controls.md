@@ -4,13 +4,13 @@ The Controls menu lists every key and mouse control of the view, with what each 
 
 ## Changing a key
 
-- Click a control's key, then press the key you want in its place.
+- Click a control's key, then press the new one.
 
 - Escape leaves it as it was.
 
 - If another control has that key already, the two swap keys.
 
-- **Usual keys**, at the foot of the list, puts every control back to the key it had at first.
+- **Reset to Defaults**, at the foot of the list, puts every control back to the key it had at first.
 
 Changed keys are kept for next time. While the menu is open the keys do nothing in the view, since the next key pressed may be a control's new key. The menu closes with its X or with Escape.
 
@@ -20,41 +20,41 @@ The mouse controls are listed in the menu as well, so that every control is in o
 
 The camera flies as it does in the game, 80 microbricks a second. It eases to its speed and to rest in a fraction of a second, so a tap of a key is a short glide.
 
-### Fly forward
+### Fly Forward
 
 Flies the camera the way it looks while the key is held ({key:forward}), so looking at something and holding the key goes to it.
 
-### Fly back
+### Fly Back
 
 Flies the camera backwards, away from what it looks at, while the key is held ({key:back}).
 
-### Fly left
+### Fly Left
 
 Moves the camera to its left while the key is held ({key:left}).
 
-### Fly right
+### Fly Right
 
 Moves the camera to its right while the key is held ({key:right}).
 
-### Fly up
+### Fly Up
 
 Raises the camera while the key is held ({key:up}).
 
-### Fly down
+### Fly Down
 
 Lowers the camera while the key is held ({key:down}).
 
-### Fly faster
+### Fly Faster
 
 While Shift is held with a fly key, the camera flies four times as fast.
 
 ## Moving the camera with the mouse
 
-### Turn the camera
+### Look
 
 A right-button drag turns the camera where it stands. Dragged up or down, it stops when it looks straight up or straight down.
 
-### Slide the camera
+### Pan
 
 A middle-button drag moves the camera sideways and up and down. What was under the pointer stays under it.
 
@@ -68,19 +68,19 @@ The wheel moves the camera nearer to what the pointer is on, or farther from it.
 
 A click on a form selects it, and a click on nothing selects nothing. Shift and a click adds a form to the selection, or lets a selected one go. For whole grids, a click selects the form's whole grid. A row of the Grids list in the panel selects the same way, and a click without Shift there also moves the camera to that form.
 
-### Select all
+### Select All
 
 Selects every form, on every grid ({key:select_all}). Copy then takes them all, or every grid whole with Select set to Grids. While a box of the panel or the console is being typed in, Ctrl+A is that box's, for its words.
 
-### Move a form
+### Move
 
 Drag a form by its bricks to slide it on its grid, along the ground, by whole microbricks. Dragging a form also selects it.
 
-### Raise or lower a form
+### Move Up or Down
 
 Hold Shift while dragging a form to move it up and down on its grid instead, by whole microbricks. Shift can be pressed or let go part-way, and a line at the bottom right of the view says which way the drag moves.
 
-### Show the arrows
+### Move Arrows
 
 While the key is held ({key:arrows}), three arrows show: red, green and blue for x, y and z.
 
@@ -88,7 +88,7 @@ While the key is held ({key:arrows}), three arrows show: red, green and blue for
 
 - **Select set to Grids:** They stand on the selected grid, along the world's axes. Drag one to move the grid, and every form on it, along that axis. A level grid moves by whole microbricks and a turned grid by any distance.
 
-### Turn
+### Rotate
 
 What the turning key ({key:rings}) does depends on the panel's Select.
 
@@ -108,7 +108,7 @@ Letting go of the key hides the buttons. Let go with the pointer over one and th
 
 ## Resizing forms
 
-### Resize a form
+### Resize
 
 Drag a blue dot on the selected form to move that side of it. Each form has its own dots, and its page in the Forms folder says what they do. For example, a cube's dot moves its own side while the opposite side stays where it is, so a floor laid against a wall stays against it. A circle's side dot stretches it into an oval, and an arch's dots set its span, its rise, its depth and its legs.
 
@@ -116,7 +116,7 @@ With several forms selected, the drag resizes each one that has a dot for the sa
 
 A whole drag is one step of undo. A dot behind the form is hidden and cannot be taken hold of through it.
 
-### Resize a form evenly
+### Resize Evenly
 
 Shift and a blue dot resize the form without stretching it, evenly about its middle. The other selected forms with a dot for the same setting on that side grow in the same proportion.
 
@@ -142,7 +142,7 @@ Takes back the last change to the forms and grids ({key:undo}). A whole drag is 
 
 Makes again the change the last undo took back ({key:redo}).
 
-### Remove the forms
+### Delete
 
 Removes every selected form (Delete). A grid left with no form goes with it.
 
@@ -164,7 +164,7 @@ If a prefab (.brz) or a world (.brdb) was copied in Explorer, that file is opene
 
 ## The console
 
-### Open or close the console
+### Console
 
 Opens a console at the top left of the view, to type commands in, and closes it again. Its key is {key:console}, at first the one under Escape. Every command begins with a slash, and Enter carries it out.
 

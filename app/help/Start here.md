@@ -26,9 +26,9 @@ All sizes and places are in microbricks. A microbrick is the smallest brick the 
 
 The camera flies as it does in the game. {key:forward}, {key:left}, {key:back} and {key:right} fly it forward, left, back and right, and {key:up} and {key:down} raise and lower it. Hold Shift to fly four times as fast.
 
-- **Right-button drag:** Turns the camera where it stands.
+- **Right Drag (Look):** Turns the camera where it stands.
 
-- **Middle-button drag:** Slides the camera sideways and up and down.
+- **Middle Drag (Pan):** Slides the camera sideways and up and down.
 
 - **Wheel:** Moves the camera nearer to what the pointer is on, or farther from it.
 

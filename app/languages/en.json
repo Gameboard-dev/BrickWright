@@ -2291,9 +2291,9 @@
   },
   "panel": {
     "controls_title": "Controls",
-    "controls_how": "Click a key, then press the key you want in its place. Escape leaves it as it was. If another control has that key, the two swap keys.",
+    "controls_how": "Click a key, then press the new one.",
     "controls_waiting": "Press a key",
-    "controls_usual": "Usual keys",
+    "controls_usual": "Reset to Defaults",
     "no_forms": "No form has that in its name.",
     "drag_upright": "Hold Shift to move it up and down instead.",
     "drag_level": "Let go of Shift to move it along the ground.",
@@ -2372,31 +2372,31 @@
   },
   "controls": {
     "forward": {
-      "name": "Fly forward"
+      "name": "Fly Forward"
     },
     "back": {
-      "name": "Fly back"
+      "name": "Fly Back"
     },
     "left": {
-      "name": "Fly left"
+      "name": "Fly Left"
     },
     "right": {
-      "name": "Fly right"
+      "name": "Fly Right"
     },
     "up": {
-      "name": "Fly up"
+      "name": "Fly Up"
     },
     "down": {
-      "name": "Fly down"
+      "name": "Fly Down"
     },
     "arrows": {
-      "name": "Show the arrows"
+      "name": "Move Arrows"
     },
     "rings": {
-      "name": "Turn"
+      "name": "Rotate"
     },
     "select_all": {
-      "name": "Select all"
+      "name": "Select All"
     },
     "undo": {
       "name": "Undo"
@@ -2405,7 +2405,7 @@
       "name": "Redo"
     },
     "remove": {
-      "name": "Remove the forms"
+      "name": "Delete"
     },
     "copy": {
       "name": "Copy"
@@ -2417,43 +2417,43 @@
       "name": "Flip"
     },
     "drag_form": {
-      "name": "Move a form",
-      "how": "Drag the form"
+      "name": "Move",
+      "how": "Drag a Form"
     },
     "drag_form_shift": {
-      "name": "Raise or lower a form",
-      "how": "Shift + drag the form"
+      "name": "Move Up or Down",
+      "how": "Shift + Drag a Form"
     },
     "drag_dot": {
-      "name": "Resize a form",
-      "how": "Drag a blue dot"
+      "name": "Resize",
+      "how": "Drag a Dot"
     },
     "fly_fast": {
-      "name": "Fly faster",
-      "how": "Shift + a fly key"
+      "name": "Fly Faster",
+      "how": "Shift + Fly Key"
     },
     "turn_camera": {
-      "name": "Turn the camera",
-      "how": "Right-button drag"
+      "name": "Look",
+      "how": "Right Drag"
     },
     "slide_camera": {
-      "name": "Slide the camera",
-      "how": "Middle-button drag"
+      "name": "Pan",
+      "how": "Middle Drag"
     },
     "wheel": {
       "name": "Zoom",
-      "how": "Mouse wheel"
+      "how": "Mouse Wheel"
     },
     "click": {
       "name": "Select",
       "how": "Click"
     },
     "console": {
-      "name": "Open or close the console"
+      "name": "Console"
     },
     "drag_dot_shift": {
-      "name": "Resize a form evenly",
-      "how": "Shift + drag a blue dot"
+      "name": "Resize Evenly",
+      "how": "Shift + Drag a Dot"
     }
   },
   "console": {
