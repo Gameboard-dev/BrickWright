@@ -257,23 +257,35 @@ pub fn push_away(document: &mut Document, id: u32) {
 }
 
 /// Where `other` goes to be clear of `by`: of the ways it can be pushed,
-/// the one that moves it least. Along each way it is moved a cell
-/// at a time until its bricks are clear, which is at the latest where its
-/// box is clear of `by`'s.
+/// the one that moves it least, and of those the first in [`WAYS`]. Along
+/// each way it is moved a cell at a time until its bricks are clear, which
+/// is at the latest where its box is clear of `by`'s. The ways are tried
+/// together, a cell further each round, so that the search ends at the
+/// least distance: tried one way after another, each way would be
+/// followed to its own end, and along a long side that is many times
+/// further than the way that wins.
 fn clear_of(by: &Placed, other: &Placed) -> [i32; 3] {
     let (ends_by, ends_other) = (standing(by), standing(other));
-    let way = |&(step, axis, high): &([i32; 3], usize, bool)| {
+    // How far along each way its box is clear of `by`'s, at least a cell.
+    let far = WAYS.map(|(_, axis, high)| {
         let far = match high {
             true => ends_by.1[axis] - ends_other.0[axis],
             false => ends_other.1[axis] - ends_by.0[axis],
         };
-        let at = |d: i32| std::array::from_fn(|k| other.at[k] + step[k] * d);
-        let clear = (1..far).find(|d| !overlap(by, &Placed { at: at(*d), ..*other }));
-        let d = clear.unwrap_or(far.max(1));
-        (d, at(d))
+        far.max(1)
+    });
+    let at = |step: [i32; 3], d: i32| std::array::from_fn(|k| other.at[k] + step[k] * d);
+    // The first way along which `other` is clear `d` cells along.
+    let clear = |d: i32| {
+        for (&(step, ..), far) in WAYS.iter().zip(far) {
+            if d == far || (d < far && !overlap(by, &Placed { at: at(step, d), ..*other })) {
+                return Some(at(step, d));
+            }
+        }
+        None
     };
-    let ways = WAYS.iter().map(way);
-    ways.min_by_key(|(d, _)| *d).map_or(other.at, |(_, at)| at)
+    let least = far.into_iter().min().expect("there are ways");
+    (1..=least).find_map(clear).expect("the way of the least `far` is clear there at the latest")
 }
 
 /// Form `placed` raised until it overlaps no other form on its grid in
