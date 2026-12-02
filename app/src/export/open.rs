@@ -211,23 +211,18 @@ fn ours(brick: &brdb::Brick) -> Option<Brick> {
     let unturned = unturned(name.as_ref())?;
     let turn = brdb::orientation_to_byte(brick.direction, brick.rotation) % 24;
     let turned = ORIENTATIONS[turn as usize];
-    // Its size is given in its own frame, and its place by its middle.
+    // Its half size is given in its own frame, and its place by its
+    // middle.
     let own = [size.x, size.y, size.z];
-    let ext: [u16; 3] = std::array::from_fn(|i| own[turned.axis[i] as usize]);
-    if ext.contains(&0) {
+    let half: [u16; 3] = std::array::from_fn(|i| own[turned.axis[i] as usize]);
+    if half.contains(&0) {
         return None;
     }
     let middle = [brick.position.x, brick.position.y, brick.position.z];
-    // Twice the low corner. The place is the file's word, so it is taken
-    // with checked arithmetic, and a corner out of reach is refused as a
-    // raw brick file's is: later sums of corners and sizes would wrap.
-    let twice = [0, 1, 2].map(|a| middle[a].checked_sub(i32::from(ext[a])));
-    let twice = [twice[0]?, twice[1]?, twice[2]?];
-    let min = twice.map(|v| v / 2);
-    // A brick half a microbrick off the lattice has no place on it.
-    if twice.iter().any(|v| v % 2 != 0) || !within_reach(min) {
-        return None;
-    }
+    // The place and size are the file's word, so they are taken with
+    // checked arithmetic, and a corner out of reach is refused as a raw
+    // brick file's is: later sums of corners and sizes would wrap.
+    let (min, ext) = super::from_centre(middle, half).filter(|(min, _)| within_reach(*min))?;
     let material = MATERIALS.iter().position(|material| **material == brick.material)? as u8;
     let clear = slider(material).map_or(255, |_| alpha(brick.material_intensity));
     Some(Brick {
@@ -281,11 +276,18 @@ mod tests {
     }
 
     /// A prefab with no record is read brick by brick: every shape the
-    /// editor has comes back as it was, and a brick it has no shape for
-    /// is left out and named.
+    /// editor has, on whole microbricks and half a microbrick over along
+    /// each axis, comes back as it was, and a brick it has no shape for is
+    /// left out and named.
     #[test]
     fn a_prefab_made_elsewhere_opens_as_its_bricks_and_names_the_rest() {
-        let ours = crate::editor::scene::shapes();
+        let shapes = crate::editor::scene::shapes().into_iter().map(brickwright_core::document::in_cells);
+        let over = |n: usize| [n & 1, n >> 1 & 1, n >> 2 & 1].map(|bit| bit as i32);
+        let ours: Vec<Brick> = shapes
+            .enumerate()
+            .map(|(n, b)| Brick { min: std::array::from_fn(|a| b.min[a] + over(n)[a]), ..b })
+            .collect();
+        assert!((0..8).all(|n| ours.iter().any(|b| b.min.map(|v| v.rem_euclid(2)) == over(n))), "every cell");
         let mut world = super::super::prefab(&Build::of(ours.clone())).unwrap();
         let other = brdb::Brick { asset: BrickType::str("PB_DefaultPole"), ..Default::default() };
         world.bricks.extend([other.clone(), other]);
@@ -330,17 +332,23 @@ mod tests {
         let brick = Brick { min: [0; 3], ext: [2; 3], shape: 0xff, material: 0, colour: [9, 8, 7, 255] };
         let game = super::super::game_brick(&brick, 0).unwrap();
         assert_eq!(ours(&game), Some(brick));
-        // The game places a brick by twice its middle: twice the corner
-        // plus the size.
+        // The game places a brick by its middle: here a cell past its
+        // corner.
         let at = |x: i32| {
             let mut far = game.clone();
             far.position.x = x;
             ours(&far).map(|brick| brick.min[0])
         };
-        assert_eq!(at(2 * FARTHEST), Some(FARTHEST - 1));
-        assert_eq!(at(-2 * FARTHEST + 4), Some(-FARTHEST + 1));
-        for x in [2 * FARTHEST + 2, -2 * FARTHEST + 2, i32::MAX - 1, i32::MIN, i32::MIN + 1] {
+        assert_eq!(at(FARTHEST), Some(FARTHEST - 1));
+        assert_eq!(at(-FARTHEST + 2), Some(-FARTHEST + 1));
+        assert_eq!(at(-6), Some(-7), "on any cell");
+        for x in [FARTHEST + 1, -FARTHEST + 1, i32::MAX - 1, i32::MIN, i32::MIN + 1] {
             assert_eq!(at(x), None, "{x}");
         }
+        // A half size whose whole does not fit a size is left out too.
+        let mut huge = game.clone();
+        let BrickType::Procedural { asset, .. } = game.asset.clone() else { panic!("sized") };
+        huge.asset = BrickType::Procedural { asset, size: (40_000, 1, 1).into() };
+        assert_eq!(ours(&huge), None);
     }
 }

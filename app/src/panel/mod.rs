@@ -14,7 +14,7 @@ use crate::editor::{Command, Editor};
 use crate::menus::console::{Console, Done};
 use crate::menus::controls::Controls;
 use crate::{text, ui};
-use brickwright_core::document::{Grid, Placed};
+use brickwright_core::document::{cells, microbricks, Grid, Placed};
 use brickwright_core::form::{Form, Kind, Revolve, BLOCKS};
 
 /// How high a grid's list of forms is before it scrolls, in points: about
@@ -519,7 +519,7 @@ impl Panel {
             ui.label(text::panel("place_name"));
             let turned = grid.turn != brickwright_core::document::UPRIGHT;
             let rests = editor.document.grid_bounds(grid.id).filter(|_| turned).map(|(low, high)| {
-                let middle: [f32; 3] = std::array::from_fn(|a| (low[a] + high[a]) as f32 / 2.0);
+                let middle: [f32; 3] = std::array::from_fn(|a| (microbricks(low[a]) + microbricks(high[a])) / 2.0);
                 let [x, y, _] = grid.in_world(middle);
                 [x, y, editor.document.grid_foot(grid).unwrap_or(grid.at[2])]
             });
@@ -565,7 +565,7 @@ impl Panel {
             let [x, y, z] = turned.map(f32::to_radians);
             let now = Quat::from_euler(EulerRot::ZYX, z, y, x).normalize();
             let middle = editor.document.grid_bounds(grid.id).map_or(Vec3::ZERO, |(low, high)| {
-                (Vec3::from(low.map(|v| v as f32)) + Vec3::from(high.map(|v| v as f32))) / 2.0
+                (Vec3::from(low.map(microbricks)) + Vec3::from(high.map(microbricks))) / 2.0
             });
             let centre = Vec3::from(grid.in_world(middle.to_array()));
             let at = (centre - now * middle).to_array();
@@ -746,16 +746,18 @@ impl Panel {
     fn place_and_colour(&mut self, ui: &mut egui::Ui, editor: &mut Editor, id: u32, at: [i32; 3], colour: [u8; 4]) {
         ui.horizontal(|ui| {
             ui.label(text::panel("place_name"));
-            let mut moved = at;
+            // In microbricks, by halves: a place is in cells, and a
+            // number typed is put on the nearest.
+            let mut moved = at.map(|v| f64::from(microbricks(v)));
             let (mut changed, mut dragging) = (false, false);
             for (axis, value) in ["x ", "y ", "z "].into_iter().zip(&mut moved) {
-                let drag = ui::number(value).prefix(axis);
+                let drag = ui::number(value).prefix(axis).speed(microbricks(1)).max_decimals(1);
                 let response = ui.add(drag);
                 changed |= response.changed();
                 dragging |= response.dragged() && !response.drag_started();
             }
             if changed {
-                self.apply(editor, Command::Move { id, at: moved }, !dragging);
+                self.apply(editor, Command::Move { id, at: moved.map(cells) }, !dragging);
             }
         });
         ui.horizontal(|ui| {

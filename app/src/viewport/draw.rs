@@ -8,7 +8,7 @@ use super::*;
 pub(super) fn frame(grid: Grid, low: [i32; 3], high: [i32; 3]) -> impl Iterator<Item = Mark> {
     // Corner `c` is at the high side along each axis whose bit of `c` is set.
     let corner = move |c: usize| {
-        let on_grid = [0, 1, 2].map(|a| if c >> a & 1 == 1 { high[a] } else { low[a] } as f32);
+        let on_grid = [0, 1, 2].map(|a| microbricks(if c >> a & 1 == 1 { high[a] } else { low[a] }));
         Vec3::from(grid.in_world(on_grid))
     };
     // An edge joins two corners that differ along one axis.
@@ -175,9 +175,11 @@ pub(super) fn draw(
     let point = |world: Vec3| view.on_screen(world).map(|p| egui::pos2(p.x, p.y));
     if rulers {
         // Along the whole form, or along the one brick being measured.
+        // The ruler reads in microbricks, from points of the view; a
+        // brick's own frame is in cells.
         let (low, high) = brick.map_or(placed.bounds(), |hit| (hit.brick.min, hit.brick.max()));
         let world = |local: Vec3| match brick {
-            Some(hit) => hit.model.transform_point3(local),
+            Some(hit) => hit.model.transform_point3(local * CELLS as f32),
             None => stand.point(local),
         };
         let place = |local: Vec3| point(world(local));
@@ -186,7 +188,7 @@ pub(super) fn draw(
             let at = world(local);
             point(at).filter(|_| !Stand::hidden(view, stage, at))
         };
-        crate::tools::ruler::draw(painter, marks, scale, world, place, seen, view.eye, low, high);
+        crate::tools::ruler::draw(painter, marks, scale, world, place, seen, view.eye, vec3(low), vec3(high));
     }
     // The dots of every form selected: balls the card draws, and hides
     // where a form is in front. The one under the pointer is lit.

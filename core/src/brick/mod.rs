@@ -7,7 +7,13 @@ pub mod hull;
 pub mod raw;
 pub mod shape;
 
-/// A brick: a box of microbricks and the shape cut from it.
+/// A brick: a box on a lattice and the shape cut from it.
+///
+/// A form builds its bricks in whole microbricks about its own origin, and
+/// the document gives them in cells, the game's unit of place: half a
+/// microbrick, so that a brick's sides are even (see
+/// [`crate::document`]). Every pass over bricks, such as merging, faces
+/// and overlap, works the same in either.
 ///
 /// Bricks are kept as a plain `Vec<Brick>` per grid. At 24 bytes with no
 /// pointers, a pass over a million of them reads 24 MB in order; every pass
@@ -16,9 +22,9 @@ pub mod shape;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Brick {
-    /// The low corner of the box, in microbricks.
+    /// The low corner of the box.
     pub min: [i32; 3],
-    /// The size of the box, in microbricks. Never zero.
+    /// The size of the box. Never zero.
     pub ext: [u16; 3],
     /// Which corners of the box the shape keeps (see [`crate::brick::shape`]).
     pub shape: Mask,
@@ -116,7 +122,8 @@ impl Brick {
     }
 
     /// Reads a brick written by [`Brick::to_bytes`]. `None` if the bytes are
-    /// not a brick this program can draw: an unknown shape or an empty box.
+    /// not a brick this program can draw: an unknown shape, an empty box, a
+    /// side longer than [`LONGEST_READ`] or a corner out of reach.
     pub fn from_bytes(b: &[u8; Self::BYTES]) -> Option<Brick> {
         let brick = Brick {
             min: std::array::from_fn(|a| i32::from_le_bytes([0, 1, 2, 3].map(|i| b[4 * a + i]))),
@@ -126,17 +133,25 @@ impl Brick {
             colour: [b[20], b[21], b[22], b[23]],
         };
         let sound = crate::brick::shape::shape(brick.shape).is_some()
-            && brick.ext.iter().all(|&e| e > 0)
+            && brick.ext.iter().all(|&e| e > 0 && e <= LONGEST_READ)
             && within_reach(brick.min);
         sound.then_some(brick)
     }
 }
 
 /// How far from the origin the low corner of a brick read from outside
-/// the program may lie, along each axis, in microbricks. It is far inside
-/// `i32`, so that no later sum of a corner and sizes overflows: a brick's
-/// size is at most `u16::MAX`, and export doubles a corner and adds a size.
+/// the program may lie, along each axis: in microbricks in a raw brick
+/// file, and in cells in the game's files. It is far inside `i32`, so that
+/// no later sum of a corner and sizes overflows, even once a raw file's
+/// corner is doubled to cells: a brick's size is at most `u16::MAX`.
 pub const FARTHEST: i32 = 1 << 28;
+
+/// The longest side a brick read from a raw brick file may have, in
+/// microbricks. The file's bricks are in whole microbricks, and the editor
+/// doubles them to cells (see [`crate::document::in_cells`]), where a side
+/// is at most `u16::MAX`. The game's own longest brick, 4,000 microbricks,
+/// is far shorter.
+pub const LONGEST_READ: u16 = u16::MAX / 2;
 
 /// Whether a corner lies within [`FARTHEST`] of the origin along every
 /// axis. `unsigned_abs` because `i32::MIN.abs()` overflows.
@@ -269,8 +284,13 @@ mod tests {
 
     #[test]
     fn a_brick_survives_its_bytes() {
-        let brick =
-            Brick { min: [-5, 70_000, 3], ext: [1, 300, 65_535], shape: 0x77, material: 2, colour: [1, 2, 3, 128] };
+        let brick = Brick {
+            min: [-5, 70_000, 3],
+            ext: [1, 300, LONGEST_READ],
+            shape: 0x77,
+            material: 2,
+            colour: [1, 2, 3, 128],
+        };
         assert_eq!(Brick::from_bytes(&brick.to_bytes()), Some(brick));
         assert_eq!(std::mem::size_of::<Brick>(), Brick::BYTES);
     }
@@ -315,14 +335,19 @@ mod tests {
     fn hostile_bytes_are_refused() {
         let good = Brick { min: [0; 3], ext: [1; 3], shape: 0xff, material: 0, colour: [0; 4] };
         let bad = [
-            Brick { shape: 0x03, ..good },           // a flat mask is no shape
-            Brick { ext: [1, 0, 1], ..good },        // an empty box
-            Brick { min: [i32::MAX, 0, 0], ..good }, // would overflow min + ext
-            Brick { min: [0, i32::MIN, 0], ..good }, // whose abs() overflows
-            Brick { min: [0, 0, FARTHEST], ..good }, // just out of reach
+            Brick { shape: 0x03, ..good },                   // a flat mask is no shape
+            Brick { ext: [1, 0, 1], ..good },                // an empty box
+            Brick { min: [i32::MAX, 0, 0], ..good },         // would overflow min + ext
+            Brick { min: [0, i32::MIN, 0], ..good },         // whose abs() overflows
+            Brick { min: [0, 0, FARTHEST], ..good },         // just out of reach
+            Brick { ext: [1, LONGEST_READ + 1, 1], ..good }, // too long in cells
         ];
         for brick in bad {
             assert_eq!(Brick::from_bytes(&brick.to_bytes()), None, "{brick:?}");
         }
+        // The longest side that is read fits in cells, doubled.
+        let long = Brick { ext: [LONGEST_READ; 3], min: [FARTHEST - 1; 3], ..good };
+        let read = Brick::from_bytes(&long.to_bytes()).expect("as long as is read");
+        assert_eq!(crate::document::in_cells(read).ext, [u16::MAX - 1; 3]);
     }
 }

@@ -75,6 +75,8 @@ fn run() -> Result<(), String> {
         Scene::File(path) => scene::load(path)?,
         Scene::Form(_) => Vec::new(),
     };
+    // A scene's bricks are in whole microbricks, as a form's are built.
+    let backdrop = backdrop.into_iter().map(brickwright_core::document::in_cells).collect();
     #[cfg(feature = "dev")]
     let backdrop = scene::painted(backdrop, options.dev.material);
     let editor = options.editor(backdrop);

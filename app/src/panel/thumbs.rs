@@ -8,13 +8,14 @@
 //! holds the scene, and is made for the window's format, which need not be
 //! the one egui takes pictures in.
 
-use crate::editor::stage::Stage;
+use crate::editor::stage::{stands, Stage};
 use crate::editor::Editor;
 use crate::panel::previews::Previews;
 use crate::panel::Panel;
 use crate::viewport::fly::Fly;
 use brickwright_core::document::Document;
 use brickwright_core::form::Form;
+use brickwright_render::glam::Vec3;
 use brickwright_render::{wgpu, Gpu, Renderer};
 
 /// How many pixels a picture is along each side: twice the points it is
@@ -24,6 +25,32 @@ const SIDE: u32 = 2 * crate::ui::THUMB as u32;
 /// The format a picture is drawn in: sRGB bytes, which egui shows as they
 /// are.
 const DRAWN: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
+
+/// Where the one form of `document` stands in the world, as its picture
+/// frames it: the corners of its bricks, and its box's low and high
+/// corners. Framed on the corners of its bricks: on its box, a round form
+/// such as a vase would leave the box's empty corners round it. The way it
+/// is seen is from its box, which the renderer's bounds are not: they are
+/// its tiles', on a lattice of their own. Its bricks and box are in cells,
+/// and go to the world, which is in microbricks, as the stage draws them
+/// ([`stands`]).
+fn framed(document: &Document) -> (Vec<Vec3>, Vec3, Vec3) {
+    let placed = document.forms()[0];
+    let grid = document.grid(placed.grid).expect("a form is on a grid");
+    let world = stands(grid, placed.at, None);
+    let corner = |v: [i32; 3]| world.transform_point3(Vec3::from(v.map(|c| c as f32)));
+    let corners = |low: [i32; 3], high: [i32; 3]| {
+        (0..8).map(move |c| corner(std::array::from_fn(|a| if c >> a & 1 == 1 { high[a] } else { low[a] })))
+    };
+    let (low, high) = placed.bounds();
+    let mut points: Vec<_> = placed.bricks().iter().flat_map(|b| corners(b.min, b.max())).collect();
+    // A form whose bricks are all on grids of their own, as a pyramid on
+    // a triangle, is framed on its box.
+    if points.is_empty() {
+        points.extend(corners(low, high));
+    }
+    (points, corner(low), corner(high))
+}
 
 /// What is behind the form in its picture: the dark grey of the panel, as
 /// the amounts of light that the card clears to.
@@ -106,24 +133,9 @@ impl Thumbs {
             Some(apart) => apart.create_view(&Default::default()),
             None => texture.create_view(&wgpu::TextureViewDescriptor { format: Some(DRAWN), ..Default::default() }),
         };
-        // Framed on the corners of its bricks: on its box, a round form
-        // such as a vase would leave the box's empty corners round it. The
-        // way it is seen is from its box, which the renderer's bounds are
-        // not: they are its tiles', on a lattice of their own.
         let placed = Document::of(form);
-        let stands = placed.forms()[0];
-        let (low, high) = stands.bounds();
-        let corner = |v: [i32; 3]| brickwright_render::glam::Vec3::from(v.map(|c| c as f32));
-        let corners = |low: [i32; 3], high: [i32; 3]| {
-            (0..8).map(move |c| corner(std::array::from_fn(|a| if c >> a & 1 == 1 { high[a] } else { low[a] })))
-        };
-        let mut points: Vec<_> = stands.bricks().iter().flat_map(|b| corners(b.min, b.max())).collect();
-        // A form whose bricks are all on grids of their own, as a pyramid
-        // on a triangle, is framed on its box.
-        if points.is_empty() {
-            points.extend(corners(low, high));
-        }
-        let angles = view(corner(low).to_array(), corner(high).to_array());
+        let (points, low, high) = framed(&placed);
+        let angles = view(low.to_array(), high.to_array());
         let camera = Fly::fitting(&points, angles).camera();
         self.editor.document = placed;
         self.stage.sync(&self.editor, gpu, &mut self.renderer);
@@ -137,5 +149,22 @@ impl Thumbs {
         gpu.queue.submit([encoder.finish()]);
         let shown = texture.create_view(&Default::default());
         painter.register_native_texture(&gpu.device, &shown, wgpu::FilterMode::Linear)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A form's picture frames it where it stands in the world, in
+    /// microbricks: a cube 10 wide spans 10 along x, and every corner
+    /// framed lies on or in its box.
+    #[test]
+    fn a_picture_frames_the_form_where_it_stands() {
+        let mut cube = Form::new("cube").unwrap();
+        (0..3).for_each(|k| cube.set(k, 10));
+        let (points, low, high) = framed(&Document::of(cube));
+        assert_eq!(high - low, Vec3::splat(10.0), "{low} to {high}");
+        assert!(points.iter().all(|p| p.cmpge(low).all() && p.cmple(high).all()));
     }
 }

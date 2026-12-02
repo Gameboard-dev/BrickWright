@@ -247,6 +247,8 @@ These are the tools Brickwright gives Claude. They are declared in [app/mcp/tool
 | `screenshot` | Gives a picture of the editor, with the panel or without it. |
 | `quit` | Closes the editor. |
 
+Places are in microbricks, as the panel shows them. A form's `at` takes whole and half microbricks, such as 3 or 3.5, since the game places a brick at any half microbrick; any other number, such as 3.25, is refused, and the form stays where it was. `get_workspace` gives a form's place the same way. A grid's `at` takes any number, and a level grid put between half microbricks becomes a turned grid, as it does in the panel.
+
 The tools can't save a world, open or write files, or run commands. Every argument is checked against a list of allowed keys before anything changes.
 
 A material is given by its place in the panel's Material list, where 0 is plastic, the usual one. A number past the end of the list is answered with the list. The colour's last two hex digits hold the material's intensity, from `ff` for 0 to `00` for 10.

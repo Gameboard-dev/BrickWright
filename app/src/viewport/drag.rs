@@ -36,8 +36,8 @@ impl Others {
         Others { forms: forms.filter_map(|id| back(editor.document.get(*id)?)).collect(), grids: Vec::new() }
     }
 
-    /// Each moved by `by` in the world from where it was: a form by whole
-    /// microbricks along its grid, a grid anywhere. The forms go in one
+    /// Each moved by `by` in the world from where it was: a form to the
+    /// nearest cell of its grid, a grid anywhere. The forms go in one
     /// command with `main`, the form the drag has hold of, so that none is
     /// stopped by another moving with it. With `climb`, as along the
     /// ground, they are raised together onto whatever they would meet
@@ -52,8 +52,8 @@ impl Others {
         climb: bool,
     ) {
         let others = self.forms.iter().map(|(placed, back)| {
-            let to = (vec3(placed.at) + *back * by).round();
-            (placed.id, [0, 1, 2].map(|a| to[a] as i32))
+            let to = vec3(placed.at) + *back * by;
+            (placed.id, to.to_array().map(|v| cells(f64::from(v))))
         });
         let mut moves: Vec<(u32, [i32; 3])> = main.into_iter().chain(others).collect();
         if climb {
@@ -110,12 +110,12 @@ type Box3 = ([i32; 3], [i32; 3]);
 /// takes it in.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Pull {
-    /// The dot's own setting by its gain for each of `cells`, and its
-    /// second setting, if it has one, by `second`.
-    By { cells: i64, second: i64 },
+    /// The dot's own setting by its gain for each of `steps`, whole
+    /// microbricks, and its second setting, if it has one, by `second`.
+    By { steps: i64, second: i64 },
     /// With Shift: the settings that resize the form evenly, each by its
-    /// own gain for each of `cells`.
-    Even { cells: i64 },
+    /// own gain for each of `steps`.
+    Even { steps: i64 },
     /// With Shift: the settings that resize the form evenly, each `times`
     /// what it was.
     Times(f64),
@@ -160,9 +160,9 @@ pub(super) fn resize(
                 form.set(setting, (from.get(setting) as f64 * times).round() as i64);
             }
         },
-        Pull::By { cells, .. } | Pull::Even { cells } => {
+        Pull::By { steps, .. } | Pull::Even { steps } => {
             for &(setting, gain) in changed {
-                form.set(setting, from.get(setting) + gain * cells);
+                form.set(setting, from.get(setting) + gain * steps);
             }
         },
     }
@@ -255,8 +255,9 @@ impl Viewport {
     /// it is read every frame, so pressing it or letting it go part-way
     /// through a drag takes effect from there.
     pub(super) fn dragged(&mut self, editor: &mut Editor, view: &View, at: Vec2, delta: Vec2, shift: bool) {
-        // A form's place on its grid is in whole microbricks.
-        let whole = |v: Vec3| -> [i32; 3] { std::array::from_fn(|a| v[a].round() as i32) };
+        // A form's place on its grid is in cells: a point of the view, in
+        // microbricks, goes to the nearest.
+        let nearest = |v: Vec3| -> [i32; 3] { v.to_array().map(|v| cells(f64::from(v))) };
         match &mut self.drag {
             Drag::Nothing => {},
             Drag::Empty { moved } | Drag::Box { moved, .. } => *moved += delta.length(),
@@ -312,20 +313,20 @@ impl Viewport {
                         None
                     },
                     // The pointer's move in the world, as a move on the grid.
-                    None => Some((*id, whole(vec3(*was) + *back * by))),
+                    None => Some((*id, nearest(vec3(*was) + *back * by))),
                 };
                 // Along the ground, a form climbs onto what it meets.
                 others.moved(editor, begun, by, main, !*upright);
             },
             Drag::Arrow { was, form, centre, axis, along, from, begun } => {
                 let far = view.along(at, *centre, *along) - *from;
-                // Within its grid by whole microbricks; a grid to any
-                // place at all, where a level grid then keeps to whole
-                // microbricks. Those selected with it go as far.
-                let far = if form.is_some() { far.round() } else { far };
+                // Within its grid by cells; a grid to any place at all,
+                // where a level grid then keeps to cells. Those selected
+                // with it go as far.
+                let far = if form.is_some() { microbricks(cells(f64::from(far))) } else { far };
                 let main = form.map(|placed| {
                     let mut to = placed.at;
-                    to[*axis] += far as i32;
+                    to[*axis] += cells(f64::from(far));
                     (placed.id, to)
                 });
                 if main.is_none() {
@@ -349,10 +350,10 @@ impl Viewport {
             },
             Drag::Side { handle, from, was, stand, begun } => {
                 let now = stand.pulled(view, was, *handle, at);
-                let [cells, second] = [0, 1].map(|way| (now[way] - from[way]).round() as i64);
+                let [steps, second] = [0, 1].map(|way| (now[way] - from[way]).round() as i64);
                 let pull = match (shift, handle.scaled) {
-                    (false, _) => Pull::By { cells, second },
-                    (true, false) => Pull::Even { cells },
+                    (false, _) => Pull::By { steps, second },
+                    (true, false) => Pull::Even { steps },
                     // In proportion, about the point the form grows from:
                     // as many times what it was as the dot is now further
                     // from that point. A drag away from it is larger and

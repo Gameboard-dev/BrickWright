@@ -7,6 +7,7 @@ use super::{Answer, Outcome};
 use crate::editor::saves;
 use crate::editor::{Command, Editor};
 use crate::text;
+use brickwright_core::document::{cells, microbricks, REACH};
 use brickwright_core::form::{Form, Setting};
 use serde_json::{json, Value};
 
@@ -81,9 +82,15 @@ fn id(arguments: &Value) -> Result<u32, String> {
 }
 
 /// The workspace as JSON: the document as a save holds it, and what a save
-/// does not hold.
+/// does not hold. Each form's place is in microbricks, as the tools take
+/// it, where a save has it in cells.
 fn workspace(editor: &Editor) -> Value {
     let mut workspace = saves::to_json(&editor.document);
+    for form in workspace["forms"].as_array_mut().into_iter().flatten() {
+        if let Some(at) = saves::place(&form["at"]) {
+            form["at"] = json!(at.map(|v| saves::short(microbricks(v))));
+        }
+    }
     workspace["selected"] = json!(editor.selected);
     workspace["bricks"] = json!(editor.build().len() - editor.backdrop.len());
     workspace
@@ -94,7 +101,7 @@ fn add(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
     let form = arguments["form"].as_str().ok_or_else(|| text::words!("mcp", "form"))?;
     let at = match arguments.get("at") {
         None => None,
-        Some(at) => Some(saves::place(at).ok_or_else(|| text::words!("mcp", "at"))?),
+        Some(at) => Some(place(at).ok_or_else(|| text::words!("mcp", "at"))?),
     };
     let grid = match arguments.get("grid") {
         None => None,
@@ -119,7 +126,7 @@ fn update(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
     let mut commands = changes(editor, id, arguments)?;
     let before = editor.document.get(id).expect("found by changes").form;
     if let Some(at) = arguments.get("at") {
-        let at = saves::place(at).ok_or_else(|| text::words!("mcp", "at"))?;
+        let at = place(at).ok_or_else(|| text::words!("mcp", "at"))?;
         commands.push(Command::Move { id, at });
     }
     match arguments.get("own_grid").map(Value::as_bool) {
@@ -129,6 +136,19 @@ fn update(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
     }
     one_step(editor, commands)?;
     Ok(text::words!("mcp", "changed", id = id) + &settled(editor, id, before, arguments))
+}
+
+/// A form's place given in microbricks, as the panel takes it: in cells.
+/// Each number must be a whole or half microbrick within reach; any other
+/// refuses the call, so that nothing is moved somewhere it did not say.
+fn place(value: &Value) -> Option<[i32; 3]> {
+    let list = value.as_array().filter(|list| list.len() == 3)?;
+    let at = |i: usize| {
+        let given = list[i].as_f64()?;
+        let at = cells(given);
+        (at.abs() <= REACH && f64::from(microbricks(at)) == given).then_some(at)
+    };
+    Some([at(0)?, at(1)?, at(2)?])
 }
 
 fn update_grid(editor: &mut Editor, arguments: &Value) -> Result<String, String> {
@@ -273,7 +293,7 @@ mod tests {
         // With no grid named, the form has a level grid of its own at `at`.
         assert_eq!(
             (&form["form"], &form["at"], &form["colour"]),
-            (&json!("circle"), &json!([0, 0, 0]), &json!("#ff0000ff"))
+            (&json!("circle"), &json!([0.0, 0.0, 0.0]), &json!("#ff0000ff"))
         );
         assert_eq!(workspace["grids"][0]["at"], json!([5.0, 0.0, 0.0]));
         assert_eq!((&form["settings"]["radius"], &form["settings"]["depth"]), (&json!(40), &json!(4)));
@@ -281,7 +301,18 @@ mod tests {
 
         tool(&mut editor, "update_form", json!({"id": 0, "settings": {"depth": 9}, "at": [0, 0, 3]})).unwrap();
         let placed = editor.document.get(0).unwrap();
-        assert_eq!((placed.at, placed.form.get(2)), ([0, 0, 3], 9));
+        assert_eq!((placed.at, placed.form.get(2)), ([0, 0, 6], 9), "3 microbricks are 6 cells");
+        // Half a microbrick is a cell, and the workspace says it as it
+        // was given.
+        tool(&mut editor, "update_form", json!({"id": 0, "at": [-0.5, 1, 3.5]})).unwrap();
+        assert_eq!(editor.document.get(0).unwrap().at, [-1, 2, 7]);
+        assert_eq!(workspace_of(&mut editor)["forms"][0]["at"], json!([-0.5, 1.0, 3.5]));
+        for bad in [json!([1.25, 0, 0]), json!(["0.5", 0, 0]), json!([0, 1e300, 0]), json!([0, 0, 8388608.5])] {
+            let refused = tool(&mut editor, "update_form", json!({"id": 0, "at": bad}));
+            assert_eq!(refused, Err(text::words!("mcp", "at")), "{bad}");
+        }
+        assert_eq!(editor.document.get(0).unwrap().at, [-1, 2, 7], "and is not moved");
+        tool(&mut editor, "undo", json!({})).unwrap();
         // One call is one step of undo, and adding with settings is too.
         tool(&mut editor, "undo", json!({})).unwrap();
         let placed = editor.document.get(0).unwrap();

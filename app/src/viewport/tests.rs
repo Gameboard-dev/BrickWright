@@ -276,7 +276,7 @@ fn dragging_a_form_moves_it_along_the_ground_as_one_undo() {
     let grab = rig.top();
     let (from, to) = (rig.at(grab), rig.at(grab + Vec3::new(10.0, -6.0, 0.0)));
     rig.drag(from, to, false);
-    assert_eq!(rig.cube().at, [10, -6, 0]);
+    assert_eq!(rig.cube().at, [20, -12, 0], "10 and -6 microbricks, in cells");
     assert_eq!(rig.grid().at, [0.0; 3], "the form moved on its grid; the grid stood still");
     rig.editor.apply(Command::Undo).unwrap();
     assert_eq!(rig.cube().at, [0, 0, 0], "the whole drag is one step");
@@ -534,7 +534,7 @@ fn with_shift_a_form_is_dragged_up_and_down() {
     let grab = rig.top();
     let (from, to) = (rig.at(grab), rig.at(grab + Vec3::Z * 7.0));
     rig.drag(from, to, true);
-    assert_eq!(rig.cube().at, [0, 0, 7]);
+    assert_eq!(rig.cube().at, [0, 0, 14], "7 microbricks up, in cells");
 }
 
 #[test]
@@ -574,11 +574,11 @@ fn a_drag_moves_a_form_on_its_grids_lattice_or_the_whole_grid_anywhere() {
     // The grid turned 30 degrees about z: its x now points up and aside.
     let turn = Quat::from_rotation_z(30f32.to_radians());
     rig.editor.apply(Command::TurnGrid { grid: 0, turn: turn.to_array() }).unwrap();
-    // Within a grid, a form moves by whole microbricks along its axes.
+    // Within a grid, a form moves by cells along its axes.
     let grab = rig.top();
     let (from, to) = (rig.at(grab), rig.at(grab + turn * Vec3::new(10.0, 0.0, 0.0)));
     rig.drag(from, to, false);
-    assert_eq!(rig.cube().at, [10, 0, 0], "whole microbricks along the grid's own x");
+    assert_eq!(rig.cube().at, [20, 0, 0], "10 microbricks along the grid's own x");
     // So do the arrows, which point along the grid's axes.
     let (low, high) = rig.cube().bounds();
     let middle = rig.stand().point((vec3(low) + vec3(high)) / 2.0);
@@ -587,14 +587,14 @@ fn a_drag_moves_a_form_on_its_grids_lattice_or_the_whole_grid_anywhere() {
     rig.key(egui::Key::M, true);
     rig.drag(from, to, false);
     rig.key(egui::Key::M, false);
-    assert_eq!(rig.cube().at, [10, 4, 0], "the arrow along the grid's y");
+    assert_eq!(rig.cube().at, [20, 8, 0], "the arrow along the grid's y");
     // Whole grids: the grid goes where the pointer does, and the form
     // stays where it is on it.
     rig.panel.whole = true;
     let (grab, was) = (rig.top(), rig.grid().at);
     let (from, to) = (rig.at(grab), rig.at(grab + Vec3::new(10.0, 0.0, 0.0)));
     rig.drag(from, to, false);
-    assert_eq!(rig.cube().at, [10, 4, 0]);
+    assert_eq!(rig.cube().at, [20, 8, 0]);
     let moved = Vec3::from(rig.grid().at) - Vec3::from(was);
     assert!((moved - Vec3::new(10.0, 0.0, 0.0)).length() < 0.2, "{moved:?}");
 }
@@ -617,7 +617,24 @@ fn a_form_not_selected_is_selected_by_dragging_it() {
     let grab = rig.top();
     let (from, to) = (rig.at(grab), rig.at(grab + Vec3::new(4.0, 0.0, 0.0)));
     rig.drag(from, to, false);
-    assert_eq!((rig.editor.selected, rig.cube().at), (Some(0), [4, 0, 0]));
+    assert_eq!((rig.editor.selected, rig.cube().at), (Some(0), [8, 0, 0]));
+}
+
+/// A form moves by cells, half a microbrick: dragged half a microbrick
+/// along the ground, or along an arrow, it moves one cell.
+#[test]
+fn half_a_microbrick_dragged_is_one_cell() {
+    let mut rig = Rig::new();
+    let grab = rig.top();
+    rig.drag(rig.at(grab), rig.at(grab + Vec3::new(0.5, 0.0, 0.0)), false);
+    assert_eq!(rig.cube().at, [1, 0, 0], "along the ground");
+    let (low, high) = rig.cube().bounds();
+    let middle = rig.stand().point((vec3(low) + vec3(high)) / 2.0);
+    let tip = middle + Vec3::Y * ARROW * (middle - rig.view().eye).length() * 0.8;
+    rig.key(egui::Key::M, true);
+    rig.drag(rig.at(tip), rig.at(tip + Vec3::Y * 0.5), false);
+    rig.key(egui::Key::M, false);
+    assert_eq!(rig.cube().at, [1, 1, 0], "along an arrow");
 }
 
 #[test]
@@ -635,7 +652,7 @@ fn the_arrows_work_only_while_their_key_is_held_and_move_the_grid_along_one_axis
     let moved = rig.grid().at;
     assert!((7.0..=10.0).contains(&moved[1]), "moved along y: {moved:?}");
     assert_eq!((moved[0], moved[2]), (0.0, 0.0), "and along nothing else");
-    assert_eq!(moved[1], moved[1].round(), "a level grid keeps to whole microbricks");
+    assert_eq!(moved[1].fract() % 0.5, 0.0, "a level grid keeps to the world's cells: {moved:?}");
     assert_eq!(rig.cube().at, [0, 0, 0], "the grid moved, and the form with it");
 
     // Turned, the same grid stands anywhere: between microbricks too.
@@ -727,7 +744,7 @@ fn dragging_a_side_moves_that_side_and_leaves_the_opposite_one() {
         assert_eq!(after.form.get(grew), before.form.get(grew) + 5, "that size grew by 5");
         let others = (0..3).filter(|i| *i != grew);
         assert!(others.clone().all(|i| after.form.get(i) == before.form.get(i)), "and no other");
-        assert_eq!(ends(&after).1, ends(&before).1 + 5, "the side dragged moved");
+        assert_eq!(ends(&after).1, ends(&before).1 + 5 * CELLS, "the side dragged moved 5 microbricks");
         assert_eq!(ends(&after).0, ends(&before).0, "the opposite side stayed");
         rig.editor.apply(Command::Undo).unwrap();
         assert_eq!(rig.cube(), before, "the whole drag is one step");
@@ -749,7 +766,8 @@ fn with_shift_a_dot_resizes_the_form_evenly() {
         [0, 1, 2].map(|a| (low[a] + placed.at[a], high[a] + placed.at[a]))
     };
     let (was, now) = (ends(&before), ends(&after));
-    assert!((0..3).all(|a| now[a] == (was[a].0 - 4, was[a].1 + 4)), "{was:?} to {now:?}");
+    let out = 4 * CELLS;
+    assert!((0..3).all(|a| now[a] == (was[a].0 - out, was[a].1 + out)), "{was:?} to {now:?}");
     rig.editor.apply(Command::Undo).unwrap();
     assert_eq!(rig.cube(), before, "the whole drag is one step");
 }
@@ -782,13 +800,13 @@ fn shift_pressed_part_way_through_a_drag_takes_effect_from_there() {
     rig.frame(vec![egui::Event::PointerMoved(from)], false);
     rig.frame(vec![button(from, true)], false);
     rig.frame(vec![egui::Event::PointerMoved(along)], false);
-    assert_eq!(rig.cube().at, [8, 0, 0]);
+    assert_eq!(rig.cube().at, [16, 0, 0], "8 microbricks along");
     rig.frame(vec![egui::Event::PointerMoved(along + egui::vec2(0.0, -1.0))], true);
     let up = rig.at(grab + Vec3::new(8.0, 0.0, 6.0));
     rig.frame(vec![egui::Event::PointerMoved(up)], true);
     let at = rig.cube().at;
-    assert_eq!((at[0], at[1]), (8, 0), "it keeps the place it was dragged to");
-    assert!((5..=7).contains(&at[2]), "and rises from there: {at:?}");
+    assert_eq!((at[0], at[1]), (16, 0), "it keeps the place it was dragged to");
+    assert!((10..=14).contains(&at[2]), "and rises from there, 5 to 7 microbricks: {at:?}");
 }
 
 #[test]
@@ -802,7 +820,7 @@ fn a_circle_is_stretched_by_its_side_dots_and_grown_evenly_with_shift() {
     pull(&mut rig, 0, 6.0, false);
     assert_eq!(circle(&rig), [24, 4, 4, 6, 0], "stretched along x; thickness and depth as they were");
     let (low, high) = rig.cube().bounds();
-    assert_eq!((low[0], high[0], low[1], high[1]), (-32, 32, -26, 26));
+    assert_eq!((low[0], high[0], low[1], high[1]), (-64, 64, -52, 52), "in cells");
     // With Shift, the same dot makes it a circle again, of its longer
     // side, and grows that evenly: the radius, with no stretch left.
     pull(&mut rig, 0, 5.0, true);
@@ -813,7 +831,7 @@ fn a_circle_is_stretched_by_its_side_dots_and_grown_evenly_with_shift() {
     // With Shift, the foot goes down as far as the top goes up.
     pull(&mut rig, 2, 2.0, true);
     assert_eq!(circle(&rig), [35, 4, 11, 0, 0]);
-    assert_eq!(rig.cube().at[2], -2);
+    assert_eq!(rig.cube().at[2], -2 * CELLS, "2 microbricks down");
 }
 
 /// Choosing where a form's picture is taken from: the corner the
@@ -1032,7 +1050,7 @@ fn ctrl_a_selects_every_form() {
     let first = rig.cube().id;
     let second = rig
         .editor
-        .apply(Command::Add { form: "cube".into(), grid: Some(0), at: Some([20, 0, 0]) })
+        .apply(Command::Add { form: "cube".into(), grid: Some(0), at: Some([40, 0, 0]) })
         .unwrap()
         .unwrap();
     rig.editor.apply(Command::Select(None)).unwrap();
@@ -1055,7 +1073,7 @@ fn forms_selected_together_each_have_their_dots_and_turn_together() {
     rig.editor.apply(Command::Choose { ids: vec![first], toggle: false }).unwrap();
     let second = rig
         .editor
-        .apply(Command::Add { form: "cube".into(), grid: Some(0), at: Some([20, 0, 0]) })
+        .apply(Command::Add { form: "cube".into(), grid: Some(0), at: Some([40, 0, 0]) })
         .unwrap()
         .unwrap();
     rig.editor.apply(Command::Select(Some(first))).unwrap();
@@ -1091,7 +1109,8 @@ fn forms_selected_together_each_have_their_dots_and_turn_together() {
 fn forms_selected_together_move_and_resize_together() {
     let mut rig = Rig::new();
     let first = rig.cube().id;
-    let add = Command::Add { form: "cube".into(), grid: Some(0), at: Some([0, 30, 0]) };
+    // 30 microbricks along y: 60 cells.
+    let add = Command::Add { form: "cube".into(), grid: Some(0), at: Some([0, 60, 0]) };
     let second = rig.editor.apply(add).unwrap().unwrap();
     rig.editor.apply(Command::Set { id: second, key: "width".into(), value: 10 }).unwrap();
     rig.editor.apply(Command::Choose { ids: vec![first, second], toggle: false }).unwrap();
@@ -1105,11 +1124,11 @@ fn forms_selected_together_move_and_resize_together() {
     rig.frame(Vec::new(), false);
     assert_eq!(rig.icon, egui::CursorIcon::Move, "over a form");
     rig.drag(rig.at(grab), rig.at(grab + Vec3::new(10.0, -6.0, 0.0)), false);
-    assert_eq!((at(&rig, first), at(&rig, second)), ([10, -6, 0], [10, 24, 0]));
+    assert_eq!((at(&rig, first), at(&rig, second)), ([20, -12, 0], [20, 48, 0]), "10 and -6 microbricks");
     assert_eq!(rig.editor.chosen(), [first, second].into_iter().collect(), "both still");
     assert_eq!(rig.editor.selected, Some(first), "the one dragged is shown");
     rig.editor.apply(Command::Undo).unwrap();
-    assert_eq!((at(&rig, first), at(&rig, second)), ([0, 0, 0], [0, 30, 0]), "one step");
+    assert_eq!((at(&rig, first), at(&rig, second)), ([0, 0, 0], [0, 60, 0]), "one step");
     // With Shift the first cube's dot, 4 out, makes it 25 from 17 every
     // way, and the second as many times what it was, about its middle.
     let middle = |rig: &Rig, id| {
@@ -1135,7 +1154,8 @@ fn forms_selected_together_move_and_resize_together() {
 fn a_side_of_one_of_two_selected_cubes_resizes_both_by_as_much() {
     let mut rig = Rig::new();
     let first = rig.cube().id;
-    let add = Command::Add { form: "cube".into(), grid: Some(0), at: Some([0, 30, 0]) };
+    // 30 microbricks along y: 60 cells.
+    let add = Command::Add { form: "cube".into(), grid: Some(0), at: Some([0, 60, 0]) };
     let second = rig.editor.apply(add).unwrap().unwrap();
     rig.editor.apply(Command::Set { id: second, key: "width".into(), value: 10 }).unwrap();
     rig.editor.apply(Command::Choose { ids: vec![first, second], toggle: false }).unwrap();
@@ -1168,8 +1188,9 @@ fn a_selected_form_without_the_dots_setting_is_left_as_it_is() {
         let add = Command::Add { form: form.into(), grid: Some(0), at: Some(at) };
         rig.editor.apply(add).unwrap().unwrap()
     };
-    let sphere = add(&mut rig, "sphere", [0, 40, 0]);
-    let circle = add(&mut rig, "circle", [0, -60, 0]);
+    // 40 and 60 microbricks aside, in cells.
+    let sphere = add(&mut rig, "sphere", [0, 80, 0]);
+    let circle = add(&mut rig, "circle", [0, -120, 0]);
     let all = vec![first, sphere, circle];
     rig.editor.apply(Command::Choose { ids: all, toggle: false }).unwrap();
     let form = |rig: &Rig, id| rig.editor.document.get(id).unwrap().form;
@@ -1230,7 +1251,9 @@ fn the_slice_tool_puts_a_plane_and_cuts_the_side_chosen() {
     rig.frame(Vec::new(), false);
     assert!(!rig.picture, "and the usual pointer is back");
     let bricks = rig.cube().bricks();
-    assert!(bricks.iter().all(|b| b.max()[0] as f32 <= middle), "the high side is gone");
+    // The plane is in microbricks, as the form is cut; the bricks are in
+    // cells.
+    assert!(bricks.iter().all(|b| b.max()[0] as f32 <= middle * CELLS as f32), "the high side is gone");
     assert!(!bricks.is_empty() && bricks != whole);
     // A right click passes over the X plane: the Y plane is put next.
     // Escape leaves the tool.
@@ -1268,30 +1291,31 @@ fn the_slice_tool_puts_a_plane_and_cuts_the_side_chosen() {
 fn a_dragged_form_climbs_over_others_and_a_grown_one_pushes_them() {
     let mut rig = Rig::new();
     let first = rig.cube().id;
-    let add = Command::Add { form: "cube".into(), grid: Some(0), at: Some([20, 0, 0]) };
+    // 20 microbricks along x: 40 cells. Every place below is in cells.
+    let add = Command::Add { form: "cube".into(), grid: Some(0), at: Some([40, 0, 0]) };
     let second = rig.editor.apply(add).unwrap().unwrap();
     let at = |rig: &Rig, id| rig.editor.document.get(id).unwrap().at;
     let grab = rig.top();
     // Part way, over the second cube: the first is on top of it.
     let top = rig.editor.document.get(second).unwrap().bounds().1[2];
     rig.drag(rig.at(grab), rig.at(grab + Vec3::new(16.0, 0.0, 0.0)), false);
-    assert_eq!(at(&rig, first), [16, 0, top], "on top of it");
-    assert_eq!(at(&rig, second), [20, 0, 0], "the other stays");
+    assert_eq!(at(&rig, first), [32, 0, top], "on top of it");
+    assert_eq!(at(&rig, second), [40, 0, 0], "the other stays");
     // Past it, clear again: there.
     rig.editor.apply(Command::Move { id: first, at: [0, 0, 0] }).unwrap();
     rig.drag(rig.at(grab), rig.at(grab + Vec3::new(40.0, 0.0, 0.0)), false);
-    assert_eq!((at(&rig, first), at(&rig, second)), ([40, 0, 0], [20, 0, 0]));
+    assert_eq!((at(&rig, first), at(&rig, second)), ([80, 0, 0], [40, 0, 0]));
     // Resized into it, the first pushes the second clear.
     rig.editor.apply(Command::Move { id: first, at: [0, 0, 0] }).unwrap();
-    rig.editor.apply(Command::Move { id: second, at: [14, 0, 0] }).unwrap();
+    rig.editor.apply(Command::Move { id: second, at: [28, 0, 0] }).unwrap();
     let get = |rig: &Rig, id| *rig.editor.document.get(id).unwrap();
     assert!(!brickwright_core::document::overlap::overlap(&get(&rig, first), &get(&rig, second)));
     rig.pull(|h| h.axis == 0 && h.high, 4.0, true);
     let (a, b) = (get(&rig, first), get(&rig, second));
     assert!(!brickwright_core::document::overlap::overlap(&a, &b), "pushed clear");
-    assert!(b.at[0] > 14 && b.at[1] == 0 && b.at[2] == 0, "along x: {:?}", b.at);
+    assert!(b.at[0] > 28 && b.at[1] == 0 && b.at[2] == 0, "along x: {:?}", b.at);
     rig.editor.apply(Command::Undo).unwrap();
-    assert_eq!(at(&rig, second), [14, 0, 0], "one step takes back the push too");
+    assert_eq!(at(&rig, second), [28, 0, 0], "one step takes back the push too");
 }
 
 /// Where whole grids are worked on, the grids selected together are
@@ -1301,7 +1325,8 @@ fn grids_selected_together_move_together() {
     let mut rig = Rig::new();
     rig.panel.whole = true;
     let first = rig.cube().id;
-    let add = Command::Add { form: "cube".into(), grid: None, at: Some([0, 40, 0]) };
+    // A grid of its own 40 microbricks along y: 80 cells.
+    let add = Command::Add { form: "cube".into(), grid: None, at: Some([0, 80, 0]) };
     let second = rig.editor.apply(add).unwrap().unwrap();
     let grid_of = |rig: &Rig, id| *rig.editor.document.grid(rig.editor.document.get(id).unwrap().grid).unwrap();
     assert_ne!(grid_of(&rig, first).id, grid_of(&rig, second).id, "a grid each");
@@ -1330,7 +1355,7 @@ fn a_tap_of_the_turning_key_is_a_quarter_turn_about_the_upright() {
     rig.editor.apply(Command::Set { id: 0, key: "width".into(), value: 6 }).unwrap();
     let wide = |rig: &Rig| {
         let (low, high) = rig.cube().bounds();
-        [0, 1, 2].map(|a| high[a] - low[a])
+        [0, 1, 2].map(|a| (high[a] - low[a]) / CELLS)
     };
     assert_eq!(wide(&rig), [6, 17, 17]);
     rig.key(egui::Key::R, true);

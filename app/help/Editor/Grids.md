@@ -2,7 +2,7 @@
 
 Every form stands on a grid. A grid holds one form or several, and the panel lists every grid with the forms on it. Two rules, the game's own, decide everything else:
 
-- **A form keeps to its grid.** On its grid a form stands on whole microbricks and turns only by quarter turns, so its bricks stay in line with every other brick of that grid.
+- **A form keeps to its grid.** On its grid a form stands on half microbricks, as the game places a brick, and turns only by quarter turns, so its bricks stay on the lattice of every other brick of that grid. Its sizes are whole microbricks, as the game sizes a brick, so a form can stand half a microbrick over from another.
 
 - **A grid is free.** It can stand anywhere, at any angle, and it carries its forms with it.
 
@@ -22,11 +22,11 @@ With Select set to Grids, a row stands for every form on its grid.
 
 ## Level and rotated grids
 
-- **Level,** listed as Grid 2: The grid is the world's own. It is not turned and stands on whole microbricks, and its bricks go to the game as ordinary bricks.
+- **Level,** listed as Grid 2: The grid is the world's own. It is not turned and stands on half microbricks, and its bricks go to the game as ordinary bricks.
 
-- **Rotated,** listed as Grid 2 (Rotated): The grid is turned, or stands off the world's whole microbricks. It goes to the game as a grid of its own, frozen at its place and angle.
+- **Rotated,** listed as Grid 2 (Rotated): The grid is turned, or stands between the world's half microbricks. It goes to the game as a grid of its own, frozen at its place and angle.
 
-**Reset Rotation** takes away a grid's turn, so that its forms lie along the world's grid again. The grid is levelled about the middle of what is on it, and then moves to the nearest whole microbrick.
+**Reset Rotation** takes away a grid's turn, so that its forms lie along the world's grid again. The grid is levelled about the middle of what is on it, and then moves to the nearest half microbrick.
 
 **Move to New Grid** moves the selected form onto a new grid of its own, exactly where it stands, so that it can be moved and turned apart from the forms it shared a grid with. It is shown while Select is set to Forms.
 
@@ -34,7 +34,7 @@ With Select set to Grids, a row stands for every form on its grid.
 
 With Select set to Grids, the panel shows the selected grid's Position and Rotation, which can be typed in.
 
-- **Position:** Where the grid stands in the world, in microbricks, to a hundredth of a microbrick. A level grid put between whole microbricks becomes a turned grid. A turned grid's x and y are the middle of what is on it, and its z is the height of its lowest point above the ground, so z 0 rests it on the ground.
+- **Position:** Where the grid stands in the world, in microbricks, to a hundredth of a microbrick. A level grid put between half microbricks becomes a turned grid. A turned grid's x and y are the middle of what is on it, and its z is the height of its lowest point above the ground, so z 0 rests it on the ground.
 
 - **Rotation:** Angles in degrees about x, y and z, each from -180 to 180, where 0, 0, 0 is level. The grid turns about the world's x first, then y, then z, and about the middle of what is on it, which stays where it is.
 
@@ -62,7 +62,7 @@ The keys and the mouse act on single forms.
 
 - **Click** a form to select it.
 
-- **Drag** it to move it on its grid by whole microbricks.
+- **Drag** it to move it on its grid by half microbricks.
 
 - **Hold {key:arrows}** to show arrows along the grid's axes that move it the same way.
 

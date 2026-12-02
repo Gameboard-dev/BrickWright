@@ -31,6 +31,7 @@
 use crate::editor::stage::{stands, Stage};
 use crate::editor::{Command, Editor};
 use crate::viewport::view::View;
+use brickwright_core::document::microbricks;
 use brickwright_render::glam::{Vec2, Vec3};
 use brickwright_render::{Rows, Slice};
 
@@ -179,12 +180,13 @@ impl Slicing {
         }
         let (low, high, _) = placed.cutting();
         // The point of the form under the pointer, in the frame of its
-        // bricks.
+        // bricks, in microbricks as the box it is cut in is: the bricks
+        // are in cells.
         let back = stands(&grid, placed.at, None).inverse();
         let point = at.and_then(|at| {
             let ray = view.ray(at);
             let hit = stage.pick(view.eye, ray).filter(|hit| hit.id == self.id)?;
-            Some(back.transform_point3(view.eye + ray * hit.far))
+            Some(back.transform_point3(view.eye + ray * hit.far) * microbricks(1))
         });
         if pressed && point.is_none() {
             return Step::Left;

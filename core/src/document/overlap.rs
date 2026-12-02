@@ -142,7 +142,7 @@ pub fn overlap(a: &Placed, b: &Placed) -> bool {
 
 /// How far the forms `moving`, standing where they are to go, must be
 /// raised together to share no space with the other forms on their grids:
-/// the least whole microbricks, and nought where they are clear. Raised so
+/// the least whole cells, and nought where they are clear. Raised so
 /// far, they stand on what they met, its slopes included.
 ///
 /// Only bricks over or under one another can meet as a form is raised:
@@ -257,7 +257,7 @@ pub fn push_away(document: &mut Document, id: u32) {
 }
 
 /// Where `other` goes to be clear of `by`: of the ways it can be pushed,
-/// the one that moves it least. Along each way it is moved a microbrick
+/// the one that moves it least. Along each way it is moved a cell
 /// at a time until its bricks are clear, which is at the latest where its
 /// box is clear of `by`'s.
 fn clear_of(by: &Placed, other: &Placed) -> [i32; 3] {
@@ -299,7 +299,7 @@ mod tests {
     use crate::document::Document;
     use crate::form::Form;
 
-    /// A cube of `size` added to grid 0 at `at`.
+    /// A cube of `size` microbricks added to grid 0 at `at`, in cells.
     fn cube(document: &mut Document, size: i64, at: [i32; 3]) -> u32 {
         let mut form = Form::new("cube").unwrap();
         (0..3).for_each(|axis| form.set(axis, size));
@@ -311,14 +311,14 @@ mod tests {
     #[test]
     fn a_form_to_be_added_is_raised_onto_what_it_would_meet() {
         let mut document = Document::of(Form::new("cube").unwrap());
-        let below = cube(&mut document, 10, [40, 0, 0]);
+        let below = cube(&mut document, 10, [80, 0, 0]);
         let mut new = *document.get(below).unwrap();
         new.id = u32::MAX;
         let raised = raised(&document, new);
-        assert_eq!(raised.at, [40, 0, 10], "on top of the cube it met");
+        assert_eq!(raised.at, [80, 0, 20], "on top of the cube it met");
         assert!(document.on_grid(0).all(|other| !overlap(&raised, other)));
-        let clear = Placed { at: [80, 0, 0], ..new };
-        assert_eq!(super::raised(&document, clear).at, [80, 0, 0]);
+        let clear = Placed { at: [160, 0, 0], ..new };
+        assert_eq!(super::raised(&document, clear).at, [160, 0, 0]);
     }
 
     #[test]
@@ -326,10 +326,10 @@ mod tests {
         let mut document = Document::of(Form::new("cube").unwrap());
         let a = document.forms()[0].id;
         document.change(a, |placed| (0..3).for_each(|k| placed.form.set(k, 10)));
-        let b = cube(&mut document, 10, [10, 0, 0]);
+        let b = cube(&mut document, 10, [20, 0, 0]);
         let get = |document: &Document, id| *document.get(id).unwrap();
         assert!(!overlap(&get(&document, a), &get(&document, b)), "side by side, faces touching");
-        document.change(b, |placed| placed.at = [9, 0, 0]);
+        document.change(b, |placed| placed.at = [18, 0, 0]);
         assert!(overlap(&get(&document, a), &get(&document, b)), "one microbrick in");
         assert_eq!(clash(&document, a, &[]), Some(b));
         assert_eq!(clash(&document, a, &[b]), None, "unless it is set apart");
@@ -355,8 +355,8 @@ mod tests {
         let mut document = Document::of(Form::new("cube").unwrap());
         let a = document.forms()[0].id;
         document.change(a, |placed| (0..3).for_each(|k| placed.form.set(k, 10)));
-        let b = cube(&mut document, 4, [12, 0, 0]);
-        let c = cube(&mut document, 4, [16, 0, 0]);
+        let b = cube(&mut document, 4, [24, 0, 0]);
+        let c = cube(&mut document, 4, [32, 0, 0]);
         let was = *document.get(a).unwrap();
         // The first grows 6 along x each way: 16 wide, to x 8 from its middle.
         document.change(a, |placed| placed.form.set(0, 22));
@@ -366,7 +366,7 @@ mod tests {
         for (x, y) in [(a, b), (a, c), (b, c)] {
             assert!(!overlap(&get(x), &get(y)), "{x} and {y}");
         }
-        assert!(get(b).at[0] > 12 && get(c).at[0] > 16, "along x, the shortest way");
+        assert!(get(b).at[0] > 24 && get(c).at[0] > 32, "along x, the shortest way");
         assert_eq!((get(b).at[2], get(c).at[2]), (0, 0), "and not down or up");
     }
 
@@ -395,7 +395,7 @@ mod tests {
         let mut document = Document::of(Form::new("circle").unwrap());
         let a = document.forms()[0];
         let form = a.form;
-        let b = document.add(form, 0, [100, 100, 0], crate::form::UNPAINTED).unwrap();
+        let b = document.add(form, 0, [200, 200, 0], crate::form::UNPAINTED).unwrap();
         let b = *document.get(b).unwrap();
         let at = |d: i32| Placed { at: [d, d, 0], ..b };
         let nearest = (0..100).rev().take_while(|&d| !overlap(&a, &at(d))).last().unwrap();
@@ -410,18 +410,66 @@ mod tests {
         let mut document = Document::of(Form::new("cube").unwrap());
         let below = document.forms()[0].id;
         document.change(below, |placed| (0..3).for_each(|k| placed.form.set(k, 10)));
-        cube(&mut document, 6, [2, 2, 10]);
-        let carried = cube(&mut document, 4, [40, 0, 0]);
+        cube(&mut document, 6, [4, 4, 20]);
+        let carried = cube(&mut document, 4, [80, 0, 0]);
         let mut carried = *document.get(carried).unwrap();
         assert_eq!(lift(&document, &[carried]), 0, "clear where it is");
-        carried.at = [3, 3, 0];
-        assert_eq!(lift(&document, &[carried]), 16, "on the top one");
+        carried.at = [6, 6, 0];
+        assert_eq!(lift(&document, &[carried]), 32, "on the top one, 16 microbricks up");
         // A cube stands with its middle at its x and y: this one reaches
         // from -6 to -2, over the lower cube (-5 to 5) and not the top one
         // (-1 to 5).
-        carried.at = [-4, -4, 0];
-        assert_eq!(lift(&document, &[carried]), 10, "only over the lower one");
-        let lifted = Placed { at: [-4, -4, 10], ..carried };
+        carried.at = [-8, -8, 0];
+        assert_eq!(lift(&document, &[carried]), 20, "only over the lower one, 10 microbricks up");
+        let lifted = Placed { at: [-8, -8, 20], ..carried };
         assert!(document.on_grid(0).filter(|o| o.id != carried.id).all(|o| !overlap(&lifted, o)));
+    }
+
+    /// Over a form standing half a microbrick up or over, a carried form
+    /// is lifted by halves: just clear of it, and one half lower it would
+    /// overlap. Lifted by whole microbricks it would float half a
+    /// microbrick over it.
+    #[test]
+    fn a_form_is_lifted_flush_onto_one_half_a_microbrick_up() {
+        for below in [[1, 0, 1], [0, 1, 1], [1, 1, 0], [-3, 5, 3]] {
+            let mut document = Document::of(Form::new("cube").unwrap());
+            let first = document.forms()[0].id;
+            document.change(first, |placed| placed.at = [0, 0, 0]);
+            let lower = cube(&mut document, 10, [0; 3]);
+            document.change(lower, |placed| placed.at = below);
+            document.change(first, |placed| placed.at = [180, 0, 0]);
+            for over in [[0, 0, 0], [1, 0, 0], [0, -1, 1], [3, 3, 0]] {
+                let carried = cube(&mut document, 4, [0; 3]);
+                let carried = Placed { at: over, ..*document.get(carried).unwrap() };
+                document.remove(carried.id);
+                let up = lift(&document, &[carried]);
+                let at = |up: i32| Placed { at: [carried.at[0], carried.at[1], carried.at[2] + up], ..carried };
+                let others = || document.on_grid(0);
+                assert!(others().all(|o| !overlap(&at(up), o)), "clear at {up}, below {below:?}, over {over:?}");
+                assert!(others().any(|o| overlap(&at(up - 1), o)), "flush at {up}, below {below:?}, over {over:?}");
+                assert_eq!(standing(&at(up)).0[2], standing(document.get(lower).unwrap()).1[2]);
+            }
+        }
+    }
+
+    /// A form pushed clear by one that grew stops flush against it, to
+    /// the half microbrick, when the two stand an odd number of halves
+    /// apart: pushed a whole microbrick at a time it would stop half a
+    /// microbrick short or past.
+    #[test]
+    fn a_form_is_pushed_flush_to_the_half() {
+        for at in [[25, 0, 1], [21, 1, 0], [19, -1, 3]] {
+            let mut document = Document::of(Form::new("cube").unwrap());
+            let a = document.forms()[0].id;
+            document.change(a, |placed| (0..3).for_each(|k| placed.form.set(k, 10)));
+            let b = cube(&mut document, 4, [0; 3]);
+            document.change(b, |placed| placed.at = at);
+            document.change(a, |placed| placed.form.set(0, 22));
+            push_away(&mut document, a);
+            let get = |id| *document.get(id).unwrap();
+            assert!(!overlap(&get(a), &get(b)), "pushed from {at:?}");
+            assert_eq!(standing(&get(b)).0[0], standing(&get(a)).1[0], "flush along x, from {at:?}");
+            assert_eq!(&get(b).at[1..], &at[1..], "and not across or up, from {at:?}");
+        }
     }
 }

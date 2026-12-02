@@ -14,7 +14,7 @@ use crate::editor::stage::stands;
 use crate::text;
 use brickwright_core::brick::shape::compose;
 use brickwright_core::document::overlap;
-use brickwright_core::document::{Document, Grid, Placed, Turn, UPRIGHT};
+use brickwright_core::document::{kept, microbricks, Document, Grid, Placed, Turn, CELLS, UPRIGHT};
 use brickwright_core::form::{Form, UNPAINTED};
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat4, Quat, Vec3};
@@ -25,11 +25,12 @@ use std::collections::{BTreeSet, HashMap};
 const MOST_UNDO: usize = 200;
 
 /// The gap left between a new form and the forms already on its grid, in
-/// microbricks.
-const GAP: i32 = 4;
+/// cells: 4 microbricks.
+const GAP: i32 = 8;
 /// How far above the ground a new form with dots under its feet is set
-/// down, in microbricks: room for the dots to be seen and taken hold of.
-const LIFT: i32 = 8;
+/// down, in cells: 8 microbricks, room for the dots to be seen and taken
+/// hold of.
+const LIFT: i32 = 16;
 
 #[expect(
     clippy::large_enum_variant,
@@ -180,13 +181,13 @@ impl Turned {
 
     /// What grids that can be one grid have in common: the turn, and
     /// where the lattice lies, which is the origin's place in the grid's
-    /// own frame less its whole microbricks. Both are held to a
+    /// own frame, in cells, less its whole cells. Both are held to a
     /// thousandth, so that grids a hair apart are still alike.
     fn lattice(&self) -> ([i32; 4], [i32; 3]) {
         let turn = Quat::from_array(self.turn);
         // A turn and its negative are the one turn.
         let turn = if turn.w < 0.0 { -turn } else { turn };
-        let own = turn.inverse() * Vec3::from(self.at);
+        let own = turn.inverse() * Vec3::from(self.at) * CELLS as f32;
         let held = |v: f32| (v * 1000.0).round() as i32;
         (turn.to_array().map(held), (own - own.round()).to_array().map(|v| held(v).rem_euclid(1000)))
     }
@@ -210,7 +211,7 @@ impl Build {
     /// The build with its grids that are alike made one. Grids are alike
     /// if they are turned the same and their lattices lie on each other:
     /// a brick of one is then a brick of the other, some whole number of
-    /// microbricks along. The game is given fewer grids, each of more
+    /// cells along. The game is given fewer grids, each of more
     /// bricks. Each grid is looked up by what it has in common with its
     /// like, so the work grows with the number of grids and no faster.
     fn merged(mut self) -> Build {
@@ -223,9 +224,10 @@ impl Build {
                 continue;
             };
             let into = &mut kept[first];
-            // How far along the first grid's lattice this one's origin is.
+            // How far along the first grid's lattice this one's origin
+            // is, in cells.
             let back = Quat::from_array(into.turn).inverse();
-            let along = (back * (Vec3::from(turned.at) - Vec3::from(into.at))).round();
+            let along = (back * (Vec3::from(turned.at) - Vec3::from(into.at)) * CELLS as f32).round();
             let along = along.to_array().map(|v| v as i32);
             into.bricks.extend(
                 turned
@@ -433,7 +435,9 @@ impl Editor {
                     },
                     _ => (self.copied.0.clone(), self.copied.1, 1),
                 };
-                // Along x, with a gap.
+                // Along x, with a gap, by an even number of cells: whole
+                // microbricks, so that each copy stands on the lattice its
+                // form stood on, half a microbrick over if it was.
                 let ends = copied.iter().flat_map(|(_, forms)| forms).map(|placed| {
                     let (low, high) = placed.bounds();
                     (low[0] + placed.at[0], high[0] + placed.at[0])
@@ -441,7 +445,8 @@ impl Editor {
                 let Some((low, high)) = ends.reduce(|a, b| (a.0.min(b.0), a.1.max(b.1))) else {
                     return Ok(None);
                 };
-                let along = (high - low + GAP) * beside;
+                let span = high - low;
+                let along = (span + span.rem_euclid(CELLS) + GAP) * beside;
                 let mut pasted = BTreeSet::new();
                 for (grid, forms) in copied {
                     // Forms go on the grid they came from, if it is still
@@ -449,7 +454,7 @@ impl Editor {
                     let own = self.document.grid(grid.id).filter(|_| !whole).map(|grid| grid.id);
                     let (on, aside) = own.map_or_else(
                         || {
-                            let at = [grid.at[0] + along as f32, grid.at[1], grid.at[2]];
+                            let at = [grid.at[0] + microbricks(along), grid.at[1], grid.at[2]];
                             (self.document.add_grid(at, grid.turn), 0)
                         },
                         |on| (on, along),
@@ -499,12 +504,13 @@ impl Editor {
                 let (grid, at) = match grid {
                     Some(grid) => {
                         let bounds = self.document.grid_bounds(grid).ok_or_else(|| no_grid(grid))?;
-                        // Beside what is on the grid, along x, with a gap.
-                        let clear = [bounds.1[0] + GAP - made.bounds().0[0], 0, lift];
+                        // Beside what is on the grid, along x, with a gap:
+                        // the form's own box is in microbricks.
+                        let clear = [bounds.1[0] + GAP - made.bounds().0[0] * CELLS, 0, lift];
                         (grid, at.unwrap_or(clear))
                     },
                     None => {
-                        let at = at.unwrap_or([0; 3]).map(|v| v as f32);
+                        let at = at.unwrap_or([0; 3]).map(microbricks);
                         (self.document.add_grid(at, UPRIGHT), [0, 0, lift])
                     },
                 };
@@ -571,15 +577,15 @@ impl Editor {
             },
             Command::Turn { id, by } => {
                 // A form turns about the middle of its box, not about its
-                // origin, so it stays where it stands. The middle can fall
-                // on half a microbrick; the form is then set half a
-                // microbrick low, which keeps it on the grid's lattice.
+                // origin, so it stays where it stands. Its box is whole
+                // microbricks, an even number of cells, so its middle is
+                // on a cell and the form turns exactly about it.
                 let turn = |placed: &mut Placed| {
                     let (low, high) = placed.bounds();
                     placed.quarter = compose(placed.quarter, by);
                     let (new_low, new_high) = placed.bounds();
                     for a in 0..3 {
-                        placed.at[a] += (low[a] + high[a] - new_low[a] - new_high[a]).div_euclid(2);
+                        placed.at[a] += (low[a] + high[a] - new_low[a] - new_high[a]) / 2;
                     }
                 };
                 self.document.change(id, turn).ok_or_else(|| missing(id))?;
@@ -618,16 +624,16 @@ impl Editor {
                 // which is off the ground it stood on.
                 let was = *self.document.grid(grid).ok_or_else(|| no_grid(grid))?;
                 let middle = self.document.grid_bounds(grid).map(|(low, high)| {
-                    let local: [f32; 3] = std::array::from_fn(|a| (low[a] + high[a]) as f32 / 2.0);
+                    let local: [f32; 3] = std::array::from_fn(|a| (microbricks(low[a]) + microbricks(high[a])) / 2.0);
                     (local, was.in_world(local))
                 });
-                // On whole microbricks: the world's own grid again.
+                // On the world's cells: the world's own grid again.
                 self.document.change_grid(grid, |g| {
                     g.turn = UPRIGHT;
                     if let Some((local, world)) = middle {
                         g.at = std::array::from_fn(|a| world[a] - local[a]);
                     }
-                    g.at = g.at.map(f32::round);
+                    g.at = kept(UPRIGHT, g.at);
                 });
             },
             Command::OwnGrid { id } => {
@@ -800,6 +806,39 @@ mod tests {
         assert_eq!(editor.chosen().len(), 1);
     }
 
+    /// Copies pasted beside what was copied keep each form's place on its
+    /// lattice: moved along x by whole microbricks, an even number of
+    /// cells, so a form half a microbrick over stays half a microbrick
+    /// over, and the copies stand apart as the forms did. So do the forms
+    /// of a whole grid pasted as a new grid.
+    #[test]
+    fn copies_keep_their_forms_half_offsets() {
+        let mut editor = Editor::default();
+        let cube = add(&mut editor, "cube", None);
+        let arch = add(&mut editor, "arch", Some(0));
+        // Apart by an odd number of cells along each axis, and so is the
+        // span from the cube's low side to the arch's high one.
+        editor.apply(Command::Move { id: cube, at: [1, 0, 1] }).unwrap();
+        editor.apply(Command::Move { id: arch, at: [120, -3, 0] }).unwrap();
+        let (low, high) = (editor.document.get(cube).unwrap(), editor.document.get(arch).unwrap());
+        assert_eq!((high.bounds().1[0] + high.at[0] - low.bounds().0[0] - low.at[0]) % 2, 1, "an odd span");
+        for whole in [false, true] {
+            editor.apply(Command::Choose { ids: vec![cube, arch], toggle: false }).unwrap();
+            editor.apply(Command::Copy { whole }).unwrap();
+            editor.apply(Command::Paste).unwrap();
+            let copies: Vec<Placed> = editor.chosen().iter().map(|id| *editor.document.get(*id).unwrap()).collect();
+            let grid_x = |placed: &Placed| editor.document.grid(placed.grid).unwrap().at[0];
+            let was = [cube, arch].map(|id| *editor.document.get(id).unwrap());
+            for (copy, was) in copies.iter().zip(&was) {
+                // Where the copy stands in the world, in cells along x.
+                let along = copy.at[0] - was.at[0] + 2 * (grid_x(copy) - grid_x(was)) as i32;
+                assert!(along > 0 && along % CELLS == 0, "moved {along} cells, whole {whole}");
+                assert_eq!(&copy.at[1..], &was.at[1..], "and not across or up, whole {whole}");
+            }
+            editor.apply(Command::Undo).unwrap();
+        }
+    }
+
     #[test]
     fn undo_and_redo_walk_the_documents_history() {
         let mut editor = Editor::default();
@@ -903,7 +942,7 @@ mod tests {
         let home = stood.document.get(cube).unwrap().grid;
         let before = *stood.document.grid(home).unwrap();
         let (low, high) = stood.document.grid_bounds(home).unwrap();
-        let middle: [f32; 3] = std::array::from_fn(|a| (low[a] + high[a]) as f32 / 2.0);
+        let middle: [f32; 3] = std::array::from_fn(|a| (microbricks(low[a]) + microbricks(high[a])) / 2.0);
         let turn = [0.6, 0.0, 0.0, 0.8];
         stood.apply(Command::TurnGrid { grid: home, turn }).unwrap();
         let tilted = *stood.document.grid(home).unwrap();
@@ -914,10 +953,10 @@ mod tests {
         stood.apply(Command::LevelGrid { grid: home }).unwrap();
         assert_eq!(*stood.document.grid(home).unwrap(), before);
 
-        // Levelled, a grid is the world's again, on whole microbricks.
+        // Levelled, a grid is the world's again, on the world's cells.
         editor.apply(Command::LevelGrid { grid }).unwrap();
         let level = *editor.document.grid(grid).unwrap();
-        assert!(level.is_level() && level.at.iter().all(|v| v.fract() == 0.0), "{level:?}");
+        assert!(level.is_level() && level.at.iter().all(|v| (v * CELLS as f32).fract() == 0.0), "{level:?}");
         assert_eq!(editor.build().bricks.len(), 1);
     }
 
@@ -926,21 +965,30 @@ mod tests {
         let mut editor = Editor::default();
         let cube = add(&mut editor, "cube", None);
         editor.apply(set(cube, "width", 6)).unwrap();
+        let was = *editor.document.get(cube).unwrap();
         editor.apply(Command::Turn { id: cube, by: quarter(2) }).unwrap();
         let before = *editor.document.get(cube).unwrap();
         editor.apply(Command::Undo).unwrap();
         editor.apply(Command::Redo).unwrap();
         let placed = *editor.document.get(cube).unwrap();
         assert_eq!(placed, before);
-        assert_eq!(placed.bounds().1[1] - placed.bounds().0[1], 6, "its length now runs along y");
-        // It turned about the middle of its box, to within the half
-        // microbrick that keeps it on the lattice. Its middle was at 0, 0.
-        let middle = |a: usize| placed.bounds().0[a] + placed.bounds().1[a] + 2 * placed.at[a];
-        assert!((0..2).all(|a| middle(a).abs() <= 1), "{placed:?}");
-        for _ in 0..3 {
-            editor.apply(Command::Turn { id: cube, by: quarter(2) }).unwrap();
+        assert_eq!(placed.bounds().1[1] - placed.bounds().0[1], 6 * CELLS, "its length now runs along y");
+        // It turned about the middle of its box exactly: the box is whole
+        // microbricks, so its middle is on a cell. Its middle was at 0, 0.
+        let middle = |placed: Placed, a: usize| placed.bounds().0[a] + placed.bounds().1[a] + 2 * placed.at[a];
+        assert!((0..3).all(|a| middle(placed, a) == middle(was, a)), "{placed:?}");
+        // So four quarter turns bring it back to where it stood, about each
+        // axis, from a place on a cell half a microbrick over.
+        for by in [quarter(0), quarter(1), quarter(2)] {
+            editor.apply(Command::Move { id: cube, at: [3, -1, 5] }).unwrap();
+            let was = *editor.document.get(cube).unwrap();
+            for _ in 0..4 {
+                editor.apply(Command::Turn { id: cube, by }).unwrap();
+                let now = *editor.document.get(cube).unwrap();
+                assert!((0..3).all(|a| middle(now, a) == middle(was, a)), "{now:?}");
+            }
+            assert_eq!(*editor.document.get(cube).unwrap(), was, "four quarter turns about axis {by}");
         }
-        assert_eq!(editor.document.get(cube).unwrap().quarter, brickwright_core::brick::shape::UPRIGHT);
         editor.apply(Command::Orient { id: cube, quarter: 250 }).unwrap();
         assert!(editor.document.get(cube).unwrap().quarter < 24, "held to the 24 there are");
     }

@@ -12,6 +12,7 @@ use crate::panel::thumbs::Thumbs;
 use crate::panel::Panel;
 use crate::viewport::fly::Fly;
 use crate::viewport::Viewport;
+use brickwright_core::document::microbricks;
 use brickwright_render::glam::{Quat, Vec3};
 use brickwright_render::{wgpu, Drawn, Gpu, Renderer};
 use std::time::Duration;
@@ -167,7 +168,7 @@ impl Shell {
         };
         // The box round its corners as the grid stands.
         let corner = |c: usize| {
-            let on_grid = [0, 1, 2].map(|a| if c >> a & 1 == 1 { high[a] } else { low[a] } as f32);
+            let on_grid = [0, 1, 2].map(|a| microbricks(if c >> a & 1 == 1 { high[a] } else { low[a] }));
             Vec3::from(grid.in_world(on_grid))
         };
         let ends = (Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY));

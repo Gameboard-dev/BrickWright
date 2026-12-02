@@ -137,7 +137,7 @@ Each frame is waited for until the graphics card has finished it, so the time is
 
 ## Raw brick files
 
-A raw brick file (`.bwraw`) is a plain list of bricks, for carrying a scene from one program to another while measuring. It is not a save format. `--scene <file>` shows one beside the forms. [core/src/brick/raw.rs](../core/src/brick/raw.rs) describes its layout and reads it, and refuses a file whose length or any brick is wrong, saying why.
+A raw brick file (`.bwraw`) is a plain list of bricks, for carrying a scene from one program to another while measuring. It is not a save format. `--scene <file>` shows one beside the forms. Its bricks are in whole microbricks, as a form's are built, and the editor doubles them into cells as it reads them (see [editor.md](editor.md#places-in-half-microbricks)), so a side may be at most 32,767 microbricks. [core/src/brick/raw.rs](../core/src/brick/raw.rs) describes its layout and reads it, and refuses a file whose length or any brick is wrong, saying why.
 
 ## The web page
 

@@ -4,11 +4,12 @@
 // there is no vertex buffer and no mesh per shape.
 //
 // The instance is four u32 (see `tiles.rs`, which packs them):
-//   x: low corner of the box in its tile, 6 bits an axis; then the face's
-//      four corner numbers, 3 bits each, from bit 18
-//   y: size x in bits 0-15, size y in bits 16-31
-//   z: size z in bits 0-15; the brick's material in bits 16-23, by its
-//      place in the game's list (the MATERIAL_ constants below)
+//   x: low corner of the box in its tile, in cells, 7 bits an axis; then
+//      the brick's material in bits 21-28, by its place in the game's list
+//      (the MATERIAL_ constants below)
+//   y: size x in bits 0-15, size y in bits 16-31, in cells
+//   z: size z in bits 0-15; then the face's four corner numbers, 3 bits
+//      each, from bit 16
 //   w: colour, red in the low byte, sRGB; in the alpha byte, the
 //      material's intensity (see `intensity_of`)
 //
@@ -22,7 +23,7 @@ struct Tile {
     // x: how much the tile glows white, from 0 to 1
     // y: the tile's layer, which of two surfaces in one plane is in front
     glow: vec4<f32>,
-    // xyz: the tile's low corner in its set's frame, the frame a slice is in
+    // xyz: the tile's low corner in its set's frame, in cells
     origin: vec4<f32>,
     // The slice the set is shown with (see `scene/mod.rs`'s `Slice`): xyz,
     // where a plane across x, y and z stands, far off where there is none;
@@ -36,6 +37,10 @@ struct Tile {
 }
 
 @group(1) @binding(0) var<uniform> tile: Tile;
+
+// A cell's side in microbricks. Faces are placed in cells, the game's
+// unit, and a slice is in microbricks, as the form it cuts is built.
+const CELL = 0.5;
 
 // The game's materials, by their place in its list: the numbers of
 // `brickwright_core::brick`, which a test in `pipelines.rs` checks these
@@ -69,8 +74,8 @@ fn intensity_of(alpha: u32) -> f32 {
 }
 
 fn corner(face: vec4<u32>, vertex: u32) -> vec3<f32> {
-    let which = (face.x >> (18u + 3u * vertex)) & 7u;
-    let low = vec3<f32>((vec3<u32>(face.x) >> vec3<u32>(0u, 6u, 12u)) & vec3<u32>(63u));
+    let which = (face.z >> (16u + 3u * vertex)) & 7u;
+    let low = vec3<f32>((vec3<u32>(face.x) >> vec3<u32>(0u, 7u, 14u)) & vec3<u32>(127u));
     let size = vec3<f32>(vec3<u32>(face.y & 0xffffu, face.y >> 16u, face.z & 0xffffu));
     let unit = vec3<f32>((vec3<u32>(which) >> vec3<u32>(0u, 1u, 2u)) & vec3<u32>(1u));
     return low + size * unit;
@@ -114,7 +119,7 @@ fn lit_vertex(@builtin(vertex_index) vertex: u32, @location(0) face: vec4<u32>) 
 fn lit(vertex: u32, face: vec4<u32>) -> Lit {
     var out: Lit;
     out.glow = tile.glow.x;
-    out.local = corner(face, vertex) + tile.origin.xyz;
+    out.local = (corner(face, vertex) + tile.origin.xyz) * CELL;
     out.world = world(face, vertex);
     out.clip = globals.view_proj * vec4<f32>(out.world, 1.0);
     // Two surfaces in one plane come out at depths a last digit apart,
@@ -131,10 +136,10 @@ fn lit(vertex: u32, face: vec4<u32>) -> Lit {
     let bytes = (vec4<u32>(face.w) >> vec4<u32>(0u, 8u, 16u, 24u)) & vec4<u32>(255u);
     let rgba = vec4<f32>(bytes) / 255.0;
     out.colour = vec4<f32>(from_srgb(rgba.rgb), rgba.a);
-    out.material = (face.z >> 16u) & 255u;
+    out.material = (face.x >> 21u) & 255u;
     out.intensity = intensity_of(bytes.w);
     // A triangle repeats its third corner as the strip's fourth.
-    let triangle = ((face.x >> 24u) & 7u) == ((face.x >> 27u) & 7u);
+    let triangle = ((face.z >> 22u) & 7u) == ((face.z >> 25u) & 7u);
     let across = f32(vertex & 1u);
     let along = f32(vertex >> 1u);
     if triangle {

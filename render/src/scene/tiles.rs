@@ -7,7 +7,7 @@
 //!
 //! Faces are grouped twice, and both groupings exist to skip work per frame:
 //!
-//! - by **tile**, a cube of [`TILE`] microbricks, so tiles outside the view
+//! - by **tile**, a cube of [`TILE`] cells, so tiles outside the view
 //!   are skipped, and moving a set changes one matrix per tile;
 //!
 //! - within a tile by **side**, so the faces looking away from the camera
@@ -23,10 +23,12 @@ use brickwright_core::brick::shape::shape;
 use brickwright_core::Brick;
 use std::collections::HashMap;
 
-/// The side of a tile, in microbricks. A power of two no larger than 64,
-/// because a face stores its place in the tile in 6 bits an axis. Smaller
-/// tiles cull more closely but cost more draw calls.
-pub const TILE: i32 = 64;
+/// The side of a tile, in cells: 64 microbricks. A power of two no larger
+/// than 128, because a face stores its place in the tile in 7 bits an
+/// axis. Smaller tiles cull more closely but cost more draw calls, so a
+/// tile is as large in cells as 7 bits allow, and as large in the world
+/// as it was when bricks were placed in whole microbricks.
+pub const TILE: i32 = 128;
 
 /// One face for the card. The layout is described in `shaders/scene/brick.wgsl`.
 pub type Face = [u32; 4];
@@ -40,7 +42,7 @@ pub const ALL_GROUPS: usize = 2 * GROUPS;
 
 /// The faces of the bricks whose low corner is in one tile.
 pub struct Tile {
-    /// The tile's low corner, in microbricks.
+    /// The tile's low corner, in cells.
     pub origin: [i32; 3],
     /// The box round its bricks. Bricks may reach past the tile.
     pub low: [i32; 3],
@@ -91,11 +93,11 @@ impl Open {
         let [x, y, z] = ext.map(u32::from);
         let corners = (0..4).fold(0, |bits, i| bits | (corners[i] as u32) << (3 * i));
         self.groups[side as usize + through as usize * GROUPS].push([
-            at[0] | at[1] << 6 | at[2] << 12 | corners << 18,
-            x | y << 16,
-            // The material rides above the size: each material's look
+            // The material rides above the place: each material's look
             // reads it, with its intensity from the colour's alpha.
-            z | (brick.material as u32) << 16,
+            at[0] | at[1] << 7 | at[2] << 14 | (brick.material as u32) << 21,
+            x | y << 16,
+            z | corners << 16,
             u32::from_le_bytes(brick.colour),
         ]);
     }
@@ -183,14 +185,14 @@ mod tests {
         let tiles = tiles(&[ramp], &seen(&[ramp]));
         assert_eq!(tiles.len(), 1);
         let tile = &tiles[0];
-        assert_eq!(tile.origin, [-64, 64, 128]);
+        assert_eq!(tile.origin, [-128, 0, 128]);
         assert_eq!((tile.low, tile.high), (ramp.min, ramp.max()));
         // low x, low y, the two triangles below and above, and the slope;
         // and nothing seen through
         assert_eq!(tile.starts, [0, 1, 1, 2, 2, 3, 4, 5, 5, 5, 5, 5, 5, 5, 5]);
         for face in &tile.faces {
-            let at = [face[0] & 63, face[0] >> 6 & 63, face[0] >> 12 & 63];
-            assert_eq!(at, [61, 6, 1]);
+            let at = [face[0] & 127, face[0] >> 7 & 127, face[0] >> 14 & 127];
+            assert_eq!(at, [125, 70, 1]);
             assert_eq!([face[1] & 0xffff, face[1] >> 16, face[2] & 0xffff], [100, 2, 40_000]);
             assert_eq!(face[3].to_le_bytes(), ramp.colour);
         }
@@ -199,7 +201,7 @@ mod tests {
             let brick = Brick { material, ext: [1, 1, u16::MAX], ..ramp };
             let tile = &super::tiles(&[brick], &seen(&[brick]))[0];
             let face = tile.faces[0];
-            assert_eq!([face[2] & 0xffff, face[2] >> 16], [u16::MAX as u32, material as u32]);
+            assert_eq!([face[2] & 0xffff, face[0] >> 21], [u16::MAX as u32, material as u32]);
             assert_eq!(tile.materials, 1 << material, "the tile knows its materials");
         }
         let both = [ramp, Brick { material: 4, min: [-3, 72, 129], ..ramp }];
@@ -230,23 +232,23 @@ mod tests {
     fn a_part_of_a_side_goes_in_its_own_tile() {
         let slab = Brick {
             min: [0; 3],
-            ext: [200, 4, 2],
+            ext: [400, 4, 2],
             shape: 0xff,
             material: brickwright_core::brick::GLASS,
             colour: [9, 9, 9, 100],
         };
-        let block = Brick { min: [0, 0, 2], ext: [100, 4, 3], ..slab };
+        let block = Brick { min: [0, 0, 2], ext: [200, 4, 3], ..slab };
         let seen = seen(&[slab, block]);
         assert_eq!(seen.parts.len(), 1);
         let tiles = tiles(&[slab, block], &seen);
-        let far = tiles.iter().find(|t| t.origin == [64, 0, 0]).expect("a tile for the part");
-        assert_eq!((far.through_low, far.through_high), ([100, 0, 1], [200, 4, 2]));
+        let far = tiles.iter().find(|t| t.origin == [128, 0, 0]).expect("a tile for the part");
+        assert_eq!((far.through_low, far.through_high), ([200, 0, 1], [400, 4, 2]));
         assert_eq!(far.faces.len(), 1);
         let top = GROUPS + 5;
         assert_eq!(far.starts[top + 1] - far.starts[top], 1, "a top seen through");
         let face = far.faces[0];
-        assert_eq!([face[0] & 63, face[0] >> 6 & 63, face[0] >> 12 & 63], [36, 0, 1]);
-        assert_eq!([face[1] & 0xffff, face[1] >> 16, face[2] & 0xffff], [100, 4, 1]);
+        assert_eq!([face[0] & 127, face[0] >> 7 & 127, face[0] >> 14 & 127], [72, 0, 1]);
+        assert_eq!([face[1] & 0xffff, face[1] >> 16, face[2] & 0xffff], [200, 4, 1]);
     }
 
     #[test]

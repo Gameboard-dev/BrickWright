@@ -5,7 +5,8 @@
 //! kept inside the game's files that the editor writes, a prefab or a
 //! world, as an entry the game passes by (see `crate::export::RECORD`). It is JSON, written and read through
 //! the settings tables, so a new form or setting is saved with no code here.
-//! The same text is what the MCP tools give for the workspace.
+//! The same text is what the MCP tools give for the workspace, with each
+//! form's place in microbricks, as the tools take it.
 //!
 //! ```json
 //! {"brickwright": 2,
@@ -17,8 +18,9 @@
 //!    "settings": {"width": 17, "depth": 17, "height": 17}}]}
 //! ```
 //!
-//! A grid's `at` is where it stands in the world and its `turn` is a
-//! quaternion x, y, z, w. A form's `at` is its place on its grid, and its
+//! A grid's `at` is where it stands in the world, in microbricks, and its
+//! `turn` is a quaternion x, y, z, w. A form's `at` is its place on its
+//! grid, in cells: half microbricks, the game's unit. Its
 //! `quarter` is one of the game's 24 orientations (16 is not turned). Its
 //! `flip` says, for its own x, y and z, whether it is flipped along that
 //! axis: made its mirror image about the middle of its box. Its `material`
@@ -94,7 +96,7 @@ pub fn colour_in(text: &str) -> Option<[u8; 4]> {
 /// A grid's number as JSON writes it: the shortest decimal that reads back
 /// as the same number, so that 0.4 is written as 0.4 and not as the sixteen
 /// digits of the nearest double.
-fn short(value: f32) -> f64 {
+pub fn short(value: f32) -> f64 {
     value.to_string().parse().expect("a number's own text is a number")
 }
 
@@ -274,7 +276,7 @@ pub fn turn(value: &Value) -> Option<Turn> {
     (turn.iter().map(|c| c * c).sum::<f32>() > 1e-6).then_some(turn)
 }
 
-/// Three whole numbers that fit a place.
+/// Three whole numbers that fit a place: a form's, in cells.
 pub fn place(value: &Value) -> Option<[i32; 3]> {
     let list = value.as_array().filter(|list| list.len() == 3)?;
     let at = |i: usize| list[i].as_i64().and_then(|v| i32::try_from(v).ok());

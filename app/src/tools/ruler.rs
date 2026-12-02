@@ -15,7 +15,7 @@ const SHADE: [u8; 3] = [20, 22, 26];
 const OFF: f32 = 0.03;
 
 /// Draws the rulers of a form whose box runs from `low` to `high` in its own
-/// frame. `world` gives where a point of that frame is in the world, and
+/// frame, in microbricks, which the ruler counts in. `world` gives where a point of that frame is in the world, and
 /// `place` where it is on the screen. `seen` gives the same as `place`, or
 /// nothing if the point is hidden behind a brick: the numbers go through
 /// it. `scale` is how many pixels a point of the screen is.
@@ -44,15 +44,14 @@ pub fn draw(
     place: impl Fn(Vec3) -> Option<egui::Pos2>,
     seen: impl Fn(Vec3) -> Option<egui::Pos2>,
     eye: Vec3,
-    low: [i32; 3],
-    high: [i32; 3],
+    low: Vec3,
+    high: Vec3,
 ) {
     let (shade, ink) = (
         egui::Color32::from_rgb(SHADE[0], SHADE[1], SHADE[2]),
         egui::Color32::from_rgb(LINE[0], LINE[1], LINE[2]),
     );
     let axes = [Vec3::X, Vec3::Y, Vec3::Z];
-    let (low, high) = (Vec3::from(low.map(|v| v as f32)), Vec3::from(high.map(|v| v as f32)));
     let middle = (low + high) / 2.0;
     // A point of the box: the middle, moved to a side along some axes.
     let on = |sides: &[(usize, bool)]| {

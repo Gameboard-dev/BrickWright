@@ -112,7 +112,8 @@ struct Tile {
 
 /// A set as it is being cut: lines where planes cross it, and a box of it
 /// darkened. Both are in the set's own frame, the frame its bricks are
-/// given in.
+/// given in, but in microbricks, as the form it cuts is built: the
+/// bricks are in cells.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Slice {
     /// Where a plane across each of x, y and z stands, if one does: a

@@ -23,7 +23,7 @@
 use crate::editor::Editor;
 use brickwright_core::brick::faces::{seen, Seen};
 use brickwright_core::brick::shape::{shape, Face, CUBE};
-use brickwright_core::document::{Grid, Placed};
+use brickwright_core::document::{microbricks, Grid, Placed};
 use brickwright_core::form::Form;
 use brickwright_core::solid::Frame;
 use brickwright_core::Brick;
@@ -45,11 +45,19 @@ fn set(id: u32, body: usize) -> u32 {
     (id + 1) | (body as u32) << 26
 }
 
-/// The matrix from a form's own frame to the world: its place on its
-/// grid, then the grid's turn and place. With a part's frame, from that
-/// part's frame to the world.
+/// The matrix from a grid's cells to the view, which is in microbricks: a
+/// cell is half a microbrick. The one place the view and the document's
+/// cells meet, so a point is in cells on a grid and in microbricks in the
+/// world, and nothing between them is scaled by hand.
+fn cells() -> Mat4 {
+    Mat4::from_scale(Vec3::splat(microbricks(1)))
+}
+
+/// The matrix from a form's own frame, in cells, to the world: its place
+/// on its grid, then the grid's turn and place. With a part's frame, from
+/// that part's frame to the world.
 pub fn stands(grid: &Grid, at: [i32; 3], part: Option<&Frame>) -> Mat4 {
-    let grid = Mat4::from_rotation_translation(Quat::from_array(grid.turn), Vec3::from(grid.at));
+    let grid = Mat4::from_rotation_translation(Quat::from_array(grid.turn), Vec3::from(grid.at)) * cells();
     let form = grid * Mat4::from_translation(Vec3::from(at.map(|v| v as f32)));
     match part {
         Some(frame) => {
@@ -350,7 +358,7 @@ impl Stage {
                 Change::Backdrop if !editor.backdrop.is_empty() => {
                     let bricks = &editor.backdrop;
                     let sides = self.backdrop_seen.get_or_insert_with(|| seen(bricks));
-                    let faces = renderer.set_bricks(gpu, BACKDROP, bricks, sides, Mat4::IDENTITY);
+                    let faces = renderer.set_bricks(gpu, BACKDROP, bricks, sides, cells());
                     self.backdrop = Some((bricks.len(), faces));
                 },
                 Change::Backdrop => {},
@@ -422,8 +430,10 @@ impl Stage {
             .iter()
             .flat_map(|(id, shown)| shown.bodies().zip(&shown.reach).map(move |(body, reach)| (id, body, reach)));
         for (id, (model, bricks), reach) in bodies {
-            // The ray in the body's own frame. The matrix only turns and
-            // moves, so a distance along the ray is the same in both.
+            // The ray in the body's own frame. The matrix turns, moves and
+            // scales, so the ray's direction is not of length one there,
+            // and a distance along it, as a multiple of the direction, is
+            // the same in both.
             let back = model.inverse();
             let (origin, direction) = (back.transform_point3(eye), back.transform_vector3(direction));
             for (bricks, [low, high]) in bricks.chunks(TOGETHER).zip(reach) {
@@ -664,9 +674,10 @@ mod tests {
         let editor = Editor::default();
         let document = Document::of(Form::new("cube").unwrap());
         let (placed, grid) = (document.forms()[0], document.grids()[0]);
+        // 50 microbricks along x: 100 cells.
         let carried = (Placed { id: CARRIED, at: [100, 0, 0], ..placed }, grid);
         let mut stage = Stage { carried: Some(carried), ..Stage::default() };
-        let down = |stage: &Stage| stage.pick(Vec3::new(105.0, 5.0, 500.0), -Vec3::Z);
+        let down = |stage: &Stage| stage.pick(Vec3::new(55.0, 5.0, 500.0), -Vec3::Z);
         stage.refresh(&editor);
         assert_eq!(down(&stage).map(|hit| hit.id), Some(CARRIED));
         stage.carried = None;
@@ -676,10 +687,11 @@ mod tests {
 
     #[test]
     fn a_form_is_picked_where_it_stands_and_as_its_grid_is_turned() {
-        // A bar 40 long along x on a grid 100 up; then the grid is turned a
-        // quarter about z, and the bar lies along y.
+        // A bar 40 microbricks long along x on a grid 100 up (200 cells);
+        // then the grid is turned a quarter about z, and the bar lies
+        // along y.
         let mut editor = Editor::default();
-        editor.apply(Command::Add { form: "cube".into(), grid: None, at: Some([0, 0, 100]) }).unwrap();
+        editor.apply(Command::Add { form: "cube".into(), grid: None, at: Some([0, 0, 200]) }).unwrap();
         for (key, value) in [("width", 40), ("depth", 2), ("height", 2)] {
             editor.apply(Command::Set { id: 0, key: key.into(), value }).unwrap();
         }
@@ -696,8 +708,9 @@ mod tests {
         // where that frame stands: its top there is the hit in the world.
         let top = hit.model.transform_point3(Vec3::from(hit.brick.max().map(|v| v as f32)));
         assert!((top.z - 102.0).abs() < 0.01, "{top}");
-        // Moved along its grid's x, which now points along the world's y.
-        editor.apply(Command::Move { id: 0, at: [30, 0, 0] }).unwrap();
+        // Moved 30 microbricks along its grid's x, which now points along
+        // the world's y.
+        editor.apply(Command::Move { id: 0, at: [60, 0, 0] }).unwrap();
         let stage = Stage::built(&editor);
         assert_eq!((down(0.0, 5.0, &stage), down(0.0, 45.0, &stage)), (None, Some(0)));
     }

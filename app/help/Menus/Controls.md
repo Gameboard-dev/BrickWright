@@ -74,19 +74,19 @@ Selects every form, on every grid ({key:select_all}). Copy then takes them all, 
 
 ### Move
 
-Drag a form by its bricks to slide it on its grid, along the ground, by whole microbricks. Dragging a form also selects it.
+Drag a form by its bricks to slide it on its grid, along the ground, by half microbricks. Dragging a form also selects it.
 
 ### Move Up or Down
 
-Hold Shift while dragging a form to move it up and down on its grid instead, by whole microbricks. Shift can be pressed or let go part-way, and a line at the bottom right of the view says which way the drag moves.
+Hold Shift while dragging a form to move it up and down on its grid instead, by half microbricks. Shift can be pressed or let go part-way, and a line at the bottom right of the view says which way the drag moves.
 
 ### Move Arrows
 
 While the key is held ({key:arrows}), three arrows show: red, green and blue for x, y and z.
 
-- **Select set to Forms:** They stand on the selected form, along its grid's axes. Drag one to move the selected forms along that axis by whole microbricks.
+- **Select set to Forms:** They stand on the selected form, along its grid's axes. Drag one to move the selected forms along that axis by half microbricks.
 
-- **Select set to Grids:** They stand on the selected grid, along the world's axes. Drag one to move the grid, and every form on it, along that axis. A level grid moves by whole microbricks and a turned grid by any distance.
+- **Select set to Grids:** They stand on the selected grid, along the world's axes. Drag one to move the grid, and every form on it, along that axis. A level grid moves by half microbricks and a turned grid by any distance.
 
 ### Rotate
 

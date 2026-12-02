@@ -94,11 +94,17 @@ Every form stands on a grid, and two rules, which are the game's own, decide eve
 
 - **A grid is free.** It can stand at any place and at any angle, and it carries its forms with it.
 
-- **A form keeps to its grid.** On its grid, a form stands on whole microbricks and turns only by quarter turns, so its bricks stay in line with every other brick of that grid.
+- **A form keeps to its grid.** On its grid, a form stands on half microbricks and turns only by quarter turns, so its bricks stay on the lattice of every other brick of that grid.
 
 So there are two kinds of turning. To lean a build by 30 degrees, turn its grid. To stand one form on its side within a build, give that form a quarter turn.
 
 For example, put a cube and a circle on one grid. Set Select to Grids, hold R and drag one of the rings by 23.7 degrees: the grid turns, and both forms lean together and still fit each other exactly. Then set Select to Forms, select the circle and tap R: only the circle turns, a quarter turn on its grid, and the cube stays as it was.
+
+### Places in half microbricks
+
+The game places a brick on its grid at any half microbrick, and sizes it in whole microbricks. Its unit of place, a cell, is half a microbrick along each side, so a microbrick is two cells on a side. Two bricks can therefore stand half a microbrick apart, and the editor places forms the same way. For example, a cube 4 microbricks wide can stand at x 3.5, with its sides at 1.5 and 5.5.
+
+A form is built in whole microbricks about its own origin, since all its sizes are whole microbricks ([core/src/document/mod.rs](../core/src/document/mod.rs)). Its bricks are doubled into cells once, where they leave the form (`in_cells`). From there on everything is in cells: a form's place on its grid, the document's bricks, overlap, saves and export. What the editor shows is in microbricks, such as the view, the rulers, the panel's numbers and the MCP tools, through one helper each way (`microbricks` and `cells`). A grid's place in the world is in microbricks too, the view's unit, since a turned grid can stand anywhere. Moving steps by half a microbrick, and resizing by a whole one, since a brick can be no smaller.
 
 ### Forms on one grid don't overlap
 
@@ -106,7 +112,7 @@ The game can't have two bricks of one grid in the same space, so forms on one gr
 
 Whether two bricks share space is found exactly ([core/src/brick/hull.rs](../core/src/brick/hull.rs)). Each brick is a convex solid, or two for an inner corner, with its corners on the lattice. Two convex solids share no space when a plane lies between them, and for these that plane faces along one of their faces' normals or along the cross product of an edge of each. So only those directions are tried, in whole numbers, and two faces flush on one plane touch without overlapping. Whole boxes are compared as boxes, so only sloped bricks pay for this, and only where their boxes meet. The editor keeps the rule in four ways:
 
-- A form dragged along the ground over another climbs onto it, and onto anything stacked on that. It is raised by the least whole microbricks that clears every form it would meet, so it rests on a slope where it is over one. Past them, it comes down to the height it was dragged from. The forms selected with it climb with it, all by as much.
+- A form dragged along the ground over another climbs onto it, and onto anything stacked on that. It is raised by the least number of cells that clears every form it would meet, so it rests on a slope where it is over one. Past them, it comes down to the height it was dragged from. The forms selected with it climb with it, all by as much.
 
 - A form moved any other way, by Shift and a drag or by an arrow, stops where it last stood clear.
 
@@ -116,13 +122,13 @@ Whether two bricks share space is found exactly ([core/src/brick/hull.rs](../cor
 
 ### Level and turned grids
 
-A grid that isn't turned, and stands on whole microbricks, is level. A level grid is the world's own grid, and its bricks go to the game as ordinary bricks. Any other grid goes to the game as a frozen grid of its own (see [export.md](export.md)).
+A grid that isn't turned, and stands on half microbricks, is level. A level grid is the world's own grid, and its bricks go to the game as ordinary bricks. Any other grid goes to the game as a frozen grid of its own (see [export.md](export.md)).
 
 The panel's buttons for grids:
 
 - **Move to New Grid** moves the selected form onto a new grid of its own, exactly where it stands, so that it can be moved and turned apart from the forms it shared a grid with.
 
-- **Reset Rotation** takes away the grid's turn, about the middle of what is on it, and moves it to the nearest whole microbrick. A grid that stood on the ground before it was turned stands on it again.
+- **Reset Rotation** takes away the grid's turn, about the middle of what is on it, and moves it to the nearest half microbrick. A grid that stood on the ground before it was turned stands on it again.
 
 - **A grid's Position and Rotation** show where Select says Grids. The position is three numbers in microbricks, to a hundredth. On a turned grid it is the middle of what is on it along x and y, and the height of its lowest point along z, so z 0 rests it on the ground. Rotation is three angles in degrees, about the world's x, then y, then z.
 
@@ -130,7 +136,7 @@ The panel's buttons for grids:
 
 The panel's **Select** chooses what the mouse and keys act on:
 
-- **Forms** acts on the forms on a grid. Clicking a form selects it, and moving, turning and resizing keep it to its grid's whole microbricks and quarter turns.
+- **Forms** acts on the forms on a grid. Clicking a form selects it, and moving keeps it to its grid's half microbricks, turning to quarter turns, and resizing to whole microbricks.
 
 - **Grids** acts on a grid with everything on it. Clicking a form selects its whole grid, and the panel shows the grid's settings only. The grid can then be moved anywhere and turned to any angle.
 
@@ -140,7 +146,7 @@ The arrows, the box of faces and the rings show only while their key is held, so
 
 **Selecting.** A click on a form selects it, and a click on nothing selects nothing. Shift and a click adds a form to the selection, or takes it out. A row of the Grids list in the panel selects the same way: a click selects its form alone, and Shift and a click adds it or takes it out. The **Multi-select** button turns on a tool for one use: drag a rectangle in the view, and every form whose middle is in it is selected. Forms selected together are moved, turned and resized together. When several are selected, a row of tabs above the settings names each, and a click on a tab shows that form's settings.
 
-**Moving.** Drag a form by its bricks to slide it along the ground by whole microbricks; hold Shift as the drag starts to move it up and down instead. Hold **M** to show three arrows, red for x, green for y and blue for z, and drag one to move along that axis. With Select set to Forms, the arrows point along the grid's axes and move by whole microbricks. With Grids, they point along the world's axes, and a turned grid moves by any distance.
+**Moving.** Drag a form by its bricks to slide it along the ground by half microbricks; hold Shift as the drag starts to move it up and down instead. Hold **M** to show three arrows, red for x, green for y and blue for z, and drag one to move along that axis. With Select set to Forms, the arrows point along the grid's axes and move by half microbricks. With Grids, they point along the world's axes, and a turned grid moves by any distance.
 
 **Turning.** With Select set to Forms, tap **R** to turn the selected form a quarter turn, clockwise seen from above, or with Shift the other way. Hold R to show a box round the form with a face for each of six ways its top can face; point at a face and let go, and the form turns so that its top faces that way. That is how a circle is stood upright or an arch laid on its back. With Grids, holding R shows three rings in red, green and blue: drag one to turn the grid about that axis by any angle.
 

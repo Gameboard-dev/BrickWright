@@ -24,16 +24,18 @@ A side seen through, of Glass, Translucent Plastic or Hologram (here all called 
 
 ## The graphics card is given faces, grouped by tile and direction
 
-Each face that can be seen becomes one 16-byte record: where its brick's box is, how large it is, which four corners make the face, its material and its colour. [render/src/scene/tiles.rs](../render/src/scene/tiles.rs) packs it:
+Each face that can be seen becomes one 16-byte record: where its brick's box is in its tile, how large it is, which four corners make the face, its material and its colour. Places and sizes are in cells, half a microbrick, the unit the game places bricks in (see [editor.md](editor.md#places-in-half-microbricks)). [render/src/scene/tiles.rs](../render/src/scene/tiles.rs) packs it:
 
 ```rust
-self.groups[side as usize + glass as usize * GROUPS].push([
-    at[0] | at[1] << 6 | at[2] << 12 | corners << 18,
+self.groups[side as usize + through as usize * GROUPS].push([
+    at[0] | at[1] << 7 | at[2] << 14 | (brick.material as u32) << 21,
     x | y << 16,
-    z | (brick.material as u32) << 16,
+    z | corners << 16,
     u32::from_le_bytes(brick.colour),
 ]);
 ```
+
+The place in the tile takes 7 bits an axis, up to 127 cells, and each size 16 bits.
 
 The material is the brick's place in the game's list of materials, such as 1 for Glass. The colour's last byte, its alpha, holds the material's intensity, the 0 to 10 of its slider in the panel: 255 is 0 and 0 is 10. The shader reads both once for each face, in `intensity_of`.
 
@@ -41,7 +43,7 @@ The shader in [render/src/shaders/scene/brick.wgsl](../render/src/shaders/scene/
 
 The records are grouped twice, and each grouping lets a frame skip work:
 
-- **By tile.** A tile is a cube 64 microbricks on a side. A tile outside the view isn't drawn at all, and when the build changes, only the changed tiles are sent again.
+- **By tile.** A tile is a cube 128 cells on a side, which is 64 microbricks, the most that 7 bits a place allow. A tile outside the view isn't drawn at all, and when the build changes, only the changed tiles are sent again.
 
 - **By direction within a tile.** The faces that look towards low x are stored together, then those towards high x, and so on, with the sloped faces last. A camera above a landscape can see no undersides, so those groups are skipped whole.
 

@@ -10,6 +10,7 @@
 use crate::editor::Build;
 use crate::text::words;
 use brdb::pending::BrPendingFs;
+use brickwright_core::document::CELLS;
 #[cfg(not(target_arch = "wasm32"))]
 use {
     crate::task::Progress,
@@ -74,25 +75,27 @@ pub fn file_stem(name: &str) -> String {
     stem.into()
 }
 
-/// How far to raise the build, in the game's units, so that none of it is
-/// under the game's ground: two units for each microbrick that its lowest
-/// foot is below the editor's ground, and nothing if it is on the ground or
-/// above it. A form lifted off the ground in the editor is as far off it in
-/// the game. A turned form's lowest corner may fall between units; it is
-/// raised to the unit above.
+/// How far to raise the build, in cells, the game's units, so that none of
+/// it is under the game's ground: as far as its lowest foot is below the
+/// editor's ground, and nothing if it is on the ground or above it. A form
+/// lifted off the ground in the editor is as far off it in the game. A
+/// turned form's lowest corner may fall between cells; it is raised to the
+/// cell above.
 pub fn on_ground(build: &Build) -> i32 {
     let upright = build.bricks.iter().map(|b| b.min[2] as f32);
-    let lowest = upright.chain(build.turned.iter().map(|turned| turned.foot)).fold(f32::INFINITY, f32::min);
-    // Less a hair, so that a corner a rounding error above a whole unit is
-    // not raised a unit more.
+    // A turned grid's foot is in the view's microbricks.
+    let turned = build.turned.iter().map(|turned| turned.foot * CELLS as f32);
+    let lowest = upright.chain(turned).fold(f32::INFINITY, f32::min);
+    // Less a hair, so that a corner a rounding error above a whole cell is
+    // not raised a cell more.
     if lowest.is_finite() {
-        ((-2.0 * lowest - 1e-4).ceil() as i32).max(0)
+        ((-lowest - 1e-4).ceil() as i32).max(0)
     } else {
         0
     }
 }
 
-/// The build as a world called `name`, each brick `raise` units higher.
+/// The build as a world called `name`, each brick `raise` cells higher.
 pub fn world(build: &Build, name: &str, raise: i32) -> Result<brdb::World, String> {
     let mut world = super::game_world(build, raise, super::MOST_IN_A_CHUNK, false)?;
     let bundle = &mut world.meta.bundle;
@@ -190,7 +193,8 @@ pub fn save(build: &Build, folder: &Path, name: &str, replace: bool, progress: &
 mod tests {
     use super::*;
     use brdb::{Brdb, IntoReader};
-    use brickwright_core::form::{Circle, Form, UNPAINTED};
+    use brickwright_core::document::Document;
+    use brickwright_core::form::{Circle, Form};
     use brickwright_core::Brick;
 
     /// A folder of this test's own in the system's temporary folder, so that
@@ -204,13 +208,14 @@ mod tests {
     #[test]
     fn a_world_is_saved_resting_on_the_ground_and_not_written_over_unasked() {
         let folder = scratch("save");
-        // An arch sunk 7 cells: its lowest cell is at z = -7.
-        let mut bricks = Form::Circle(Circle::default()).bricks(UNPAINTED);
-        let standing = Form::new("arch").unwrap().bricks(UNPAINTED);
+        // An arch sunk 7 cells, three microbricks and a half: its lowest
+        // cell is at z = -7.
+        let mut bricks = Document::of(Form::Circle(Circle::default())).bricks();
+        let standing = Document::of(Form::new("arch").unwrap()).bricks();
         bricks.extend(standing.into_iter().map(|b| Brick { min: [b.min[0], b.min[1], b.min[2] - 7], ..b }));
         let count_written = bricks.len();
         let bricks = Build::of(bricks);
-        assert_eq!(on_ground(&bricks), 14);
+        assert_eq!(on_ground(&bricks), 7);
         // Lifted off the ground, it stays lifted.
         let lift = |b: &Brick| Brick { min: [b.min[0], b.min[1], b.min[2] + 30], ..*b };
         assert_eq!(on_ground(&Build::of(bricks.bricks.iter().map(lift).collect())), 0);

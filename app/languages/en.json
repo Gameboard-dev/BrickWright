@@ -2556,7 +2556,7 @@
     "no_tool": "{tool} is not a tool. See tools/list.",
     "id": "id should be a form's id, a whole number.",
     "form": "form should be the kind of form, as a word.",
-    "at": "at should be three whole numbers: x, y, z.",
+    "at": "at should be three numbers, x, y and z, each a whole or half microbrick, such as 3 or 3.5.",
     "added": "Added form {id}.",
     "own_grid": "own_grid should be true or false.",
     "changed": "Changed form {id}.",

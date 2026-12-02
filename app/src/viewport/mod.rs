@@ -53,7 +53,7 @@ use crate::viewport::turning::{about_upright, along, face_at, face_name, standin
 use crate::viewport::view::View;
 use brickwright_core::brick::shape::{across, axes_of};
 use brickwright_core::document::overlap::raised;
-use brickwright_core::document::{kept, Document, Grid, Placed, UPRIGHT};
+use brickwright_core::document::{cells, kept, microbricks, Document, Grid, Placed, CELLS, UPRIGHT};
 use brickwright_core::form::{Form, Handle};
 use brickwright_render::glam::{Quat, Vec2, Vec3};
 use brickwright_render::{ball, line, Mark};
@@ -190,8 +190,10 @@ pub struct Viewport {
     turned: f32,
 }
 
+/// A place or a corner on a grid, in cells, as a point of the view, in
+/// microbricks: the one way from the document's unit to the view's.
 fn vec3(v: [i32; 3]) -> Vec3 {
-    Vec3::from(v.map(|c| c as f32))
+    Vec3::from(v.map(microbricks))
 }
 
 /// Where a form let go at a point of the screen would stand: the form as
@@ -210,7 +212,7 @@ fn landing(onto: Option<&Grid>, view: &View, form: Form, at: Vec2) -> Option<(Pl
     let met = view.on_plane(at, Vec3::from(grid.at), turn * Vec3::Z)?;
     let on_grid = turn.inverse() * (met - Vec3::from(grid.at));
     let middle = (vec3(low) + vec3(high)) / 2.0;
-    let place = [(on_grid.x - middle.x).round() as i32, (on_grid.y - middle.y).round() as i32, -low[2]];
+    let place = [cells(f64::from(on_grid.x - middle.x)), cells(f64::from(on_grid.y - middle.y)), -low[2]];
     Some((Placed { id: CARRIED, at: place, ..placed }, grid))
 }
 

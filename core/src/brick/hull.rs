@@ -17,7 +17,7 @@
 //!
 //! Each brick's corners are taken from the first brick's low corner, so
 //! that the numbers stay small. The boxes meet, so every corner is within
-//! two brick sizes of that corner (a size is at most 65,535 microbricks).
+//! two brick sizes of that corner (a size is at most 65,535 cells).
 //! An edge stays within its own box, so a cross product of two edges is at
 //! most 2 · 65,535², about 8.6 · 10⁹, and its product with a corner at most
 //! 3 · 8.6 · 10⁹ · 131,070, about 3.4 · 10¹⁵: far inside an `i64`.
@@ -140,7 +140,7 @@ pub fn share_space(a: &Brick, b: &Brick) -> bool {
     hulls(a, a.min).any(|hull_a| hulls(b, a.min).any(|hull_b| !apart(&hull_a, &hull_b)))
 }
 
-/// The whole microbricks by which brick `a` can be raised (or, below
+/// The whole cells by which brick `a` can be raised (or, below
 /// nought, lowered) and share space with brick `b`, as ranges from the
 /// first to the last, added to `met`. An inner corner is two hulls, so it
 /// can add two ranges.
@@ -175,7 +175,7 @@ pub fn heights_met(a: &Brick, b: &Brick, met: &mut Vec<(i64, i64)>) {
     }
 }
 
-/// The whole microbricks by which hull `a` can be raised and share space
+/// The whole cells by which hull `a` can be raised and share space
 /// with hull `b`, from the first to the last; `None` if at none.
 fn heights(a: &Hull, b: &Hull) -> Option<(i64, i64)> {
     let (mut low, mut high) = (i64::MIN, i64::MAX);

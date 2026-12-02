@@ -8,11 +8,20 @@
 //! - every form is on a numbered **grid**;
 //!
 //! - a grid has a place and a turn. A grid that is not turned is **level**:
-//!   it is the world's own grid, so its place is in whole microbricks. A
+//!   it is the world's own grid, so its place is on the world's cells. A
 //!   turned grid can stand anywhere;
 //!
-//! - a form has a place **within its grid**, in whole microbricks, and one
-//!   of the 24 quarter-turn orientations.
+//! - a form has a place **within its grid**, in cells, and one of the 24
+//!   quarter-turn orientations.
+//!
+//! A **cell** is the game's own unit of place: half a microbrick along each
+//! axis. The game places a brick at any cell, so one brick can stand half a
+//! microbrick over from another, and a form can too. Forms are built in
+//! whole microbricks about their own origin, since a brick's sides are
+//! whole microbricks; [`Placed`] gives its bricks and boxes in cells, and
+//! from there on the document, overlap, saves and export are all in cells.
+//! Only the editor's view and its numbers are in microbricks, through
+//! [`microbricks`] and [`cells`].
 //!
 //! The document is plain data and small. Undo keeps whole copies of it, and
 //! a save is this and nothing more: bricks are never saved, since they are a
@@ -29,9 +38,40 @@ pub mod overlap;
 /// from MCP, so its size is bounded.
 pub const MOST_FORMS: usize = 10_000;
 
-/// How far from the origin a form or a grid may be placed, in microbricks,
-/// along each axis. Far inside what a brick's place can hold.
+/// How far from the origin a form or a grid may be placed, in cells, along
+/// each axis. Far inside what a brick's place can hold, and every cell
+/// within it is exact as an `f32` (which holds every whole number to
+/// 2^24), so that a place shown in microbricks is the place.
 pub const REACH: i32 = 1 << 24;
+
+/// Cells to a microbrick along each axis.
+pub const CELLS: i32 = 2;
+
+/// A length or place in cells, in microbricks: what the editor shows. A
+/// cell is half a microbrick, so 7 is 3.5.
+pub fn microbricks(cells: i32) -> f32 {
+    cells as f32 / CELLS as f32
+}
+
+/// The nearest cell to a length or place in microbricks, such as a
+/// number typed or a point in the view. What is not a number is nought,
+/// and a number past what an `i32` holds is held at the most (a float's
+/// `as` saturates); the document then holds a place within reach.
+pub fn cells(microbricks: f64) -> i32 {
+    (microbricks * f64::from(CELLS)).round() as i32
+}
+
+/// A brick built in whole microbricks, in cells: where a form's bricks,
+/// and a scene's, join the document's.
+///
+/// A side doubled must fit a `u16`, so a brick's side may be at most
+/// 32,767 microbricks. A form's settings hold it far inside that: each is
+/// at most the game's longest brick, 4,000 microbricks, and a form's box
+/// is a few of those at most. A raw brick file's bricks are held to it as
+/// they are read ([`crate::brick::LONGEST_READ`]).
+pub fn in_cells(brick: Brick) -> Brick {
+    Brick { min: brick.min.map(|v| v * CELLS), ext: brick.ext.map(|v| v * CELLS as u16), ..brick }
+}
 
 /// A turn in space, as a unit quaternion: x, y, z, w.
 pub type Turn = [f32; 4];
@@ -71,22 +111,25 @@ pub fn sound(turn: Turn) -> Turn {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Grid {
     pub id: u32,
-    /// Where the grid's origin stands in the world, in microbricks. Whole
-    /// numbers while the grid is level.
+    /// Where the grid's origin stands in the world, in microbricks: the
+    /// view's unit. On the world's cells, whole or half microbricks,
+    /// while the grid is level.
     pub at: [f32; 3],
     pub turn: Turn,
 }
 
 impl Grid {
-    /// Whether the grid is the world's own: not turned, and on whole
-    /// microbricks, so that its bricks are on the world's lattice. A grid
-    /// at any other place, or turned, goes to the game as a grid of its
-    /// own.
+    /// Whether the grid is the world's own: not turned, and on the
+    /// world's cells, so that its bricks are on the world's lattice. A
+    /// grid at any other place, or turned, goes to the game as a grid of
+    /// its own.
     pub fn is_level(&self) -> bool {
-        self.turn == UPRIGHT && self.at.iter().all(|v| v.fract() == 0.0)
+        self.turn == UPRIGHT && self.at.iter().all(|v| (v * CELLS as f32).fract() == 0.0)
     }
 
-    /// A point of the grid, in the world.
+    /// A point of the grid, in the world. Both are in microbricks, the
+    /// view's unit: a place on the grid in cells is shown through
+    /// [`microbricks`].
     pub fn in_world(&self, local: [f32; 3]) -> [f32; 3] {
         let v = turned(self.turn, local);
         [v[0] + self.at[0], v[1] + self.at[1], v[2] + self.at[2]]
@@ -97,17 +140,18 @@ impl Grid {
     /// world's lattice.
     fn settle(&mut self) {
         self.turn = sound(self.turn);
-        self.at = self.at.map(|v| if v.is_finite() { v.clamp(-(REACH as f32), REACH as f32) } else { 0.0 });
+        let reach = microbricks(REACH);
+        self.at = self.at.map(|v| if v.is_finite() { v.clamp(-reach, reach) } else { 0.0 });
     }
 }
 
 /// Where a grid with this turn is put when it is moved to `at` by a drag:
-/// an unturned grid on whole microbricks, so that it stays the world's
-/// own (see [`Grid::is_level`]), and a turned one anywhere. A place typed
-/// in is put exactly where it says.
+/// an unturned grid on the nearest cell, so that it stays the world's own
+/// (see [`Grid::is_level`]), and a turned one anywhere. A place typed in
+/// is put exactly where it says.
 pub fn kept(turn: Turn, at: [f32; 3]) -> [f32; 3] {
     match sound(turn) == UPRIGHT {
-        true => at.map(f32::round),
+        true => at.map(|v| microbricks(cells(f64::from(v)))),
         false => at,
     }
 }
@@ -121,7 +165,7 @@ pub struct Placed {
     /// The grid it is on.
     pub grid: u32,
     pub form: Form,
-    /// Where the form's origin stands on its grid, in microbricks.
+    /// Where the form's origin stands on its grid, in cells.
     pub at: [i32; 3],
     /// How the form is turned on its grid: one of the game's 24
     /// orientations, which are the quarter turns.
@@ -147,17 +191,20 @@ impl Placed {
         bricks.iter().map(|brick| brick.turned(self.quarter)).collect()
     }
 
-    /// A solid's bricks, of the form's material.
+    /// A solid's bricks, of the form's material, in cells.
     fn built(&self, solid: &Solid) -> Vec<Brick> {
-        let mut bricks = crate::solid::build(solid);
-        bricks.iter_mut().for_each(|brick| brick.material = self.material);
-        bricks
+        let bricks = crate::solid::build(solid).into_iter();
+        bricks.map(|brick| Brick { material: self.material, ..in_cells(brick) }).collect()
     }
 
     /// The form's parts that stand on grids of their own: each one's frame
-    /// in the form's, as the form is turned, and its bricks in that frame.
+    /// in the form's, in cells, as the form is turned, and its bricks in
+    /// that frame.
     pub fn parts(&self) -> Vec<(Frame, Vec<Brick>)> {
-        let built = |part: Part| (part.frame.turned(self.quarter), self.built(&part.solid));
+        let built = |part: Part| {
+            let frame = Frame { at: part.frame.at.map(|v| v * CELLS as f32), ..part.frame };
+            (frame.turned(self.quarter), self.built(&part.solid))
+        };
         self.solid().parts.into_iter().map(built).collect()
     }
 
@@ -187,7 +234,7 @@ impl Placed {
     }
 
     /// The box round the form about its own origin, as it is turned: its
-    /// low and high corners.
+    /// low and high corners, in cells.
     pub fn bounds(&self) -> ([i32; 3], [i32; 3]) {
         let (mut low, mut high) = self.form.bounds();
         let twice = self.flipped_about();
@@ -196,15 +243,18 @@ impl Placed {
         }
         let turn = ORIENTATIONS[self.quarter as usize % 24];
         let ends: [(i32, i32); 3] = std::array::from_fn(|i| turn.stretch(i, low, high));
-        (ends.map(|(low, _)| low), ends.map(|(_, high)| high))
+        (ends.map(|(low, _)| low * CELLS), ends.map(|(_, high)| high * CELLS))
     }
 
-    /// The box a cut is measured in (see [`crate::solid::Block`]), in the
-    /// frame of the form's bricks as [`Placed::bricks`] gives them: the
-    /// form's box with nothing cut out of it, flipped and turned as the
-    /// form is. With it, along each axis of that frame, the form's own
-    /// axis there and whether it runs the other way: so a share of this
-    /// box along an axis is a share of the form's own box along its own.
+    /// The box a cut is measured in (see [`crate::solid::Block`]), in
+    /// microbricks: the form's own unit, since a cut is made at whole
+    /// microbricks of the form's own box. It is the form's box with
+    /// nothing cut out of it, flipped and turned as the form is, in the
+    /// frame of the form's bricks as [`Placed::bricks`] gives them, at
+    /// half their scale. With it, along each axis of that frame, the
+    /// form's own axis there and whether it runs the other way: so a share
+    /// of this box along an axis is a share of the form's own box along
+    /// its own.
     pub fn cutting(&self) -> ([i32; 3], [i32; 3], [(usize, bool); 3]) {
         // Flipped about its own middle, the box stays where it is.
         let own = self.form.uncut().bounds();
@@ -219,9 +269,9 @@ impl Placed {
     }
 
     /// The block that takes away the part of the form past up to three
-    /// planes, given in the frame of its bricks as [`Placed::bricks`] gives
-    /// them: along each axis, where a plane stands, in microbricks, and
-    /// whether the part on its high side is taken or the part on its low.
+    /// planes, given in microbricks in the frame of [`Placed::cutting`]:
+    /// along each axis, where a plane stands, and whether the part on its
+    /// high side is taken or the part on its low.
     /// Along an axis with no plane, the block is the whole form. The
     /// planes are shares of the box of [`Placed::cutting`], so the block
     /// grows with the form.
@@ -382,7 +432,7 @@ impl Document {
     pub fn bricks(&self) -> Vec<Brick> {
         let mut out = Vec::new();
         for grid in self.grids.iter().filter(|grid| grid.is_level()) {
-            let at = grid.at.map(|v| v as i32);
+            let at = grid.at.map(|v| cells(f64::from(v)));
             out.extend(
                 self.grid_bricks(grid.id)
                     .into_iter()
@@ -422,7 +472,7 @@ impl Document {
     pub fn grid_foot(&self, grid: &Grid) -> Option<f32> {
         let (low, high) = self.grid_bounds(grid.id)?;
         let corner = |c: usize| -> [f32; 3] {
-            std::array::from_fn(|a| if c >> a & 1 == 1 { high[a] as f32 } else { low[a] as f32 })
+            std::array::from_fn(|a| microbricks(if c >> a & 1 == 1 { high[a] } else { low[a] }))
         };
         Some((0..8).map(|c| grid.in_world(corner(c))[2]).fold(f32::INFINITY, f32::min))
     }
@@ -460,7 +510,8 @@ mod tests {
                 let mut placed = Document::of(Form::new(key).unwrap()).forms()[0];
                 (placed.quarter, placed.flip) = (quarter, flip);
                 let (low, high, _) = placed.cutting();
-                assert_eq!((low, high), placed.bounds(), "{key}: uncut, the box is the form's");
+                let in_cells = |v: [i32; 3]| v.map(|v| v * CELLS);
+                assert_eq!((in_cells(low), in_cells(high)), placed.bounds(), "{key}: uncut, the box is the form's");
                 // A side one microbrick thick has no plane inside it.
                 for axis in (0..3).filter(|a| high[*a] - low[*a] > 1) {
                     for high_side in [false, true] {
@@ -471,7 +522,9 @@ mod tests {
                         cut.form = placed.form.with_cut(placed.block(planes)).unwrap();
                         cut.form.settle();
                         let bricks = cut.bricks();
-                        let middle = |b: &Brick| (b.min[axis] + b.max()[axis]) as f64 / 2.0;
+                        // The middle in microbricks, as the plane is: the
+                        // bricks are in cells.
+                        let middle = |b: &Brick| (b.min[axis] + b.max()[axis]) as f64 / f64::from(2 * CELLS);
                         let past = |b: &&Brick| match high_side {
                             true => middle(b) > plane + 0.5,
                             false => middle(b) < plane - 0.5,
@@ -564,15 +617,15 @@ mod tests {
     }
 
     #[test]
-    fn a_grid_goes_anywhere_and_is_level_only_upright_on_whole_microbricks() {
+    fn a_grid_goes_anywhere_and_is_level_only_upright_on_the_worlds_cells() {
         let mut document = Document::of(cube(2, 2, 2));
-        document.change_grid(0, |grid| grid.at = [1.4, -2.6, 7.5]);
+        document.change_grid(0, |grid| grid.at = [1.4, -2.6, 7.2]);
         let grid = *document.grid(0).unwrap();
-        assert_eq!(grid.at, [1.4, -2.6, 7.5], "a grid goes where it is put");
+        assert_eq!(grid.at, [1.4, -2.6, 7.2], "a grid goes where it is put");
         assert!(!grid.is_level(), "off the world's lattice, a grid is its own");
-        assert_eq!(kept(grid.turn, grid.at), [1.0, -3.0, 8.0], "dragged, it keeps to it");
-        document.change_grid(0, |grid| grid.at = [1.0, -3.0, 8.0]);
-        assert!(document.grid(0).unwrap().is_level());
+        assert_eq!(kept(grid.turn, grid.at), [1.5, -2.5, 7.0], "dragged, it keeps to the nearest cell");
+        document.change_grid(0, |grid| grid.at = [1.0, -3.5, 8.5]);
+        assert!(document.grid(0).unwrap().is_level(), "half a microbrick over is a cell");
         document.change_grid(0, |grid| (grid.turn, grid.at) = ([0.0, 0.0, 3.0, 3.0], [1.4, -2.6, 7.5]));
         let grid = *document.grid(0).unwrap();
         assert!((grid.turn[2] - QUARTER_Z[2]).abs() < 1e-6, "made of length one");
@@ -594,26 +647,30 @@ mod tests {
         document.change_grid(turned, |grid| grid.turn = QUARTER_Z);
         let world = document.bricks();
         assert_eq!(world.len(), 1);
-        assert_eq!((world[0].min, world[0].colour), ([14, 19, 30], [1, 2, 3, 255]));
+        // The cube's brick is from -2 to 2 cells across, and the grid is at
+        // 20, 40 and 60 cells.
+        assert_eq!((world[0].min, world[0].colour), ([23, 38, 60], [1, 2, 3, 255]));
+        document.change_grid(level, |grid| grid.at = [10.5, 20.0, -0.5]);
+        assert_eq!(document.bricks()[0].min, [24, 38, -1], "a grid half a microbrick over is a cell over");
         let own = document.grid_bricks(turned);
-        assert_eq!(own[0].min, [-1, 6, 0], "on its grid, not in the world");
+        assert_eq!(own[0].min, [-2, 5, 0], "on its grid, not in the world");
         // The turned grid's lowest point is still the ground: it turned
         // about the upright.
         let grid = *document.grid(turned).unwrap();
         assert!(document.grid_foot(&grid).unwrap().abs() < 1e-4);
-        assert_eq!(document.grid_bounds(turned), Some(([-1, 6, 0], [1, 8, 2])));
+        assert_eq!(document.grid_bounds(turned), Some(([-2, 5, 0], [2, 9, 4])));
     }
 
     #[test]
     fn a_quarter_turn_turns_the_forms_bricks_box_and_handles_together() {
-        // A bar 6 long along x, on the ground.
+        // A bar 6 microbricks long along x, on the ground: 12 cells.
         let mut document = Document::of(cube(6, 2, 1));
         let before = document.forms()[0];
-        assert_eq!(before.bounds(), ([-3, -1, 0], [3, 1, 1]));
+        assert_eq!(before.bounds(), ([-6, -2, 0], [6, 2, 2]));
         document.change(0, |placed| placed.quarter = quarter(2));
         let after = document.forms()[0];
         // About z, x goes to y: the bar now lies along y.
-        assert_eq!(after.bounds(), ([-1, -3, 0], [1, 3, 1]));
+        assert_eq!(after.bounds(), ([-2, -6, 0], [2, 6, 2]));
         let bricks = after.bricks();
         let low: [i32; 3] = std::array::from_fn(|a| bricks.iter().map(|b| b.min[a]).min().unwrap());
         let high: [i32; 3] = std::array::from_fn(|a| bricks.iter().map(|b| b.max()[a]).max().unwrap());
