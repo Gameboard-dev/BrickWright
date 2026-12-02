@@ -76,8 +76,8 @@ pub struct Asked {
     pub platform: egui::PlatformOutput,
     /// When the next frame should be drawn if nothing happens first: at
     /// once (no time at all) while a key or a drag is held, after a while
-    /// where egui has something due, such as a tooltip that shows once the
-    /// pointer has rested, or never.
+    /// where egui has something due, such as a notice that goes after its
+    /// few seconds, or never.
     pub next: Option<Duration>,
 }
 

@@ -24,7 +24,7 @@ A change that alters what a user sees or does keeps Brickwright at least as acce
 
 - **Every new action has a key,** added as a row of the controls table in [app/src/menus/controls.rs](app/src/menus/controls.rs), so that it can be changed in the Controls menu and the help pages name the key as it is set.
 
-- **Every new control has a name and a tooltip,** with its words in [app/languages/en.json](app/languages/en.json), never written in the code.
+- **Every new control has a short name and a ⓘ to its help page,** with its name in [app/languages/en.json](app/languages/en.json), never written in the code, and what it does on the page in [app/help/](app/help/). Players read short names and skip long text, so the panel and the menus show no descriptions and nothing on hover.
 
 - **Nothing is told apart by colour alone.** Pair a colour with a shape, a position or a word.
 

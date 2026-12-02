@@ -57,19 +57,6 @@ fn quiet(words: RichText) -> RichText {
     words.size(SMALL).color(Color32::from_gray(190))
 }
 
-/// A tooltip: words that show while the pointer is over a widget, whether
-/// it can be used or not, written as [`written`] reads them.
-pub trait Tip {
-    fn tip(self, words: impl AsRef<str>) -> Self;
-}
-
-impl Tip for egui::Response {
-    fn tip(self, words: impl AsRef<str>) -> egui::Response {
-        let words = words.as_ref();
-        self.on_hover_ui(|ui| written(ui, words)).on_disabled_hover_ui(|ui| written(ui, words))
-    }
-}
-
 /// A button as wide as the room it is in, with its word in bold. The fonts
 /// egui ships have no bold face, so the word is drawn twice, half a point
 /// apart, which thickens every stroke of it.
@@ -355,7 +342,7 @@ pub fn window_title(ui: &mut egui::Ui, title: &str, open: &mut bool) {
         ui.add_space(24.0);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let close = ui.button(RichText::new(crate::text::panel("close_mark")).strong());
-            if close.tip(crate::text::panel("close")).clicked() {
+            if close.clicked() {
                 *open = false;
             }
         });
@@ -381,7 +368,7 @@ pub fn info(ui: &mut egui::Ui, page: &str, heading: Option<&str>) {
     let font = egui::FontId::proportional(side * 0.7);
     painter.text(rect.center(), egui::Align2::CENTER_CENTER, "i", font, colour);
     let response = response.on_hover_cursor(egui::CursorIcon::PointingHand);
-    if response.tip(crate::text::panel("help_open")).clicked() {
+    if response.clicked() {
         crate::menus::help::ask(ui.ctx(), page, heading);
     }
 }

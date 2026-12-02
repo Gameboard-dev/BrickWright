@@ -2290,56 +2290,21 @@
     }
   },
   "panel": {
-    "place": "Where the form stands on its grid, in whole microbricks along the grid's own x, y and z. In the view, drag the form along the ground, or up and down with Shift held.",
-    "colour": "The colour of the form's bricks: red, green and blue. How far a form is seen through is set with its material.",
-    "pick": "Click this, then click any form in the view, to give the selected form that form's colour.",
-    "fit": "Puts the camera back where it takes in the selected form, or its whole grid where whole grids are worked on, or everything when nothing is selected. It looks down from the front right corner, along the diagonal.",
-    "rulers": "Shows the selected form's size in microbricks on the side you are looking at, one ruler across it and one up it. While it is on, double-click a brick to measure that brick alone, and click the form to measure all of it again.",
-    "world": "Saves everything as a Brickadia world of that name, resting on the game's ground. To open it again as forms, drop the world file on this window, or copy it in Explorer and press Ctrl+V here.",
-    "counts": "How many bricks the forms make, how many of their faces can be seen and are drawn, and how long a frame takes while the view moves.",
-    "select": "Selects this form alone, to change its settings and to show its dots, and moves the camera to it. Shift and a click adds it to the selection, or takes it out.",
-    "remove": "Removes this form. A grid left with no form goes with it.",
-    "to_brickadia": "The two ways to get the forms into the game: a prefab on the clipboard, or a world file.",
-    "world_name": "The name of the world to save.",
-    "replace": "Lets Save as World write over a world of the same name. Without it, the save is refused if the name is taken.",
-    "world_web": "Saves everything as a Brickadia world of that name, resting on the game's ground. The browser asks where to save it: put it in the game's Worlds folder, as docs/export.md says, and the game lists it.",
-    "prefab_web": "Saves everything as a Brickadia prefab. A web page can't put a file on the clipboard, so copy the saved file in Explorer, or your system's file manager, and paste it in the game with Ctrl+V.",
-    "controls": "Opens the list of keys and mouse controls, where each key can be changed.",
     "controls_title": "Controls",
     "controls_how": "Click a key, then press the key you want in its place. Escape leaves it as it was. If another control has that key, the two swap keys.",
     "controls_waiting": "Press a key",
     "controls_usual": "Usual keys",
-    "controls_usual_help": "Puts every control back to the key it had at first.",
-    "new_grid": "On a new grid of its own, which can be moved and turned freely, apart from every other grid. Grids may overlap.",
-    "this_grid": "On the selected form's grid, beside the forms already there. Forms on one grid move and turn together, and each keeps to the grid's lattice.",
-    "grid": "A grid holds one form or several, which keep to its lattice: whole microbricks and quarter turns. The grid itself can stand anywhere, at any angle, and carries its forms with it.",
     "grid_level": "Level: this grid is the world's own. It is not turned and stands on whole microbricks, and its bricks are saved as ordinary bricks.",
     "grid_turned": "Its own: this grid is turned, or is off the world's whole microbricks, and goes to the game as a frozen grid of its own, at this place and angle.",
-    "tab": "One of the forms selected: click it to show its settings. A click on a form without Shift, or on nothing, selects that alone.",
-    "grid_turn": "The grid's turn in degrees about the world's x, then y, then z, each from -180 to 180, where 0, 0, 0 is level. It turns about the middle of what is on it, which stays where it is.",
-    "grid_place": "Where the grid stands in the world, in microbricks: a level grid keeps to whole ones, and a turned grid's x and y are the middle of what is on it and its z the height of its lowest point, so z 0 rests it on the ground. Hold {key:arrows} in the view to move it along one axis.",
-    "own_grid": "Moves this form onto a new grid of its own, exactly where it stands, so that it can be moved and turned apart from the forms it shared a grid with.",
-    "level": "Takes away the grid's turn, so that its forms lie along the world's grid again. The grid moves to the nearest whole microbrick.",
-    "add": "Click to add this form where New forms go on says, or drag it into the view and let go where it should stand. Drag the list's bottom right corner down to show more rows.",
-    "search": "Type part of a form's name to list only the forms with that in their names.",
     "no_forms": "No form has that in its name.",
-    "add_where": "Where a form you add is put: on the same grid (the selected form's, or the one last worked on), or on a new grid of its own.",
-    "close": "Closes this and changes nothing.",
     "drag_upright": "Hold Shift to move it up and down instead.",
     "drag_level": "Let go of Shift to move it along the ground.",
     "pull_hint": "Turn the wheel to change this point's pull: away from you draws the curve closer to the point, towards you lets it pass wider. The view does not zoom while a point is chosen. Click anywhere else to let the point go.",
-    "work_on": "What the view's keys and the mouse act on. Within a grid moves and turns single forms by whole microbricks and quarter turns, and Whole grids moves and turns a grid with everything on it, to any place and angle.",
-    "work_within": "The keys and the mouse act on single forms, which move by whole microbricks and turn by quarter turns on their grid. Drag a form to move it, tap {key:rings} to turn it, and drag its blue dots to resize it.",
-    "work_whole": "The keys and the mouse act on whole grids, with everything on them. A click selects a form's grid, a drag moves it over the ground, and holding {key:rings} shows rings that turn it by any angle.",
-    "fold": "Collapse all: folds every grid's list of forms away. Each grid's own arrow opens or folds its list alone.",
-    "material": "What the form's bricks are made of in the game, from the game's own list, where Plastic is the usual one. Every other material has a slider from 0 to 10 beneath it. The view draws every material as the game does, without what the game adds round a brick: a glowing brick's halo and the light it casts.",
     "left_out": "{count} bricks of this file are kinds the editor has no shape for, and were left out. They are listed by the game's own name for them, with how many of each.",
     "left_apart": "{count} bricks stand on grids of their own in this file, such as a vehicle's or a part of a build at an angle. Those are not read yet, and were left out.",
-    "multi_select": "Selects several forms: turn it on, then drag a rectangle round the forms' middles, or click forms to add them or let them go. A drag turns the tool off again, and for whole grids a form stands for its whole grid.",
     "working": "Not done: a file is still being opened or saved. Wait for its bar at the top right to finish, then try again.",
     "task_failed": "Not done: the work stopped on an error ({why}). A file being opened may be damaged or made to do harm. Nothing was changed, and Open and Save as World can be used again.",
     "building": "Building the form",
-    "preset": "Outlines to start from: one moves the four control points to its outline and sets the Thickness that suits it, 4 for the vortex and 8 for the others. Nothing else changes, and the form's foot stays where it was.",
     "preset_bell": "Bell",
     "preset_bowl": "Bowl",
     "preset_bulb": "Bulb",
@@ -2348,8 +2313,6 @@
     "preset_vase": "Vase",
     "preset_vortex": "Vortex",
     "uncut_name": "Remove cuts",
-    "uncut": "Takes away every cut made in the form with the Box Cut tool, so that it is whole again. Undo takes back one cut at a time instead.",
-    "slice": "Cuts a part out of the selected form, by up to three planes across its axes: X, then Y, then Z. Click to keep each plane and click the darkened part to cut it out, or press Esc to leave with nothing cut.",
     "slice_place": "# Box Cut across {axis}\n\n## Put the plane\nMove over the form. The {colour} line is where the plane goes, and the rows of black lines are every place it can go. Click to keep it.\n\n## Snap\nThe plane snaps {snap}. Turn the wheel forward to snap it more finely, and back to snap it more coarsely.\n\n## Pass over\nA **right click** passes over this plane.\n\n## Leave\n**Esc**, or a click off the form, leaves the tool.",
     "slice_choose": "# Choose what to cut\n\n## Cut a part\nMove over the form: the darkened part is what a click cuts out. Cutting it ends the tool.\n\n## Split it further\nA **right click** keeps the form whole for now and goes on to the next axis, whose plane splits it into more parts.\n\n## Leave\n**Esc**, or a click off the form, leaves the tool with nothing cut.",
     "slice_middle": "to the middle of the form",
@@ -2374,7 +2337,6 @@
     "graphics_best": "Recommended",
     "flip_title": "FLIP",
     "help_title": "Help",
-    "help_open": "Opens the help at this.",
     "close_mark": "X",
     "add_name": "Add",
     "search_hint": "Search",
@@ -2412,113 +2374,88 @@
   },
   "controls": {
     "forward": {
-      "name": "Fly forward",
-      "help": "Flies the camera the way it looks, while held."
+      "name": "Fly forward"
     },
     "back": {
-      "name": "Fly back",
-      "help": "Flies the camera backwards, away from what it looks at, while held."
+      "name": "Fly back"
     },
     "left": {
-      "name": "Fly left",
-      "help": "Moves the camera to its left, while held."
+      "name": "Fly left"
     },
     "right": {
-      "name": "Fly right",
-      "help": "Moves the camera to its right, while held."
+      "name": "Fly right"
     },
     "up": {
-      "name": "Fly up",
-      "help": "Raises the camera, while held."
+      "name": "Fly up"
     },
     "down": {
-      "name": "Fly down",
-      "help": "Lowers the camera, while held."
+      "name": "Fly down"
     },
     "arrows": {
-      "name": "Show the arrows",
-      "help": "While held, shows red, green and blue arrows for x, y and z: drag one to move the selected forms along that axis. Within a grid they follow the grid's axes by whole microbricks, and for whole grids the world's axes, moving the whole grid."
+      "name": "Show the arrows"
     },
     "rings": {
-      "name": "Turn",
-      "help": "Within a grid, turns the selected form a quarter turn. For Whole Grids, displays a gyroscope for precise rotation on three axes."
+      "name": "Turn"
     },
     "select_all": {
-      "name": "Select all",
-      "help": "Selects every form, on every grid."
+      "name": "Select all"
     },
     "undo": {
-      "name": "Undo",
-      "help": "Takes back the last change to the forms and grids."
+      "name": "Undo"
     },
     "redo": {
-      "name": "Redo",
-      "help": "Makes again the change the last undo took back."
+      "name": "Redo"
     },
     "remove": {
-      "name": "Remove the forms",
-      "help": "Removes every selected form."
+      "name": "Remove the forms"
     },
     "copy": {
-      "name": "Copy",
-      "help": "Copies the selected forms, or the selected grids where whole grids are worked on. They also go on the clipboard as a prefab to paste in Brickadia with Ctrl+V, which can be opened here again as forms."
+      "name": "Copy"
     },
     "paste": {
-      "name": "Paste",
-      "help": "Adds what was copied beside where it was copied from, and selects it: forms go on the grid they came from, and a whole grid becomes a new grid. A prefab or world file copied in Explorer is opened instead."
+      "name": "Paste"
     },
     "flip": {
-      "name": "Flip",
-      "help": "While held, shows the buttons X, Y and Z where the pointer is. A click on one flips the selected forms along that axis of their grid, each about the middle of its box, and a second click flips them back."
+      "name": "Flip"
     },
     "drag_form": {
       "name": "Move a form",
-      "how": "Drag the form",
-      "help": "Moves the form on its grid, along the ground, by whole microbricks."
+      "how": "Drag the form"
     },
     "drag_form_shift": {
       "name": "Raise or lower a form",
-      "how": "Shift + drag the form",
-      "help": "Moves the form up and down on its grid, by whole microbricks."
+      "how": "Shift + drag the form"
     },
     "drag_dot": {
       "name": "Resize a form",
-      "how": "Drag a blue dot",
-      "help": "Moves that side of the selected form: a cube's side, a circle's stretch, an arch's span or rise. Every other selected form with a dot for the same setting on that side is resized by as much."
+      "how": "Drag a blue dot"
     },
     "fly_fast": {
       "name": "Fly faster",
-      "how": "Shift + a fly key",
-      "help": "While Shift is held, the camera flies four times as fast."
+      "how": "Shift + a fly key"
     },
     "turn_camera": {
       "name": "Turn the camera",
-      "how": "Right-button drag",
-      "help": "Turns the camera where it stands, up to looking straight up or straight down."
+      "how": "Right-button drag"
     },
     "slide_camera": {
       "name": "Slide the camera",
-      "how": "Middle-button drag",
-      "help": "Moves the camera sideways and up and down. What was under the pointer stays under it."
+      "how": "Middle-button drag"
     },
     "wheel": {
       "name": "Zoom",
-      "how": "Mouse wheel",
-      "help": "Moves the camera nearer to what the pointer is on, or farther from it."
+      "how": "Mouse wheel"
     },
     "click": {
       "name": "Select",
-      "how": "Click",
-      "help": "A click on a form selects it. A click on nothing selects nothing. Shift and a click adds a form to the selection, or takes it out."
+      "how": "Click"
     },
     "console": {
-      "name": "Open or close the console",
-      "help": "Opens a console at the top left of the view to type commands in, such as **/flip x** or **/grid 2**, and closes it again. **/help** lists the commands."
+      "name": "Open or close the console"
     },
     "drag_dot_shift": {
       "name": "Resize a form evenly",
-      "how": "Shift + drag a blue dot",
-      "help": "Resizes the form without stretching it: a cube grows along all three axes, a circle or an arch grows in its own plane and keeps its thickness and depth, and a stretched circle becomes round again."
+      "how": "Shift + drag a blue dot"
     }
   },
   "console": {
@@ -2572,20 +2509,16 @@
   },
   "materials": {
     "transparency": {
-      "label": "Transparency",
-      "help": "How far the material is seen through: 0 is not at all and 10 is wholly clear. Glass is a little clearer than Translucent Plastic at the same setting, and glossy; Translucent Plastic is milky."
+      "label": "Transparency"
     },
     "glow": {
-      "label": "Glow",
-      "help": "How brightly the material glows in the game: 0 is not at all and 10 is the brightest."
+      "label": "Glow"
     },
     "reflectivity": {
-      "label": "Reflectivity",
-      "help": "How the metal reflects in the game: 0 is like a mirror and 10 does not reflect at all, as the game's own scale runs."
+      "label": "Reflectivity"
     },
     "opaqueness": {
-      "label": "Opaqueness",
-      "help": "How opaque the hologram effect is in the game: 0 is the faintest and 10 the most opaque."
+      "label": "Opaqueness"
     }
   },
   "material_names": {
@@ -2865,7 +2798,6 @@
     "Tools": "Tools"
   },
   "language": {
-    "title": "Language",
-    "help": "The language the editor's words and its help are shown in. A language that lacks a word or a help page shows English's in its place."
+    "title": "Language"
   }
 }

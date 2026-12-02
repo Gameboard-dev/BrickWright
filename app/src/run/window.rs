@@ -466,8 +466,8 @@ impl App {
             return event_loop.exit();
         }
         // The loop sleeps until something happens, or until the next frame
-        // is due (see `about_to_wait`): a tooltip appears a moment after the
-        // pointer comes to rest, when nothing else is happening.
+        // is due (see `about_to_wait`): a notice goes after its few seconds,
+        // when nothing else is happening.
         match next {
             Some(wait) if wait.is_zero() => live.window.request_redraw(),
             Some(wait) => live.due = Some(Instant::now() + wait),

@@ -3,13 +3,13 @@
 
 use egui::{Color32, RichText};
 
-/// How wide a tooltip is at the most, in points.
-const TIP_WIDTH: f32 = 380.0;
+/// How wide a note over the view is at the most, in points.
+const NOTE_WIDTH: f32 = 380.0;
 
-/// Room between one paragraph of a tooltip and the next, in points.
-const TIP_GAP: f32 = 7.0;
+/// Room between one paragraph of a note and the next, in points.
+const NOTE_GAP: f32 = 7.0;
 
-/// Words written with the little of Markdown a tooltip needs. A blank line
+/// Words written with the little of Markdown a note over the view needs. A blank line
 /// begins a new paragraph; a line that begins `# ` is a heading, one that
 /// begins `## ` a smaller heading over the lines after it, and one that
 /// begins `- ` a point of a list; and within a line,
@@ -27,8 +27,8 @@ const TIP_GAP: f32 = 7.0;
 /// laid-out lines from one frame to the next.
 /// https://spec.commonmark.org/
 pub fn written(ui: &mut egui::Ui, words: &str) {
-    ui.set_max_width(TIP_WIDTH);
-    write(ui, words, Look::Tip, None, None, &mut |_, _, _| {});
+    ui.set_max_width(NOTE_WIDTH);
+    write(ui, words, Look::Note, None, None, &mut |_, _, _| {});
 }
 
 /// Draws a picture of a page: given the words that describe it and the
@@ -98,7 +98,7 @@ fn picture_line(line: &str) -> Option<(&str, &str)> {
 /// How large words are written: over the view, or on a page of the help.
 #[derive(Clone, Copy, PartialEq)]
 enum Look {
-    Tip,
+    Note,
     Page,
 }
 
@@ -112,12 +112,12 @@ fn write(
 ) -> Option<f32> {
     ui.spacing_mut().item_spacing.y = 2.0;
     let gap = match look {
-        Look::Tip => TIP_GAP,
-        Look::Page => TIP_GAP * 1.5,
+        Look::Note => NOTE_GAP,
+        Look::Page => NOTE_GAP * 1.5,
     };
     // Headings a step and two steps larger than the words under them.
     let size = |step: f32| match look {
-        Look::Tip => 12.0 + 1.5 * step,
+        Look::Note => 12.0 + 1.5 * step,
         Look::Page => 13.0 + 3.5 * step,
     };
     let mut last_heading = None;

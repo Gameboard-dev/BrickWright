@@ -90,8 +90,8 @@ pub fn notice(key: &str) -> String {
     at(&["notices", key])
 }
 
-/// One of a graphics setting's words, by its key and what: `name`, `help`
-/// and its own (see [`crate::menus::graphics`]).
+/// One of a graphics setting's words, by its key and what: its `name` and
+/// its own (see [`crate::menus::graphics`]).
 pub fn graphics(key: &str, what: &str) -> String {
     at(&["graphics", key, what])
 }
@@ -101,14 +101,14 @@ pub fn panel(key: &str) -> String {
     at(&["panel", key])
 }
 
-/// One of a control's words: its `name`, its `help`, or for what the mouse
-/// does, `how` it is done.
+/// One of a control's words: its `name`, or for what the mouse does, `how`
+/// it is done.
 pub fn control(key: &str, what: &str) -> String {
     at(&["controls", key, what])
 }
 
 /// One of the words of a material's slider, by what the game's intensity
-/// is called for it: its `label` or its `help`.
+/// is called for it: its `label`.
 pub fn material(key: &str, what: &str) -> String {
     at(&["materials", key, what])
 }
@@ -294,7 +294,6 @@ mod tests {
         "selectable_value(",
         "selected_text(",
         "on_hover_text(",
-        "tip(",
         "RichText::new(",
         "Label::new(",
         "Button::new(",
@@ -405,6 +404,21 @@ mod tests {
         }
         assert!(calls > 100, "only {calls} calls were found: is the search right?");
         assert!(found.is_empty(), "words written in the code, not in languages/en.json:\n{}", found.join("\n"));
+    }
+
+    /// The panel and the menus show names alone: nothing shows words when
+    /// the pointer rests on it, since players read none of them. What a
+    /// control does is on its ⓘ's page of the help.
+    #[test]
+    fn nothing_shows_words_on_hover() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let hover = ["on_hover_text", "on_hover_ui", "on_disabled_hover_text", "on_disabled_hover_ui"];
+        for (file, code) in sources(&src) {
+            let code = code.split("#[cfg(test)]\nmod tests").next().unwrap_or_default();
+            for call in hover {
+                assert!(!code.contains(&format!(".{call}(")), "{file}: {call}");
+            }
+        }
     }
 
     /// The search finds words however they are written into a call, and

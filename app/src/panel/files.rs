@@ -4,7 +4,6 @@
 
 use super::Panel;
 use crate::editor::Editor;
-use crate::ui::Tip;
 use crate::{text, ui};
 
 /// What a task of the panel's comes to: a file opened, by its name, or a
@@ -68,7 +67,7 @@ impl Panel {
     /// Save as World, and on the web page Save Prefab.
     pub(super) fn files(&mut self, ui: &mut egui::Ui, editor: &mut Editor) {
         ui.horizontal(|ui| {
-            ui.strong(text::panel("to_brickadia_name")).tip(text::panel("to_brickadia"));
+            ui.strong(text::panel("to_brickadia_name"));
             ui::info(ui, "Editor/To Brickadia", None);
         });
         ui.horizontal(|ui| {
@@ -76,14 +75,13 @@ impl Panel {
                 egui::TextEdit::singleline(&mut self.world_name)
                     .hint_text(text::panel("world_name_hint"))
                     .desired_width(120.0),
-            )
-            .tip(text::panel("world_name"));
+            );
             // The browser's own save dialog asks before writing over a file.
             #[cfg(not(target_arch = "wasm32"))]
-            ui.checkbox(&mut self.replace, text::panel("replace_name")).tip(text::panel("replace"));
+            ui.checkbox(&mut self.replace, text::panel("replace_name"));
         });
         #[cfg(not(target_arch = "wasm32"))]
-        if ui.button(text::panel("save_world_name")).tip(text::panel("world")).clicked() {
+        if ui.button(text::panel("save_world_name")).clicked() {
             use crate::export;
             let said =
                 |done: Result<String, String>| done.unwrap_or_else(|why| text::words!("panel", "not_done", why = why));
@@ -98,14 +96,14 @@ impl Panel {
         #[cfg(target_arch = "wasm32")]
         ui.horizontal(|ui| {
             use crate::export::web;
-            if ui.button(text::panel("save_world_name")).tip(text::panel("world_web")).clicked() {
+            if ui.button(text::panel("save_world_name")).clicked() {
                 let build = editor.build();
                 let made = web::world(&build, &self.world_name);
                 self.offer(ui.ctx(), made, |file, bytes| {
                     text::words!("export", "saved", bricks = build.len(), file = file, bytes = bytes)
                 });
             }
-            if ui.button(text::panel("save_prefab_name")).tip(text::panel("prefab_web")).clicked() {
+            if ui.button(text::panel("save_prefab_name")).clicked() {
                 let build = editor.build();
                 let made = web::prefab(&build);
                 self.offer(ui.ctx(), made, |file, bytes| {

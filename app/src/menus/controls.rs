@@ -153,8 +153,8 @@ pub fn named(ctx: &egui::Context, row: &str) -> Option<String> {
 }
 
 impl Controls {
-    /// Keeps the bindings in egui's memory, so that a tooltip or a page of
-    /// the help drawn anywhere names each key as it is set now, though
+    /// Keeps the bindings in egui's memory, so that a note over the view or
+    /// a page of the help drawn anywhere names each key as it is set now, though
     /// only the shell holds the controls. Fifteen small copies a frame.
     pub fn publish(&self, ctx: &egui::Context) {
         ctx.data_mut(|data| data.insert_temp(named_id(), self.binds));

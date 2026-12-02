@@ -1,7 +1,8 @@
 //! The help: guide pages written in Markdown, in folders under `app/help`,
 //! shown in a window of their own. A ⓘ beside something in the panel or a
 //! menu opens the window at the page and heading about it (see
-//! [`crate::ui::info`]); short tooltips stay for what one line can say.
+//! [`crate::ui::info`]). The panel and the menus show names alone, and
+//! what each does is told here.
 //!
 //! The window is the program's other windows' black, and can be dragged
 //! and resized. Down its left side is an outline, as a notes app has one:
@@ -12,7 +13,7 @@
 //! section flashes once, faintly. Under each page is room for its last
 //! section to scroll to the top. The pages are the program's own, compiled
 //! into it from the table [`NOTES`], and are read with the little of
-//! Markdown the tooltips read ([`crate::ui::written`]).
+//! Markdown the notes over the view read ([`crate::ui::written`]).
 
 use crate::ui;
 use egui::RichText;

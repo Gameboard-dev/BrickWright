@@ -26,12 +26,12 @@ The words are as much a part of Brickwright as the code, and a fix to them is as
 
 | What                                                                 | Where                                                       |
 | -------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Every word the program shows: labels, tooltips, notices and messages | [app/languages/en.json](app/languages/en.json)              |
+| Every word the program shows: labels, notices and messages           | [app/languages/en.json](app/languages/en.json)              |
 | The help window's pages, which the ⓘ buttons open                    | [app/help/](app/help/), one Markdown file a page            |
 | How the program works and is used, for readers new to it             | [README.md](README.md) and [docs/](docs/)                   |
 | How the code is made, for contributors and agents                    | this page, [AGENTS.md](AGENTS.md), and each folder's README |
 
-**A discrepancy, an inconsistency or an oversight** is worth reporting even if you don't fix it. That covers a page that says the program does something it doesn't, or no longer does; two pages, or a page and a tooltip, that disagree; one thing called by two names; a step left out of a procedure; a figure that is out of date; and a setting, launch argument or message that no page explains. Open an issue saying which page, what it says, and what the program does, or fix it in a pull request. Where the program and its words disagree and you can't tell which is wrong, say so in the issue: either may need the change.
+**A discrepancy, an inconsistency or an oversight** is worth reporting even if you don't fix it. That covers a page that says the program does something it doesn't, or no longer does; two pages, or a page and the panel, that disagree; one thing called by two names; a step left out of a procedure; a figure that is out of date; and a setting, launch argument or message that no page explains. Open an issue saying which page, what it says, and what the program does, or fix it in a pull request. Where the program and its words disagree and you can't tell which is wrong, say so in the issue: either may need the change.
 
 **Better wording and better explanations** are welcome too: a sentence that can be read two ways, an idea used before it is introduced, an explanation that skips a step, or a page that would be clearer with an example. The words follow one standard, in [AGENTS.md](AGENTS.md#10-docs-and-writing): plain words for readers with no background, one idea a sentence, one term for each thing, and the point before the evidence. The units are microbricks, never studs.
 
