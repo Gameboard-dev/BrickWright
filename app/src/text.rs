@@ -406,6 +406,30 @@ mod tests {
         assert!(found.is_empty(), "words written in the code, not in languages/en.json:\n{}", found.join("\n"));
     }
 
+    /// Every word the window shows is short: names, and messages of a
+    /// sentence or two. Players read none of 1.0.0's long ones. Measured
+    /// without the values put in, which are names and numbers; the log's
+    /// and the terminal's words, and the MCP server's, are left out, as
+    /// are the forms' and settings' help, which only the MCP server sends.
+    #[test]
+    fn every_word_the_window_shows_is_short() {
+        const MOST: usize = 100;
+        let shown = ["panel", "notices", "console", "controls", "graphics", "turning", "materials", "editor", "export"];
+        let card = ["en.card.out_of_memory", "en.card.reopened"];
+        let mut checked = 0;
+        each_string(|path, words| {
+            let section = path.split('.').nth(1).unwrap_or_default();
+            if !shown.contains(&section) && !card.contains(&path) {
+                return;
+            }
+            let names: usize = placeholders(words).iter().map(|name| name.len() + 2).sum();
+            let length = words.chars().count() - names;
+            assert!(length <= MOST, "{path} is {length} characters: {words}");
+            checked += 1;
+        });
+        assert!(checked > 200, "only {checked} were checked: is the search right?");
+    }
+
     /// The panel and the menus show names alone: nothing shows words when
     /// the pointer rests on it, since players read none of them. What a
     /// control does is on its ⓘ's page of the help.

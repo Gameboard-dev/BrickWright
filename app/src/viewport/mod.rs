@@ -663,8 +663,7 @@ impl Viewport {
                     #[cfg(not(target_arch = "wasm32"))]
                     if !editor.chosen().is_empty() {
                         let copied = crate::export::clipboard::copy(&editor.build_chosen());
-                        let refused = |why: String| crate::text::words!("panel", "not_done", why = why);
-                        panel.notices.result(copied.map_err(refused));
+                        panel.notices.result(copied);
                     }
                     continue;
                 },

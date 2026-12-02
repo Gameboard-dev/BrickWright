@@ -34,8 +34,10 @@ pub fn copy(build: &Build) -> Result<String, String> {
     // and the user is told where it is.
     #[cfg(windows)]
     file_on_clipboard(&path).map_err(|why| words!("export", "not_on_clipboard", file = file, why = why))?;
-    let copied = if cfg!(windows) { "copied" } else { "saved_to_paste" };
-    Ok(words!("export", copied, bricks = build.len(), file = file, bytes = bytes.len()))
+    match cfg!(windows) {
+        true => Ok(words!("export", "copied", bricks = build.len())),
+        false => Ok(words!("export", "saved_to_paste", bricks = build.len(), file = file)),
+    }
 }
 
 /// The first file on the clipboard that the editor opens, if files were

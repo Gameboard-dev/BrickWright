@@ -1246,7 +1246,7 @@ fn the_slice_tool_puts_a_plane_and_cuts_the_side_chosen() {
     rig.frame(vec![right(true)], false);
     rig.frame(vec![right(false)], false);
     assert!(rig.panel.slicing, "still on");
-    assert!(rig.viewport.slicing.as_ref().unwrap().words(&rig.editor).contains("across Y"));
+    assert!(rig.viewport.slicing.as_ref().unwrap().words(&rig.editor).contains("Box Cut Y"));
     rig.key(egui::Key::Escape, true);
     assert!(!rig.panel.slicing, "Escape leaves it");
     assert_eq!(rig.cube().form.cuts(), 0, "with nothing cut");

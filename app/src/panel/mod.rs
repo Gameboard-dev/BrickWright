@@ -243,7 +243,7 @@ impl Panel {
         // A file the web page handed to the browser: whether it was saved.
         #[cfg(target_arch = "wasm32")]
         if let Some(said) = crate::export::web::said(ctx) {
-            self.notices.result(said.map_err(|why| text::words!("panel", "not_done", why = why)));
+            self.notices.result(said);
         }
         // A task under way shows its bar; one that is done leaves its result,
         // and one that failed says why.

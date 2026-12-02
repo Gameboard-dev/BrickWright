@@ -42,7 +42,7 @@ impl Panel {
     pub(super) fn finish(&mut self, editor: &mut Editor, worked: Worked) {
         let (name, opened) = match worked {
             Worked::Said(said) => return self.notices.done(said),
-            Worked::Opened(_, Err(why)) => return self.notices.refused(text::words!("panel", "not_done", why = why)),
+            Worked::Opened(_, Err(why)) => return self.notices.refused(why),
             Worked::Opened(name, Ok(opened)) => (name, opened),
         };
         let said = match opened.document {
@@ -83,8 +83,7 @@ impl Panel {
         #[cfg(not(target_arch = "wasm32"))]
         if ui.button(text::panel("save_world_name")).clicked() {
             use crate::export;
-            let said =
-                |done: Result<String, String>| done.unwrap_or_else(|why| text::words!("panel", "not_done", why = why));
+            let said = |done: Result<String, String>| done.unwrap_or_else(|why| why);
             let (build, name, replace) = (editor.build(), self.world_name.clone(), self.replace);
             self.start(text::words!("panel", "saving", name = name), move |progress| {
                 let folder = export::save::folder();
@@ -99,16 +98,13 @@ impl Panel {
             if ui.button(text::panel("save_world_name")).clicked() {
                 let build = editor.build();
                 let made = web::world(&build, &self.world_name);
-                self.offer(ui.ctx(), made, |file, bytes| {
-                    text::words!("export", "saved", bricks = build.len(), file = file, bytes = bytes)
-                });
+                let name = self.world_name.clone();
+                self.offer(ui.ctx(), made, |_| text::words!("export", "saved", bricks = build.len(), name = name));
             }
             if ui.button(text::panel("save_prefab_name")).clicked() {
                 let build = editor.build();
                 let made = web::prefab(&build);
-                self.offer(ui.ctx(), made, |file, bytes| {
-                    text::words!("export", "saved_prefab", bricks = build.len(), file = file, bytes = bytes)
-                });
+                self.offer(ui.ctx(), made, |file| text::words!("export", "saved_prefab", bricks = build.len(), file = file));
             }
         });
     }
@@ -120,14 +116,14 @@ impl Panel {
         &mut self,
         ctx: &egui::Context,
         made: Result<(String, Vec<u8>), String>,
-        done: impl FnOnce(&str, usize) -> String,
+        done: impl FnOnce(&str) -> String,
     ) {
         match made {
             Ok((file, bytes)) => {
-                let done = done(&file, bytes.len());
+                let done = done(&file);
                 crate::export::web::offer(ctx, file, bytes, done);
             },
-            Err(why) => self.notices.refused(text::words!("panel", "not_done", why = why)),
+            Err(why) => self.notices.refused(why),
         }
     }
 }

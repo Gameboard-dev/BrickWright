@@ -564,10 +564,9 @@ impl Editor {
                     }
                 }
                 let ids: Vec<u32> = moves.iter().map(|(id, _)| *id).collect();
-                let met = |id: &u32| Some((*id, overlap::clash(&self.document, *id, &ids)?));
-                if let Some((id, met)) = ids.iter().find_map(met) {
+                if ids.iter().any(|id| overlap::clash(&self.document, *id, &ids).is_some()) {
                     self.document = before;
-                    return Err(text::words!("editor", "overlap", id = id, met = met));
+                    return Err(text::words!("editor", "overlap"));
                 }
             },
             Command::Turn { id, by } => {

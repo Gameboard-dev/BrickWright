@@ -162,7 +162,7 @@ pub fn save(build: &Build, folder: &Path, name: &str, replace: bool, progress: &
     let stem = file_stem(name);
     let path = folder.join(format!("{stem}.brdb"));
     let file = path.display();
-    let taken = || words!("export", "taken", file = file);
+    let taken = || words!("export", "taken", name = stem);
     if !replace && path.exists() {
         return Err(taken());
     }
@@ -183,8 +183,7 @@ pub fn save(build: &Build, folder: &Path, name: &str, replace: bool, progress: &
     }
     std::fs::rename(&part.0, &path).map_err(|e| words!("export", "not_in_place", file = file, why = e))?;
     part.1 = true;
-    let bytes = std::fs::metadata(&path).map_or(0, |m| m.len());
-    Ok(words!("export", "saved", bricks = build.len(), file = file, bytes = bytes))
+    Ok(words!("export", "saved", bricks = build.len(), name = stem))
 }
 
 #[cfg(test)]
@@ -221,7 +220,7 @@ mod tests {
 
         let said = save(&bricks, &folder, "ring: one?", false, &Progress::default()).unwrap();
         let path = folder.join("ring one.brdb");
-        assert!(path.is_file() && said.contains("ring one.brdb"), "{said}");
+        assert!(path.is_file() && said.contains("ring one"), "{said}");
         assert!(!folder.join("ring one.brdb.part").exists());
 
         // Read back: every brick is there, and the lowest stands on 0.
@@ -244,8 +243,7 @@ mod tests {
         assert!(lowest >= 1, "lowest centre at {lowest}");
 
         let again = save(&bricks, &folder, "ring: one?", false, &Progress::default()).unwrap_err();
-        let file = folder.join("ring one.brdb");
-        assert_eq!(again, words!("export", "taken", file = file.display()));
+        assert_eq!(again, words!("export", "taken", name = "ring one"));
         save(&bricks, &folder, "ring: one?", true, &Progress::default()).unwrap();
         let _ = std::fs::remove_dir_all(&folder);
     }
