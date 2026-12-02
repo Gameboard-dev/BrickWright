@@ -8,7 +8,7 @@ use egui::{Color32, RichText};
 
 mod written;
 
-pub use written::{heading, written, written_at, written_small, Picture};
+pub use written::{heading, written, written_at, Picture};
 
 /// The size of small text, in points.
 const SMALL: f32 = 11.5;
@@ -297,30 +297,19 @@ fn dark(
 }
 
 /// One row of a settings menu, as the Controls and Graphics menus have
-/// them: the setting's name, its help in small text beneath, and on the
-/// right what `right` draws. Returns what `right` returns.
-pub fn setting<T>(
-    ui: &mut egui::Ui,
-    (name, page): (&str, &str),
-    help: &str,
-    right: impl FnOnce(&mut egui::Ui) -> T,
-) -> T {
+/// them: the setting's name with its ⓘ, and on the right what `right`
+/// draws. Returns what `right` returns.
+pub fn setting<T>(ui: &mut egui::Ui, (name, page): (&str, &str), right: impl FnOnce(&mut egui::Ui) -> T) -> T {
     let mut said = None;
     ui.horizontal(|ui| {
-        ui.vertical(|ui| {
-            ui.set_width(ui.available_width() - 150.0);
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(name).size(15.0).strong());
-                info(ui, page, Some(name));
-            });
-            written_small(ui, help);
-        });
+        ui.label(RichText::new(name).size(15.0).strong());
+        info(ui, page, Some(name));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_space(14.0);
             said = Some(right(ui));
         });
     });
-    ui.add_space(8.0);
+    ui.add_space(6.0);
     said.expect("the row's right side was drawn")
 }
 

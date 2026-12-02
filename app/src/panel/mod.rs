@@ -355,10 +355,7 @@ impl Panel {
             {
                 (self.controls, self.graphics) = (!self.controls, false);
             }
-            if ui::bold_button(&mut halves[1], &text::panel("graphics_title"))
-                .tip(text::panel("graphics"))
-                .clicked()
-            {
+            if ui::bold_button(&mut halves[1], &text::panel("graphics_title")).clicked() {
                 (self.graphics, self.controls) = (!self.graphics, false);
             }
         });

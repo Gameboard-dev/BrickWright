@@ -8,7 +8,7 @@
 mod common;
 
 use brickwright_render::glam::Vec3;
-use brickwright_render::{Camera, Graphics, Offscreen, Renderer};
+use brickwright_render::{Camera, Graphics, Offscreen, Renderer, Shadows};
 
 /// The processor time this process has taken so far, in milliseconds: its
 /// time in the kernel and out of it, on every thread.
@@ -62,7 +62,8 @@ fn shadows_cost_the_ground_little_in_software() {
     // as the mean of many: Windows counts a process's time in steps of
     // about 16 ms.
     let frame = |shadows: bool| {
-        let graphics = Graphics { samples: 1, shrink: 1, shadows, soft_shadows: false, occlusion: false, sheen: false };
+        let shadows = if shadows { Shadows::Hard } else { Shadows::None };
+        let graphics = Graphics { samples: 1, scale: 100, shadows, occlusion: false, sheen: false };
         let mut renderer = Renderer::with(&gpu, Offscreen::FORMAT, graphics);
         let mut draw = || {
             let mut encoder = gpu.device.create_command_encoder(&Default::default());

@@ -5,15 +5,14 @@
 //! in the words file and in the saved file, whether it works while held or
 //! once per press, and its usual binding. The view asks this table whether
 //! an action's key is down, so a key is named in one place and changing it
-//! here changes it everywhere. Each row's name and help are in
-//! `languages/en.json` under `controls`.
+//! here changes it everywhere. Each row's name is in `languages/en.json`
+//! under `controls`, and what it does is on the help's Controls page.
 //!
 //! Changed bindings are kept in `controls.json` in the program's own folder
 //! (see [`crate::places::data`]). That file is read as input from outside:
 //! only the rows' keys are accepted, each with a binding that parses, and
 //! its size is bounded. A web page keeps the usual bindings: it has no file.
 
-use crate::ui::Tip;
 use crate::{text, ui};
 use egui::Key;
 
@@ -240,8 +239,8 @@ impl Controls {
                             } else {
                                 written(self.binds[at])
                             };
-                            let (name, help) = (text::control(row.key, "name"), text::control(row.key, "help"));
-                            let clicked = ui::setting(ui, (&name, "Menus/Controls"), &help, |ui| {
+                            let name = text::control(row.key, "name");
+                            let clicked = ui::setting(ui, (&name, "Menus/Controls"), |ui| {
                                 ui.add(egui::Button::new(key).min_size(egui::vec2(96.0, 24.0))).clicked()
                             });
                             if clicked {
@@ -249,14 +248,13 @@ impl Controls {
                             }
                         }
                         for key in MOUSE {
-                            let (name, help) = (text::control(key, "name"), text::control(key, "help"));
-                            ui::setting(ui, (&name, "Menus/Controls"), &help, |ui| {
+                            let name = text::control(key, "name");
+                            ui::setting(ui, (&name, "Menus/Controls"), |ui| {
                                 ui.label(text::control(key, "how"));
                             });
                         }
                         ui.add_space(6.0);
-                        let usual = ui.button(text::panel("controls_usual"));
-                        if usual.tip(text::panel("controls_usual_help")).clicked() {
+                        if ui.button(text::panel("controls_usual")).clicked() {
                             (self.binds, self.waiting) = (ROWS.map(|row| row.usual), None);
                             self.keep();
                         }
@@ -353,13 +351,14 @@ mod tests {
         }
     }
 
+    /// Every control has a name, and its ⓘ opens the help at a heading of
+    /// that name, where what it does is told.
     #[test]
-    fn every_control_has_a_name_and_help() {
+    fn every_control_has_a_name_and_its_help() {
         for key in ROWS.iter().map(|row| row.key).chain(MOUSE) {
-            for what in ["name", "help"] {
-                let words = text::control(key, what);
-                assert!(!words.starts_with("controls."), "{key} has no {what}");
-            }
+            let name = text::control(key, "name");
+            assert!(!name.starts_with("controls."), "{key} has no name");
+            assert!(crate::menus::help::has("Menus/Controls", Some(&name)), "{name} has no heading in its help");
         }
         for key in MOUSE {
             assert!(!text::control(key, "how").starts_with("controls."), "{key}");

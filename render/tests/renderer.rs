@@ -9,7 +9,7 @@ use brickwright_core::form::{Form, UNPAINTED};
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat4, Vec3};
 use brickwright_render::wgpu;
-use brickwright_render::{line, Allowed, Camera, Fault, Gpu, Graphics, Offscreen, Renderer, Slice};
+use brickwright_render::{line, Allowed, Camera, Fault, Gpu, Graphics, Offscreen, Renderer, Shadows, Slice};
 use common::*;
 
 /// A picture of a red cube in the middle of the view, drawn as `graphics`
@@ -26,10 +26,28 @@ fn middle(picture: &[u8]) -> [u8; 3] {
     pixel(picture, SIZE.0 / 2, SIZE.1 / 2)
 }
 
-/// Drawn with `samples` samples a pixel and the scene `shrink` times
-/// smaller, with shadows.
-fn graphics(samples: u32, shrink: u32) -> Graphics {
-    Graphics { samples, shrink, shadows: true, soft_shadows: false, occlusion: false, sheen: false }
+/// Drawn with `samples` samples a pixel and the scene at `scale` percent
+/// of the picture each way, with hard shadows.
+fn graphics(samples: u32, scale: u32) -> Graphics {
+    Graphics { samples, scale, shadows: Shadows::Hard, occlusion: false, sheen: false }
+}
+
+/// A change of Render Resolution alone, which makes again only the
+/// stretch and what is drawn into, draws the same picture as a renderer
+/// made at that scale, to the byte.
+#[test]
+fn a_change_of_scale_alone_draws_as_a_renderer_made_at_it() {
+    let gpu = gpu();
+    let brick = cube([-5; 3], [10; 3], [220, 20, 20]);
+    let camera = Camera::orbit(Vec3::ZERO, 0.5, 0.4, 40.0);
+    let mut changed = Renderer::with(&gpu, Offscreen::FORMAT, graphics(1, 100));
+    changed.set_bricks(&gpu, 0, &[brick], &Seen::every_side(&[brick]), Mat4::IDENTITY);
+    draw(&gpu, &mut changed, &camera);
+    for scale in [60, 35, 100] {
+        changed.set_graphics(&gpu, graphics(1, scale));
+        let made = red_cube(&gpu, graphics(1, scale));
+        assert!(draw(&gpu, &mut changed, &camera) == made, "{} at {scale}%", gpu.name);
+    }
 }
 
 /// A card that cannot smooth edges draws with one sample a pixel, into
@@ -37,7 +55,7 @@ fn graphics(samples: u32, shrink: u32) -> Graphics {
 #[test]
 fn one_sample_a_pixel_draws_the_same_picture() {
     let gpu = gpu();
-    let (smooth, plain) = (red_cube(&gpu, graphics(4, 1)), red_cube(&gpu, graphics(1, 1)));
+    let (smooth, plain) = (red_cube(&gpu, graphics(4, 100)), red_cube(&gpu, graphics(1, 100)));
     let (smooth, plain) = (middle(&smooth), middle(&plain));
     assert!(reddish(smooth) && reddish(plain), "{smooth:?} {plain:?}");
     assert!(apart(smooth, plain) <= 2, "{smooth:?} against {plain:?}");
@@ -51,11 +69,14 @@ fn the_software_renderer_draws_the_picture() {
     let gpu = software();
     assert!(gpu.software(), "{} is the processor", gpu.name);
     // As a computer with no card draws: one sample a pixel. The scene
-    // drawn smaller and stretched is drawn too, as the menu offers it.
+    // drawn smaller and stretched is drawn too, at every scale the menu
+    // offers, whether it divides the picture evenly or not.
     let renderer = Renderer::new(&gpu, Offscreen::FORMAT);
-    let best = Graphics { samples: 1, shrink: 1, shadows: false, soft_shadows: false, occlusion: false, sheen: false };
+    let best = Graphics { samples: 1, scale: 100, shadows: Shadows::None, occlusion: false, sheen: false };
     assert_eq!(renderer.graphics(), best, "no shadows on DirectX 12 yet");
-    assert!(reddish(middle(&red_cube(&gpu, graphics(1, 2)))), "{}", gpu.name);
+    for scale in [25, 50, 75, 95] {
+        assert!(reddish(middle(&red_cube(&gpu, graphics(1, scale)))), "{} at {scale}%", gpu.name);
+    }
 }
 
 /// Every sample count the Graphics menu offers can be drawn with, in a
@@ -84,10 +105,9 @@ fn every_sample_count_offered_can_be_drawn() {
     for gpu in &cards {
         for format in [wgpu::TextureFormat::Bgra8UnormSrgb, Offscreen::FORMAT] {
             let counts = Allowed::of(gpu, format).samples;
-            for (samples, shrink) in counts.iter().map(|&n| (n, 1)).chain([(1, 2)]) {
+            for (samples, scale) in counts.iter().map(|&n| (n, 100)).chain([(1, 50), (1, 35)]) {
                 for pitch in [0.4, -0.4] {
-                    let graphics =
-                        Graphics { samples, shrink, shadows: false, soft_shadows: false, occlusion: true, sheen: true };
+                    let graphics = Graphics { samples, scale, shadows: Shadows::None, occlusion: true, sheen: true };
                     let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
                     let mut renderer = Renderer::with(gpu, format, graphics);
                     renderer.set_bricks(gpu, 0, &bricks, &seen, Mat4::IDENTITY);
@@ -98,7 +118,7 @@ fn every_sample_count_offered_can_be_drawn() {
                     renderer.draw(gpu, &mut encoder, &target.view, SIZE, &camera);
                     gpu.queue.submit([encoder.finish()]);
                     let error = pollster::block_on(scope.pop());
-                    let at = format!("{} {format:?} {samples} {shrink} {pitch}", gpu.name);
+                    let at = format!("{} {format:?} {samples} {scale}% {pitch}", gpu.name);
                     assert!(error.is_none(), "{at}: {error:?}");
                 }
             }
@@ -107,17 +127,23 @@ fn every_sample_count_offered_can_be_drawn() {
 }
 
 /// A scene drawn smaller covers the whole picture when it is stretched,
-/// however the picture's sides divide: it is the same picture, coarser.
+/// however the picture's sides divide and at any scale the menu offers: it
+/// is the same picture, coarser.
 #[test]
 fn a_smaller_scene_stretched_is_the_same_picture() {
     let gpu = gpu();
-    let (whole, stretched) = (red_cube(&gpu, graphics(1, 1)), red_cube(&gpu, graphics(1, 2)));
-    assert!(reddish(middle(&stretched)));
-    // Away from the cube's edges, every pixel is as it was: the sky in
-    // the corners, the cube in the middle.
-    for (x, y) in [(2, 2), (SIZE.0 - 3, SIZE.1 - 3), (SIZE.0 / 2, SIZE.1 / 2)] {
-        let (a, b) = (pixel(&whole, x, y), pixel(&stretched, x, y));
-        assert!(apart(a, b) <= 3, "{x},{y}: {a:?} {b:?}");
+    let whole = red_cube(&gpu, graphics(1, 100));
+    for scale in [25, 35, 50, 75, 95] {
+        let stretched = red_cube(&gpu, graphics(1, scale));
+        assert!(reddish(middle(&stretched)), "{scale}%");
+        // Away from the cube's edges, every pixel is as it was: the sky
+        // near a corner, the ground in the other, the cube in the middle.
+        // The sky's top rows are left out: its shade changes there by a
+        // few steps a row, and a pixel of a smaller scene spans several.
+        for (x, y) in [(10, 10), (SIZE.0 - 1, SIZE.1 - 1), (SIZE.0 / 2, SIZE.1 / 2)] {
+            let (a, b) = (pixel(&whole, x, y), pixel(&stretched, x, y));
+            assert!(apart(a, b) <= 3, "{scale}%, {x},{y}: {a:?} {b:?}");
+        }
     }
 }
 
@@ -205,15 +231,16 @@ fn software_frames_are_quick() {
     let mut ring = Form::new("circle").unwrap();
     ring.set(0, 200);
     let scenes = [("cube", Form::new("cube").unwrap()), ("sphere", sphere), ("ring", ring)];
-    let runs = scenes.iter().flat_map(|s| [(s, 1), (s, 2)]).flat_map(|run| [(run, false), (run, true)]);
-    for (((name, form), shrink), shadows) in runs {
+    let runs = scenes.iter().flat_map(|s| [(s, 100), (s, 50)]).flat_map(|run| [(run, false), (run, true)]);
+    for (((name, form), scale), shadows) in runs {
         let bricks = form.bricks(UNPAINTED);
-        let graphics = Graphics { samples: 1, shrink, shadows, soft_shadows: false, occlusion: false, sheen: false };
+        let shadows = if shadows { Shadows::Hard } else { Shadows::None };
+        let graphics = Graphics { samples: 1, scale, shadows, occlusion: false, sheen: false };
         let mut renderer = Renderer::with(&gpu, Offscreen::FORMAT, graphics);
         renderer.set_bricks(&gpu, 0, &bricks, &seen(&bricks), Mat4::IDENTITY);
         let median = median_frame(&gpu, &mut renderer, (1600, 900), 40, |_, _| {});
-        let shadows = if shadows { "with shadows" } else { "without" };
-        println!("{name}, 1/{shrink}, {shadows}: {} bricks, median {median:.1} ms a frame", bricks.len());
+        let shadows = if shadows.cast() { "with shadows" } else { "without" };
+        println!("{name}, {scale}%, {shadows}: {} bricks, median {median:.1} ms a frame", bricks.len());
         assert!(median < 40.0, "{name}: {median:.1} ms a frame in software");
     }
 }

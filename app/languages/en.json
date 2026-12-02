@@ -2370,11 +2370,8 @@
     "slice_colour_0": "red",
     "slice_colour_1": "green",
     "slice_colour_2": "blue",
-    "graphics": "Opens the graphics settings: smoothing, the view's size, shadows and waiting for the screen. Only what this computer can do is offered.",
     "graphics_title": "Graphics",
-    "graphics_how": "Only what this computer can do is offered. A change is seen at once and kept for next time.",
-    "graphics_best": "Best for this computer",
-    "graphics_best_help": "Sets each setting to what suits this computer: up to 8 samples on a graphics card of its own, up to 4 on graphics built into the processor, and none when drawing on the processor. The view is full size and frames wait for the screen. Shadows are on, except with Windows' software renderer, where they are slow. Soft shadows, ambient occlusion and plastic sheen are on with a graphics card.",
+    "graphics_best": "Recommended",
     "flip_title": "FLIP",
     "help_title": "Help",
     "help_open": "Opens the help at this.",
@@ -2695,7 +2692,7 @@
     "material_value": "a material and its intensity such as 4:5",
     "time_value": "a time in seconds",
     "graphics_value": "graphics settings as key=value with commas between",
-    "graphics": "--graphics {text}: write each setting as its key, = and a number or on or off, with commas between, such as occlusion=off,samples=4. The keys are those of graphics.json: {keys}.",
+    "graphics": "--graphics {text}: write each setting as its key, = and its value, with commas between, such as shadows=soft,anti_aliasing=4,ambient_occlusion=off. The keys are those of graphics.json: {keys}.",
     "material": "--material {text}: write the material's number, its intensity from 0 to 10 and, if wanted, a colour as rrggbb, such as 4:5 or 3:5:ffffff.",
     "show": "--show {what}: give any of {shown}, with commas between.",
     "size": "--size {text}: write it as width x height, such as 1600x900.",
@@ -2835,38 +2832,29 @@
     "unsmoothed": "This graphics card cannot smooth the edges of bricks, so they are drawn jagged. What is built is the same."
   },
   "graphics": {
-    "samples": {
-      "name": "Smoothing",
-      "help": "How many samples each pixel is drawn with. More smooths the edges of bricks: a graphics card hardly notices, a processor does.",
+    "anti_aliasing": {
+      "name": "Anti-Aliasing",
       "one": "Off",
-      "many": "{n} samples"
+      "many": "MSAA {n}x"
     },
-    "shrink": {
-      "name": "View size",
-      "help": "How large the view is drawn before it is stretched to the window, while the panel stays sharp. Smaller is coarser and a little quicker, which matters only where the processor draws.",
-      "one": "Full",
-      "many": "1/{n} each way"
+    "resolution": {
+      "name": "Render Resolution",
+      "unit": "%"
     },
     "shadows": {
       "name": "Shadows",
-      "help": "Whether bricks cast shadows on each other and on the ground."
+      "none": "None",
+      "hard": "Hard",
+      "soft": "Soft"
     },
-    "soft_shadows": {
-      "name": "Soft shadows",
-      "help": "Shadows sharp near what casts them and softer farther away, as the sun's are.",
-      "unavailable": "Soft shadows are a kind of shadow, so they need Shadows on."
+    "ambient_occlusion": {
+      "name": "Ambient Occlusion"
     },
-    "occlusion": {
-      "name": "Ambient occlusion",
-      "help": "Darkens the light from the sky where surfaces meet: in corners, under overhangs and round the foot of a brick on the ground."
-    },
-    "sheen": {
-      "name": "Plastic sheen",
-      "help": "Lets plastic reflect a little light, as real plastic does: a soft highlight where the sun glances off it, and a faint reflection of the sky toward its edges. Off, plastic is lit flat."
+    "shiny_plastic": {
+      "name": "Shiny Plastic"
     },
     "vsync": {
-      "name": "Wait for the screen",
-      "help": "Draws a frame only when the screen shows one, which saves power and avoids tearing. Off draws as fast as it can."
+      "name": "Vertical Sync"
     }
   },
   "help_folders": {

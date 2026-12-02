@@ -205,19 +205,23 @@ The camera flies, as in the game. W, A, S and D fly it forward, left, back and r
 
 ## The menus
 
-**Controls** lists every control with what it does and its key. Click a key, then press the key you want in its place; Escape leaves it as it was. If another control already has that key, the two swap. **Usual keys** puts every key back. Changed keys are kept in `controls.json` in Brickwright's own folder ([usage.md](usage.md#environment-variables) says where that is).
+**Controls** lists every control by name with its key; its ⓘ opens the help's page on what each does. Click a key, then press the new one; Escape leaves it as it was. If another control already has that key, the two swap. **Reset to Defaults** puts every key back. Changed keys are kept in `controls.json` in Brickwright's own folder ([usage.md](usage.md#environment-variables) says where that is).
 
 **Graphics** sets how the view is drawn. It offers only what this computer can do, and a change shows at once:
 
-- **Smoothing**: How many samples each pixel is drawn with, Off, 2, 4 or 8. More samples smooth the edges of bricks.
+- **Anti-Aliasing**: How many samples each pixel is drawn with, Off or MSAA 2x, 4x or 8x. More samples smooth the edges of bricks.
 
-- **View size**: How large the scene is drawn before it is stretched over the view, Full or 1/2, 1/3 or 1/4 each way. Smaller is coarser and quicker. The panel stays sharp either way.
+- **Render Resolution**: How large the scene is drawn before it is stretched over the view, from 25% to 100% each way in steps of 5%. Smaller is coarser and quicker. The panel stays sharp either way.
 
-- **Shadows**: Whether bricks cast shadows on each other and on the ground. On, except with Windows' software renderer, which draws them so slowly that each frame takes many times longer; there they are off unless ticked.
+- **Shadows**: None, Hard or Soft: whether bricks cast shadows on each other and on the ground, and whether a shadow's edge blurs with distance from what casts it. Soft on a graphics card, Hard on Linux's software renderer, and None with Windows' software renderer, which draws them so slowly that each frame takes many times longer.
 
-- **Wait for the screen**: Draws a frame only when the screen shows one, which saves power and stops tearing.
+- **Ambient Occlusion**: Darkens the light from the sky in corners and under overhangs.
 
-- **Best for this computer** sets all of these to suit the computer: up to 8 samples on a graphics card of its own, up to 4 on graphics built into the processor, and none when drawing on the processor.
+- **Shiny Plastic**: Gives plastic a soft highlight and a faint reflection of the sky.
+
+- **Vertical Sync**: Draws a frame only when the screen shows one, which saves power and stops tearing.
+
+- **Recommended** sets all of these to suit the computer: up to MSAA 8x on a graphics card of its own, up to 4x on graphics built into the processor, and Off when drawing on the processor.
 
 The choices are kept in `graphics.json`, beside `controls.json`. The web page keeps them in the browser's storage for its site, under `brickwright/graphics.json`, so a visit starts with the choices of the last. A browser that keeps nothing for the page, such as one with its site data turned off, starts each visit with what is best.
 

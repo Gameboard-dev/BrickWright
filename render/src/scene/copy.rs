@@ -7,8 +7,8 @@
 //!   in view draws its picture straight into the target and pays for none
 //!   of this.
 //!
-//! - A scene drawn smaller than the picture, as a renderer that draws on
-//!   the processor does, is stretched over the picture.
+//! - A scene drawn smaller than the picture, as the Graphics menu's Render
+//!   Resolution asks, is stretched over the picture.
 
 use crate::scene::pipelines::{layout, module, pipeline, texture_entry, Recipe};
 
@@ -34,11 +34,12 @@ pub(crate) struct Picture {
 
 impl Copying {
     /// The pipelines, for pictures of `format` with `samples` samples a
-    /// pixel, of a scene drawn `shrink` times smaller each way where it is.
+    /// pixel, of a scene drawn at `scale` percent of the picture each way
+    /// where it is.
     /// The copy is drawn with the samples, so that what is drawn over it in
     /// the same pass is smoothed; the stretch, into the picture itself,
     /// with one.
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, samples: u32, shrink: u32) -> Copying {
+    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat, samples: u32, scale: u32) -> Copying {
         let shader = module(device, "copy", COPY);
         let unfiltered = wgpu::TextureSampleType::Float { filterable: false };
         let layout = layout(device, "copy", &[texture_entry(0, unfiltered, false)]);
@@ -51,11 +52,11 @@ impl Copying {
             cull: None,
             fragment: Some(("copy_fragment", format.into())),
             second_target: None,
-            constants: &[("shrink", 1.0)],
+            constants: &[("scale", 100.0)],
             depth: None,
             samples,
         };
-        let stretch = [("shrink", shrink as f64)];
+        let stretch = [("scale", f64::from(scale))];
         let upscale = Recipe { label: "upscale", constants: &stretch, samples: 1, ..copy.clone() };
         Copying { copy: pipeline(device, copy), upscale: pipeline(device, upscale), layout }
     }

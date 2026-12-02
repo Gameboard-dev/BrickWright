@@ -290,8 +290,8 @@ impl Pipelines {
         // it was; `sheen`, so that without it plastic is lit matt; and `occlusion`, so that without it nothing reads the
         // occlusion.
         let constants = [
-            ("shadows", graphics.shadows as u8 as f64),
-            ("soft_shadows", graphics.soft_shadows as u8 as f64),
+            ("shadows", graphics.shadows.cast() as u8 as f64),
+            ("soft_shadows", (graphics.shadows == crate::Shadows::Soft) as u8 as f64),
             ("sheen", graphics.sheen as u8 as f64),
             ("occlusion", graphics.occlusion as u8 as f64),
         ];
@@ -438,7 +438,7 @@ impl Pipelines {
             shadow_made: side,
             no_occlusion,
             occlusion,
-            copying: crate::scene::copy::Copying::new(device, format, samples, graphics.shrink),
+            copying: crate::scene::copy::Copying::new(device, format, samples, graphics.scale),
             reflection,
         }
     }
@@ -447,7 +447,7 @@ impl Pipelines {
     /// the map is never drawn or read, but its group must still be bound:
     /// one texel, where the map would take 64 MiB.
     pub fn shadow_side(graphics: crate::Graphics) -> u32 {
-        if graphics.shadows {
+        if graphics.shadows.cast() {
             SHADOW_SIZE
         } else {
             1

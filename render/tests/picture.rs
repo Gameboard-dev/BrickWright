@@ -8,7 +8,7 @@ use brickwright_core::brick::shape::shape;
 use brickwright_core::brick::{GLASS, PLASTIC, TRANSLUCENT_PLASTIC};
 use brickwright_core::Brick;
 use brickwright_render::glam::{Mat4, Vec3};
-use brickwright_render::{Camera, Gpu, Offscreen, Renderer, Sun};
+use brickwright_render::{Camera, Gpu, Offscreen, Renderer, Shadows, Sun};
 use common::*;
 
 /// The picture of `bricks` from `camera`, as rows of RGBA.
@@ -109,9 +109,8 @@ fn the_ground_after_a_brick_is_shadowed_only_in_its_shadow() {
     let picture = |shadows: bool| {
         let graphics = brickwright_render::Graphics {
             samples: 1,
-            shrink: 1,
-            shadows,
-            soft_shadows: false,
+            scale: 100,
+            shadows: if shadows { Shadows::Hard } else { Shadows::None },
             occlusion: false,
             sheen: false,
         };

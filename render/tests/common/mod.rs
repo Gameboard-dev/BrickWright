@@ -7,7 +7,7 @@
 use brickwright_core::brick::alpha;
 use brickwright_core::Brick;
 use brickwright_render::glam::Vec3;
-use brickwright_render::{Allowed, Camera, Gpu, Graphics, Offscreen, Renderer};
+use brickwright_render::{Allowed, Camera, Gpu, Graphics, Offscreen, Renderer, Shadows};
 
 pub const SIZE: (u32, u32) = (320, 240);
 
@@ -70,7 +70,9 @@ pub fn software() -> Card {
 /// no graphics card, as on GitHub's machines, whose software renderers'
 /// best leaves both out.
 pub fn lit(gpu: &Gpu) -> Graphics {
-    Graphics { shadows: true, sheen: true, ..Allowed::of(gpu, Offscreen::FORMAT).best() }
+    let best = Allowed::of(gpu, Offscreen::FORMAT).best();
+    let shadows = if best.shadows == Shadows::Soft { Shadows::Soft } else { Shadows::Hard };
+    Graphics { shadows, sheen: true, ..best }
 }
 
 /// A renderer that draws as [`lit`] says.

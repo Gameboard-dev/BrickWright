@@ -225,10 +225,15 @@ struct SeenThrough {
     rect: [u32; 4],
 }
 
-/// A picture's size made `shrink` times smaller each way, rounded up, so
-/// that stretched back it covers the whole picture.
-fn shrunk(size: (u32, u32), shrink: u32) -> (u32, u32) {
-    (size.0.div_ceil(shrink).max(1), size.1.div_ceil(shrink).max(1))
+/// A picture's size at `scale` percent each way, rounded up, so that
+/// stretched back it covers the whole picture (see `shaders/scene/copy.wgsl`).
+fn scaled(size: (u32, u32), scale: u32) -> (u32, u32) {
+    let side = |side: u32| {
+        let scaled = (u64::from(side) * u64::from(scale)).div_ceil(100);
+        // No larger than the side itself, at a scale of at most 100.
+        u32::try_from(scaled).unwrap_or(side).max(1)
+    };
+    (side(size.0), side(size.1))
 }
 
 /// The tiles' matrices on the card: one slot per tile, in the order
@@ -409,8 +414,17 @@ impl Renderer {
     /// Draws from now on as `graphics` says, which the card must be able to
     /// do (see [`Allowed::hold`]). What depends on it is made again: the
     /// pipelines, which a sample count is part of, and what is drawn into.
+    /// A change of scale alone, made at each step as its slider is dragged,
+    /// makes again only the stretch and what is drawn into, which are all
+    /// that depend on it.
     pub fn set_graphics(&mut self, gpu: &Gpu, graphics: Graphics) {
-        if graphics != self.graphics {
+        let scale_alone = Graphics { scale: graphics.scale, ..self.graphics };
+        if graphics == scale_alone && graphics != self.graphics {
+            let fixed = &mut self.fixed;
+            fixed.copying = crate::scene::copy::Copying::new(&gpu.device, fixed.format, fixed.samples, graphics.scale);
+            self.graphics = graphics;
+            self.targets = None;
+        } else if graphics != self.graphics {
             self.fixed = Pipelines::new(gpu, self.fixed.format, graphics);
             self.graphics = graphics;
             (self.targets, self.slots) = (None, None);
@@ -697,8 +711,8 @@ impl Renderer {
         // The ground under the bricks is shadowed too, so the shadow map
         // takes it in.
         let low = low.min(Vec3::new(low.x, low.y, 0.0));
-        // The scene's own size: the picture's, or smaller as `shrink` says.
-        let inner = shrunk(size, self.graphics.shrink);
+        // The scene's own size: the picture's, or smaller as `scale` says.
+        let inner = scaled(size, self.graphics.scale);
         let mut globals = [0f32; at::globals::ALL];
         {
             use at::globals::*;
@@ -724,7 +738,8 @@ impl Renderer {
         // A mark's width is in pixels of the scene, which a smaller scene
         // stretches: it is drawn as many fewer, to be as wide as asked.
         let mut marks = std::mem::take(&mut self.marks);
-        marks.iter_mut().for_each(|mark| mark[3] /= self.graphics.shrink as f32);
+        let scale = self.graphics.scale as f32 / 100.0;
+        marks.iter_mut().for_each(|mark| mark[3] *= scale);
         gpu.queue.write_buffer(&self.fixed.globals, 0, bytemuck::cast_slice(&globals));
 
         let depth_pass = |view, clear| wgpu::RenderPassDepthStencilAttachment {
@@ -732,7 +747,7 @@ impl Renderer {
             depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(clear), store: wgpu::StoreOp::Store }),
             stencil_ops: None,
         };
-        if remake_shadows && self.graphics.shadows {
+        if remake_shadows && self.graphics.shadows.cast() {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("shadow"),
                 color_attachments: &[],
@@ -994,12 +1009,22 @@ mod tests {
     use super::*;
 
     /// A scene drawn smaller covers the whole picture when it is stretched,
-    /// however the picture's sides divide (the picture itself is checked in
-    /// `tests/renderer.rs`).
+    /// however the picture's sides divide: the stretch reads pixel
+    /// `p * scale / 100` of the scene for pixel `p` of the picture
+    /// (`shaders/scene/copy.wgsl`), and for the last pixel of every side
+    /// that is within the scene. The picture itself is checked in
+    /// `tests/renderer.rs`.
     #[test]
     fn a_smaller_scene_covers_the_picture() {
-        assert_eq!(shrunk((1600, 900), 2), (800, 450));
-        assert_eq!(shrunk((1601, 901), 2), (801, 451), "rounded up, to cover the last pixel");
-        assert_eq!(shrunk((1, 1), 2), (1, 1));
+        assert_eq!(scaled((1600, 900), 50), (800, 450));
+        assert_eq!(scaled((1601, 901), 50), (801, 451), "rounded up, to cover the last pixel");
+        assert_eq!(scaled((1600, 900), 100), (1600, 900), "the picture's own size at full scale");
+        for scale in (25..=100).step_by(5) {
+            for side in [1, 2, 3, 7, 99, 100, 101, 1599, 1600, 1601, 7680] {
+                let (inner, _) = scaled((side, 1), scale);
+                let last = (side - 1) * scale / 100;
+                assert!(last < inner, "{side} at {scale}%: reads {last} of {inner}");
+            }
+        }
     }
 }

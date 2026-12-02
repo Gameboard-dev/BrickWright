@@ -18,7 +18,7 @@ pub use card::faults::{Fault, Faults};
 pub use card::offscreen::Offscreen;
 pub use card::{Fallback, Gpu, GpuError, ReadError};
 pub use glam;
-pub use graphics::{Allowed, Graphics};
+pub use graphics::{Allowed, Graphics, Shadows};
 pub use scene::camera::{Camera, Sun};
 pub use scene::{ball, line, Drawn, Mark, Renderer, Rows, Slice, MOVES_EVERY};
 pub use wgpu;

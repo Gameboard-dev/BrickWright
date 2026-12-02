@@ -1,7 +1,6 @@
 //! Words written with the little of Markdown the program's own words use:
-//! tooltips, the help under a menu's rows, and the pages of the help.
+//! a tool's steps over the view, and the pages of the help.
 
-use super::{quiet, SMALL};
 use egui::{Color32, RichText};
 
 /// How wide a tooltip is at the most, in points.
@@ -30,12 +29,6 @@ const TIP_GAP: f32 = 7.0;
 pub fn written(ui: &mut egui::Ui, words: &str) {
     ui.set_max_width(TIP_WIDTH);
     write(ui, words, Look::Tip, None, None, &mut |_, _, _| {});
-}
-
-/// Words written as [`written`] reads them, in the small grey of a menu
-/// row's help (see [`super::setting`]).
-pub fn written_small(ui: &mut egui::Ui, words: &str) {
-    write(ui, words, Look::Small, None, None, &mut |_, _, _| {});
 }
 
 /// Draws a picture of a page: given the words that describe it and the
@@ -102,12 +95,10 @@ fn picture_line(line: &str) -> Option<(&str, &str)> {
     Some((words, link))
 }
 
-/// How large words are written: in a tooltip, under a menu row, or on a
-/// page of the help.
+/// How large words are written: over the view, or on a page of the help.
 #[derive(Clone, Copy, PartialEq)]
 enum Look {
     Tip,
-    Small,
     Page,
 }
 
@@ -119,16 +110,13 @@ fn write(
     focus: Option<(&str, f32)>,
     picture: Picture,
 ) -> Option<f32> {
-    let small = look == Look::Small;
     ui.spacing_mut().item_spacing.y = 2.0;
     let gap = match look {
-        Look::Small => TIP_GAP / 2.0,
         Look::Tip => TIP_GAP,
         Look::Page => TIP_GAP * 1.5,
     };
     // Headings a step and two steps larger than the words under them.
     let size = |step: f32| match look {
-        Look::Small => SMALL + step,
         Look::Tip => 12.0 + 1.5 * step,
         Look::Page => 13.0 + 3.5 * step,
     };
@@ -178,12 +166,12 @@ fn write(
             match line.strip_prefix("- ") {
                 Some(point) => {
                     ui.horizontal_top(|ui| {
-                        ui.label(styled(ui, "•", small));
-                        ui.add(egui::Label::new(styled(ui, point, small)).wrap());
+                        ui.label(styled(ui, "•"));
+                        ui.add(egui::Label::new(styled(ui, point)).wrap());
                     });
                 },
                 None => {
-                    ui.add(egui::Label::new(styled(ui, line, small)).wrap());
+                    ui.add(egui::Label::new(styled(ui, line)).wrap());
                 },
             }
         }
@@ -241,9 +229,8 @@ fn paragraphs(words: &str) -> Vec<Vec<&str>> {
     out
 }
 
-/// A line's words, strong between `**` and slanted between `*`, and small
-/// and grey as [`super::small`] is, if asked.
-fn styled(ui: &egui::Ui, line: &str, small: bool) -> egui::text::LayoutJob {
+/// A line's words, strong between `**` and slanted between `*`.
+fn styled(ui: &egui::Ui, line: &str) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     for Span { words, strong, slanted, key } in spans(line) {
         let mut part = match key {
@@ -255,9 +242,6 @@ fn styled(ui: &egui::Ui, line: &str, small: bool) -> egui::text::LayoutJob {
             },
             false => RichText::new(words),
         };
-        if small {
-            part = quiet(part);
-        }
         if strong {
             part = part.strong();
         }
