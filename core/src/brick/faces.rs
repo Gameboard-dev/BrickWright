@@ -39,8 +39,11 @@ use std::sync::OnceLock;
 /// A rectangle in a plane: its low corner and its high one.
 type Rect = [i32; 4];
 
-/// The narrowest a bucket is, in microbricks.
-const NARROWEST: i64 = 16;
+/// The narrowest a bucket is, in cells: 16 microbricks. Bricks come here
+/// in cells (see [`crate::document::in_cells`]); at 16 cells, half as wide
+/// in the world, each rectangle was filed in four times the buckets, and
+/// finding the landscape's faces took half as long again.
+const NARROWEST: i64 = 32;
 
 /// A [`Part`]'s `half` for the whole of its rectangle.
 pub(crate) const WHOLE: u8 = 4;
