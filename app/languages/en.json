@@ -5,17 +5,17 @@
       "help": "A box of whole microbricks. It is a single brick.",
       "settings": {
         "width": {
-          "label": "Size along X",
+          "label": "Size X",
           "unit": "microbricks",
           "help": "How long the cube is along x. The cube stays centred, so it grows on both sides."
         },
         "depth": {
-          "label": "Size along Y",
+          "label": "Size Y",
           "unit": "microbricks",
           "help": "How long the cube is along y. The cube stays centred, so it grows on both sides."
         },
         "height": {
-          "label": "Size along Z",
+          "label": "Size Z",
           "unit": "microbricks",
           "help": "How tall the cube is. Its foot stays where it is and its top moves."
         }
@@ -133,12 +133,12 @@
           "help": "How deep the band is: its height as it lies flat. The orange dot above the band's middle sets it too."
         },
         "closed": {
-          "label": "Closed loop",
+          "label": "Closed",
           "unit": "",
           "help": "Joins the last point back to the first, so the band is a loop."
         },
         "filled": {
-          "label": "Fill the area the curve encloses",
+          "label": "Filled",
           "unit": "",
           "help": "Fills what a closed curve goes round: the floor of a pond, not only its bank."
         },
@@ -149,962 +149,962 @@
           "limit": "A closed curve has 3 points at least: with 2, a third is added."
         },
         "x_1": {
-          "label": "Point 1 along X",
+          "label": "Point 1 X",
           "unit": "microbricks",
           "help": "Where control point 1 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_1": {
-          "label": "Point 1 along Y",
+          "label": "Point 1 Y",
           "unit": "microbricks",
           "help": "Where control point 1 is along y, from the form's own middle."
         },
         "pull_1": {
-          "label": "Pull of point 1",
+          "label": "Point 1 Pull",
           "unit": "%",
           "help": "How hard control point 1 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_2": {
-          "label": "Point 2 along X",
+          "label": "Point 2 X",
           "unit": "microbricks",
           "help": "Where control point 2 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_2": {
-          "label": "Point 2 along Y",
+          "label": "Point 2 Y",
           "unit": "microbricks",
           "help": "Where control point 2 is along y, from the form's own middle."
         },
         "pull_2": {
-          "label": "Pull of point 2",
+          "label": "Point 2 Pull",
           "unit": "%",
           "help": "How hard control point 2 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_3": {
-          "label": "Point 3 along X",
+          "label": "Point 3 X",
           "unit": "microbricks",
           "help": "Where control point 3 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_3": {
-          "label": "Point 3 along Y",
+          "label": "Point 3 Y",
           "unit": "microbricks",
           "help": "Where control point 3 is along y, from the form's own middle."
         },
         "pull_3": {
-          "label": "Pull of point 3",
+          "label": "Point 3 Pull",
           "unit": "%",
           "help": "How hard control point 3 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_4": {
-          "label": "Point 4 along X",
+          "label": "Point 4 X",
           "unit": "microbricks",
           "help": "Where control point 4 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_4": {
-          "label": "Point 4 along Y",
+          "label": "Point 4 Y",
           "unit": "microbricks",
           "help": "Where control point 4 is along y, from the form's own middle."
         },
         "pull_4": {
-          "label": "Pull of point 4",
+          "label": "Point 4 Pull",
           "unit": "%",
           "help": "How hard control point 4 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_5": {
-          "label": "Point 5 along X",
+          "label": "Point 5 X",
           "unit": "microbricks",
           "help": "Where control point 5 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_5": {
-          "label": "Point 5 along Y",
+          "label": "Point 5 Y",
           "unit": "microbricks",
           "help": "Where control point 5 is along y, from the form's own middle."
         },
         "pull_5": {
-          "label": "Pull of point 5",
+          "label": "Point 5 Pull",
           "unit": "%",
           "help": "How hard control point 5 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_6": {
-          "label": "Point 6 along X",
+          "label": "Point 6 X",
           "unit": "microbricks",
           "help": "Where control point 6 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_6": {
-          "label": "Point 6 along Y",
+          "label": "Point 6 Y",
           "unit": "microbricks",
           "help": "Where control point 6 is along y, from the form's own middle."
         },
         "pull_6": {
-          "label": "Pull of point 6",
+          "label": "Point 6 Pull",
           "unit": "%",
           "help": "How hard control point 6 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_7": {
-          "label": "Point 7 along X",
+          "label": "Point 7 X",
           "unit": "microbricks",
           "help": "Where control point 7 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_7": {
-          "label": "Point 7 along Y",
+          "label": "Point 7 Y",
           "unit": "microbricks",
           "help": "Where control point 7 is along y, from the form's own middle."
         },
         "pull_7": {
-          "label": "Pull of point 7",
+          "label": "Point 7 Pull",
           "unit": "%",
           "help": "How hard control point 7 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_8": {
-          "label": "Point 8 along X",
+          "label": "Point 8 X",
           "unit": "microbricks",
           "help": "Where control point 8 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_8": {
-          "label": "Point 8 along Y",
+          "label": "Point 8 Y",
           "unit": "microbricks",
           "help": "Where control point 8 is along y, from the form's own middle."
         },
         "pull_8": {
-          "label": "Pull of point 8",
+          "label": "Point 8 Pull",
           "unit": "%",
           "help": "How hard control point 8 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_9": {
-          "label": "Point 9 along X",
+          "label": "Point 9 X",
           "unit": "microbricks",
           "help": "Where control point 9 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_9": {
-          "label": "Point 9 along Y",
+          "label": "Point 9 Y",
           "unit": "microbricks",
           "help": "Where control point 9 is along y, from the form's own middle."
         },
         "pull_9": {
-          "label": "Pull of point 9",
+          "label": "Point 9 Pull",
           "unit": "%",
           "help": "How hard control point 9 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_10": {
-          "label": "Point 10 along X",
+          "label": "Point 10 X",
           "unit": "microbricks",
           "help": "Where control point 10 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_10": {
-          "label": "Point 10 along Y",
+          "label": "Point 10 Y",
           "unit": "microbricks",
           "help": "Where control point 10 is along y, from the form's own middle."
         },
         "pull_10": {
-          "label": "Pull of point 10",
+          "label": "Point 10 Pull",
           "unit": "%",
           "help": "How hard control point 10 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_11": {
-          "label": "Point 11 along X",
+          "label": "Point 11 X",
           "unit": "microbricks",
           "help": "Where control point 11 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_11": {
-          "label": "Point 11 along Y",
+          "label": "Point 11 Y",
           "unit": "microbricks",
           "help": "Where control point 11 is along y, from the form's own middle."
         },
         "pull_11": {
-          "label": "Pull of point 11",
+          "label": "Point 11 Pull",
           "unit": "%",
           "help": "How hard control point 11 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_12": {
-          "label": "Point 12 along X",
+          "label": "Point 12 X",
           "unit": "microbricks",
           "help": "Where control point 12 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_12": {
-          "label": "Point 12 along Y",
+          "label": "Point 12 Y",
           "unit": "microbricks",
           "help": "Where control point 12 is along y, from the form's own middle."
         },
         "pull_12": {
-          "label": "Pull of point 12",
+          "label": "Point 12 Pull",
           "unit": "%",
           "help": "How hard control point 12 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_13": {
-          "label": "Point 13 along X",
+          "label": "Point 13 X",
           "unit": "microbricks",
           "help": "Where control point 13 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_13": {
-          "label": "Point 13 along Y",
+          "label": "Point 13 Y",
           "unit": "microbricks",
           "help": "Where control point 13 is along y, from the form's own middle."
         },
         "pull_13": {
-          "label": "Pull of point 13",
+          "label": "Point 13 Pull",
           "unit": "%",
           "help": "How hard control point 13 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_14": {
-          "label": "Point 14 along X",
+          "label": "Point 14 X",
           "unit": "microbricks",
           "help": "Where control point 14 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_14": {
-          "label": "Point 14 along Y",
+          "label": "Point 14 Y",
           "unit": "microbricks",
           "help": "Where control point 14 is along y, from the form's own middle."
         },
         "pull_14": {
-          "label": "Pull of point 14",
+          "label": "Point 14 Pull",
           "unit": "%",
           "help": "How hard control point 14 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_15": {
-          "label": "Point 15 along X",
+          "label": "Point 15 X",
           "unit": "microbricks",
           "help": "Where control point 15 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_15": {
-          "label": "Point 15 along Y",
+          "label": "Point 15 Y",
           "unit": "microbricks",
           "help": "Where control point 15 is along y, from the form's own middle."
         },
         "pull_15": {
-          "label": "Pull of point 15",
+          "label": "Point 15 Pull",
           "unit": "%",
           "help": "How hard control point 15 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_16": {
-          "label": "Point 16 along X",
+          "label": "Point 16 X",
           "unit": "microbricks",
           "help": "Where control point 16 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_16": {
-          "label": "Point 16 along Y",
+          "label": "Point 16 Y",
           "unit": "microbricks",
           "help": "Where control point 16 is along y, from the form's own middle."
         },
         "pull_16": {
-          "label": "Pull of point 16",
+          "label": "Point 16 Pull",
           "unit": "%",
           "help": "How hard control point 16 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_17": {
-          "label": "Point 17 along X",
+          "label": "Point 17 X",
           "unit": "microbricks",
           "help": "Where control point 17 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_17": {
-          "label": "Point 17 along Y",
+          "label": "Point 17 Y",
           "unit": "microbricks",
           "help": "Where control point 17 is along y, from the form's own middle."
         },
         "pull_17": {
-          "label": "Pull of point 17",
+          "label": "Point 17 Pull",
           "unit": "%",
           "help": "How hard control point 17 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_18": {
-          "label": "Point 18 along X",
+          "label": "Point 18 X",
           "unit": "microbricks",
           "help": "Where control point 18 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_18": {
-          "label": "Point 18 along Y",
+          "label": "Point 18 Y",
           "unit": "microbricks",
           "help": "Where control point 18 is along y, from the form's own middle."
         },
         "pull_18": {
-          "label": "Pull of point 18",
+          "label": "Point 18 Pull",
           "unit": "%",
           "help": "How hard control point 18 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_19": {
-          "label": "Point 19 along X",
+          "label": "Point 19 X",
           "unit": "microbricks",
           "help": "Where control point 19 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_19": {
-          "label": "Point 19 along Y",
+          "label": "Point 19 Y",
           "unit": "microbricks",
           "help": "Where control point 19 is along y, from the form's own middle."
         },
         "pull_19": {
-          "label": "Pull of point 19",
+          "label": "Point 19 Pull",
           "unit": "%",
           "help": "How hard control point 19 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_20": {
-          "label": "Point 20 along X",
+          "label": "Point 20 X",
           "unit": "microbricks",
           "help": "Where control point 20 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_20": {
-          "label": "Point 20 along Y",
+          "label": "Point 20 Y",
           "unit": "microbricks",
           "help": "Where control point 20 is along y, from the form's own middle."
         },
         "pull_20": {
-          "label": "Pull of point 20",
+          "label": "Point 20 Pull",
           "unit": "%",
           "help": "How hard control point 20 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_21": {
-          "label": "Point 21 along X",
+          "label": "Point 21 X",
           "unit": "microbricks",
           "help": "Where control point 21 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_21": {
-          "label": "Point 21 along Y",
+          "label": "Point 21 Y",
           "unit": "microbricks",
           "help": "Where control point 21 is along y, from the form's own middle."
         },
         "pull_21": {
-          "label": "Pull of point 21",
+          "label": "Point 21 Pull",
           "unit": "%",
           "help": "How hard control point 21 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_22": {
-          "label": "Point 22 along X",
+          "label": "Point 22 X",
           "unit": "microbricks",
           "help": "Where control point 22 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_22": {
-          "label": "Point 22 along Y",
+          "label": "Point 22 Y",
           "unit": "microbricks",
           "help": "Where control point 22 is along y, from the form's own middle."
         },
         "pull_22": {
-          "label": "Pull of point 22",
+          "label": "Point 22 Pull",
           "unit": "%",
           "help": "How hard control point 22 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_23": {
-          "label": "Point 23 along X",
+          "label": "Point 23 X",
           "unit": "microbricks",
           "help": "Where control point 23 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_23": {
-          "label": "Point 23 along Y",
+          "label": "Point 23 Y",
           "unit": "microbricks",
           "help": "Where control point 23 is along y, from the form's own middle."
         },
         "pull_23": {
-          "label": "Pull of point 23",
+          "label": "Point 23 Pull",
           "unit": "%",
           "help": "How hard control point 23 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_24": {
-          "label": "Point 24 along X",
+          "label": "Point 24 X",
           "unit": "microbricks",
           "help": "Where control point 24 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_24": {
-          "label": "Point 24 along Y",
+          "label": "Point 24 Y",
           "unit": "microbricks",
           "help": "Where control point 24 is along y, from the form's own middle."
         },
         "pull_24": {
-          "label": "Pull of point 24",
+          "label": "Point 24 Pull",
           "unit": "%",
           "help": "How hard control point 24 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_25": {
-          "label": "Point 25 along X",
+          "label": "Point 25 X",
           "unit": "microbricks",
           "help": "Where control point 25 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_25": {
-          "label": "Point 25 along Y",
+          "label": "Point 25 Y",
           "unit": "microbricks",
           "help": "Where control point 25 is along y, from the form's own middle."
         },
         "pull_25": {
-          "label": "Pull of point 25",
+          "label": "Point 25 Pull",
           "unit": "%",
           "help": "How hard control point 25 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_26": {
-          "label": "Point 26 along X",
+          "label": "Point 26 X",
           "unit": "microbricks",
           "help": "Where control point 26 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_26": {
-          "label": "Point 26 along Y",
+          "label": "Point 26 Y",
           "unit": "microbricks",
           "help": "Where control point 26 is along y, from the form's own middle."
         },
         "pull_26": {
-          "label": "Pull of point 26",
+          "label": "Point 26 Pull",
           "unit": "%",
           "help": "How hard control point 26 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_27": {
-          "label": "Point 27 along X",
+          "label": "Point 27 X",
           "unit": "microbricks",
           "help": "Where control point 27 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_27": {
-          "label": "Point 27 along Y",
+          "label": "Point 27 Y",
           "unit": "microbricks",
           "help": "Where control point 27 is along y, from the form's own middle."
         },
         "pull_27": {
-          "label": "Pull of point 27",
+          "label": "Point 27 Pull",
           "unit": "%",
           "help": "How hard control point 27 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_28": {
-          "label": "Point 28 along X",
+          "label": "Point 28 X",
           "unit": "microbricks",
           "help": "Where control point 28 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_28": {
-          "label": "Point 28 along Y",
+          "label": "Point 28 Y",
           "unit": "microbricks",
           "help": "Where control point 28 is along y, from the form's own middle."
         },
         "pull_28": {
-          "label": "Pull of point 28",
+          "label": "Point 28 Pull",
           "unit": "%",
           "help": "How hard control point 28 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_29": {
-          "label": "Point 29 along X",
+          "label": "Point 29 X",
           "unit": "microbricks",
           "help": "Where control point 29 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_29": {
-          "label": "Point 29 along Y",
+          "label": "Point 29 Y",
           "unit": "microbricks",
           "help": "Where control point 29 is along y, from the form's own middle."
         },
         "pull_29": {
-          "label": "Pull of point 29",
+          "label": "Point 29 Pull",
           "unit": "%",
           "help": "How hard control point 29 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_30": {
-          "label": "Point 30 along X",
+          "label": "Point 30 X",
           "unit": "microbricks",
           "help": "Where control point 30 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_30": {
-          "label": "Point 30 along Y",
+          "label": "Point 30 Y",
           "unit": "microbricks",
           "help": "Where control point 30 is along y, from the form's own middle."
         },
         "pull_30": {
-          "label": "Pull of point 30",
+          "label": "Point 30 Pull",
           "unit": "%",
           "help": "How hard control point 30 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_31": {
-          "label": "Point 31 along X",
+          "label": "Point 31 X",
           "unit": "microbricks",
           "help": "Where control point 31 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_31": {
-          "label": "Point 31 along Y",
+          "label": "Point 31 Y",
           "unit": "microbricks",
           "help": "Where control point 31 is along y, from the form's own middle."
         },
         "pull_31": {
-          "label": "Pull of point 31",
+          "label": "Point 31 Pull",
           "unit": "%",
           "help": "How hard control point 31 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_32": {
-          "label": "Point 32 along X",
+          "label": "Point 32 X",
           "unit": "microbricks",
           "help": "Where control point 32 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_32": {
-          "label": "Point 32 along Y",
+          "label": "Point 32 Y",
           "unit": "microbricks",
           "help": "Where control point 32 is along y, from the form's own middle."
         },
         "pull_32": {
-          "label": "Pull of point 32",
+          "label": "Point 32 Pull",
           "unit": "%",
           "help": "How hard control point 32 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_33": {
-          "label": "Point 33 along X",
+          "label": "Point 33 X",
           "unit": "microbricks",
           "help": "Where control point 33 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_33": {
-          "label": "Point 33 along Y",
+          "label": "Point 33 Y",
           "unit": "microbricks",
           "help": "Where control point 33 is along y, from the form's own middle."
         },
         "pull_33": {
-          "label": "Pull of point 33",
+          "label": "Point 33 Pull",
           "unit": "%",
           "help": "How hard control point 33 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_34": {
-          "label": "Point 34 along X",
+          "label": "Point 34 X",
           "unit": "microbricks",
           "help": "Where control point 34 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_34": {
-          "label": "Point 34 along Y",
+          "label": "Point 34 Y",
           "unit": "microbricks",
           "help": "Where control point 34 is along y, from the form's own middle."
         },
         "pull_34": {
-          "label": "Pull of point 34",
+          "label": "Point 34 Pull",
           "unit": "%",
           "help": "How hard control point 34 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_35": {
-          "label": "Point 35 along X",
+          "label": "Point 35 X",
           "unit": "microbricks",
           "help": "Where control point 35 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_35": {
-          "label": "Point 35 along Y",
+          "label": "Point 35 Y",
           "unit": "microbricks",
           "help": "Where control point 35 is along y, from the form's own middle."
         },
         "pull_35": {
-          "label": "Pull of point 35",
+          "label": "Point 35 Pull",
           "unit": "%",
           "help": "How hard control point 35 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_36": {
-          "label": "Point 36 along X",
+          "label": "Point 36 X",
           "unit": "microbricks",
           "help": "Where control point 36 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_36": {
-          "label": "Point 36 along Y",
+          "label": "Point 36 Y",
           "unit": "microbricks",
           "help": "Where control point 36 is along y, from the form's own middle."
         },
         "pull_36": {
-          "label": "Pull of point 36",
+          "label": "Point 36 Pull",
           "unit": "%",
           "help": "How hard control point 36 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_37": {
-          "label": "Point 37 along X",
+          "label": "Point 37 X",
           "unit": "microbricks",
           "help": "Where control point 37 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_37": {
-          "label": "Point 37 along Y",
+          "label": "Point 37 Y",
           "unit": "microbricks",
           "help": "Where control point 37 is along y, from the form's own middle."
         },
         "pull_37": {
-          "label": "Pull of point 37",
+          "label": "Point 37 Pull",
           "unit": "%",
           "help": "How hard control point 37 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_38": {
-          "label": "Point 38 along X",
+          "label": "Point 38 X",
           "unit": "microbricks",
           "help": "Where control point 38 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_38": {
-          "label": "Point 38 along Y",
+          "label": "Point 38 Y",
           "unit": "microbricks",
           "help": "Where control point 38 is along y, from the form's own middle."
         },
         "pull_38": {
-          "label": "Pull of point 38",
+          "label": "Point 38 Pull",
           "unit": "%",
           "help": "How hard control point 38 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_39": {
-          "label": "Point 39 along X",
+          "label": "Point 39 X",
           "unit": "microbricks",
           "help": "Where control point 39 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_39": {
-          "label": "Point 39 along Y",
+          "label": "Point 39 Y",
           "unit": "microbricks",
           "help": "Where control point 39 is along y, from the form's own middle."
         },
         "pull_39": {
-          "label": "Pull of point 39",
+          "label": "Point 39 Pull",
           "unit": "%",
           "help": "How hard control point 39 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_40": {
-          "label": "Point 40 along X",
+          "label": "Point 40 X",
           "unit": "microbricks",
           "help": "Where control point 40 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_40": {
-          "label": "Point 40 along Y",
+          "label": "Point 40 Y",
           "unit": "microbricks",
           "help": "Where control point 40 is along y, from the form's own middle."
         },
         "pull_40": {
-          "label": "Pull of point 40",
+          "label": "Point 40 Pull",
           "unit": "%",
           "help": "How hard control point 40 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_41": {
-          "label": "Point 41 along X",
+          "label": "Point 41 X",
           "unit": "microbricks",
           "help": "Where control point 41 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_41": {
-          "label": "Point 41 along Y",
+          "label": "Point 41 Y",
           "unit": "microbricks",
           "help": "Where control point 41 is along y, from the form's own middle."
         },
         "pull_41": {
-          "label": "Pull of point 41",
+          "label": "Point 41 Pull",
           "unit": "%",
           "help": "How hard control point 41 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_42": {
-          "label": "Point 42 along X",
+          "label": "Point 42 X",
           "unit": "microbricks",
           "help": "Where control point 42 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_42": {
-          "label": "Point 42 along Y",
+          "label": "Point 42 Y",
           "unit": "microbricks",
           "help": "Where control point 42 is along y, from the form's own middle."
         },
         "pull_42": {
-          "label": "Pull of point 42",
+          "label": "Point 42 Pull",
           "unit": "%",
           "help": "How hard control point 42 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_43": {
-          "label": "Point 43 along X",
+          "label": "Point 43 X",
           "unit": "microbricks",
           "help": "Where control point 43 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_43": {
-          "label": "Point 43 along Y",
+          "label": "Point 43 Y",
           "unit": "microbricks",
           "help": "Where control point 43 is along y, from the form's own middle."
         },
         "pull_43": {
-          "label": "Pull of point 43",
+          "label": "Point 43 Pull",
           "unit": "%",
           "help": "How hard control point 43 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_44": {
-          "label": "Point 44 along X",
+          "label": "Point 44 X",
           "unit": "microbricks",
           "help": "Where control point 44 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_44": {
-          "label": "Point 44 along Y",
+          "label": "Point 44 Y",
           "unit": "microbricks",
           "help": "Where control point 44 is along y, from the form's own middle."
         },
         "pull_44": {
-          "label": "Pull of point 44",
+          "label": "Point 44 Pull",
           "unit": "%",
           "help": "How hard control point 44 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_45": {
-          "label": "Point 45 along X",
+          "label": "Point 45 X",
           "unit": "microbricks",
           "help": "Where control point 45 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_45": {
-          "label": "Point 45 along Y",
+          "label": "Point 45 Y",
           "unit": "microbricks",
           "help": "Where control point 45 is along y, from the form's own middle."
         },
         "pull_45": {
-          "label": "Pull of point 45",
+          "label": "Point 45 Pull",
           "unit": "%",
           "help": "How hard control point 45 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_46": {
-          "label": "Point 46 along X",
+          "label": "Point 46 X",
           "unit": "microbricks",
           "help": "Where control point 46 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_46": {
-          "label": "Point 46 along Y",
+          "label": "Point 46 Y",
           "unit": "microbricks",
           "help": "Where control point 46 is along y, from the form's own middle."
         },
         "pull_46": {
-          "label": "Pull of point 46",
+          "label": "Point 46 Pull",
           "unit": "%",
           "help": "How hard control point 46 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_47": {
-          "label": "Point 47 along X",
+          "label": "Point 47 X",
           "unit": "microbricks",
           "help": "Where control point 47 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_47": {
-          "label": "Point 47 along Y",
+          "label": "Point 47 Y",
           "unit": "microbricks",
           "help": "Where control point 47 is along y, from the form's own middle."
         },
         "pull_47": {
-          "label": "Pull of point 47",
+          "label": "Point 47 Pull",
           "unit": "%",
           "help": "How hard control point 47 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_48": {
-          "label": "Point 48 along X",
+          "label": "Point 48 X",
           "unit": "microbricks",
           "help": "Where control point 48 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_48": {
-          "label": "Point 48 along Y",
+          "label": "Point 48 Y",
           "unit": "microbricks",
           "help": "Where control point 48 is along y, from the form's own middle."
         },
         "pull_48": {
-          "label": "Pull of point 48",
+          "label": "Point 48 Pull",
           "unit": "%",
           "help": "How hard control point 48 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_49": {
-          "label": "Point 49 along X",
+          "label": "Point 49 X",
           "unit": "microbricks",
           "help": "Where control point 49 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_49": {
-          "label": "Point 49 along Y",
+          "label": "Point 49 Y",
           "unit": "microbricks",
           "help": "Where control point 49 is along y, from the form's own middle."
         },
         "pull_49": {
-          "label": "Pull of point 49",
+          "label": "Point 49 Pull",
           "unit": "%",
           "help": "How hard control point 49 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_50": {
-          "label": "Point 50 along X",
+          "label": "Point 50 X",
           "unit": "microbricks",
           "help": "Where control point 50 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_50": {
-          "label": "Point 50 along Y",
+          "label": "Point 50 Y",
           "unit": "microbricks",
           "help": "Where control point 50 is along y, from the form's own middle."
         },
         "pull_50": {
-          "label": "Pull of point 50",
+          "label": "Point 50 Pull",
           "unit": "%",
           "help": "How hard control point 50 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_51": {
-          "label": "Point 51 along X",
+          "label": "Point 51 X",
           "unit": "microbricks",
           "help": "Where control point 51 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_51": {
-          "label": "Point 51 along Y",
+          "label": "Point 51 Y",
           "unit": "microbricks",
           "help": "Where control point 51 is along y, from the form's own middle."
         },
         "pull_51": {
-          "label": "Pull of point 51",
+          "label": "Point 51 Pull",
           "unit": "%",
           "help": "How hard control point 51 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_52": {
-          "label": "Point 52 along X",
+          "label": "Point 52 X",
           "unit": "microbricks",
           "help": "Where control point 52 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_52": {
-          "label": "Point 52 along Y",
+          "label": "Point 52 Y",
           "unit": "microbricks",
           "help": "Where control point 52 is along y, from the form's own middle."
         },
         "pull_52": {
-          "label": "Pull of point 52",
+          "label": "Point 52 Pull",
           "unit": "%",
           "help": "How hard control point 52 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_53": {
-          "label": "Point 53 along X",
+          "label": "Point 53 X",
           "unit": "microbricks",
           "help": "Where control point 53 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_53": {
-          "label": "Point 53 along Y",
+          "label": "Point 53 Y",
           "unit": "microbricks",
           "help": "Where control point 53 is along y, from the form's own middle."
         },
         "pull_53": {
-          "label": "Pull of point 53",
+          "label": "Point 53 Pull",
           "unit": "%",
           "help": "How hard control point 53 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_54": {
-          "label": "Point 54 along X",
+          "label": "Point 54 X",
           "unit": "microbricks",
           "help": "Where control point 54 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_54": {
-          "label": "Point 54 along Y",
+          "label": "Point 54 Y",
           "unit": "microbricks",
           "help": "Where control point 54 is along y, from the form's own middle."
         },
         "pull_54": {
-          "label": "Pull of point 54",
+          "label": "Point 54 Pull",
           "unit": "%",
           "help": "How hard control point 54 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_55": {
-          "label": "Point 55 along X",
+          "label": "Point 55 X",
           "unit": "microbricks",
           "help": "Where control point 55 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_55": {
-          "label": "Point 55 along Y",
+          "label": "Point 55 Y",
           "unit": "microbricks",
           "help": "Where control point 55 is along y, from the form's own middle."
         },
         "pull_55": {
-          "label": "Pull of point 55",
+          "label": "Point 55 Pull",
           "unit": "%",
           "help": "How hard control point 55 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_56": {
-          "label": "Point 56 along X",
+          "label": "Point 56 X",
           "unit": "microbricks",
           "help": "Where control point 56 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_56": {
-          "label": "Point 56 along Y",
+          "label": "Point 56 Y",
           "unit": "microbricks",
           "help": "Where control point 56 is along y, from the form's own middle."
         },
         "pull_56": {
-          "label": "Pull of point 56",
+          "label": "Point 56 Pull",
           "unit": "%",
           "help": "How hard control point 56 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_57": {
-          "label": "Point 57 along X",
+          "label": "Point 57 X",
           "unit": "microbricks",
           "help": "Where control point 57 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_57": {
-          "label": "Point 57 along Y",
+          "label": "Point 57 Y",
           "unit": "microbricks",
           "help": "Where control point 57 is along y, from the form's own middle."
         },
         "pull_57": {
-          "label": "Pull of point 57",
+          "label": "Point 57 Pull",
           "unit": "%",
           "help": "How hard control point 57 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_58": {
-          "label": "Point 58 along X",
+          "label": "Point 58 X",
           "unit": "microbricks",
           "help": "Where control point 58 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_58": {
-          "label": "Point 58 along Y",
+          "label": "Point 58 Y",
           "unit": "microbricks",
           "help": "Where control point 58 is along y, from the form's own middle."
         },
         "pull_58": {
-          "label": "Pull of point 58",
+          "label": "Point 58 Pull",
           "unit": "%",
           "help": "How hard control point 58 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_59": {
-          "label": "Point 59 along X",
+          "label": "Point 59 X",
           "unit": "microbricks",
           "help": "Where control point 59 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_59": {
-          "label": "Point 59 along Y",
+          "label": "Point 59 Y",
           "unit": "microbricks",
           "help": "Where control point 59 is along y, from the form's own middle."
         },
         "pull_59": {
-          "label": "Pull of point 59",
+          "label": "Point 59 Pull",
           "unit": "%",
           "help": "How hard control point 59 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_60": {
-          "label": "Point 60 along X",
+          "label": "Point 60 X",
           "unit": "microbricks",
           "help": "Where control point 60 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_60": {
-          "label": "Point 60 along Y",
+          "label": "Point 60 Y",
           "unit": "microbricks",
           "help": "Where control point 60 is along y, from the form's own middle."
         },
         "pull_60": {
-          "label": "Pull of point 60",
+          "label": "Point 60 Pull",
           "unit": "%",
           "help": "How hard control point 60 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_61": {
-          "label": "Point 61 along X",
+          "label": "Point 61 X",
           "unit": "microbricks",
           "help": "Where control point 61 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_61": {
-          "label": "Point 61 along Y",
+          "label": "Point 61 Y",
           "unit": "microbricks",
           "help": "Where control point 61 is along y, from the form's own middle."
         },
         "pull_61": {
-          "label": "Pull of point 61",
+          "label": "Point 61 Pull",
           "unit": "%",
           "help": "How hard control point 61 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_62": {
-          "label": "Point 62 along X",
+          "label": "Point 62 X",
           "unit": "microbricks",
           "help": "Where control point 62 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_62": {
-          "label": "Point 62 along Y",
+          "label": "Point 62 Y",
           "unit": "microbricks",
           "help": "Where control point 62 is along y, from the form's own middle."
         },
         "pull_62": {
-          "label": "Pull of point 62",
+          "label": "Point 62 Pull",
           "unit": "%",
           "help": "How hard control point 62 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_63": {
-          "label": "Point 63 along X",
+          "label": "Point 63 X",
           "unit": "microbricks",
           "help": "Where control point 63 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_63": {
-          "label": "Point 63 along Y",
+          "label": "Point 63 Y",
           "unit": "microbricks",
           "help": "Where control point 63 is along y, from the form's own middle."
         },
         "pull_63": {
-          "label": "Pull of point 63",
+          "label": "Point 63 Pull",
           "unit": "%",
           "help": "How hard control point 63 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         },
         "x_64": {
-          "label": "Point 64 along X",
+          "label": "Point 64 X",
           "unit": "microbricks",
           "help": "Where control point 64 is along x, from the form's own middle, set in the view by dragging its dot. A point past the last in use is kept where the last one is."
         },
         "y_64": {
-          "label": "Point 64 along Y",
+          "label": "Point 64 Y",
           "unit": "microbricks",
           "help": "Where control point 64 is along y, from the form's own middle."
         },
         "pull_64": {
-          "label": "Pull of point 64",
+          "label": "Point 64 Pull",
           "unit": "%",
           "help": "How hard control point 64 draws the curve towards itself, from 0 to 100, where 50 is a weight of 1: higher draws the curve closer into a sharper bend, lower makes the bend wider. In the view the wheel sets it while the point is chosen."
         }
@@ -1125,12 +1125,12 @@
           "help": "How deep the band is: its height as it lies flat. The orange dot above the band's middle sets it too."
         },
         "closed": {
-          "label": "Closed loop",
+          "label": "Closed",
           "unit": "",
           "help": "Joins the last anchor back to the first, so the band is a loop."
         },
         "filled": {
-          "label": "Fill the area the curve encloses",
+          "label": "Filled",
           "unit": "",
           "help": "Fills what a closed curve goes round: the floor of a pond, not only its bank."
         },
@@ -1140,962 +1140,962 @@
           "help": "How many anchors the path has, from 2 to 32. One more is put on the curve half way along its longest stretch, leaving the curve as it was, and fewer lets the last ones go."
         },
         "x_1": {
-          "label": "Anchor 1 along X",
+          "label": "Anchor 1 X",
           "unit": "microbricks",
           "help": "Where anchor 1 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_1": {
-          "label": "Anchor 1 along Y",
+          "label": "Anchor 1 Y",
           "unit": "microbricks",
           "help": "Where anchor 1 is along y, from the form's own middle."
         },
         "in_x_1": {
-          "label": "Anchor 1, handle in, along X",
+          "label": "Anchor 1 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 1 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_1": {
-          "label": "Anchor 1, handle in, along Y",
+          "label": "Anchor 1 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 1 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_1": {
-          "label": "Anchor 1, handle out, along X",
+          "label": "Anchor 1 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 1 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_1": {
-          "label": "Anchor 1, handle out, along Y",
+          "label": "Anchor 1 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 1 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_2": {
-          "label": "Anchor 2 along X",
+          "label": "Anchor 2 X",
           "unit": "microbricks",
           "help": "Where anchor 2 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_2": {
-          "label": "Anchor 2 along Y",
+          "label": "Anchor 2 Y",
           "unit": "microbricks",
           "help": "Where anchor 2 is along y, from the form's own middle."
         },
         "in_x_2": {
-          "label": "Anchor 2, handle in, along X",
+          "label": "Anchor 2 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 2 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_2": {
-          "label": "Anchor 2, handle in, along Y",
+          "label": "Anchor 2 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 2 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_2": {
-          "label": "Anchor 2, handle out, along X",
+          "label": "Anchor 2 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 2 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_2": {
-          "label": "Anchor 2, handle out, along Y",
+          "label": "Anchor 2 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 2 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_3": {
-          "label": "Anchor 3 along X",
+          "label": "Anchor 3 X",
           "unit": "microbricks",
           "help": "Where anchor 3 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_3": {
-          "label": "Anchor 3 along Y",
+          "label": "Anchor 3 Y",
           "unit": "microbricks",
           "help": "Where anchor 3 is along y, from the form's own middle."
         },
         "in_x_3": {
-          "label": "Anchor 3, handle in, along X",
+          "label": "Anchor 3 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 3 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_3": {
-          "label": "Anchor 3, handle in, along Y",
+          "label": "Anchor 3 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 3 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_3": {
-          "label": "Anchor 3, handle out, along X",
+          "label": "Anchor 3 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 3 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_3": {
-          "label": "Anchor 3, handle out, along Y",
+          "label": "Anchor 3 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 3 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_4": {
-          "label": "Anchor 4 along X",
+          "label": "Anchor 4 X",
           "unit": "microbricks",
           "help": "Where anchor 4 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_4": {
-          "label": "Anchor 4 along Y",
+          "label": "Anchor 4 Y",
           "unit": "microbricks",
           "help": "Where anchor 4 is along y, from the form's own middle."
         },
         "in_x_4": {
-          "label": "Anchor 4, handle in, along X",
+          "label": "Anchor 4 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 4 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_4": {
-          "label": "Anchor 4, handle in, along Y",
+          "label": "Anchor 4 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 4 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_4": {
-          "label": "Anchor 4, handle out, along X",
+          "label": "Anchor 4 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 4 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_4": {
-          "label": "Anchor 4, handle out, along Y",
+          "label": "Anchor 4 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 4 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_5": {
-          "label": "Anchor 5 along X",
+          "label": "Anchor 5 X",
           "unit": "microbricks",
           "help": "Where anchor 5 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_5": {
-          "label": "Anchor 5 along Y",
+          "label": "Anchor 5 Y",
           "unit": "microbricks",
           "help": "Where anchor 5 is along y, from the form's own middle."
         },
         "in_x_5": {
-          "label": "Anchor 5, handle in, along X",
+          "label": "Anchor 5 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 5 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_5": {
-          "label": "Anchor 5, handle in, along Y",
+          "label": "Anchor 5 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 5 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_5": {
-          "label": "Anchor 5, handle out, along X",
+          "label": "Anchor 5 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 5 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_5": {
-          "label": "Anchor 5, handle out, along Y",
+          "label": "Anchor 5 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 5 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_6": {
-          "label": "Anchor 6 along X",
+          "label": "Anchor 6 X",
           "unit": "microbricks",
           "help": "Where anchor 6 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_6": {
-          "label": "Anchor 6 along Y",
+          "label": "Anchor 6 Y",
           "unit": "microbricks",
           "help": "Where anchor 6 is along y, from the form's own middle."
         },
         "in_x_6": {
-          "label": "Anchor 6, handle in, along X",
+          "label": "Anchor 6 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 6 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_6": {
-          "label": "Anchor 6, handle in, along Y",
+          "label": "Anchor 6 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 6 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_6": {
-          "label": "Anchor 6, handle out, along X",
+          "label": "Anchor 6 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 6 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_6": {
-          "label": "Anchor 6, handle out, along Y",
+          "label": "Anchor 6 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 6 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_7": {
-          "label": "Anchor 7 along X",
+          "label": "Anchor 7 X",
           "unit": "microbricks",
           "help": "Where anchor 7 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_7": {
-          "label": "Anchor 7 along Y",
+          "label": "Anchor 7 Y",
           "unit": "microbricks",
           "help": "Where anchor 7 is along y, from the form's own middle."
         },
         "in_x_7": {
-          "label": "Anchor 7, handle in, along X",
+          "label": "Anchor 7 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 7 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_7": {
-          "label": "Anchor 7, handle in, along Y",
+          "label": "Anchor 7 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 7 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_7": {
-          "label": "Anchor 7, handle out, along X",
+          "label": "Anchor 7 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 7 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_7": {
-          "label": "Anchor 7, handle out, along Y",
+          "label": "Anchor 7 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 7 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_8": {
-          "label": "Anchor 8 along X",
+          "label": "Anchor 8 X",
           "unit": "microbricks",
           "help": "Where anchor 8 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_8": {
-          "label": "Anchor 8 along Y",
+          "label": "Anchor 8 Y",
           "unit": "microbricks",
           "help": "Where anchor 8 is along y, from the form's own middle."
         },
         "in_x_8": {
-          "label": "Anchor 8, handle in, along X",
+          "label": "Anchor 8 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 8 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_8": {
-          "label": "Anchor 8, handle in, along Y",
+          "label": "Anchor 8 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 8 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_8": {
-          "label": "Anchor 8, handle out, along X",
+          "label": "Anchor 8 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 8 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_8": {
-          "label": "Anchor 8, handle out, along Y",
+          "label": "Anchor 8 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 8 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_9": {
-          "label": "Anchor 9 along X",
+          "label": "Anchor 9 X",
           "unit": "microbricks",
           "help": "Where anchor 9 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_9": {
-          "label": "Anchor 9 along Y",
+          "label": "Anchor 9 Y",
           "unit": "microbricks",
           "help": "Where anchor 9 is along y, from the form's own middle."
         },
         "in_x_9": {
-          "label": "Anchor 9, handle in, along X",
+          "label": "Anchor 9 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 9 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_9": {
-          "label": "Anchor 9, handle in, along Y",
+          "label": "Anchor 9 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 9 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_9": {
-          "label": "Anchor 9, handle out, along X",
+          "label": "Anchor 9 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 9 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_9": {
-          "label": "Anchor 9, handle out, along Y",
+          "label": "Anchor 9 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 9 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_10": {
-          "label": "Anchor 10 along X",
+          "label": "Anchor 10 X",
           "unit": "microbricks",
           "help": "Where anchor 10 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_10": {
-          "label": "Anchor 10 along Y",
+          "label": "Anchor 10 Y",
           "unit": "microbricks",
           "help": "Where anchor 10 is along y, from the form's own middle."
         },
         "in_x_10": {
-          "label": "Anchor 10, handle in, along X",
+          "label": "Anchor 10 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 10 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_10": {
-          "label": "Anchor 10, handle in, along Y",
+          "label": "Anchor 10 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 10 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_10": {
-          "label": "Anchor 10, handle out, along X",
+          "label": "Anchor 10 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 10 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_10": {
-          "label": "Anchor 10, handle out, along Y",
+          "label": "Anchor 10 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 10 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_11": {
-          "label": "Anchor 11 along X",
+          "label": "Anchor 11 X",
           "unit": "microbricks",
           "help": "Where anchor 11 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_11": {
-          "label": "Anchor 11 along Y",
+          "label": "Anchor 11 Y",
           "unit": "microbricks",
           "help": "Where anchor 11 is along y, from the form's own middle."
         },
         "in_x_11": {
-          "label": "Anchor 11, handle in, along X",
+          "label": "Anchor 11 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 11 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_11": {
-          "label": "Anchor 11, handle in, along Y",
+          "label": "Anchor 11 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 11 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_11": {
-          "label": "Anchor 11, handle out, along X",
+          "label": "Anchor 11 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 11 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_11": {
-          "label": "Anchor 11, handle out, along Y",
+          "label": "Anchor 11 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 11 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_12": {
-          "label": "Anchor 12 along X",
+          "label": "Anchor 12 X",
           "unit": "microbricks",
           "help": "Where anchor 12 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_12": {
-          "label": "Anchor 12 along Y",
+          "label": "Anchor 12 Y",
           "unit": "microbricks",
           "help": "Where anchor 12 is along y, from the form's own middle."
         },
         "in_x_12": {
-          "label": "Anchor 12, handle in, along X",
+          "label": "Anchor 12 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 12 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_12": {
-          "label": "Anchor 12, handle in, along Y",
+          "label": "Anchor 12 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 12 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_12": {
-          "label": "Anchor 12, handle out, along X",
+          "label": "Anchor 12 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 12 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_12": {
-          "label": "Anchor 12, handle out, along Y",
+          "label": "Anchor 12 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 12 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_13": {
-          "label": "Anchor 13 along X",
+          "label": "Anchor 13 X",
           "unit": "microbricks",
           "help": "Where anchor 13 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_13": {
-          "label": "Anchor 13 along Y",
+          "label": "Anchor 13 Y",
           "unit": "microbricks",
           "help": "Where anchor 13 is along y, from the form's own middle."
         },
         "in_x_13": {
-          "label": "Anchor 13, handle in, along X",
+          "label": "Anchor 13 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 13 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_13": {
-          "label": "Anchor 13, handle in, along Y",
+          "label": "Anchor 13 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 13 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_13": {
-          "label": "Anchor 13, handle out, along X",
+          "label": "Anchor 13 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 13 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_13": {
-          "label": "Anchor 13, handle out, along Y",
+          "label": "Anchor 13 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 13 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_14": {
-          "label": "Anchor 14 along X",
+          "label": "Anchor 14 X",
           "unit": "microbricks",
           "help": "Where anchor 14 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_14": {
-          "label": "Anchor 14 along Y",
+          "label": "Anchor 14 Y",
           "unit": "microbricks",
           "help": "Where anchor 14 is along y, from the form's own middle."
         },
         "in_x_14": {
-          "label": "Anchor 14, handle in, along X",
+          "label": "Anchor 14 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 14 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_14": {
-          "label": "Anchor 14, handle in, along Y",
+          "label": "Anchor 14 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 14 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_14": {
-          "label": "Anchor 14, handle out, along X",
+          "label": "Anchor 14 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 14 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_14": {
-          "label": "Anchor 14, handle out, along Y",
+          "label": "Anchor 14 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 14 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_15": {
-          "label": "Anchor 15 along X",
+          "label": "Anchor 15 X",
           "unit": "microbricks",
           "help": "Where anchor 15 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_15": {
-          "label": "Anchor 15 along Y",
+          "label": "Anchor 15 Y",
           "unit": "microbricks",
           "help": "Where anchor 15 is along y, from the form's own middle."
         },
         "in_x_15": {
-          "label": "Anchor 15, handle in, along X",
+          "label": "Anchor 15 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 15 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_15": {
-          "label": "Anchor 15, handle in, along Y",
+          "label": "Anchor 15 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 15 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_15": {
-          "label": "Anchor 15, handle out, along X",
+          "label": "Anchor 15 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 15 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_15": {
-          "label": "Anchor 15, handle out, along Y",
+          "label": "Anchor 15 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 15 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_16": {
-          "label": "Anchor 16 along X",
+          "label": "Anchor 16 X",
           "unit": "microbricks",
           "help": "Where anchor 16 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_16": {
-          "label": "Anchor 16 along Y",
+          "label": "Anchor 16 Y",
           "unit": "microbricks",
           "help": "Where anchor 16 is along y, from the form's own middle."
         },
         "in_x_16": {
-          "label": "Anchor 16, handle in, along X",
+          "label": "Anchor 16 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 16 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_16": {
-          "label": "Anchor 16, handle in, along Y",
+          "label": "Anchor 16 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 16 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_16": {
-          "label": "Anchor 16, handle out, along X",
+          "label": "Anchor 16 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 16 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_16": {
-          "label": "Anchor 16, handle out, along Y",
+          "label": "Anchor 16 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 16 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_17": {
-          "label": "Anchor 17 along X",
+          "label": "Anchor 17 X",
           "unit": "microbricks",
           "help": "Where anchor 17 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_17": {
-          "label": "Anchor 17 along Y",
+          "label": "Anchor 17 Y",
           "unit": "microbricks",
           "help": "Where anchor 17 is along y, from the form's own middle."
         },
         "in_x_17": {
-          "label": "Anchor 17, handle in, along X",
+          "label": "Anchor 17 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 17 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_17": {
-          "label": "Anchor 17, handle in, along Y",
+          "label": "Anchor 17 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 17 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_17": {
-          "label": "Anchor 17, handle out, along X",
+          "label": "Anchor 17 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 17 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_17": {
-          "label": "Anchor 17, handle out, along Y",
+          "label": "Anchor 17 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 17 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_18": {
-          "label": "Anchor 18 along X",
+          "label": "Anchor 18 X",
           "unit": "microbricks",
           "help": "Where anchor 18 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_18": {
-          "label": "Anchor 18 along Y",
+          "label": "Anchor 18 Y",
           "unit": "microbricks",
           "help": "Where anchor 18 is along y, from the form's own middle."
         },
         "in_x_18": {
-          "label": "Anchor 18, handle in, along X",
+          "label": "Anchor 18 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 18 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_18": {
-          "label": "Anchor 18, handle in, along Y",
+          "label": "Anchor 18 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 18 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_18": {
-          "label": "Anchor 18, handle out, along X",
+          "label": "Anchor 18 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 18 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_18": {
-          "label": "Anchor 18, handle out, along Y",
+          "label": "Anchor 18 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 18 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_19": {
-          "label": "Anchor 19 along X",
+          "label": "Anchor 19 X",
           "unit": "microbricks",
           "help": "Where anchor 19 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_19": {
-          "label": "Anchor 19 along Y",
+          "label": "Anchor 19 Y",
           "unit": "microbricks",
           "help": "Where anchor 19 is along y, from the form's own middle."
         },
         "in_x_19": {
-          "label": "Anchor 19, handle in, along X",
+          "label": "Anchor 19 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 19 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_19": {
-          "label": "Anchor 19, handle in, along Y",
+          "label": "Anchor 19 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 19 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_19": {
-          "label": "Anchor 19, handle out, along X",
+          "label": "Anchor 19 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 19 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_19": {
-          "label": "Anchor 19, handle out, along Y",
+          "label": "Anchor 19 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 19 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_20": {
-          "label": "Anchor 20 along X",
+          "label": "Anchor 20 X",
           "unit": "microbricks",
           "help": "Where anchor 20 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_20": {
-          "label": "Anchor 20 along Y",
+          "label": "Anchor 20 Y",
           "unit": "microbricks",
           "help": "Where anchor 20 is along y, from the form's own middle."
         },
         "in_x_20": {
-          "label": "Anchor 20, handle in, along X",
+          "label": "Anchor 20 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 20 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_20": {
-          "label": "Anchor 20, handle in, along Y",
+          "label": "Anchor 20 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 20 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_20": {
-          "label": "Anchor 20, handle out, along X",
+          "label": "Anchor 20 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 20 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_20": {
-          "label": "Anchor 20, handle out, along Y",
+          "label": "Anchor 20 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 20 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_21": {
-          "label": "Anchor 21 along X",
+          "label": "Anchor 21 X",
           "unit": "microbricks",
           "help": "Where anchor 21 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_21": {
-          "label": "Anchor 21 along Y",
+          "label": "Anchor 21 Y",
           "unit": "microbricks",
           "help": "Where anchor 21 is along y, from the form's own middle."
         },
         "in_x_21": {
-          "label": "Anchor 21, handle in, along X",
+          "label": "Anchor 21 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 21 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_21": {
-          "label": "Anchor 21, handle in, along Y",
+          "label": "Anchor 21 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 21 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_21": {
-          "label": "Anchor 21, handle out, along X",
+          "label": "Anchor 21 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 21 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_21": {
-          "label": "Anchor 21, handle out, along Y",
+          "label": "Anchor 21 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 21 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_22": {
-          "label": "Anchor 22 along X",
+          "label": "Anchor 22 X",
           "unit": "microbricks",
           "help": "Where anchor 22 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_22": {
-          "label": "Anchor 22 along Y",
+          "label": "Anchor 22 Y",
           "unit": "microbricks",
           "help": "Where anchor 22 is along y, from the form's own middle."
         },
         "in_x_22": {
-          "label": "Anchor 22, handle in, along X",
+          "label": "Anchor 22 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 22 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_22": {
-          "label": "Anchor 22, handle in, along Y",
+          "label": "Anchor 22 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 22 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_22": {
-          "label": "Anchor 22, handle out, along X",
+          "label": "Anchor 22 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 22 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_22": {
-          "label": "Anchor 22, handle out, along Y",
+          "label": "Anchor 22 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 22 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_23": {
-          "label": "Anchor 23 along X",
+          "label": "Anchor 23 X",
           "unit": "microbricks",
           "help": "Where anchor 23 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_23": {
-          "label": "Anchor 23 along Y",
+          "label": "Anchor 23 Y",
           "unit": "microbricks",
           "help": "Where anchor 23 is along y, from the form's own middle."
         },
         "in_x_23": {
-          "label": "Anchor 23, handle in, along X",
+          "label": "Anchor 23 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 23 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_23": {
-          "label": "Anchor 23, handle in, along Y",
+          "label": "Anchor 23 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 23 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_23": {
-          "label": "Anchor 23, handle out, along X",
+          "label": "Anchor 23 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 23 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_23": {
-          "label": "Anchor 23, handle out, along Y",
+          "label": "Anchor 23 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 23 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_24": {
-          "label": "Anchor 24 along X",
+          "label": "Anchor 24 X",
           "unit": "microbricks",
           "help": "Where anchor 24 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_24": {
-          "label": "Anchor 24 along Y",
+          "label": "Anchor 24 Y",
           "unit": "microbricks",
           "help": "Where anchor 24 is along y, from the form's own middle."
         },
         "in_x_24": {
-          "label": "Anchor 24, handle in, along X",
+          "label": "Anchor 24 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 24 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_24": {
-          "label": "Anchor 24, handle in, along Y",
+          "label": "Anchor 24 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 24 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_24": {
-          "label": "Anchor 24, handle out, along X",
+          "label": "Anchor 24 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 24 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_24": {
-          "label": "Anchor 24, handle out, along Y",
+          "label": "Anchor 24 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 24 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_25": {
-          "label": "Anchor 25 along X",
+          "label": "Anchor 25 X",
           "unit": "microbricks",
           "help": "Where anchor 25 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_25": {
-          "label": "Anchor 25 along Y",
+          "label": "Anchor 25 Y",
           "unit": "microbricks",
           "help": "Where anchor 25 is along y, from the form's own middle."
         },
         "in_x_25": {
-          "label": "Anchor 25, handle in, along X",
+          "label": "Anchor 25 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 25 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_25": {
-          "label": "Anchor 25, handle in, along Y",
+          "label": "Anchor 25 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 25 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_25": {
-          "label": "Anchor 25, handle out, along X",
+          "label": "Anchor 25 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 25 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_25": {
-          "label": "Anchor 25, handle out, along Y",
+          "label": "Anchor 25 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 25 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_26": {
-          "label": "Anchor 26 along X",
+          "label": "Anchor 26 X",
           "unit": "microbricks",
           "help": "Where anchor 26 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_26": {
-          "label": "Anchor 26 along Y",
+          "label": "Anchor 26 Y",
           "unit": "microbricks",
           "help": "Where anchor 26 is along y, from the form's own middle."
         },
         "in_x_26": {
-          "label": "Anchor 26, handle in, along X",
+          "label": "Anchor 26 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 26 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_26": {
-          "label": "Anchor 26, handle in, along Y",
+          "label": "Anchor 26 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 26 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_26": {
-          "label": "Anchor 26, handle out, along X",
+          "label": "Anchor 26 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 26 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_26": {
-          "label": "Anchor 26, handle out, along Y",
+          "label": "Anchor 26 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 26 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_27": {
-          "label": "Anchor 27 along X",
+          "label": "Anchor 27 X",
           "unit": "microbricks",
           "help": "Where anchor 27 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_27": {
-          "label": "Anchor 27 along Y",
+          "label": "Anchor 27 Y",
           "unit": "microbricks",
           "help": "Where anchor 27 is along y, from the form's own middle."
         },
         "in_x_27": {
-          "label": "Anchor 27, handle in, along X",
+          "label": "Anchor 27 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 27 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_27": {
-          "label": "Anchor 27, handle in, along Y",
+          "label": "Anchor 27 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 27 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_27": {
-          "label": "Anchor 27, handle out, along X",
+          "label": "Anchor 27 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 27 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_27": {
-          "label": "Anchor 27, handle out, along Y",
+          "label": "Anchor 27 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 27 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_28": {
-          "label": "Anchor 28 along X",
+          "label": "Anchor 28 X",
           "unit": "microbricks",
           "help": "Where anchor 28 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_28": {
-          "label": "Anchor 28 along Y",
+          "label": "Anchor 28 Y",
           "unit": "microbricks",
           "help": "Where anchor 28 is along y, from the form's own middle."
         },
         "in_x_28": {
-          "label": "Anchor 28, handle in, along X",
+          "label": "Anchor 28 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 28 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_28": {
-          "label": "Anchor 28, handle in, along Y",
+          "label": "Anchor 28 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 28 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_28": {
-          "label": "Anchor 28, handle out, along X",
+          "label": "Anchor 28 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 28 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_28": {
-          "label": "Anchor 28, handle out, along Y",
+          "label": "Anchor 28 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 28 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_29": {
-          "label": "Anchor 29 along X",
+          "label": "Anchor 29 X",
           "unit": "microbricks",
           "help": "Where anchor 29 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_29": {
-          "label": "Anchor 29 along Y",
+          "label": "Anchor 29 Y",
           "unit": "microbricks",
           "help": "Where anchor 29 is along y, from the form's own middle."
         },
         "in_x_29": {
-          "label": "Anchor 29, handle in, along X",
+          "label": "Anchor 29 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 29 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_29": {
-          "label": "Anchor 29, handle in, along Y",
+          "label": "Anchor 29 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 29 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_29": {
-          "label": "Anchor 29, handle out, along X",
+          "label": "Anchor 29 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 29 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_29": {
-          "label": "Anchor 29, handle out, along Y",
+          "label": "Anchor 29 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 29 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_30": {
-          "label": "Anchor 30 along X",
+          "label": "Anchor 30 X",
           "unit": "microbricks",
           "help": "Where anchor 30 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_30": {
-          "label": "Anchor 30 along Y",
+          "label": "Anchor 30 Y",
           "unit": "microbricks",
           "help": "Where anchor 30 is along y, from the form's own middle."
         },
         "in_x_30": {
-          "label": "Anchor 30, handle in, along X",
+          "label": "Anchor 30 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 30 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_30": {
-          "label": "Anchor 30, handle in, along Y",
+          "label": "Anchor 30 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 30 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_30": {
-          "label": "Anchor 30, handle out, along X",
+          "label": "Anchor 30 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 30 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_30": {
-          "label": "Anchor 30, handle out, along Y",
+          "label": "Anchor 30 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 30 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_31": {
-          "label": "Anchor 31 along X",
+          "label": "Anchor 31 X",
           "unit": "microbricks",
           "help": "Where anchor 31 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_31": {
-          "label": "Anchor 31 along Y",
+          "label": "Anchor 31 Y",
           "unit": "microbricks",
           "help": "Where anchor 31 is along y, from the form's own middle."
         },
         "in_x_31": {
-          "label": "Anchor 31, handle in, along X",
+          "label": "Anchor 31 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 31 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_31": {
-          "label": "Anchor 31, handle in, along Y",
+          "label": "Anchor 31 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 31 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_31": {
-          "label": "Anchor 31, handle out, along X",
+          "label": "Anchor 31 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 31 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_31": {
-          "label": "Anchor 31, handle out, along Y",
+          "label": "Anchor 31 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 31 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "x_32": {
-          "label": "Anchor 32 along X",
+          "label": "Anchor 32 X",
           "unit": "microbricks",
           "help": "Where anchor 32 is along x, from the form's own middle, set in the view by dragging its dot, which moves its handles with it. An anchor past the last in use is kept where the last one is."
         },
         "y_32": {
-          "label": "Anchor 32 along Y",
+          "label": "Anchor 32 Y",
           "unit": "microbricks",
           "help": "Where anchor 32 is along y, from the form's own middle."
         },
         "in_x_32": {
-          "label": "Anchor 32, handle in, along X",
+          "label": "Anchor 32 In X",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 32 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "in_y_32": {
-          "label": "Anchor 32, handle in, along Y",
+          "label": "Anchor 32 In Y",
           "unit": "microbricks",
           "help": "Where the handle the curve arrives at anchor 32 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_x_32": {
-          "label": "Anchor 32, handle out, along X",
+          "label": "Anchor 32 Out X",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 32 by is along x, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         },
         "out_y_32": {
-          "label": "Anchor 32, handle out, along Y",
+          "label": "Anchor 32 Out Y",
           "unit": "microbricks",
           "help": "Where the handle the curve leaves anchor 32 by is along y, from the anchor: the curve heads for it, and holds that heading longer the farther off it is. At 0 along both x and y the handle does nothing."
         }
@@ -2163,13 +2163,13 @@
       "help": "A ball built of flat facets with no steps, longer one way than another where its sizes differ. It can be hollow, and cut flat from any side with Box Cut: with its lower half cut off it is a dome.",
       "settings": {
         "width": {
-          "label": "Size along X",
+          "label": "Size X",
           "unit": "microbricks",
           "help": "How far across it is along x.",
           "limit": "A hollow one needs room for its wall and a space inside, so it is at least 24 across each way: a smaller size is raised to that."
         },
         "depth": {
-          "label": "Size along Y",
+          "label": "Size Y",
           "unit": "microbricks",
           "help": "How far across it is along y.",
           "limit": "A hollow one needs room for its wall and a space inside, so it is at least 24 across each way: a smaller size is raised to that."
@@ -2198,13 +2198,13 @@
       "help": "A round base on the ground narrowing to an apex, built as circles of lessening radius in even steps. It can be hollow.",
       "settings": {
         "width": {
-          "label": "Size along X",
+          "label": "Size X",
           "unit": "microbricks",
           "help": "How long the base is along x. With a different size along y the base is an oval.",
           "limit": "Hollow, the cone must be at least 12 across each way and 6 high, to have room for its wall and a space inside."
         },
         "depth": {
-          "label": "Size along Y",
+          "label": "Size Y",
           "unit": "microbricks",
           "help": "How long the base is along y.",
           "limit": "Hollow, the cone must be at least 12 across each way and 6 high."
@@ -2235,13 +2235,13 @@
           }
         },
         "width": {
-          "label": "Size along X",
+          "label": "Size X",
           "unit": "microbricks",
           "help": "How long the base is along x. An odd size puts the apex over the middle of a microbrick, which gives the pyramid a ridge one microbrick wide.",
           "limit": "On a triangle, the size along x must be even, so that the apex is over a whole microbrick of each face: an odd size is raised by one. Hollow on a square, the wall is whole steps of the slope, so half of each base size and the height must share a divisor from 2 to 16: sizes that share none are moved to the nearest that do."
         },
         "depth": {
-          "label": "Size along Y",
+          "label": "Size Y",
           "unit": "microbricks",
           "help": "How long the base is along y, where an odd size gives a ridge one microbrick wide. A triangle's is set from its size along x, so that its three sides are equal.",
           "limit": "On a triangle, the size along y is not free: it is set from the size along x so that the three sides are equal, which is the size along x times 0.866, rounded. Hollow on a square, the wall is whole steps of the slope, so half of each base size and the height must share a divisor from 2 to 16: sizes that share none are moved to the nearest that do."
@@ -2294,8 +2294,6 @@
     "controls_how": "Click a key, then press the key you want in its place. Escape leaves it as it was. If another control has that key, the two swap keys.",
     "controls_waiting": "Press a key",
     "controls_usual": "Usual keys",
-    "grid_level": "Level: this grid is the world's own. It is not turned and stands on whole microbricks, and its bricks are saved as ordinary bricks.",
-    "grid_turned": "Its own: this grid is turned, or is off the world's whole microbricks, and goes to the game as a frozen grid of its own, at this place and angle.",
     "no_forms": "No form has that in its name.",
     "drag_upright": "Hold Shift to move it up and down instead.",
     "drag_level": "Let go of Shift to move it along the ground.",
@@ -2312,13 +2310,13 @@
     "preset_tube": "Tube",
     "preset_vase": "Vase",
     "preset_vortex": "Vortex",
-    "uncut_name": "Remove cuts",
+    "uncut_name": "Remove Cuts",
     "slice_place": "# Box Cut across {axis}\n\n## Put the plane\nMove over the form. The {colour} line is where the plane goes, and the rows of black lines are every place it can go. Click to keep it.\n\n## Snap\nThe plane snaps {snap}. Turn the wheel forward to snap it more finely, and back to snap it more coarsely.\n\n## Pass over\nA **right click** passes over this plane.\n\n## Leave\n**Esc**, or a click off the form, leaves the tool.",
     "slice_choose": "# Choose what to cut\n\n## Cut a part\nMove over the form: the darkened part is what a click cuts out. Cutting it ends the tool.\n\n## Split it further\nA **right click** keeps the form whole for now and goes on to the next axis, whose plane splits it into more parts.\n\n## Leave\n**Esc**, or a click off the form, leaves the tool with nothing cut.",
     "slice_middle": "to the middle of the form",
     "slice_parts": "to {parts} equal parts of the form",
     "slice_microbricks": "to whole microbricks",
-    "count_line": "{bricks} bricks, {faces} faces, {ms} ms a frame",
+    "count_line": "{bricks} bricks · {ms} ms",
     "not_done": "Not done: {why}",
     "opened_forms": "Opened {name}: {forms} forms.",
     "opened_bricks": "Opened {name}: {bricks} bricks. It was not made here, so they are bricks and not forms.",
@@ -2340,30 +2338,30 @@
     "close_mark": "X",
     "add_name": "Add",
     "search_hint": "Search",
-    "add_where_name": "New forms go on",
-    "this_grid_name": "The same grid",
-    "new_grid_name": "A new grid",
-    "work_on_name": "Work on",
-    "work_within_name": "Within a grid",
-    "work_whole_name": "Whole grids",
+    "add_where_name": "Add To",
+    "this_grid_name": "Same Grid",
+    "new_grid_name": "New Grid",
+    "work_on_name": "Select",
+    "work_within_name": "Forms",
+    "work_whole_name": "Grids",
     "grids_name": "Grids",
-    "grid_level_heading": "Grid {grid}, level",
-    "grid_turned_heading": "Grid {grid}, turned",
+    "grid_level_heading": "Grid {grid}",
+    "grid_turned_heading": "Grid {grid} (Rotated)",
     "grid_title": "Grid {grid}",
-    "place_name": "Place",
-    "grid_turn_name": "Turn",
+    "place_name": "Position",
+    "grid_turn_name": "Rotation",
     "remove_name": "Remove",
-    "own_grid_name": "Own grid",
-    "level_name": "Level the grid",
+    "own_grid_name": "Move to New Grid",
+    "level_name": "Reset Rotation",
     "preset_name": "Preset",
     "preset_choose": "Choose",
     "cuts_name": "Cuts",
     "colour_name": "Colour",
-    "pick_name": "Pick",
+    "pick_name": "Pick Colour",
     "material_name": "Material",
     "to_brickadia_name": "To Brickadia",
     "world_name_hint": "world name",
-    "replace_name": "Replace",
+    "replace_name": "Overwrite",
     "save_world_name": "Save as World",
     "save_prefab_name": "Save Prefab",
     "rulers_name": "Ruler",

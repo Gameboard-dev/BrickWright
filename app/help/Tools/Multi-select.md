@@ -14,11 +14,11 @@ Multi-select selects several forms at once, so that they can be moved, turned or
 
 While the tool is on, no dot or form is dragged.
 
-## Within a grid and for whole grids
+## Selecting forms or grids
 
-- **Within a grid:** The tool selects single forms, and they can be on different grids.
+- **Select set to Forms:** The tool selects single forms, and they can be on different grids.
 
-- **Whole grids:** A form stands for every form on its grid, so whole grids are selected.
+- **Select set to Grids:** A form stands for every form on its grid, so whole grids are selected.
 
 ## Without the tool
 
@@ -30,7 +30,7 @@ The rows of the Grids list in the panel select the same way: Shift and a click o
 
 - **Moving:** Drag one of them, by its bricks or by an arrow, and they all move as far.
 
-- **Turning:** Within a grid, a tap of {key:rings}, or a choice of face, turns them all in one step of undo. For whole grids, a ring turns every selected grid about the same centre.
+- **Turning:** With Select set to Forms, a tap of {key:rings}, or a choice of face, turns them all in one step of undo. With Select set to Grids, a ring turns every selected grid about the same centre.
 
 - **Resizing:** A blue dot of one resizes every one that has a dot for the same setting on the same side, as if its own dot were dragged. Each grows by the same number of microbricks with its opposite side kept where it was, or with Shift in the same proportion about its own middle. Two cubes grow together, and so do a cube and a sphere, which both have a width; a circle has no width and stays as it is.
 

@@ -4,7 +4,7 @@ There are two ways to get a build into the game, and both write the same bricks.
 
 ## Copy a prefab
 
-- Select the forms to copy. Where whole grids are worked on, the selected grids are copied whole.
+- Select the forms to copy. With Select set to Grids, the selected grids are copied whole.
 
 - Press {key:copy} in the view.
 
@@ -16,13 +16,13 @@ The game takes a prefab from the clipboard as a file, so the editor writes the p
 
 - Type the world's name in the box under To Brickadia.
 
-- Tick **Replace** if the save may write over a world of the same name.
+- Tick **Overwrite** if the save may write over a world of the same name.
 
 - Press **Save as World**.
 
 On Windows the world goes in Brickadia's own worlds folder. If the game keeps its worlds somewhere else, set the environment variable BRICKWRIGHT_WORLDS to that folder before starting the editor. Linux and macOS have no such folder that the editor knows, so there Save as World needs BRICKWRIGHT_WORLDS.
 
-A world is never written over unasked: without Replace, a save to a name that is taken is refused. A save that fails leaves nothing behind, because the world is written under another name and moved into place only when it is whole.
+A world is never written over unasked: without Overwrite, a save to a name that is taken is refused. A save that fails leaves nothing behind, because the world is written under another name and moved into place only when it is whole.
 
 Saving a large build can take a while. A bar at the top right of the view shows how far it is, and the editor goes on drawing meanwhile.
 

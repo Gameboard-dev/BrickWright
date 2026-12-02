@@ -8,7 +8,7 @@ Every form stands on a grid. A grid holds one form or several, and the panel lis
 
 So there are two kinds of turning. To lean something by 30 degrees, turn its grid. To stand a form on its side within a build, give it a quarter turn.
 
-**Example:** A cube and a circle are on one grid. Choose Whole grids under Work on, hold {key:rings} and drag a ring by 23.7 degrees: both forms lean together and still fit each other exactly. Then choose Within a grid, select the circle and tap {key:rings}: only the circle turns, a quarter turn about the grid's upright axis.
+**Example:** A cube and a circle are on one grid. Set Select to Grids, hold {key:rings} and drag a ring by 23.7 degrees: both forms lean together and still fit each other exactly. Then set Select to Forms, select the circle and tap {key:rings}: only the circle turns, a quarter turn about the grid's upright axis.
 
 ## The list of grids
 
@@ -18,25 +18,25 @@ The panel lists each grid with its forms beneath it.
 
 - **Shift and a click** on a row adds that form to the selection, or takes it out if it is selected already, as in the view. The camera stays where it is.
 
-Where whole grids are worked on, a row stands for every form on its grid.
+With Select set to Grids, a row stands for every form on its grid.
 
-## Level and turned grids
+## Level and rotated grids
 
-- **Level:** The grid is the world's own. It is not turned and stands on whole microbricks, and its bricks go to the game as ordinary bricks.
+- **Level,** listed as Grid 2: The grid is the world's own. It is not turned and stands on whole microbricks, and its bricks go to the game as ordinary bricks.
 
-- **Turned:** The grid is turned, or stands off the world's whole microbricks. It goes to the game as a grid of its own, frozen at its place and angle.
+- **Rotated,** listed as Grid 2 (Rotated): The grid is turned, or stands off the world's whole microbricks. It goes to the game as a grid of its own, frozen at its place and angle.
 
-**Level the grid** takes away a grid's turn, so that its forms lie along the world's grid again. The grid is levelled about the middle of what is on it, and then moves to the nearest whole microbrick.
+**Reset Rotation** takes away a grid's turn, so that its forms lie along the world's grid again. The grid is levelled about the middle of what is on it, and then moves to the nearest whole microbrick.
 
-**Own grid** moves the selected form onto a new grid of its own, exactly where it stands, so that it can be moved and turned apart from the forms it shared a grid with. It is shown only within a grid.
+**Move to New Grid** moves the selected form onto a new grid of its own, exactly where it stands, so that it can be moved and turned apart from the forms it shared a grid with. It is shown while Select is set to Forms.
 
-## A grid's place and turn
+## A grid's position and rotation
 
-Where whole grids are worked on, the panel shows the selected grid's Place and Turn, which can be typed in.
+With Select set to Grids, the panel shows the selected grid's Position and Rotation, which can be typed in.
 
-- **Place:** Where the grid stands in the world, in microbricks, to a hundredth of a microbrick. A level grid put between whole microbricks becomes a turned grid. A turned grid's x and y are the middle of what is on it, and its z is the height of its lowest point above the ground, so z 0 rests it on the ground.
+- **Position:** Where the grid stands in the world, in microbricks, to a hundredth of a microbrick. A level grid put between whole microbricks becomes a turned grid. A turned grid's x and y are the middle of what is on it, and its z is the height of its lowest point above the ground, so z 0 rests it on the ground.
 
-- **Turn:** Angles in degrees about x, y and z, each from -180 to 180, where 0, 0, 0 is level. The grid turns about the world's x first, then y, then z, and about the middle of what is on it, which stays where it is.
+- **Rotation:** Angles in degrees about x, y and z, each from -180 to 180, where 0, 0, 0 is level. The grid turns about the world's x first, then y, then z, and about the middle of what is on it, which stays where it is.
 
 ## Forms on one grid do not overlap
 
@@ -52,11 +52,11 @@ The game cannot have two bricks of one grid in the same space, so the editor kee
 
 The opening of a ring or an arch is free, so a form can stand inside it.
 
-## Work on
+## Select
 
 What the keys and the mouse act on in the view.
 
-### Within a grid
+### Forms
 
 The keys and the mouse act on single forms.
 
@@ -70,7 +70,7 @@ The keys and the mouse act on single forms.
 
 - **Drag the blue dots** to resize it. With several forms selected, a dot of one resizes every selected form that has a dot for the same setting on that side, by the same number of microbricks, or with Shift in the same proportion.
 
-### Whole grids
+### Grids
 
 The keys and the mouse act on whole grids.
 
@@ -82,10 +82,10 @@ The keys and the mouse act on whole grids.
 
 - **Hold {key:rings}** to show the rings, which turn it by any angle.
 
-## New forms go on
+## Add To
 
 Where a form you add is put.
 
-- **The same grid:** The selected form's grid. With no form selected, the grid a form was last selected on, or the first grid there is. Forms on one grid move and turn together, and each keeps to the grid's lattice.
+- **Same Grid:** The selected form's grid. With no form selected, the grid a form was last selected on, or the first grid there is. Forms on one grid move and turn together, and each keeps to the grid's lattice.
 
-- **A new grid:** A grid of its own, which can be moved and turned freely, apart from every other grid.
+- **New Grid:** A grid of its own, which can be moved and turned freely, apart from every other grid.

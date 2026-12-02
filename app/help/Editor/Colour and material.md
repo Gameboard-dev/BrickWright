@@ -6,7 +6,7 @@ Every form has one colour and one material, and all of its bricks share them in 
 
 The Colour button opens a picker for the form's red, green and blue. The picker stays open while you use it, and everything you change in it is one step of undo.
 
-* Click **Pick**, beside the Colour button, then click any form in the view. The selected form takes that form's colour.
+* Click **Pick Colour**, beside the Colour button, then click any form in the view. The selected form takes that form's colour.
 
 How far a form is seen through is not part of its colour. That is set by its material, below.
 

@@ -34,10 +34,10 @@ How deep the band is: its height as it lies flat. A new path is 1 microbrick dee
 
 The two size dots are orange so that they are not taken for anchors.
 
-## Closed loop
+## Closed
 
 Joins the last anchor back to the first, so that the curve comes back to its first anchor and the band is a loop.
 
-## Fill the area the curve encloses
+## Filled
 
 Fills what a closed loop goes round: the floor of a pond, as well as its bank. It is shown only for a closed loop.

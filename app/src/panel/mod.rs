@@ -336,7 +336,7 @@ impl Panel {
         }
     }
 
-    pub fn show(&mut self, ui: &mut egui::Ui, editor: &mut Editor, counts: (usize, usize), frame_ms: f64) {
+    pub fn show(&mut self, ui: &mut egui::Ui, editor: &mut Editor, bricks: usize, frame_ms: f64) {
         if let Some(placed) = editor.selected() {
             self.last_grid = Some(placed.grid);
         }
@@ -351,14 +351,13 @@ impl Panel {
         });
         ui.heading("Brickwright");
         let ms = format!("{frame_ms:.1}");
-        let (bricks, faces) = counts;
-        ui.label(text::words!("panel", "count_line", bricks = bricks, faces = faces, ms = ms));
+        ui.label(text::words!("panel", "count_line", bricks = bricks, ms = ms));
         ui.separator();
 
         self.forms(ui, editor);
         ui.horizontal(|ui| {
             ui.label(text::panel("add_where_name"));
-            ui::info(ui, "Editor/Grids", Some("New forms go on"));
+            ui::info(ui, "Editor/Grids", Some("Add To"));
             let words = |new_grid: bool| text::panel(if new_grid { "new_grid_name" } else { "this_grid_name" });
             egui::ComboBox::from_id_salt("new forms go on")
                 .selected_text(words(self.new_grid))
@@ -370,7 +369,7 @@ impl Panel {
         });
         ui.horizontal(|ui| {
             ui.label(text::panel("work_on_name"));
-            ui::info(ui, "Editor/Grids", Some("Work on"));
+            ui::info(ui, "Editor/Grids", Some("Select"));
             let words = |whole: bool| text::panel(if whole { "work_whole_name" } else { "work_within_name" });
             egui::ComboBox::from_id_salt("work on")
                 .selected_text(words(self.whole))
@@ -489,7 +488,6 @@ impl Panel {
         let shared = editor.document.on_grid(grid.id).count() > 1;
         let level = grid.is_level();
         ui.strong(text::words!("panel", "grid_title", grid = grid.id));
-        ui.small(text::panel(if level { "grid_level" } else { "grid_turned" }));
         // Its place and its turn, where whole grids are worked on: to any
         // place and any turn, typed or dragged. Within a grid, its forms
         // are moved and not it, and a form can be given a grid of its own.
@@ -865,7 +863,7 @@ mod tests {
             let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 4000.0));
             let input = egui::RawInput { screen_rect: Some(rect), events, ..Default::default() };
             let Rig { context, panel, editor, .. } = self;
-            let mut output = context.run_ui(input, |ui| panel.show(ui, editor, (0, 0), 0.0));
+            let mut output = context.run_ui(input, |ui| panel.show(ui, editor, 0, 0.0));
             // No card here: the panel's textures are not made.
             output.textures_delta.clear();
             self.shapes = output.shapes;

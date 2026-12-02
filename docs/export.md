@@ -10,7 +10,7 @@ This page says how to do each on Windows, macOS and Linux, and on the web page, 
 
 ## Copy a prefab
 
-1. Select the forms to copy. Where the panel's Work on says Whole grids, select the grids instead; each is copied whole.
+1. Select the forms to copy. Where the panel's Select says Grids, select the grids instead; each is copied whole.
 
 2. Press Ctrl+C.
 
@@ -36,7 +36,7 @@ brickwright --hidden --scene circle:30x5x6 --copy
 
 1. Type the world's name in the box under To Brickadia, in the panel.
 
-2. Tick Replace if the save may write over a world of the same name.
+2. Tick Overwrite if the save may write over a world of the same name.
 
 3. Press Save as World.
 
@@ -68,7 +68,7 @@ BRICKWRIGHT_WORLDS="$HOME/Brickadia worlds" brickwright
 
 - **The editor's ground is the game's ground.** A form that stands on the ground in the editor stands on it in the game, and a form lifted off it is as far off it there. Only if something is below the ground is the whole build raised, until nothing is.
 
-- **A world is never written over unasked.** If a world of that name exists, the save is refused, unless Replace is ticked.
+- **A world is never written over unasked.** If a world of that name exists, the save is refused, unless Overwrite is ticked.
 
 - **A failed save leaves nothing behind.** The world is written under another name first, and moved into place only when it is whole.
 

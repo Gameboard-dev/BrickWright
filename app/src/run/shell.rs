@@ -343,14 +343,14 @@ impl Shell {
         let controls = &mut self.controls;
         let graphics = &mut self.graphics;
         let help = &mut self.help;
-        let (counts, frame_ms) = (stage.counts(), self.shown_ms.0);
+        let (bricks, frame_ms) = (stage.counts().0, self.shown_ms.0);
         let mut flying = false;
         let mut output = self.context.run_ui(input, |ui| {
             // Before anything is drawn, so the words drawn name the keys
             // as they are now.
             controls.publish(ui.ctx());
             egui::Panel::left("panel").resizable(false).default_size(300.0).show(ui, |ui| {
-                egui::ScrollArea::vertical().show(ui, |ui| shown.show(ui, editor, counts, frame_ms));
+                egui::ScrollArea::vertical().show(ui, |ui| shown.show(ui, editor, bricks, frame_ms));
             });
             // What the panel leaves of the window is the view.
             let rest = ui.available_rect_before_wrap();

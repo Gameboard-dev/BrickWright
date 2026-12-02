@@ -516,7 +516,7 @@ mod tests {
             help.scrolled
         };
         // A ⓘ at the last section of a long page.
-        help.open_at("Editor/Grids", Some("New forms go on"));
+        help.open_at("Editor/Grids", Some("Add To"));
         let last = scrolled(&mut help);
         assert!(last > 100.0, "the ⓘ scrolls to its heading: {last}");
         help.turn_to("Forms/Circle".into());

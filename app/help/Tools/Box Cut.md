@@ -32,4 +32,4 @@ The axes are those of the form as it stands on its grid. A cut is kept as shares
 
 ## Taking cuts away
 
-A form has room for 8 cuts, and the button is grey for a form that has used them all. Once a form has a cut, the panel shows a row named Cuts with the button **Remove cuts**, which takes every cut away. Undo takes back one cut at a time.
+A form has room for 8 cuts, and the button is grey for a form that has used them all. Once a form has a cut, the panel shows a row named Cuts with the button **Remove Cuts**, which takes every cut away. Undo takes back one cut at a time.

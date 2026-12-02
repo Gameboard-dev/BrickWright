@@ -249,7 +249,7 @@ echo 'export BRICKWRIGHT_WORLDS="$HOME/Brickadia worlds"' >> ~/.zshrc
 
 These are the usual keys. Every key can be changed in the Controls menu, opened by the button at the top of the panel: click a control's key there, then press the key you want in its place. Escape leaves it as it was. If another control has that key already, the two swap keys, so no key ever does two things. Changed keys are kept in `controls.json` in Brickwright's own folder. The web page keeps them in the browser's storage for its site, under `brickwright/controls.json`, read and checked as the file is.
 
-Some keys act differently by the panel's Work on choice. Within a grid, they act on single forms, which keep to their grid's whole microbricks and quarter turns. Whole grids, they act on a grid with everything on it, which can stand anywhere at any angle. [editor.md](editor.md) explains grids.
+Some keys act differently by the panel's Select choice. With Forms, they act on single forms, which keep to their grid's whole microbricks and quarter turns. With Grids, they act on a grid with everything on it, which can stand anywhere at any angle. [editor.md](editor.md) explains grids.
 
 Selecting:
 
@@ -267,9 +267,9 @@ Moving, turning and resizing:
 
 - Hold M: Shows three arrows, red for x, green for y and blue for z. Drag one to move along that axis.
 
-- Tap R: Within a grid, turns the selected form a quarter turn, clockwise seen from above. With Shift, the other way.
+- Tap R: With Select set to Forms, turns the selected form a quarter turn, clockwise seen from above. With Shift, the other way.
 
-- Hold R: Within a grid, shows a box round the form; point at a face and let go, and the form's top faces that way. For whole grids, shows three rings; drag one to turn the grid about that axis by any angle.
+- Hold R: With Forms, shows a box round the form; point at a face and let go, and the form's top faces that way. With Grids, shows three rings; drag one to turn the grid about that axis by any angle.
 
 - Drag a blue dot: Moves that side of the selected form, which resizes it.
 

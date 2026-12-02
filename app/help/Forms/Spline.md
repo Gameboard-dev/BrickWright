@@ -46,11 +46,11 @@ How deep the band is: its height as it lies flat. A new spline is 1 microbrick d
 
 The two size dots are orange so that they are not taken for control points.
 
-## Closed loop
+## Closed
 
 Joins the last point back to the first, so that the curve comes back round and the band is a loop.
 
-## Fill the area the curve encloses
+## Filled
 
 Fills what a closed loop goes round: the floor of a pond, as well as its bank. It is shown only for a closed loop.
 

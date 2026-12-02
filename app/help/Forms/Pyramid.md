@@ -16,13 +16,13 @@ The shape of the base.
 
 - **Triangle:** Three equal sides, one of them along x. Its faces lean at angles no brick has, so each face is flat and lies on a grid of its own. Its height is the nearest to Height that a whole number of microbricks up the slope gives.
 
-## Size along X
+## Size X
 
 How long the base is along x. An odd size puts the apex over the middle of a microbrick, which gives the pyramid a ridge one microbrick wide.
 
 On a triangle the size along x is even, so that the apex is over a whole microbrick of each face. An odd size is raised by one.
 
-## Size along Y
+## Size Y
 
 How long the base is along y. An odd size gives the pyramid a ridge one microbrick wide, as along x.
 

@@ -70,7 +70,7 @@ A click on a form selects it, and a click on nothing selects nothing. Shift and 
 
 ### Select all
 
-Selects every form, on every grid ({key:select_all}). Copy then takes them all, or every grid whole where whole grids are worked on. While a box of the panel or the console is being typed in, Ctrl+A is that box's, for its words.
+Selects every form, on every grid ({key:select_all}). Copy then takes them all, or every grid whole with Select set to Grids. While a box of the panel or the console is being typed in, Ctrl+A is that box's, for its words.
 
 ### Move a form
 
@@ -84,21 +84,21 @@ Hold Shift while dragging a form to move it up and down on its grid instead, by 
 
 While the key is held ({key:arrows}), three arrows show: red, green and blue for x, y and z.
 
-- **Within a grid:** They stand on the selected form, along its grid's axes. Drag one to move the selected forms along that axis by whole microbricks.
+- **Select set to Forms:** They stand on the selected form, along its grid's axes. Drag one to move the selected forms along that axis by whole microbricks.
 
-- **For whole grids:** They stand on the selected grid, along the world's axes. Drag one to move the grid, and every form on it, along that axis. A level grid moves by whole microbricks and a turned grid by any distance.
+- **Select set to Grids:** They stand on the selected grid, along the world's axes. Drag one to move the grid, and every form on it, along that axis. A level grid moves by whole microbricks and a turned grid by any distance.
 
 ### Turn
 
-What the turning key ({key:rings}) does depends on Work on.
+What the turning key ({key:rings}) does depends on the panel's Select.
 
-- **Within a grid, tap:** Turns the selected form a quarter turn on its grid, clockwise seen from above. With Shift, anticlockwise.
+- **Forms, tap:** Turns the selected form a quarter turn on its grid, clockwise seen from above. With Shift, anticlockwise.
 
-- **Within a grid, hold:** Shows a box round the form, with a face for each of the six ways its top can face. Point at a face and let go, and the form is turned so that its top faces that way. This is how a circle is stood upright or an arch laid on its back.
+- **Forms, hold:** Shows a box round the form, with a face for each of the six ways its top can face. Point at a face and let go, and the form is turned so that its top faces that way. This is how a circle is stood upright or an arch laid on its back.
 
-- **For whole grids, tap:** Does nothing.
+- **Grids, tap:** Does nothing.
 
-- **For whole grids, hold:** Shows the gyroscope, three rings round the selected grid, red, green and blue for x, y and z. Drag one to turn the grid, and every form on it, about that axis by any angle. The grid turns about the middle of what is on it.
+- **Grids, hold:** Shows the gyroscope, three rings round the selected grid, red, green and blue for x, y and z. Drag one to turn the grid, and every form on it, about that axis by any angle. The grid turns about the middle of what is on it.
 
 ### Flip
 
@@ -148,7 +148,7 @@ Removes every selected form (Delete). A grid left with no form goes with it.
 
 ### Copy
 
-Copies the selected forms ({key:copy}), to paste in the editor. Where whole grids are worked on, each selected grid is copied whole.
+Copies the selected forms ({key:copy}), to paste in the editor. With Select set to Grids, each selected grid is copied whole.
 
 The forms are put on the clipboard as a prefab as well, to paste in Brickadia with Ctrl+V. The prefab holds the editor's own record of the forms, so it can be opened here again as forms. While a box of the panel or the console is being typed in, Ctrl+C and Ctrl+V are that box's, for its words.
 

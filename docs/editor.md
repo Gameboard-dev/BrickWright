@@ -18,17 +18,17 @@ The panel down the left side holds, from the top:
 
 - **Add**, the list of forms you can add.
 
-- **New forms go on**, which says whether an added form joins the selected form's grid or gets one of its own.
+- **Add To**, which says whether an added form joins the selected form's grid or gets one of its own.
 
-- **Work on**, which says whether the mouse and keys act on single forms or on whole grids.
+- **Select**, which says whether the mouse and keys act on single forms (Forms) or on whole grids (Grids).
 
 - **Grids**: Each grid, with its forms listed beneath it. Click a row to select that form alone, and the camera moves to take it in, as Reset Camera does. Shift and a click on a row adds that form to the selection, or takes it out, as in the view, and leaves the camera where it is. Remove takes a form away. The arrow by a grid's name folds its list away, and the button beside the word Grids folds every list away.
 
 - **The selected form's settings**, its place on its grid, and its colour and material.
 
-- **The selected form's grid**: Where it stands, how it is turned, and the buttons Own grid and Level the grid.
+- **The selected form's grid**: Where it stands, how it is turned, and the buttons Move to New Grid and Reset Rotation.
 
-- **To Brickadia**: The world's name, Replace, and Save as World.
+- **To Brickadia**: The world's name, Overwrite, and Save as World.
 
 The rest of the window is the view, where the build is drawn. Four white buttons stand at its top right corner, one under another: Ruler, Reset Camera, Multi-select and Box Cut. The ⓘ beside a control opens the help at the page about it.
 
@@ -40,7 +40,7 @@ Brickwright calls each shape a form: a cube, circle, torus, arch, spline, Bézie
 
 - **Drag a picture into the view** to put the form where you let go. While you drag, the form is shown where it would stand. Let go outside the view, and nothing is added.
 
-The new form is selected, so its settings show in the panel. **New forms go on** decides its grid: The same grid puts it on the selected form's grid, beside the forms already there, and A new grid gives it a grid of its own. Grids are explained [below](#grids).
+The new form is selected, so its settings show in the panel. **Add To** decides its grid: Same Grid puts it on the selected form's grid, beside the forms already there, and New Grid gives it a grid of its own. Grids are explained [below](#grids).
 
 ## A form's settings
 
@@ -98,7 +98,7 @@ Every form stands on a grid, and two rules, which are the game's own, decide eve
 
 So there are two kinds of turning. To lean a build by 30 degrees, turn its grid. To stand one form on its side within a build, give that form a quarter turn.
 
-For example, put a cube and a circle on one grid. Choose Whole grids in Work on, hold R and drag one of the rings by 23.7 degrees: the grid turns, and both forms lean together and still fit each other exactly. Then choose Within a grid, select the circle and tap R: only the circle turns, a quarter turn on its grid, and the cube stays as it was.
+For example, put a cube and a circle on one grid. Set Select to Grids, hold R and drag one of the rings by 23.7 degrees: the grid turns, and both forms lean together and still fit each other exactly. Then set Select to Forms, select the circle and tap R: only the circle turns, a quarter turn on its grid, and the cube stays as it was.
 
 ### Forms on one grid don't overlap
 
@@ -120,19 +120,19 @@ A grid that isn't turned, and stands on whole microbricks, is level. A level gri
 
 The panel's buttons for grids:
 
-- **Own grid** moves the selected form onto a new grid of its own, exactly where it stands, so that it can be moved and turned apart from the forms it shared a grid with.
+- **Move to New Grid** moves the selected form onto a new grid of its own, exactly where it stands, so that it can be moved and turned apart from the forms it shared a grid with.
 
-- **Level the grid** takes away the grid's turn, about the middle of what is on it, and moves it to the nearest whole microbrick. A grid that stood on the ground before it was turned stands on it again.
+- **Reset Rotation** takes away the grid's turn, about the middle of what is on it, and moves it to the nearest whole microbrick. A grid that stood on the ground before it was turned stands on it again.
 
-- **A grid's place and Turn** show where Work on says Whole grids. The place is three numbers in microbricks, to a hundredth. On a turned grid it is the middle of what is on it along x and y, and the height of its lowest point along z, so z 0 rests it on the ground. Turn is three angles in degrees, about the world's x, then y, then z.
+- **A grid's Position and Rotation** show where Select says Grids. The position is three numbers in microbricks, to a hundredth. On a turned grid it is the middle of what is on it along x and y, and the height of its lowest point along z, so z 0 rests it on the ground. Rotation is three angles in degrees, about the world's x, then y, then z.
 
 ## Two ways of working
 
-The panel's **Work on** chooses what the mouse and keys act on:
+The panel's **Select** chooses what the mouse and keys act on:
 
-- **Within a grid** acts on the forms on a grid. Clicking a form selects it, and moving, turning and resizing keep it to its grid's whole microbricks and quarter turns.
+- **Forms** acts on the forms on a grid. Clicking a form selects it, and moving, turning and resizing keep it to its grid's whole microbricks and quarter turns.
 
-- **Whole grids** acts on a grid with everything on it. Clicking a form selects its whole grid, and the panel shows the grid's settings only. The grid can then be moved anywhere and turned to any angle.
+- **Grids** acts on a grid with everything on it. Clicking a form selects its whole grid, and the panel shows the grid's settings only. The grid can then be moved anywhere and turned to any angle.
 
 ## Moving, turning and resizing
 
@@ -140,15 +140,15 @@ The arrows, the box of faces and the rings show only while their key is held, so
 
 **Selecting.** A click on a form selects it, and a click on nothing selects nothing. Shift and a click adds a form to the selection, or takes it out. A row of the Grids list in the panel selects the same way: a click selects its form alone, and Shift and a click adds it or takes it out. The **Multi-select** button turns on a tool for one use: drag a rectangle in the view, and every form whose middle is in it is selected. Forms selected together are moved, turned and resized together. When several are selected, a row of tabs above the settings names each, and a click on a tab shows that form's settings.
 
-**Moving.** Drag a form by its bricks to slide it along the ground by whole microbricks; hold Shift as the drag starts to move it up and down instead. Hold **M** to show three arrows, red for x, green for y and blue for z, and drag one to move along that axis. Within a grid, the arrows point along the grid's axes and move by whole microbricks. For whole grids, they point along the world's axes, and a turned grid moves by any distance.
+**Moving.** Drag a form by its bricks to slide it along the ground by whole microbricks; hold Shift as the drag starts to move it up and down instead. Hold **M** to show three arrows, red for x, green for y and blue for z, and drag one to move along that axis. With Select set to Forms, the arrows point along the grid's axes and move by whole microbricks. With Grids, they point along the world's axes, and a turned grid moves by any distance.
 
-**Turning.** Within a grid, tap **R** to turn the selected form a quarter turn, clockwise seen from above, or with Shift the other way. Hold R to show a box round the form with a face for each of six ways its top can face; point at a face and let go, and the form turns so that its top faces that way. That is how a circle is stood upright or an arch laid on its back. For whole grids, holding R shows three rings in red, green and blue: drag one to turn the grid about that axis by any angle.
+**Turning.** With Select set to Forms, tap **R** to turn the selected form a quarter turn, clockwise seen from above, or with Shift the other way. Hold R to show a box round the form with a face for each of six ways its top can face; point at a face and let go, and the form turns so that its top faces that way. That is how a circle is stood upright or an arch laid on its back. With Grids, holding R shows three rings in red, green and blue: drag one to turn the grid about that axis by any angle.
 
 **Resizing.** The blue dots on the sides of the selected form resize it. A cube has one on each of its six sides, and each moves its own side while the opposite side stays where it is, so a floor laid against a wall stays against it. A circle has one on each side, which stretches it into an oval, and one on top for its depth. An arch has dots for its span, rise and depth, and one under each leg, which lengthens both legs while the crown stays where it is. A new arch is set down 8 microbricks above the ground, so that the ground doesn't hide the dots under it.
 
 **Resizing evenly.** Hold Shift while dragging a dot to resize the form about its middle: each side moves out as far as the one opposite it. A pyramid, a cone and a round tube keep their shape as they grow, and a sphere is first made round. Shift can be pressed or let go part-way through a drag.
 
-**Resizing several forms.** While several forms are selected, a drag of one form's dot resizes every selected form on that same side. Each form takes the change through its own dot, as if that dot were dragged: the same number of microbricks is added to its size, and with Shift it grows in the same proportion. For example, two cubes 17 and 10 microbricks wide, with the first one's right-hand dot dragged 5 microbricks out, become 22 and 15 wide, and each keeps its left side where it was. A form takes the change only if it has a dot on that side for a setting of the same name: a sphere has a width, as a cube has, so it grows with the cube, while a circle has none and stays as it is. Each form's new size is held to its own limits, and a size it can't build is passed over, as when its own dot is dragged. Where whole grids are worked on there are no dots, so nothing is resized this way.
+**Resizing several forms.** While several forms are selected, a drag of one form's dot resizes every selected form on that same side. Each form takes the change through its own dot, as if that dot were dragged: the same number of microbricks is added to its size, and with Shift it grows in the same proportion. For example, two cubes 17 and 10 microbricks wide, with the first one's right-hand dot dragged 5 microbricks out, become 22 and 15 wide, and each keeps its left side where it was. A form takes the change only if it has a dot on that side for a setting of the same name: a sphere has a width, as a cube has, so it grows with the cube, while a circle has none and stays as it is. Each form's new size is held to its own limits, and a size it can't build is passed over, as when its own dot is dragged. With Select set to Grids there are no dots, so nothing is resized this way.
 
 A whole drag is one step of undo. Ctrl+Z undoes and Ctrl+Y redoes. Ctrl+A selects every form, and Delete removes every selected form.
 
@@ -162,7 +162,7 @@ A whole drag is one step of undo. Ctrl+Z undoes and Ctrl+Y redoes. Ctrl+A select
 
 An arch with Ruler on and M held.
 
-**Reset Camera** puts the camera back where it takes in the selected form, or its whole grid when Work on says Whole grids. It looks down on it from its front right corner.
+**Reset Camera** puts the camera back where it takes in the selected form, or its whole grid when Select says Grids. It looks down on it from its front right corner.
 
 **Box Cut** cuts a part out of the selected form. It uses up to three planes, one across each of the form's axes, X first, then Y, then Z, and a note in the corner of the view says what to do next.
 
@@ -174,7 +174,7 @@ An arch with Ruler on and M held.
 
 4. Escape, or a click on another form or the ground, leaves the tool with nothing cut.
 
-The plane snaps to the form's middle at first. Turn the wheel forward to snap it more finely, to quarters, then eighths, and on down to whole microbricks, and back to snap it more coarsely. A cut is kept as shares of the form's size, so it grows with the form: a sphere with its lower half cut away stays a dome however it is resized. A form can have 8 cuts. Once it has any, the panel shows a Remove cuts button, which makes the form whole again.
+The plane snaps to the form's middle at first. Turn the wheel forward to snap it more finely, to quarters, then eighths, and on down to whole microbricks, and back to snap it more coarsely. A cut is kept as shares of the form's size, so it grows with the form: a sphere with its lower half cut away stays a dome however it is resized. A form can have 8 cuts. Once it has any, the panel shows a Remove Cuts button, which makes the form whole again.
 
 <img src="images/dome.png" width="500" alt="A dome: the upper half of a faceted sphere, its flat cut face underneath">
 
@@ -227,7 +227,7 @@ The choices are kept in `graphics.json`, beside `controls.json`. The web page ke
 
 ## Colour and material
 
-The colour button sets the colour of every brick of the form. **Pick**, beside it, takes the colour of the next form you click and gives it to the selected one.
+The colour button sets the colour of every brick of the form. **Pick Colour**, beside it, takes the colour of the next form you click and gives it to the selected one.
 
 **Material** is what the bricks are made of in the game: Plastic, the usual one, Glass, Translucent Plastic, Glow, Metallic or Hologram. The list is the game's own, taken from the `brdb` crate. Every material but Plastic has a slider from 0 to 10, as in the game, named for what it does: Transparency for Glass and Translucent Plastic, Glow for Glow, Reflectivity for Metallic (0 is like a mirror and 10 doesn't reflect at all), and Opaqueness for Hologram. A form starts at 5, the game's usual. The view draws each material as the game does (see [renderer.md](renderer.md#materials)): Glass and Translucent Plastic seen through by their Transparency, Glow unlit, Metallic mirroring what is round it, and Hologram seen through with moving bands. Each is written to the game as itself.
 
