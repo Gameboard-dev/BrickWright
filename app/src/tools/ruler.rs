@@ -15,10 +15,11 @@ const SHADE: [u8; 3] = [20, 22, 26];
 const OFF: f32 = 0.03;
 
 /// Draws the rulers of a form whose box runs from `low` to `high` in its own
-/// frame, in microbricks, which the ruler counts in. `world` gives where a point of that frame is in the world, and
-/// `place` where it is on the screen. `seen` gives the same as `place`, or
-/// nothing if the point is hidden behind a brick: the numbers go through
-/// it. `scale` is how many pixels a point of the screen is.
+/// frame, in microbricks, which the ruler counts in. `world` gives where a
+/// point of that frame is in the world, and `place` where it is on the
+/// screen. `seen` gives the same as `place`, or nothing if the point is
+/// hidden behind a brick: the numbers go through it. `scale` is how many
+/// pixels a point of the screen is.
 ///
 /// The rulers are on the face of the box most nearly turned to the camera
 /// at `eye`. That face has two directions. The one that runs more nearly

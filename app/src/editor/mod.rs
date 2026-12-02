@@ -623,10 +623,7 @@ impl Editor {
                 // be left wherever the turning had carried its origin,
                 // which is off the ground it stood on.
                 let was = *self.document.grid(grid).ok_or_else(|| no_grid(grid))?;
-                let middle = self.document.grid_bounds(grid).map(|(low, high)| {
-                    let local: [f32; 3] = std::array::from_fn(|a| (microbricks(low[a]) + microbricks(high[a])) / 2.0);
-                    (local, was.in_world(local))
-                });
+                let middle = self.document.grid_middle(&was);
                 // On the world's cells: the world's own grid again.
                 self.document.change_grid(grid, |g| {
                     g.turn = UPRIGHT;
@@ -941,8 +938,7 @@ mod tests {
         let cube = add(&mut stood, "cube", None);
         let home = stood.document.get(cube).unwrap().grid;
         let before = *stood.document.grid(home).unwrap();
-        let (low, high) = stood.document.grid_bounds(home).unwrap();
-        let middle: [f32; 3] = std::array::from_fn(|a| (microbricks(low[a]) + microbricks(high[a])) / 2.0);
+        let (middle, _) = stood.document.grid_middle(&before).unwrap();
         let turn = [0.6, 0.0, 0.0, 0.8];
         stood.apply(Command::TurnGrid { grid: home, turn }).unwrap();
         let tilted = *stood.document.grid(home).unwrap();

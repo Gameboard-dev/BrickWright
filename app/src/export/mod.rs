@@ -93,7 +93,7 @@ pub const MATERIALS: [&BString; brickwright_core::brick::MATERIALS] =
 /// A brick's middle and its half size, as the game places and sizes a
 /// brick: in cells, as the brick is. A brick's sides are whole
 /// microbricks, an even number of cells, so its middle is on a cell.
-pub fn centre(brick: &Brick) -> ([i32; 3], [u16; 3]) {
+pub(crate) fn centre(brick: &Brick) -> ([i32; 3], [u16; 3]) {
     let half = brick.ext.map(|v| v / 2);
     (std::array::from_fn(|a| brick.min[a] + i32::from(half[a])), half)
 }
@@ -102,7 +102,7 @@ pub fn centre(brick: &Brick) -> ([i32; 3], [u16; 3]) {
 /// reverse of [`centre`]. `None` where the corner or the size would not
 /// fit, as a file's numbers can make them.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn from_centre(middle: [i32; 3], half: [u16; 3]) -> Option<([i32; 3], [u16; 3])> {
+pub(crate) fn from_centre(middle: [i32; 3], half: [u16; 3]) -> Option<([i32; 3], [u16; 3])> {
     let low = [0, 1, 2].map(|a| middle[a].checked_sub(i32::from(half[a])));
     let ext = half.map(|v| v.checked_mul(2));
     Some(([low[0]?, low[1]?, low[2]?], [ext[0]?, ext[1]?, ext[2]?]))

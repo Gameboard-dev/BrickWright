@@ -467,6 +467,15 @@ impl Document {
         boxes.reduce(|(low, high), (l, h)| ([0, 1, 2].map(|a| low[a].min(l[a])), [0, 1, 2].map(|a| high[a].max(h[a]))))
     }
 
+    /// The middle of everything on a grid, in microbricks, the view's unit:
+    /// on the grid, and in the world. A grid is turned and levelled about
+    /// it. `None` for a grid with nothing on it.
+    pub fn grid_middle(&self, grid: &Grid) -> Option<([f32; 3], [f32; 3])> {
+        let (low, high) = self.grid_bounds(grid.id)?;
+        let middle = std::array::from_fn(|a| (microbricks(low[a]) + microbricks(high[a])) / 2.0);
+        Some((middle, grid.in_world(middle)))
+    }
+
     /// The lowest point in the world of everything on a grid: what rests on
     /// the ground.
     pub fn grid_foot(&self, grid: &Grid) -> Option<f32> {

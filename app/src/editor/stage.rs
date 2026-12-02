@@ -49,7 +49,7 @@ fn set(id: u32, body: usize) -> u32 {
 /// cell is half a microbrick. The one place the view and the document's
 /// cells meet, so a point is in cells on a grid and in microbricks in the
 /// world, and nothing between them is scaled by hand.
-fn cells() -> Mat4 {
+fn cell_scale() -> Mat4 {
     Mat4::from_scale(Vec3::splat(microbricks(1)))
 }
 
@@ -57,7 +57,7 @@ fn cells() -> Mat4 {
 /// on its grid, then the grid's turn and place. With a part's frame, from
 /// that part's frame to the world.
 pub fn stands(grid: &Grid, at: [i32; 3], part: Option<&Frame>) -> Mat4 {
-    let grid = Mat4::from_rotation_translation(Quat::from_array(grid.turn), Vec3::from(grid.at)) * cells();
+    let grid = Mat4::from_rotation_translation(Quat::from_array(grid.turn), Vec3::from(grid.at)) * cell_scale();
     let form = grid * Mat4::from_translation(Vec3::from(at.map(|v| v as f32)));
     match part {
         Some(frame) => {
@@ -358,7 +358,7 @@ impl Stage {
                 Change::Backdrop if !editor.backdrop.is_empty() => {
                     let bricks = &editor.backdrop;
                     let sides = self.backdrop_seen.get_or_insert_with(|| seen(bricks));
-                    let faces = renderer.set_bricks(gpu, BACKDROP, bricks, sides, cells());
+                    let faces = renderer.set_bricks(gpu, BACKDROP, bricks, sides, cell_scale());
                     self.backdrop = Some((bricks.len(), faces));
                 },
                 Change::Backdrop => {},

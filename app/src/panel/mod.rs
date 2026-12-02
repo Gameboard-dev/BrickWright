@@ -518,11 +518,11 @@ impl Panel {
         ui.horizontal(|ui| {
             ui.label(text::panel("place_name"));
             let turned = grid.turn != brickwright_core::document::UPRIGHT;
-            let rests = editor.document.grid_bounds(grid.id).filter(|_| turned).map(|(low, high)| {
-                let middle: [f32; 3] = std::array::from_fn(|a| (microbricks(low[a]) + microbricks(high[a])) / 2.0);
-                let [x, y, _] = grid.in_world(middle);
-                [x, y, editor.document.grid_foot(grid).unwrap_or(grid.at[2])]
-            });
+            let rests = editor
+                .document
+                .grid_middle(grid)
+                .filter(|_| turned)
+                .map(|(_, [x, y, _])| [x, y, editor.document.grid_foot(grid).unwrap_or(grid.at[2])]);
             let shown = rests.unwrap_or(grid.at);
             let mut moved = shown;
             let (mut changed, mut dragging) = (false, false);
@@ -564,10 +564,8 @@ impl Panel {
             }
             let [x, y, z] = turned.map(f32::to_radians);
             let now = Quat::from_euler(EulerRot::ZYX, z, y, x).normalize();
-            let middle = editor.document.grid_bounds(grid.id).map_or(Vec3::ZERO, |(low, high)| {
-                (Vec3::from(low.map(microbricks)) + Vec3::from(high.map(microbricks))) / 2.0
-            });
-            let centre = Vec3::from(grid.in_world(middle.to_array()));
+            let (middle, centre) = editor.document.grid_middle(grid).unwrap_or(([0.0; 3], grid.at));
+            let (middle, centre) = (Vec3::from(middle), Vec3::from(centre));
             let at = (centre - now * middle).to_array();
             self.apply(editor, Command::TurnGrid { grid: grid.id, turn: now.to_array() }, !dragging);
             self.apply(editor, Command::MoveGrid { grid: grid.id, at }, false);

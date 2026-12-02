@@ -163,9 +163,8 @@ pub(super) fn selected(editor: &Editor) -> Option<(Placed, Grid, Stand)> {
 /// The middle of everything on a grid: on the grid, and in the world. The
 /// arrows and rings stand here, and the rings turn the grid about it.
 pub(super) fn hub(document: &Document, grid: &Grid) -> Option<(Vec3, Vec3)> {
-    let (low, high) = document.grid_bounds(grid.id)?;
-    let middle = (vec3(low) + vec3(high)) / 2.0;
-    Some((middle, Vec3::from(grid.in_world(middle.to_array()))))
+    let (middle, centre) = document.grid_middle(grid)?;
+    Some((Vec3::from(middle), Vec3::from(centre)))
 }
 
 /// The dots of a form that are shown and can be taken hold of: all of

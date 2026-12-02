@@ -96,7 +96,7 @@ pub fn colour_in(text: &str) -> Option<[u8; 4]> {
 /// A grid's number as JSON writes it: the shortest decimal that reads back
 /// as the same number, so that 0.4 is written as 0.4 and not as the sixteen
 /// digits of the nearest double.
-pub fn short(value: f32) -> f64 {
+pub(crate) fn short(value: f32) -> f64 {
     value.to_string().parse().expect("a number's own text is a number")
 }
 
