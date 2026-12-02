@@ -104,7 +104,9 @@ impl Panel {
             if ui.button(text::panel("save_prefab_name")).clicked() {
                 let build = editor.build();
                 let made = web::prefab(&build);
-                self.offer(ui.ctx(), made, |file| text::words!("export", "saved_prefab", bricks = build.len(), file = file));
+                self.offer(ui.ctx(), made, |file| {
+                    text::words!("export", "saved_prefab", bricks = build.len(), file = file)
+                });
             }
         });
     }

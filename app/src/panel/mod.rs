@@ -371,13 +371,11 @@ impl Panel {
             ui.label(text::panel("work_on_name"));
             ui::info(ui, "Editor/Grids", Some("Select"));
             let words = |whole: bool| text::panel(if whole { "work_whole_name" } else { "work_within_name" });
-            egui::ComboBox::from_id_salt("work on")
-                .selected_text(words(self.whole))
-                .show_ui(ui, |ui| {
-                    for whole in [false, true] {
-                        ui.selectable_value(&mut self.whole, whole, words(whole));
-                    }
-                });
+            egui::ComboBox::from_id_salt("work on").selected_text(words(self.whole)).show_ui(ui, |ui| {
+                for whole in [false, true] {
+                    ui.selectable_value(&mut self.whole, whole, words(whole));
+                }
+            });
         });
         ui.separator();
 
@@ -789,13 +787,11 @@ impl Panel {
             ui.label(text::panel("material_name"));
             ui::info(ui, "Editor/Colour and material", Some("Material"));
             let mut material = was;
-            egui::ComboBox::from_id_salt((id, "material"))
-                .selected_text(name(was))
-                .show_ui(ui, |ui| {
-                    for choice in 0..MATERIALS.len() as u8 {
-                        ui.selectable_value(&mut material, choice, name(choice));
-                    }
-                });
+            egui::ComboBox::from_id_salt((id, "material")).selected_text(name(was)).show_ui(ui, |ui| {
+                for choice in 0..MATERIALS.len() as u8 {
+                    ui.selectable_value(&mut material, choice, name(choice));
+                }
+            });
             if material != was {
                 self.apply(editor, Command::Material { id, material }, true);
                 // A form first given a material with an intensity has the
