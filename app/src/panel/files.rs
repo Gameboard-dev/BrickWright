@@ -98,8 +98,7 @@ impl Panel {
             if ui.button(text::panel("save_world_name")).clicked() {
                 let build = editor.build();
                 let made = web::world(&build, &self.world_name);
-                let name = self.world_name.clone();
-                self.offer(ui.ctx(), made, |_| text::words!("export", "saved", bricks = build.len(), name = name));
+                self.offer(ui.ctx(), made, |file| text::words!("export", "saved", bricks = build.len(), name = file));
             }
             if ui.button(text::panel("save_prefab_name")).clicked() {
                 let build = editor.build();
