@@ -25,6 +25,8 @@ Each folder's README maps its code, file by file or folder by folder. Read it, a
 
 * **Know what a check could show before running it.** Prefer the smallest direct check that could change the decision. Treat the maintainer's own observation as evidence.
 
+* **Work from the sources, not from memory.** The references to rely on are the code itself and the papers and documentation a technique comes from. Before building on a published technique, ask the maintainer for the full text of its paper, naming the paper, rather than working from what you remember of it. If the text can't be had, carry on with what you have, and say which parts rest on memory.
+
 * **Agree what "right" looks like before building anything visual,** from a reference picture or the maintainer's description. Take one subject at a time, and show a rough result early.
 
 * **The maintainer judges pictures.** Give the full paths of the pictures and let them decide; your reading of a picture is not evidence that it looks right. You may state measured facts about it.
