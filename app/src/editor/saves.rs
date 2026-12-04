@@ -8,7 +8,7 @@
 //! The same text is what the MCP tools give for the workspace.
 //!
 //! ```json
-//! {"brickwright": 2,
+//! {"brickwright": 3,
 //!  "grids": [{"id": 0, "at": [0, 0, 0], "turn": [0, 0, 0, 1]}],
 //!  "forms": [
 //!   {"id": 0, "grid": 0, "form": "cube", "at": [0, 0, 0], "quarter": 16,
@@ -40,8 +40,10 @@ use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 
 /// The save format's number. A save with another number is refused: there
-/// is no compatibility with other formats.
-const FORMAT: i64 = 2;
+/// is no compatibility with other formats. 3 since places are in cells: a
+/// save of format 2 has them in microbricks, and would open with every
+/// form at half its distance from its grid's origin.
+const FORMAT: i64 = 3;
 
 /// The largest save read, in bytes: far more than the most forms need.
 pub const MOST_BYTES: u64 = 8 << 20;
@@ -341,7 +343,7 @@ mod tests {
     #[test]
     fn settings_left_out_keep_their_usual_values() {
         let document =
-            from_text(r##"{"brickwright": 2, "forms": [{"form": "cube", "settings": {"height": 3}}]}"##).unwrap();
+            from_text(r##"{"brickwright": 3, "forms": [{"form": "cube", "settings": {"height": 3}}]}"##).unwrap();
         assert_eq!(document.forms()[0].form, Form::Cube(Cube { height: 3, ..Cube::default() }));
         let grid = document.grid(document.forms()[0].grid).expect("a level grid of its own");
         assert!(grid.is_level() && grid.at == [0.0; 3]);
@@ -349,13 +351,15 @@ mod tests {
 
     #[test]
     fn hostile_saves_are_refused_in_words() {
-        let form = |body: &str| format!(r##"{{"brickwright": 2, "forms": [{body}]}}"##);
+        let form = |body: &str| format!(r##"{{"brickwright": 3, "forms": [{body}]}}"##);
         let wrong = [
             "".to_string(),
             "[1, 2".into(),
             "{}".into(),
             r##"{"brickwright": 1, "forms": []}"##.into(),
-            r##"{"brickwright": 2, "forms": [], "run": "calc.exe"}"##.into(),
+            // Brickwright 1.0.0's format, whose places are microbricks.
+            r##"{"brickwright": 2, "forms": []}"##.into(),
+            r##"{"brickwright": 3, "forms": [], "run": "calc.exe"}"##.into(),
             form(r##"{"form": "dodecahedron"}"##),
             form(r##"{"form": "cube", "path": "C:\\Windows"}"##),
             form(r##"{"form": "cube", "settings": {"width": "wide"}}"##),
@@ -373,10 +377,10 @@ mod tests {
             form(r##"{"form": "cube", "mirror": "x"}"##),
             form(r##"{"form": "cube", "grid": 3}"##),
             form(r##"{"form": "cube", "turn": [0, 0, 0, 1]}"##),
-            r##"{"brickwright": 2, "grids": [{"id": 0}], "forms": []}"##.into(),
-            r##"{"brickwright": 2, "grids": [{"id": 0, "at": [0, 0, "up"]}], "forms": []}"##.into(),
-            r##"{"brickwright": 2, "grids": [{"id": 0, "turn": [0, 0, 0, 0]}], "forms": [{"form": "cube", "grid": 0}]}"##.into(),
-            r##"{"brickwright": 2, "grids": [{"id": 0}, {"id": 0}], "forms": [{"form": "cube", "grid": 0}]}"##.into(),
+            r##"{"brickwright": 3, "grids": [{"id": 0}], "forms": []}"##.into(),
+            r##"{"brickwright": 3, "grids": [{"id": 0, "at": [0, 0, "up"]}], "forms": []}"##.into(),
+            r##"{"brickwright": 3, "grids": [{"id": 0, "turn": [0, 0, 0, 0]}], "forms": [{"form": "cube", "grid": 0}]}"##.into(),
+            r##"{"brickwright": 3, "grids": [{"id": 0}, {"id": 0}], "forms": [{"form": "cube", "grid": 0}]}"##.into(),
         ];
         for text in wrong {
             let said = from_text(&text).expect_err(&text);
